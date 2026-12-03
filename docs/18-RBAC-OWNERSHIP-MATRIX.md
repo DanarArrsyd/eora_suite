@@ -46,6 +46,7 @@ Legend: **V** view · **C** create/edit draft · **S** submit · **P** post/exec
 | inventory.stock *(M3-D1; export via exchange.export)* | V | V | V | V | V | V | V | V | V | V | V |
 | inventory.stock_count | V | V | VC (count) | VC (count WC) | — | — | — | VC (count) | — | VCSPA | V |
 | inventory.adjustment | R A | — | R | R | — | — | — | R | — | VCS R | V |
+| inventory.opening *(D-143)* | V A | — | — | — | — | — | — | — | — | VC | V |
 | inventory.reversal | R A | R | R | R | — | R | R | R | R | R A | V |
 | inventory.period.close | A | — | — | — | — | — | — | — | — | VP | V |
 | inventory.period.reopen | R A (D-102: A by another CSA) | — | — | — | — | — | — | — | — | — | V |

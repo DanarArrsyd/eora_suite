@@ -51,7 +51,7 @@ final class LotsQuery extends QueryDefinition
             new Field('ownerCompanyId', 'lt.owner_company_id', Field::UUID),
             new Field('ownerCode', 'coalesce(oc.code,co.code)'),
             new Field('ownership', "case when lt.owner_customer_id is null then 'OWN' else 'CUSTOMER' end", Field::ENUM, filterable: true, options: ['OWN', 'CUSTOMER']),
-            new Field('origin', 'lt.origin', Field::ENUM, filterable: true, options: ['RECEIPT', 'OUTPUT', 'SPLIT']),
+            new Field('origin', 'lt.origin', Field::ENUM, filterable: true, options: ['RECEIPT', 'OUTPUT', 'SPLIT', 'OPENING']),
             new Field('uomCode', 'u.code'),
             new Field('uomDecimals', 'u.decimals', Field::INTEGER),
             new Field('version', 'lt.version', Field::INTEGER),

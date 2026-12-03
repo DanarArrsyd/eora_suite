@@ -58,6 +58,10 @@ final class Approvals
             "select d.id, coalesce(d.doc_no, 'Adjustment request') as label, d.plant_id, d.requested_by as requester, d.submitted_at as requested_at,
                     '/inventory/adjustments?request=' || d.id as link, array[d.requested_by] as excluded
                from inventory_documents d where d.id = ? and d.doc_type = 'STOCK_ADJUSTMENT'", ],
+        'opening_balance' => ['inventory.opening_balances', 'inventory.opening.approve', 'opening balance',
+            "select d.id, coalesce(d.doc_no, 'Opening balance request') as label, d.plant_id, d.requested_by as requester, d.submitted_at as requested_at,
+                    '/inventory/opening-balances?request=' || d.id as link, array[d.requested_by] as excluded
+               from inventory_documents d where d.id = ? and d.doc_type = 'OPENING_BALANCE'", ],
         'reversal' => ['inventory.reversals', 'inventory.reversal.approve', 'reversal',
             // a QC disposition is reversed by a quality approver (ReversalController::approver, migration 003000)
             "select d.id, coalesce(d.doc_no, 'Reversal request') as label, d.plant_id, d.requested_by as requester, d.submitted_at as requested_at,
@@ -96,7 +100,7 @@ final class Approvals
 
     /** The inventory document kinds by their doc_type. */
     public const array DOCUMENT_KINDS = [
-        'STOCK_ADJUSTMENT' => 'stock_adjustment', 'REVERSAL' => 'reversal', 'QC_DISPOSITION' => 'quality_release', 'WO_CLOSE_EXCEPTION' => 'wo_close_exception',
+        'STOCK_ADJUSTMENT' => 'stock_adjustment', 'REVERSAL' => 'reversal', 'QC_DISPOSITION' => 'quality_release', 'WO_CLOSE_EXCEPTION' => 'wo_close_exception', 'OPENING_BALANCE' => 'opening_balance',
     ];
 
     /** @return list<string> */

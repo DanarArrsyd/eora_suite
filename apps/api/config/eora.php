@@ -35,6 +35,7 @@ use App\Modules\Demand\Queries\ForecastLinesQuery;
 use App\Modules\Demand\Queries\ForecastVersionsQuery;
 use App\Modules\Demand\Queries\SalesOrdersQuery;
 use App\Modules\Demand\Queries\ScheduleLinesQuery;
+use App\Modules\Inventory\Import\OpeningBalancesTemplate;
 use App\Modules\Inventory\Queries\AdjustmentsQuery;
 use App\Modules\Inventory\Queries\DocumentsQuery;
 use App\Modules\Inventory\Queries\InboundScheduleQuery;
@@ -43,6 +44,8 @@ use App\Modules\Inventory\Queries\MaterialAtProductionQuery;
 use App\Modules\Inventory\Queries\MaterialIssuesQuery;
 use App\Modules\Inventory\Queries\MaterialReturnsQuery;
 use App\Modules\Inventory\Queries\MovementsQuery;
+use App\Modules\Inventory\Queries\OpeningBalanceLinesQuery;
+use App\Modules\Inventory\Queries\OpeningBalancesQuery;
 use App\Modules\Inventory\Queries\PeriodsQuery;
 use App\Modules\Inventory\Queries\ReceiptsQuery;
 use App\Modules\Inventory\Queries\ReversalsQuery;
@@ -142,6 +145,8 @@ return [
         'inventory.stock' => StockQuery::class,
         'inventory.receipts' => ReceiptsQuery::class,
         'inventory.adjustments' => AdjustmentsQuery::class,
+        'inventory.opening_balances' => OpeningBalancesQuery::class,
+        'inventory.opening_balance_lines' => OpeningBalanceLinesQuery::class,
         'demand.sales_orders' => SalesOrdersQuery::class,
         'demand.schedule_lines' => ScheduleLinesQuery::class,
         'planning.work_orders' => WorkOrdersQuery::class,
@@ -191,6 +196,7 @@ return [
         'routings' => RoutingsTemplate::class,
         'boms' => BomsTemplate::class,
         'bom_routing_maps' => BomRoutingMapsTemplate::class,
+        'opening_balances' => OpeningBalancesTemplate::class,
     ],
     'import' => [
         'lease_seconds' => (int) env('EORA_IMPORT_LEASE_SECONDS', 300),

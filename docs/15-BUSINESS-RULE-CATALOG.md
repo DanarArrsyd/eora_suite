@@ -24,6 +24,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 | BR-INV-08 | Reservation/allocation never changes on-hand; Available = UNRESTRICTED on-hand − active allocations. | Inventory | SVC | D-014 | allocation test |
 | BR-INV-09 | Only `UNRESTRICTED` stock can be allocated, issued or shipped. | Inventory | SVC | D-014 | #6, #7 |
 | BR-INV-10 | Quantities `NUMERIC(20,6)`; discrete items enforce integer scale; UOM and conversion version mandatory. | Inventory | DB | doc 04 | unit tests |
+| BR-INV-12 | Opening balance (D-143): stock at go-live enters by an `OPENING_BALANCE` request only — many lines, `OPENING_IN` from the plant's `V_OPENING` into an RM location (raw, consumable, semi-finished) or an FG warehouse location (finished), UNRESTRICTED (BLOCKED when the item needs its incoming release); a lot-controlled line gets a new lot (origin `OPENING`, optional old lot number/date, owner Company or an active customer) at approval. Inventory control asks, a second person approves; nothing moves before. Refused once the item has any other posting at the plant (cut-over; a reversed opening balance does not count) — then only Adjustment. | Inventory | SVC + DB (`check_opening_balance`, `guard_opening_balance`) | D-143, doc 41 | `OpeningBalanceApiTest`, `OpeningBalanceImportTest` |
 | BR-INV-11 | Projection equals Σ ledger; nightly reconciliation alerts on difference. | Inventory | job (`eora:inventory:verify-balances`, nightly 02:30, D-103) | ADR-0002 | `LedgerListTest` rebuild + mismatch tests |
 
 ## Periods (PER)

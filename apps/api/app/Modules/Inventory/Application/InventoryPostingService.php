@@ -41,7 +41,7 @@ use stdClass;
 final class InventoryPostingService
 {
     /** Requests decided by a second person (D-060): never posted directly. */
-    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION'];
+    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION', 'OPENING_BALANCE'];
 
     /** Material-owner guards of the ledger (D-135) in the user's words (D-136); the database keeps its own wording. */
     private const array OWNER_REFUSALS = [
@@ -89,12 +89,14 @@ final class InventoryPostingService
         'QC_DISPOSITION' => ['QC_RELEASE'],
         // D-117: a work order's material left at production, scrapped so the work order can close (PPC asks, CSA/INV decides)
         'WO_CLOSE_EXCEPTION' => ['WO_CLOSE_SCRAP'],
+        // D-143: stock on the floor at go-live, asked by inventory control, decided by the controller
+        'OPENING_BALANCE' => ['OPENING_IN'],
     ];
 
     private const array PREFIX = [
         'RM_RECEIPT' => 'RCV', 'INCOMING_RELEASE' => 'REL', 'MAT_ISSUE' => 'ISS', 'CUSTODY_ACCEPT' => 'CUS', 'MAT_TRANSFER' => 'TRF',
         'MAT_RETURN' => 'RTN', 'LOT_SPLIT' => 'SPL', 'PRODUCTION_POSTING' => 'PRD', 'QC_DISPOSITION' => 'QCD', 'FG_RECEIPT' => 'FGR',
-        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV',
+        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB',
     ];
 
     public function __construct(
@@ -212,6 +214,9 @@ final class InventoryPostingService
                 // doc 04 row 12: ADJ_PLUS comes from the adjustment location into stock, ADJ_MINUS goes back to it
                 'STOCK_ADJUSTMENT' => (($leg->movementCode === 'ADJ_PLUS') === $out ? $type === 'V_ADJUSTMENT' : ! str_starts_with($type, 'V_'))
                     || $refuse('An adjustment moves stock between the plant\'s adjustment location and one physical location.'),
+                // D-143: out of the plant's opening location into a raw-material or FG warehouse location
+                'OPENING_BALANCE' => ($leg->woId === null && ($out ? $type === 'V_OPENING' : in_array($type, ['RM_WAREHOUSE', 'FG_WAREHOUSE'], true)))
+                    || $refuse('An opening balance moves stock from the opening location into a raw-material or FG warehouse location.'),
                 // doc 04 rows 3 and 6: an issue moves UNRESTRICTED raw material to Material at Production, a return back
                 'MAT_ISSUE', 'MAT_RETURN' => ($leg->stockStatus === 'UNRESTRICTED' && $leg->woId !== null
                         && $type === ((($command->docType === 'MAT_ISSUE') === $out) ? 'RM_WAREHOUSE' : 'MAT_AT_PROD'))
@@ -304,9 +309,10 @@ final class InventoryPostingService
      * production day it is asked on. Nothing moves until it is approved. A retry under the same key answers with the
      * same request; the key used for another request is refused (409).
      *
+     * @param  array<string, mixed>  $details  kept with the request beside its legs (an opening balance's lines, D-143)
      * @return array{documentId: string, replayed: bool}
      */
-    public function submit(EoraPostgresConnection $db, PostingCommand $command, string $reasonCode): array
+    public function submit(EoraPostgresConnection $db, PostingCommand $command, ?string $reasonCode, array $details = []): array
     {
         if (! isset(self::REQUEST_CODES[$command->docType])) {
             throw new DomainProblem(422, 'DOCUMENT_TYPE_NOT_AVAILABLE', 'Not available yet', "{$command->docType} is not requested this way.");
@@ -318,11 +324,16 @@ final class InventoryPostingService
         $this->checkLegs($db, $command);
         $this->items($db, $command->legs);
         $this->physicalLocations($db, $command->plantId, $command->legs);
-        $day = $this->calendar->resolve($db, $command->plantId, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
+        $today = $this->calendar->resolve($db, $command->plantId, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
+        // an opening balance names its cut-over day (D-143, checked again when posted); anything else is asked for today
+        $day = $command->effectiveDate ?? $today;
+        if ($day > $today) {
+            throw ValidationException::withMessages(['effectiveDate' => 'Choose today or an earlier day.']);
+        }
         $request = ['hash' => $command->hash(), 'legs' => array_map(static fn (PostingLeg $l) => [
             'movementCode' => $l->movementCode, 'locationId' => $l->locationId, 'itemId' => $l->itemId, 'lotId' => $l->lotId,
             'stockStatus' => $l->stockStatus, 'qty' => $l->qty, 'woId' => $l->woId,
-        ], $command->legs)];
+        ], $command->legs)] + $details;
         $id = (string) $db->selectOne(
             "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, reason_code, note, request, idempotency_key)
              values ((select c.tenant from ctx_api.context() c), ?, ?, 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?, ?::jsonb, ?)
@@ -428,8 +439,11 @@ final class InventoryPostingService
     /**
      * Posts a submitted request as it was submitted (D-060): the approver is the poster and never its requester; the
      * stock, period and allocation checks run now, at approval. Retried under the same key, it answers as it posted.
+     *
+     * @param  ?Closure(array<string, mixed>, string): list<array<string, mixed>>  $prepare  the legs to post, from the stored
+     *                                                                                       request and its effective date
      */
-    public function approve(EoraPostgresConnection $db, string $requestId, string $key): PostingResult
+    public function approve(EoraPostgresConnection $db, string $requestId, string $key, ?Closure $prepare = null): PostingResult
     {
         $hash = hash('sha256', 'approve:'.$requestId);
         $previous = $this->claim($db, $key, $hash);
@@ -441,6 +455,10 @@ final class InventoryPostingService
             throw new LogicException('A return is received with what was measured, not approved.');
         }
         $request = json_decode((string) $doc->request, true, flags: JSON_THROW_ON_ERROR);
+        // a request may need records made only when it is posted (an opening balance's new lots, D-143)
+        if ($prepare !== null) {
+            $request['legs'] = $prepare($request, (string) $doc->effective_date);
+        }
         $command = new PostingCommand((string) $doc->doc_type, (string) $doc->plant_id, $key, array_values(array_map(static fn (array $l) => new PostingLeg(
             $l['movementCode'], $l['locationId'], $l['itemId'], $l['lotId'], $l['stockStatus'], $l['qty'], reversesMovementId: $l['reversesMovementId'] ?? null,
             woId: $l['woId'] ?? null, scheduleLineId: $l['scheduleLineId'] ?? null,

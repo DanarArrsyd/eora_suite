@@ -211,3 +211,14 @@ Login sebagai PPC (atau CSA) di plant uji.
 5. Hapus versi yang *Starts later* lewat menu baris → **Remove**. Harapan: dialog menyebut hari pengecualiannya ikut terhapus; versi *In force* tidak punya menu hapus.
 6. **SPK Line → New SPK**: pilihan shift hanya shift yang jalan di tanggal itu (Sabtu tanpa S3 dsb.); beban mesin per shift memakai jam kerja shift hari itu.
 7. Login sebagai role tanpa `master.calendar.create` (mis. PRL / INV / AUD): halaman Calendars hanya bisa dilihat, tanpa tombol buat / ubah / hapus. Cek juga di ponsel (390 px): tabel minggu bisa digeser di dalam kartu.
+
+## Opening Balance — D-143 (doc 41)
+
+Login sebagai INV di plant uji (SUP untuk import Excel).
+
+1. **Inventory → Opening Balance → New opening balance**: cut-over date hari ini, tiga baris — satu FG ber-lot ke rak FG (owner customer, nomor lot lama), satu coil ke rak RM, satu item tanpa lot ke rak RM. Harapan: rak yang ditawarkan sesuai jenis item (FG hanya rak FG); item tanpa lot tidak punya kolom owner / lot lama; qty desimal untuk PCS ditolak sebelum dikirim.
+2. **Send for approval**. Harapan: halaman permintaan berstatus *Submitted*, tabel baris lengkap, kolom *New lot* masih kosong; Stock Overview belum berubah; INV tidak punya tombol Approve.
+3. Login CSA → buka permintaan dari inbox → **Approve**. Harapan: nomor `OB-<plant>-<tahun>-0001`; tiap baris ber-lot dapat lot baru `OB-…`; Stock Overview dan Movement Ledger (kode *Opening balance*) menampilkan stoknya; coil yang butuh incoming release masuk *Blocked*.
+4. Terima coil lewat **RM Receipts**, lalu buat opening balance untuk coil itu lagi. Harapan: ditolak — "already has stock postings at this plant. Correct its stock with an adjustment."
+5. **Reversals**: reverse opening balance tadi, setujui sebagai orang lain. Harapan: stok kembali nol; opening balance untuk FG itu boleh diajukan lagi.
+6. Login SUP → **Master Data → Import → Opening balances**: file dengan satu baris salah (mis. FG ke rak RM). Harapan: semua ditolak dengan pesan per baris. Perbaiki lalu import lagi. Harapan: satu permintaan *Submitted* per plant atas nama SUP; SUP tidak bisa menyetujuinya sendiri.

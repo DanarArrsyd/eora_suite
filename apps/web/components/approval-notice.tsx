@@ -14,6 +14,7 @@ export type ApprovalKind =
   | 'mps_version'
   | 'work_order'
   | 'stock_adjustment'
+  | 'opening_balance'
   | 'reversal'
   | 'quality_release'
   | 'wo_close_exception'

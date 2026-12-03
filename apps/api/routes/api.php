@@ -12,6 +12,7 @@ use App\Modules\Inventory\Http\AdjustmentController;
 use App\Modules\Inventory\Http\InboundScheduleController;
 use App\Modules\Inventory\Http\LotSplitController;
 use App\Modules\Inventory\Http\MaterialFlowController;
+use App\Modules\Inventory\Http\OpeningBalanceController;
 use App\Modules\Inventory\Http\PeriodController;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Modules\Inventory\Http\ReversalController;
@@ -260,6 +261,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('adjustments', [AdjustmentController::class, 'store'])->name('adjustments.store');
         Route::post('adjustments/{adjustment}/approve', [AdjustmentController::class, 'approve'])->name('adjustments.approve');
         Route::post('adjustments/{adjustment}/reject', [AdjustmentController::class, 'reject'])->name('adjustments.reject');
+        // D-143: opening balance at go-live, asked by inventory control, decided by a second person
+        Route::post('opening-balances', [OpeningBalanceController::class, 'store'])->name('opening-balances.store');
+        Route::post('opening-balances/{openingBalance}/approve', [OpeningBalanceController::class, 'approve'])->name('opening-balances.approve');
+        Route::post('opening-balances/{openingBalance}/reject', [OpeningBalanceController::class, 'reject'])->name('opening-balances.reject');
         Route::post('material-issues', [MaterialFlowController::class, 'issue'])->name('material-issues.store');
         Route::post('material-returns', [MaterialFlowController::class, 'requestReturn'])->name('material-returns.store');
         Route::post('material-returns/{return}/receive', [MaterialFlowController::class, 'receive'])->name('material-returns.receive');

@@ -93,7 +93,7 @@ final class StockQuery extends QueryDefinition
             new Field('ownership', "case when lt.owner_customer_id is null then 'OWN' else 'CUSTOMER' end", Field::ENUM, filterable: true, options: ['OWN', 'CUSTOMER']),
             // lot-tracked stock only (Material Lots), how the lot came about, and the lot it was split from (D-099)
             new Field('lotTracked', '(b.lot_id is not null)', Field::BOOLEAN, filterable: true),
-            new Field('lotOrigin', 'lt.origin', Field::ENUM, filterable: true, options: ['RECEIPT', 'OUTPUT', 'SPLIT']),
+            new Field('lotOrigin', 'lt.origin', Field::ENUM, filterable: true, options: ['RECEIPT', 'OUTPUT', 'SPLIT', 'OPENING']),
             new Field('parentLotNo', 'plt.lot_no'),
             new Field('stockStatus', 'b.stock_status', Field::ENUM, sortable: true, filterable: true, options: self::STATUSES),
             new Field('qty', 'trim_scale(b.qty)::text'),

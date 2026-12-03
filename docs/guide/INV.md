@@ -35,6 +35,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 - **Material at Production** — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Movement Ledger** — Semua pergerakan stok, terbaru di atas.
 - **Adjustments** — Koreksi stok dengan alasan, disetujui orang kedua.
+- **Opening Balance** — Stok awal saat go-live (RM, blank, FG), banyak baris sekaligus, disetujui orang kedua.
 - **Reversals** — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 - **Period Close** — Tutup / buka kembali periode stok bulanan.
 
@@ -78,6 +79,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 1. Inventory → Stock Overview / Movement Ledger → pantau stok dan pergerakan.
    - Kolom **Owner** menunjukkan **Company** atau kode customer. Pakai filter **Owner** (Company atau satu customer) untuk melihat bahan per pemilik. Pemilik lot tidak bisa diubah; koreksi lewat reversal dokumen asal.
 2. Inventory → Adjustments → ajukan koreksi stok dengan alasan (disetujui CSA).
+   - Saat go-live: Inventory → Opening Balance → **New opening balance**, satu baris per lot / coil / bundel (RM dan blank ke rak RM, FG ke rak FG). Disetujui CSA; lot baru dibuat saat disetujui. Item yang sudah punya transaksi lain di plant itu dikoreksi lewat Adjustments.
 3. Inventory → Reversals → setujui pembatalan dokumen yang diajukan orang lain.
 4. Inventory → Period Close → ajukan tutup buku bulanan (disetujui CSA).
 5. PPIC → WO Close Exceptions → setujui sisa bahan dibuang ke scrap.
