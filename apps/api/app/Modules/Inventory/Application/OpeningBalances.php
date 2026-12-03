@@ -76,7 +76,22 @@ final class OpeningBalances
             // committed before this check sees it, or waits until this opening balance is posted
             $db->select('select id from items where id = any(?::uuid[]) order by id for no key update', ['{'.implode(',', array_values(array_unique(array_column($lines, 'itemId')))).'}']);
             $this->requireNoOtherPosting($db, $plant, $lines);
-            $items = self::rows($db, 'select id, lot_controlled from items where id = any(?::uuid[])', array_column($lines, 'itemId'));
+            // the lines are checked again against the items as they are now (held above): an item whose lot control,
+            // release need, status or place changed since the request is refused, never posted under other terms (e.g.
+            // customer material losing its owner because the item stopped being lot-controlled)
+            $context = $this->context($db, $plant, $lines);
+            foreach ($lines as $i => $line) {
+                $problems = $this->problems($line, $context);
+                $status = (bool) ($context['items'][$line['itemId']]->incoming_release_required ?? false) ? 'BLOCKED' : 'UNRESTRICTED';
+                if ($problems === [] && $line['stockStatus'] !== $status) {
+                    $problems['itemId'] = "{$context['items'][$line['itemId']]->code} changed its incoming release since the request.";
+                }
+                if ($problems !== []) {
+                    $field = (string) array_key_first($problems);
+                    throw ValidationException::withMessages(["lines.{$i}.{$field}" => 'Line '.($i + 1).' no longer fits: '.$problems[$field].' Reject the request and send it again.']);
+                }
+            }
+            $items = $context['items'];
             $company = $db->selectOne('select c.id, c.code from plants p join companies c on c.id = p.company_id where p.id = ?', [$plant]);
             $owners = self::rows($db, 'select id, code from customers where id = any(?::uuid[])', array_column($lines, 'ownerCustomerId'));
             foreach ($lines as $i => $line) {

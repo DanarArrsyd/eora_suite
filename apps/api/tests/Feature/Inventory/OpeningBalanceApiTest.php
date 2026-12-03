@@ -209,4 +209,25 @@ it('takes the full 500 lines in one request and posts them (D-143)', function ()
     expect(rcRun($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
         "select count(*) as lots, trim_scale(sum(qty))::text as qty from stock_balances where item_id = ? and stock_status = 'UNRESTRICTED'", [$f['fg']],
     )))->lots->toBe(500)->qty->toBe('500');
+
+    // and its reversal copies all 1,000 legs (D-101)
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant']]);
+    $reversal = rvRequest($this, $id, 'opening-reverse-0501')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $reversal, 'opening-reverse-0502')->assertCreated();
+    expect(obStock($this, $f))->toBe([]);
+})->group('integration', 'inventory');
+
+it('refuses at approval a line the item no longer fits, never posting customer material as company stock', function () {
+    $f = $this->f;
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant']]);
+    $id = obRequest($this, $f, ['lines' => [['itemId' => $f['fg'], 'locationId' => $f['fgRack'], 'qty' => '5', 'ownerCustomerId' => $f['customer']]]], 'opening-key-0601')
+        ->assertCreated()->json('data.documentId');
+    // the item stops being lot-controlled before approval (allowed: it has no lots or stock yet)
+    rcRun($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set lot_controlled = false where id = ?', [$f['fg']]));
+    rtSwitch($this, $this->t, 'CSA');
+    obApprove($this, $id, 'opening-approve-0601')->assertStatus(422)
+        ->assertJsonPath('errors', ['lines.0.ownerCustomerId' => ['Line 1 no longer fits: Customer material needs a lot-tracked item. Choose Company or another item. Reject the request and send it again.']]);
+    expect(obStock($this, $f))->toBe([]);
+    expect(rcRun($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select status from inventory_documents where id = ?', [$id])->status))->toBe('SUBMITTED');
 })->group('integration', 'inventory');
