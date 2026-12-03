@@ -40,6 +40,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 - **Material at Production** — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Movement Ledger** — Semua pergerakan stok, terbaru di atas.
 - **Adjustments** — Koreksi stok dengan alasan, disetujui orang kedua.
+- **Opening Balance** — Stok awal saat go-live; Anda menyetujui atau menolak.
 - **Reversals** — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 - **Period Close** — Tutup / buka kembali periode stok bulanan.
 
@@ -84,7 +85,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 1. PPIC → Master Production Schedule → buka MPS **Submitted** → periksa → **Approve** atau **Return** dengan alasan.
 2. PPIC → Work Orders → WO **Waiting for release** → **Release** (BOM dan routing disalin) atau **Return**.
-3. Inventory → Adjustments / Reversals / Period Close → setujui permintaan yang menunggu.
+3. Inventory → Adjustments / Opening Balance / Reversals / Period Close → setujui permintaan yang menunggu.
 4. Master Data → Routings / BOMs / Conversion Data → setujui versi yang disubmit Supervisor.
 5. Master Data → **Calendars** → atur jam shift dan hari kerja plant (D-142, lihat panduan PPC bagian *Calendars*). Ini pengecualian dari aturan di bawah: CSA dan PPC sama-sama boleh mengubah kalender.
 

@@ -271,6 +271,15 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.inventory.periods.reopen-return' => self::TENANT_WRITE + self::MASTER_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.inventory.adjustments.reject' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
+        // D-143: opening balance, asked by inventory control, decided by a second person
+        'v1.inventory.opening-balances.store' => self::TENANT_WRITE + self::MASTER_403 + [
+            400 => ['IDEMPOTENCY_KEY_REQUIRED'], 409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS', 'NO_OPENING_LOCATION'],
+            422 => ['VALIDATION_FAILED', 'INVALID_LEGS'],
+        ],
+        'v1.inventory.opening-balances.approve' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
+            409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
+        'v1.inventory.opening-balances.reject' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
+            409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         // D-111: production runs (production leader) and production postings (one regular per run, production date and shift)
         'v1.production.runs.store' => self::TENANT_WRITE + self::MASTER_403 + [409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.production.runs.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
@@ -326,7 +335,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
 
     /** Posting routes (doc 24 §5.3): the Idempotency-Key header and the posted document, 201 first time, 200 on replay. */
     private const array POSTINGS = ['v1.inventory.receipts.store', 'v1.inventory.incoming-releases.store', 'v1.inventory.transfers.store', 'v1.inventory.lot-splits.store',
-        'v1.inventory.adjustments.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store',
+        'v1.inventory.adjustments.approve', 'v1.inventory.opening-balances.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store',
         'v1.quality.dispositions.store', 'v1.quality.release-requests.approve', 'v1.warehouse.fg-receipts.store',
         'v1.delivery.picks.store', 'v1.delivery.unpicks.store', 'v1.delivery.shipments.store',
         'v1.planning.wo-close-exceptions.approve'];
@@ -335,7 +344,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
     private const array KEYED = ['v1.delivery.allocations.store'];
 
     /** Requests decided by a second person (D-060): the Idempotency-Key header and the submitted request, 201 first time, 200 on replay. */
-    private const array REQUESTS = ['v1.inventory.adjustments.store', 'v1.inventory.reversals.store', 'v1.inventory.material-returns.store', 'v1.quality.release-requests.store', 'v1.planning.work-orders.close-exceptions.store'];
+    private const array REQUESTS = ['v1.inventory.adjustments.store', 'v1.inventory.opening-balances.store', 'v1.inventory.reversals.store', 'v1.inventory.material-returns.store', 'v1.quality.release-requests.store', 'v1.planning.work-orders.close-exceptions.store'];
 
     /** Laravel-shaped error components Scramble registers; replaced by the problem responses above. */
     private const array INFERRED_COMPONENTS = ['ValidationException', 'AuthenticationException', 'NotFoundHttpException', 'AuthorizationException', 'AccessDeniedHttpException'];

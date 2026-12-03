@@ -552,6 +552,18 @@ export const NAV_MODULES: readonly NavModule[] = [
             phase: 'later',
           },
           {
+            id: 'opening-balances',
+            live: true,
+            menu: ['inventory.opening.create', 'inventory.opening.approve'],
+            label: 'Opening Balance',
+            icon: PackagePlus,
+            release: 'R1',
+            // stock at go-live: inventory control enters it, a second person approves it (D-143)
+            permission: ['inventory.opening.view', 'inventory.opening.approve'],
+            badge: 'approvals',
+            phase: 'later',
+          },
+          {
             id: 'reversals',
             live: true,
             menu: ['inventory.reversal.request_correction', 'inventory.reversal.approve'],
