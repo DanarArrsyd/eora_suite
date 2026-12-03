@@ -64,6 +64,10 @@ return new class extends Migration
               'QC_REJECT', 'REWORK_IN', 'REWORK_OUT', 'FG_RECEIPT', 'PICK', 'SHIP', 'ADJ_PLUS', 'ADJ_MINUS', 'SCRAP_DISPOSAL', 'WO_CLOSE_SCRAP', 'OPENING_IN'));
             ALTER TABLE lots DROP CONSTRAINT lots_origin_check;
             ALTER TABLE lots ADD CONSTRAINT lots_origin_check CHECK (origin IN ('RECEIPT', 'OUTPUT', 'SPLIT', 'OPENING'));
+            -- an opening balance keeps up to 500 lines (and their legs) in its request: 1 MiB for it, 64 KiB for any other
+            ALTER TABLE inventory_documents DROP CONSTRAINT inventory_documents_request_check;
+            ALTER TABLE inventory_documents ADD CONSTRAINT inventory_documents_request_check CHECK (request IS NULL OR (jsonb_typeof(request) = 'object'
+              AND pg_column_size(request) <= CASE WHEN doc_type = 'OPENING_BALANCE' THEN 1048576 ELSE 65536 END));
 
             -- who asks for and decides an opening balance: inventory control asks, the controller decides
             CREATE OR REPLACE FUNCTION eora_guard_opening_balance() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
@@ -123,6 +127,9 @@ return new class extends Migration
             DROP FUNCTION IF EXISTS eora_check_opening_balance();
             DROP TRIGGER IF EXISTS guard_opening_balance ON inventory_documents;
             DROP FUNCTION IF EXISTS eora_guard_opening_balance();
+            ALTER TABLE inventory_documents DROP CONSTRAINT inventory_documents_request_check;
+            ALTER TABLE inventory_documents ADD CONSTRAINT inventory_documents_request_check CHECK (request IS NULL OR (jsonb_typeof(request) = 'object'
+              AND pg_column_size(request) <= 65536)) NOT VALID; -- opening balances written meanwhile keep their request
             ALTER TABLE lots DROP CONSTRAINT lots_origin_check;
             ALTER TABLE lots ADD CONSTRAINT lots_origin_check CHECK (origin IN ('RECEIPT', 'OUTPUT', 'SPLIT')) NOT VALID; -- lots created meanwhile keep their origin
             ALTER TABLE inventory_movements DROP CONSTRAINT inventory_movements_movement_code_check;

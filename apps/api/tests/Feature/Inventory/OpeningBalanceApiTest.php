@@ -196,3 +196,17 @@ it('asks with inventory.opening.create and decides with inventory.opening.approv
     rtSwitch($this, $this->t, 'CSA', ['PLANT', $f['plant']]);
     obApprove($this, $id)->assertCreated();
 })->group('integration', 'inventory');
+
+it('takes the full 500 lines in one request and posts them (D-143)', function () {
+    $f = $this->f;
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant']]);
+    $lines = array_map(fn (int $i) => ['itemId' => $f['fg'], 'locationId' => $f['fgRack'], 'qty' => '1', 'oldLotNo' => sprintf('TAG-%04d-%s', $i, str_repeat('X', 40))], range(1, 500));
+    $id = obRequest($this, $f, ['lines' => $lines], 'opening-key-0501')->assertCreated()->json('data.documentId');
+    obRequest($this, $f, ['lines' => [...$lines, $lines[0]]], 'opening-key-0502')->assertStatus(422)->assertJsonValidationErrors(['lines']);
+    rtSwitch($this, $this->t, 'CSA');
+    obApprove($this, $id, 'opening-approve-0501')->assertCreated();
+    // one new lot per line, 500 pieces in all
+    expect(rcRun($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "select count(*) as lots, trim_scale(sum(qty))::text as qty from stock_balances where item_id = ? and stock_status = 'UNRESTRICTED'", [$f['fg']],
+    )))->lots->toBe(500)->qty->toBe('500');
+})->group('integration', 'inventory');

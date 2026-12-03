@@ -71,7 +71,10 @@ final class OpeningBalances
             $lines = $request['lines'];
             /** @var list<array<string, mixed>> $legs */
             $legs = $request['legs'];
-            // the cut-over is checked again: the item may have moved since the request was made
+            // the cut-over is checked again: the item may have moved since the request was made. The item rows are held
+            // first (every posting reads its items FOR SHARE when it writes a leg), so a posting of the same item either
+            // committed before this check sees it, or waits until this opening balance is posted
+            $db->select('select id from items where id = any(?::uuid[]) order by id for no key update', ['{'.implode(',', array_values(array_unique(array_column($lines, 'itemId')))).'}']);
             $this->requireNoOtherPosting($db, $plant, $lines);
             $items = self::rows($db, 'select id, lot_controlled from items where id = any(?::uuid[])', array_column($lines, 'itemId'));
             $company = $db->selectOne('select c.id, c.code from plants p join companies c on c.id = p.company_id where p.id = ?', [$plant]);
