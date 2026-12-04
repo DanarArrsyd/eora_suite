@@ -46,7 +46,9 @@ final class ReconCasesQuery extends QueryDefinition
 
     public function filterFrom(): string
     {
-        return 'recon_cases c join plants p on p.tenant_id = c.tenant_id and p.id = c.plant_id';
+        // the searchable work order number lives on the work order: joined here too, so a search counts the same rows
+        return 'recon_cases c join plants p on p.tenant_id = c.tenant_id and p.id = c.plant_id
+                 join work_orders w on w.tenant_id = c.tenant_id and w.id = c.work_order_id';
     }
 
     public function idColumn(): string

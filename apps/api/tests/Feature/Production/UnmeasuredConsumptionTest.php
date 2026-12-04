@@ -58,6 +58,9 @@ it('consumes by difference everything the work order has of the lot, and opens a
         ->assertJsonPath('data.0.status', 'REQUIRED')->assertJsonPath('data.0.documentId', $posted['documentId'])->assertJsonPath('data.0.runId', $run['id'])
         ->json('data.0');
     expect($case['summary'])->toContain('COIL-9')->toContain('60 KG')->toContain('Scale broken this shift');
+    // searching by case or work order number works (the count runs on the filter scope)
+    spa($this)->getJson('/api/v1/query/recon.cases?q=RC-P1')->assertOk()->assertJsonCount(1, 'data');
+    spa($this)->getJson('/api/v1/query/recon.cases?q='.urlencode((string) $case['workOrderCode']))->assertOk()->assertJsonCount(1, 'data');
     // a measured posting opens no case
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne(
         "select count(*) as n from outbox_events where event_type = 'recon.case_opened' and aggregate_id = ?", [$case['id']])->n))->toBe(1);
