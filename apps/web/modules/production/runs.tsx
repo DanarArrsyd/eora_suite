@@ -250,7 +250,7 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
   const orders = useQuery({
     queryKey: ['master', 'planning.work_orders', 'producible'],
     queryFn: ({ signal }) =>
-      queryAll<{ id: string; code: string; itemCode: string; qty: string; uomCode: string }>(
+      queryAll<{ id: string; code: string; itemCode: string; itemName: string; qty: string; uomCode: string }>(
         'planning.work_orders',
         { status: ['RELEASED', 'IN_PROGRESS'] },
         signal,
@@ -317,7 +317,12 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
                     setProblem(null);
                   }}
                   placeholder={orders.isPending ? 'Loading…' : 'Choose a work order'}
-                  options={(orders.data ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.itemCode} · ${formatQty(w.qty, w.uomCode)}` }))}
+                  // WO no · part name · qty; the part number stays searchable
+                  options={(orders.data ?? []).map((w) => ({
+                    value: w.id,
+                    label: `${w.code} · ${w.itemName} · ${formatQty(w.qty, w.uomCode)}`,
+                    keywords: w.itemCode,
+                  }))}
                 />
               )}
             </Field>

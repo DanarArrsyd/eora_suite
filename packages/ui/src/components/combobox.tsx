@@ -92,6 +92,8 @@ export function Combobox({
     if (loading) return;
     onValueChange(v === NONE ? '' : v);
     setOpen(false);
+    // closing by a choice does not pass through onOpenChange: the field is touched all the same (forms validate on blur)
+    onBlur?.();
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

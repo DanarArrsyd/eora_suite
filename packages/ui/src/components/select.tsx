@@ -1,11 +1,34 @@
 'use client';
 
-import type * as React from 'react';
+import * as React from 'react';
 import { Select as S } from 'radix-ui';
 import { Check, ChevronDown, Lock } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { Combobox } from './combobox';
 
-export type SelectOption = { value: string; label: string; description?: string; disabled?: boolean };
+export type SelectOption = {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+  /** Extra words the search also matches (e.g. a part number when the label shows the part name); never shown. */
+  keywords?: string;
+};
+
+/** Lists longer than this open with a search box (typeahead) instead of a plain list: nobody scrolls through 50 rows. */
+export const SEARCH_THRESHOLD = 7;
+
+/** Every word typed must appear in the label, description or keywords (any order, any case); labels starting with the text come first. */
+export function filterOptions(options: readonly SelectOption[], query: string): SelectOption[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...options];
+  const words = q.split(/\s+/);
+  const hits = options.filter((o) => {
+    const text = `${o.label} ${o.description ?? ''} ${o.keywords ?? ''}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  return hits.sort((a, b) => Number(!a.label.toLowerCase().startsWith(q)) - Number(!b.label.toLowerCase().startsWith(q)));
+}
 
 /** Radix items cannot carry an empty value; this sentinel stands for "no value" (the `emptyLabel` item). */
 const NONE = '__eora_none__';
@@ -50,11 +73,32 @@ const variants = {
 } as const;
 
 /**
- * EoraSelect — single choice from a short list (Radix Select): styled list in a popover, keyboard (arrows, Home/End,
- * typeahead, Enter, Esc), focus return, screen-reader roles. Use inside <Field> for label/hint/error wiring. Long or
- * searchable lists belong in a combobox, not here.
+ * EoraSelect — single choice (Radix Select): styled list in a popover, keyboard (arrows, Home/End, typeahead, Enter,
+ * Esc), focus return, screen-reader roles. Use inside <Field> for label/hint/error wiring. A list longer than
+ * SEARCH_THRESHOLD opens as a searchable list (EoraCombobox, filtered here) so the user types instead of scrolling;
+ * lists looked up on the server use Combobox directly.
  */
-export function Select({
+export function Select(props: SelectProps) {
+  return props.options.length > SEARCH_THRESHOLD && !props.locked ? <SearchSelect {...props} /> : <ShortSelect {...props} />;
+}
+
+function SearchSelect({ options, variant = 'field', active, className, contentClassName: _content, locked: _locked, ...props }: SelectProps) {
+  const [query, setQuery] = React.useState('');
+  const shown = React.useMemo(() => filterOptions(options, query), [options, query]);
+  return (
+    <Combobox
+      {...props}
+      query={query}
+      onQueryChange={setQuery}
+      options={shown}
+      selectedLabel={options.find((o) => o.value === props.value)?.label}
+      searchPlaceholder="Type to search…"
+      className={cn(variant !== 'field' && variants[variant], active && 'font-semibold text-accent', className)}
+    />
+  );
+}
+
+function ShortSelect({
   value,
   onValueChange,
   options,
