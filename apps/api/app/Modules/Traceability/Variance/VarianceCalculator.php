@@ -28,7 +28,10 @@ final class VarianceCalculator
      */
     public function theoretical(EoraPostgresConnection $db, string $workOrder, string $date, array $lines): array
     {
-        $wo = $db->selectOne('select w.item_id, i.code from work_orders w join items i on i.id = w.item_id where w.id = ?', [$workOrder]);
+        // paired blanking (D-130): every stroke makes one piece of each side, so the pieces it allows count both sides
+        $wo = $db->selectOne('select w.item_id, i.code, rv.paired_item_id from work_orders w join items i on i.id = w.item_id
+                                left join routing_versions rv on rv.id = w.routing_version_id where w.id = ?', [$workOrder]);
+        $sides = $wo->paired_item_id === null ? '1' : '2';
         $t = '0';
         $tRaw = '0';
         $ckg = '0';
@@ -39,9 +42,14 @@ final class VarianceCalculator
         $without = [];
         foreach ($lines as $line) {
             $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
+            // the version the WO froze at release (BR-PLN-01) first; the one in force on the production date only without it
+            $columns = "v.id, v.version_no, v.formula_code, (select jsonb_object_agg(e.key, e.value ->> 'value') from jsonb_each(v.inputs) e)::text as inputs";
             $v = $db->selectOne(
-                "select v.id, v.version_no, v.formula_code,
-                        (select jsonb_object_agg(e.key, e.value ->> 'value') from jsonb_each(v.inputs) e)::text as inputs from conversion_profiles p join conversion_profile_versions v on v.profile_id = p.id
+                "select {$columns} from work_order_materials m join conversion_profile_versions v on v.id = m.conversion_profile_version_id
+                  where m.work_order_id = ? and m.component_item_id = ? order by m.line_no limit 1",
+                [$workOrder, $line['item']],
+            ) ?? $db->selectOne(
+                "select {$columns} from conversion_profiles p join conversion_profile_versions v on v.profile_id = p.id
                   where p.item_id = ? and p.input_item_id = ? and p.status = 'ACTIVE' and v.status = 'VALIDATED'
                     and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
                   order by v.effective_from desc limit 1",
@@ -71,12 +79,13 @@ final class VarianceCalculator
                 [$raw, $whole] = VarianceFormulas::sheetT($qty, $cp);
                 $kg = bcmul($qty, VarianceFormulas::sheetKg($cp), 6);
             }
-            $t = bcadd($t, $whole, 0);
-            $tRaw = bcadd($tRaw, $raw, 6);
+            $t = bcadd($t, bcmul($whole, $sides, 0), 0);
+            $tRaw = bcadd($tRaw, bcmul($raw, $sides, 6), 6);
             $ckg = bcadd($ckg, $kg, 6);
             $formula ??= (string) $v->formula_code;
             $profileVersion ??= (string) $v->id;
-            $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'kg' => $kg, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no, 'inputs' => $cp];
+            $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'kg' => $kg, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
+                'inputs' => $cp, 'sides' => (int) $sides];
         }
         if ($materials === [] && $missing === []) {
             $missing[] = $without === [] ? 'material consumed' : 'validated conversion profile of '.$wo->code.' from '.implode(', ', array_unique($without));
