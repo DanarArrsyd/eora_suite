@@ -7,8 +7,10 @@ namespace App\Modules\Inventory\Application;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
+use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use DateTimeImmutable;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
@@ -30,7 +32,17 @@ final class OpeningBalances
     public function __construct(
         private readonly InventoryPostingService $postings,
         private readonly LotNumbers $lots,
+        private readonly BusinessCalendar $calendar,
     ) {}
+
+    /**
+     * Today's production day at the plant (ADR-0012): before the production day starts (e.g. 06:00) it is still the
+     * previous calendar day. The latest cut-over date an opening balance may have.
+     */
+    public function productionDay(EoraPostgresConnection $db, string $plant): string
+    {
+        return $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
+    }
 
     /**
      * Submits the request (D-060): every line checked, nothing posted. Throws a ValidationException keyed `lines.<n>.<field>`.

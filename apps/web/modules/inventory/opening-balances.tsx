@@ -229,10 +229,21 @@ function NewOpeningBalance() {
   const router = useRouter();
   const client = useQueryClient();
   const tenant = me.data?.tenants.find((t) => t.id === me.data?.activeTenantId);
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tenant?.timezone ?? 'Asia/Jakarta' }).format(new Date());
+  const calendarToday = new Intl.DateTimeFormat('en-CA', { timeZone: tenant?.timezone ?? 'Asia/Jakarta' }).format(new Date());
   const [plant, setPlant] = React.useState('');
   const plantId = plant || me.data?.activePlantId || me.data?.plants[0]?.id || '';
-  const [date, setDate] = React.useState(today);
+  // the plant's production day, not the calendar date: before the day starts (e.g. 06:00) it is still yesterday
+  const productionDay = useQuery({
+    queryKey: ['inventory', 'opening-balances', 'production-day', plantId],
+    queryFn: async () =>
+      ((await call(() => api.GET('/inventory/opening-balances/production-day', { params: { query: { plantId } } }))) as { data: { productionDate: string } })
+        .data.productionDate,
+    enabled: canCreate && !!plantId,
+    staleTime: 60_000,
+  });
+  const today = productionDay.data ?? calendarToday;
+  const [picked, setDate] = React.useState('');
+  const date = picked || today;
   const [note, setNote] = React.useState('');
   const [rows, setRows] = React.useState<Line[]>(() => [blankLine()]);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -373,7 +384,12 @@ function NewOpeningBalance() {
               />
             )}
           </Field>
-          <Field label="Cut-over date" required error={err('effectiveDate')} hint="The day the count belongs to: today or an earlier day of an open month.">
+          <Field
+            label="Cut-over date"
+            required
+            error={err('effectiveDate')}
+            hint="The production day the count belongs to: today’s production day or an earlier day of an open month."
+          >
             {(c) => (
               <DatePicker
                 {...c}

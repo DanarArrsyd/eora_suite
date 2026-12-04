@@ -276,6 +276,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             400 => ['IDEMPOTENCY_KEY_REQUIRED'], 409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS', 'NO_OPENING_LOCATION'],
             422 => ['VALIDATION_FAILED', 'INVALID_LEGS'],
         ],
+        'v1.inventory.opening-balances.day' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN'], 422 => ['VALIDATION_FAILED']] + self::TENANT_READ,
         'v1.inventory.opening-balances.approve' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
         'v1.inventory.opening-balances.reject' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],

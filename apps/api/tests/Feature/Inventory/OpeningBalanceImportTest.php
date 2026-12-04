@@ -84,7 +84,6 @@ it('writes nothing when a row is wrong: place by item type, codes, lot fields, d
         'Location code: Put FG-1 in an active FG warehouse location of this plant.',
         'Plant P1: Cut-over date and Note must be the same as on row 2.',
         'Item NOPE does not exist.',
-        'Cut-over date: today ('.$f['today'].') or earlier.',
         'Plant P1: Cut-over date and Note must be the same as on row 2.',
         'COIL-1 already has stock postings at this plant. Correct its stock with an adjustment.',
         'Customer NOBODY does not exist.',
@@ -92,4 +91,27 @@ it('writes nothing when a row is wrong: place by item type, codes, lot fields, d
     ]);
     spa($this)->postJson("/api/v1/exchange/imports/{$id}/actions/submit")->assertStatus(422);
     expect(spa($this)->getJson('/api/v1/query/inventory.opening_balances')->assertOk()->json('data'))->toBe([]);
+})->group('integration', 'inventory', 'import');
+
+it('takes the plant production day, not the calendar date, as the latest cut-over (day start late in the day)', function () {
+    $f = $this->f;
+    // the plant's production day starts at 23:59: until then it is still yesterday's production day
+    $now = rcRun($this->t, function (EoraPostgresConnection $db) use ($f) {
+        $db->insert("insert into business_calendars (tenant_id, plant_id, timezone, production_day_starts_at, effective_from) values (?, ?, 'Asia/Jakarta', '23:59', '2026-01-01')",
+            [$this->t['tenant'], $f['plant']]);
+
+        return $db->selectOne("select (now() at time zone 'Asia/Jakarta')::time < '23:58' as before, ((now() at time zone 'Asia/Jakarta')::date - 1)::text as yesterday");
+    });
+    if (! $now->before) {
+        $this->markTestSkipped('Runs outside the last two minutes of the day.');
+    }
+    orgUser($this, $this->t, 'SUP');
+    spa($this)->getJson("/api/v1/inventory/opening-balances/production-day?plantId={$f['plant']}")->assertOk()->assertJsonPath('data.productionDate', $now->yesterday);
+
+    $id = impUpload($this, impFile(OB_HEADER, [['P1', $f['today'], '', 'OIL-1', 'RM-02', '1', '', '', '']], 'opening.xlsx'), 'opening_balances')->assertCreated()->json('data.id');
+    impWork($this->t, $id, 'validate');
+    expect(obImportErrors($this, $id))->toBe(["Cut-over date: {$now->yesterday} (today's production day at this plant) or earlier."]);
+
+    $ok = impThrough($this, $this->t, impFile(OB_HEADER, [['P1', $now->yesterday, '', 'OIL-1', 'RM-02', '1', '', '', '']], 'opening.xlsx'), 'opening_balances');
+    expect(impJob($this->t, $ok))->status->toBe('COMMITTED')->committed_rows->toBe(1);
 })->group('integration', 'inventory', 'import');

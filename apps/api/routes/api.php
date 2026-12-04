@@ -263,6 +263,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('adjustments/{adjustment}/reject', [AdjustmentController::class, 'reject'])->name('adjustments.reject');
         // D-143: opening balance at go-live, asked by inventory control, decided by a second person
         Route::post('opening-balances', [OpeningBalanceController::class, 'store'])->name('opening-balances.store');
+        Route::get('opening-balances/production-day', [OpeningBalanceController::class, 'day'])->name('opening-balances.day');
         Route::post('opening-balances/{openingBalance}/approve', [OpeningBalanceController::class, 'approve'])->name('opening-balances.approve');
         Route::post('opening-balances/{openingBalance}/reject', [OpeningBalanceController::class, 'reject'])->name('opening-balances.reject');
         Route::post('material-issues', [MaterialFlowController::class, 'issue'])->name('material-issues.store');

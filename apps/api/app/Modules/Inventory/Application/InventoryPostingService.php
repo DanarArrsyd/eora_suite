@@ -328,7 +328,7 @@ final class InventoryPostingService
         // an opening balance names its cut-over day (D-143, checked again when posted); anything else is asked for today
         $day = $command->effectiveDate ?? $today;
         if ($day > $today) {
-            throw ValidationException::withMessages(['effectiveDate' => 'Choose today or an earlier day.']);
+            throw ValidationException::withMessages(['effectiveDate' => "Choose {$today} (today's production day at this plant) or an earlier day."]);
         }
         $request = ['hash' => $command->hash(), 'legs' => array_map(static fn (PostingLeg $l) => [
             'movementCode' => $l->movementCode, 'locationId' => $l->locationId, 'itemId' => $l->itemId, 'lotId' => $l->lotId,

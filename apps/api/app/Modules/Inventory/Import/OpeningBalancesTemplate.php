@@ -84,13 +84,23 @@ final class OpeningBalancesTemplate extends MasterTemplate implements GroupedTem
             RowRules::positiveDecimal($row['Quantity'], 6, 'Quantity'),
             RowRules::maxLength($row['Note'], 500, 'Note'),
             RowRules::maxLength($row['Old lot number'], 60, 'Old lot number'),
-            $this->pastDay($db, $row['Cut-over date'], 'Cut-over date', true),
-            $this->pastDay($db, $row['Old lot date'], 'Old lot date', false),
+            self::day($row['Cut-over date'], 'Cut-over date', true),
+            self::day($row['Old lot date'], 'Old lot date', false),
         ]);
         $plant = null;
         $this->checkPlant($db, $row['Plant code'], $errors, $plant);
         $this->sameAsPlant($seen, strtoupper($row['Plant code']), $rowNo, $row, $errors);
         if ($errors !== [] || ! $plant instanceof stdClass) {
+            return $errors;
+        }
+        // the plant's production day, not the calendar date: before the day starts (e.g. 06:00) it is still yesterday
+        $day = $this->openings->productionDay($db, (string) $plant->id);
+        foreach (['Cut-over date', 'Old lot date'] as $header) {
+            if ($row[$header] !== '' && $row[$header] > $day) {
+                $errors[] = "{$header}: {$day} (today's production day at this plant) or earlier.";
+            }
+        }
+        if ($errors !== []) {
             return $errors;
         }
         $line = $this->line($db, (string) $plant->id, $row, $errors);
@@ -183,18 +193,15 @@ final class OpeningBalancesTemplate extends MasterTemplate implements GroupedTem
         ];
     }
 
-    /** A day as YYYY-MM-DD that is today or earlier; empty is allowed unless required. */
-    private function pastDay(EoraPostgresConnection $db, string $value, string $header, bool $required): ?string
+    /** A day as YYYY-MM-DD; empty is allowed unless required. How late it may be is the plant's production day (validate). */
+    private static function day(string $value, string $header, bool $required): ?string
     {
         if ($value === '') {
             return $required ? "{$header} is required." : null;
         }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1 || ! checkdate((int) substr($value, 5, 2), (int) substr($value, 8, 2), (int) substr($value, 0, 4))) {
-            return "{$header}: enter a date as YYYY-MM-DD.";
-        }
-        $today = $this->today($db);
 
-        return $value > $today ? "{$header}: today ({$today}) or earlier." : null;
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1 || ! checkdate((int) substr($value, 5, 2), (int) substr($value, 8, 2), (int) substr($value, 0, 4))
+            ? "{$header}: enter a date as YYYY-MM-DD." : null;
     }
 
     /**
