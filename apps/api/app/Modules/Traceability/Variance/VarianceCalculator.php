@@ -21,19 +21,22 @@ final class VarianceCalculator
 {
     /**
      * T of consumed materials for the WO item on a date. Lines without a profile are other components (e.g. weld nuts):
-     * they do not count; with no profile at all T is not calculable.
+     * they do not count; with no profile at all T is not calculable. Each profiled material is a required component of
+     * the same piece, so the piece count is the smallest of their yields, never their sum. A setup allowance is per run:
+     * only the run's first posting that consumes a material deducts it (`$run`; `$document` = the posting itself, when
+     * it is already posted).
      *
      * @param  list<array{item: string, qty: string}>  $lines
      * @return array{t: ?numeric-string, tRaw: ?numeric-string, formula: ?string, profileVersionId: ?string, materials: list<array<string, mixed>>, missing: list<string>}
      */
-    public function theoretical(EoraPostgresConnection $db, string $workOrder, string $date, array $lines): array
+    public function theoretical(EoraPostgresConnection $db, string $workOrder, string $date, array $lines, ?string $run = null, ?string $document = null): array
     {
         // paired blanking (D-130): every stroke makes one piece of each side, so the pieces it allows count both sides
         $wo = $db->selectOne('select w.item_id, i.code, rv.paired_item_id from work_orders w join items i on i.id = w.item_id
                                 left join routing_versions rv on rv.id = w.routing_version_id where w.id = ?', [$workOrder]);
         $sides = $wo->paired_item_id === null ? '1' : '2';
-        $t = '0';
-        $tRaw = '0';
+        $t = null;
+        $tRaw = null;
         $formula = null;
         $profileVersion = null;
         $materials = [];
@@ -49,6 +52,12 @@ final class VarianceCalculator
             }
             $cp = self::values((string) $v->inputs);
             $qty = self::n($line['qty']);
+            $setupTaken = $run !== null && $this->earlierConsumption($db, $run, $document, $line['item']);
+            if ($setupTaken) {
+                // an earlier posting of the run already took the per-run setup allowance (FormulaCatalog)
+                $cp['setup_mm'] = '0';
+                $cp['setup_sheets'] = '0';
+            }
             if ($v->formula_code === 'COIL_V1') {
                 if ($m->uom !== 'KG') {
                     $missing[] = "{$m->code} in KG (it is counted in {$m->uom})";
@@ -64,18 +73,21 @@ final class VarianceCalculator
                 }
                 [$raw, $whole] = VarianceFormulas::sheetT($qty, $cp);
             }
-            $t = bcadd($t, bcmul($whole, $sides, 0), 0);
-            $tRaw = bcadd($tRaw, bcmul($raw, $sides, 6), 6);
-            $formula ??= (string) $v->formula_code;
-            $profileVersion ??= (string) $v->id;
+            $whole = bcmul($whole, $sides, 0);
+            if ($t === null || bccomp($whole, $t, 0) < 0) {
+                $t = $whole;
+                $tRaw = bcmul($raw, $sides, 6);
+                $formula = (string) $v->formula_code;
+                $profileVersion = (string) $v->id;
+            }
             $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
-                'inputs' => $cp, 'sides' => (int) $sides];
+                'inputs' => $cp, 'sides' => (int) $sides, 'setupTakenEarlier' => $setupTaken, 't' => $whole];
         }
         if ($materials === [] && $missing === []) {
             $missing[] = $without === [] ? 'material consumed' : 'validated conversion profile of '.$wo->code.' from '.implode(', ', array_unique($without));
         }
 
-        return $missing === []
+        return $missing === [] && $t !== null && $tRaw !== null
             ? ['t' => $t, 'tRaw' => $tRaw, 'formula' => $formula, 'profileVersionId' => $profileVersion, 'materials' => $materials, 'missing' => []]
             : ['t' => null, 'tRaw' => null, 'formula' => null, 'profileVersionId' => null, 'materials' => $materials, 'missing' => $missing];
     }
@@ -143,6 +155,18 @@ final class VarianceCalculator
         );
     }
 
+    /** Another POSTED production posting of the run, before this one, consumed the material (its setup allowance is taken). */
+    private function earlierConsumption(EoraPostgresConnection $db, string $run, ?string $document, string $item): bool
+    {
+        return $db->selectOne(
+            "select 1 as ok from inventory_documents d join inventory_movements m on m.document_id = d.id
+              where d.doc_type = 'PRODUCTION_POSTING' and d.source_id = ? and d.status = 'POSTED' and d.id is distinct from ?::uuid
+                and (?::uuid is null or d.posted_at < (select x.posted_at from inventory_documents x where x.id = ?::uuid))
+                and m.movement_code = 'CONSUME' and m.qty_signed < 0 and m.item_id = ? limit 1",
+            [$run, $document, $document, $document, $item],
+        ) !== null;
+    }
+
     /** The validated net weight of an item in force on a date. */
     private function weight(EoraPostgresConnection $db, string $item, string $date): ?stdClass
     {
@@ -168,7 +192,7 @@ final class VarianceCalculator
               where m.document_id = ? and m.movement_code = 'CONSUME' and m.qty_signed < 0 and l.location_type = 'MAT_AT_PROD' group by m.item_id order by m.item_id",
             [$document],
         )));
-        $theory = $this->theoretical($db, (string) $d->work_order_id, $day, $consumed);
+        $theory = $this->theoretical($db, (string) $d->work_order_id, $day, $consumed, (string) $d->run_id, $document);
         $mass = $this->consumedKg($db, (string) $d->work_order_id, (string) $d->item_id, $day, $consumed);
         $outputs = $db->select(
             "select m.item_id, i.code, trim_scale(sum(m.qty_signed) filter (where m.movement_code = 'OUTPUT_GOOD'))::text as good,

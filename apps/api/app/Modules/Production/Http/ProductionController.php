@@ -419,7 +419,7 @@ final class ProductionController
         }
         $day = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
         $theory = $this->variance->theoretical($db, (string) $r->work_order_id, $day,
-            array_map(static fn (string $item, string $qty) => ['item' => $item, 'qty' => $qty], array_keys($usedByItem), array_values($usedByItem)));
+            array_map(static fn (string $item, string $qty) => ['item' => $item, 'qty' => $qty], array_keys($usedByItem), array_values($usedByItem)), (string) $r->id);
         $overReason = null;
         $t = $theory['t'];
         if ($t !== null && VarianceFormulas::overReported($t, $reported)) {

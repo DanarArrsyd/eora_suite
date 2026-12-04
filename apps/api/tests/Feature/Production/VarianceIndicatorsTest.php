@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Traceability\Variance\VarianceCalculator;
 use App\Platform\Database\EoraPostgresConnection;
 use Illuminate\Database\QueryException;
 use Tests\Support\AccessFixtures;
@@ -19,7 +20,7 @@ beforeEach(function () {
 });
 
 /** The doc 02 coil profile (SPCC 1.2 × 120, pitch 320, head + tail 1,500) and net weight 0.29 kg for the WO item, validated. */
-function viEngineering(object $test, array $t, array $f, bool $profile = true): void
+function viEngineering(object $test, array $t, array $f, bool $profile = true, string $setupMm = '0'): void
 {
     rtSwitch($test, $t, 'SUP');
     if (! $profile) {
@@ -36,7 +37,7 @@ function viEngineering(object $test, array $t, array $f, bool $profile = true): 
     $v = patchWith($test, '/api/v1/planning/conversion-profile-versions/'.$v['id'], ['inputs' => [
         'thickness_mm' => ['value' => '1.2', 'unit' => 'mm'], 'width_mm' => ['value' => '120', 'unit' => 'mm'], 'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'],
         'pitch_mm' => ['value' => '320', 'unit' => 'mm'], 'parts_per_stroke' => ['value' => '1', 'unit' => 'pc/stroke'],
-        'head_tail_mm' => ['value' => '1500', 'unit' => 'mm'], 'setup_mm' => ['value' => '0', 'unit' => 'mm'],
+        'head_tail_mm' => ['value' => '1500', 'unit' => 'mm'], 'setup_mm' => ['value' => $setupMm, 'unit' => 'mm'],
     ]], $v['version'])->assertOk()->json('data');
     spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/submit")->assertOk();
     $w = spa($test)->postJson('/api/v1/planning/item-weights', ['itemId' => $f['item']['id'], 'effectiveFrom' => rtDay($t), 'netWeightKg' => 0.29])->assertCreated()->json('data');
@@ -109,4 +110,37 @@ it('balances coil mass without a conversion profile: UMV from weighed KG, GYV no
     // UMV = 48 − (98 × 0.29 + 6) = 13.58 kg (28.29 %), no pitch or nesting needed (ADR-0005)
     expect([$row['gyvStatus'], $row['umvKg'], $row['umvPct'], $row['umvStatus']])->toBe(['NOT_CALCULABLE', '13.58', '28.29', 'PROVISIONAL']);
     expect($row['varianceMissing'])->toContain('validated conversion profile of')->not->toContain('mass of');
+})->group('integration', 'production', 'recon');
+
+it('takes the setup allowance once per run, and the smallest yield of required materials (never their sum)', function () {
+    $f = prFixture($this, $this->t);
+    // setup 3,200 mm per run: 48 KG → (42,462.8 − 1,500 − 3,200) / 320 = 118 strokes on the run's first posting
+    viEngineering($this, $this->t, $f, setupMm: '3200');
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    prPost($this, $f, $run['id'], ['goodQty' => '100', 'ngReworkQty' => '0', 'ngRejectQty' => '0'])->assertCreated();
+    spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()->assertJsonPath('data.0.theoreticalQty', '118');
+    $calc = app(VarianceCalculator::class);
+    $prl = (string) $f['prl']['id'];
+    $coil = ['item' => $f['coil']['id'], 'qty' => '48'];
+    // a next posting of the same run (another shift) does not take the setup again: 128
+    expect(asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $calc->theoretical($db, $f['wo']['id'], $f['today'], [$coil], $run['id'])['t']))->toBe('128')
+        ->and(asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $calc->theoretical($db, $f['wo']['id'], $f['today'], [$coil])['t']))->toBe('118');
+
+    // a second required material with its own profile (pitch 640): 12 KG → 14 pieces; the piece needs both, so T = 14
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'SUP');
+    $kg = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("select id from uoms where code = 'KG'")->id);
+    $base = spa($this)->postJson('/api/v1/core/items', ['code' => 'COIL-B', 'name' => 'Base coil', 'itemType' => 'RAW', 'baseUomId' => $kg])->assertCreated()->json('data');
+    spa($this)->putJson('/api/v1/core/items/'.$base['id'].'/material-spec', ['grade' => 'SPCC', 'thicknessMm' => 1.2, 'widthMm' => 120, 'densityGCm3' => 7.85])->assertSuccessful();
+    $v = spa($this)->postJson('/api/v1/planning/conversion-profile-versions', ['itemId' => $f['item']['id'], 'inputItemId' => $base['id'], 'effectiveFrom' => $f['today']])->assertCreated()->json('data');
+    $v = patchWith($this, '/api/v1/planning/conversion-profile-versions/'.$v['id'], ['inputs' => [
+        'thickness_mm' => ['value' => '1.2', 'unit' => 'mm'], 'width_mm' => ['value' => '120', 'unit' => 'mm'], 'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'],
+        'pitch_mm' => ['value' => '640', 'unit' => 'mm'], 'parts_per_stroke' => ['value' => '1', 'unit' => 'pc/stroke'],
+        'head_tail_mm' => ['value' => '1500', 'unit' => 'mm'], 'setup_mm' => ['value' => '0', 'unit' => 'mm'],
+    ]], $v['version'])->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/submit")->assertOk();
+    rtSwitch($this, $this->t, 'QCS');
+    spa($this)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/validate")->assertOk();
+    $both = asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $calc->theoretical($db, $f['wo']['id'], $f['today'], [$coil, ['item' => $base['id'], 'qty' => '12']]));
+    expect($both['t'])->toBe('14')->and(array_column($both['materials'], 't', 'itemCode'))->toBe(['COIL-9' => '118', 'COIL-B' => '14']);
 })->group('integration', 'production', 'recon');
