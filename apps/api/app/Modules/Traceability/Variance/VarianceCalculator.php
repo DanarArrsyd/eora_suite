@@ -24,7 +24,7 @@ final class VarianceCalculator
      * they do not count; with no profile at all T is not calculable.
      *
      * @param  list<array{item: string, qty: string}>  $lines
-     * @return array{t: ?numeric-string, tRaw: ?numeric-string, ckg: ?numeric-string, formula: ?string, profileVersionId: ?string, materials: list<array<string, mixed>>, missing: list<string>}
+     * @return array{t: ?numeric-string, tRaw: ?numeric-string, formula: ?string, profileVersionId: ?string, materials: list<array<string, mixed>>, missing: list<string>}
      */
     public function theoretical(EoraPostgresConnection $db, string $workOrder, string $date, array $lines): array
     {
@@ -34,7 +34,6 @@ final class VarianceCalculator
         $sides = $wo->paired_item_id === null ? '1' : '2';
         $t = '0';
         $tRaw = '0';
-        $ckg = '0';
         $formula = null;
         $profileVersion = null;
         $materials = [];
@@ -42,19 +41,7 @@ final class VarianceCalculator
         $without = [];
         foreach ($lines as $line) {
             $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
-            // the version the WO froze at release (BR-PLN-01) first; the one in force on the production date only without it
-            $columns = "v.id, v.version_no, v.formula_code, (select jsonb_object_agg(e.key, e.value ->> 'value') from jsonb_each(v.inputs) e)::text as inputs";
-            $v = $db->selectOne(
-                "select {$columns} from work_order_materials m join conversion_profile_versions v on v.id = m.conversion_profile_version_id
-                  where m.work_order_id = ? and m.component_item_id = ? order by m.line_no limit 1",
-                [$workOrder, $line['item']],
-            ) ?? $db->selectOne(
-                "select {$columns} from conversion_profiles p join conversion_profile_versions v on v.profile_id = p.id
-                  where p.item_id = ? and p.input_item_id = ? and p.status = 'ACTIVE' and v.status = 'VALIDATED'
-                    and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
-                  order by v.effective_from desc limit 1",
-                [$wo->item_id, $line['item'], $date, $date],
-            );
+            $v = $this->profile($db, $workOrder, (string) $wo->item_id, $line['item'], $date);
             if ($v === null) {
                 $without[] = (string) $m->code;
 
@@ -69,7 +56,6 @@ final class VarianceCalculator
                     continue;
                 }
                 [$raw, $whole] = VarianceFormulas::coilT($qty, $cp);
-                $kg = $qty;
             } else {
                 if (bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
                     $missing[] = "{$m->code} in whole sheets";
@@ -77,14 +63,12 @@ final class VarianceCalculator
                     continue;
                 }
                 [$raw, $whole] = VarianceFormulas::sheetT($qty, $cp);
-                $kg = bcmul($qty, VarianceFormulas::sheetKg($cp), 6);
             }
             $t = bcadd($t, bcmul($whole, $sides, 0), 0);
             $tRaw = bcadd($tRaw, bcmul($raw, $sides, 6), 6);
-            $ckg = bcadd($ckg, $kg, 6);
             $formula ??= (string) $v->formula_code;
             $profileVersion ??= (string) $v->id;
-            $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'kg' => $kg, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
+            $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
                 'inputs' => $cp, 'sides' => (int) $sides];
         }
         if ($materials === [] && $missing === []) {
@@ -92,8 +76,81 @@ final class VarianceCalculator
         }
 
         return $missing === []
-            ? ['t' => $t, 'tRaw' => $tRaw, 'ckg' => $ckg, 'formula' => $formula, 'profileVersionId' => $profileVersion, 'materials' => $materials, 'missing' => []]
-            : ['t' => null, 'tRaw' => null, 'ckg' => null, 'formula' => null, 'profileVersionId' => null, 'materials' => $materials, 'missing' => $missing];
+            ? ['t' => $t, 'tRaw' => $tRaw, 'formula' => $formula, 'profileVersionId' => $profileVersion, 'materials' => $materials, 'missing' => []]
+            : ['t' => null, 'tRaw' => null, 'formula' => null, 'profileVersionId' => null, 'materials' => $materials, 'missing' => $missing];
+    }
+
+    /**
+     * Ckg of UMV (ADR-0005): the mass of every consumed line, independent of nesting / pitch theory. KG is its own mass; a
+     * sheet weighs through its profile's sheet size; any other unit through the item's validated net weight in force. A
+     * line whose mass cannot be found makes UMV not calculable — it is never left out of the balance.
+     *
+     * @param  list<array{item: string, qty: string}>  $lines
+     * @return array{kg: ?numeric-string, parts: list<array<string, mixed>>, missing: list<string>}
+     */
+    public function consumedKg(EoraPostgresConnection $db, string $workOrder, string $woItem, string $date, array $lines): array
+    {
+        $kg = '0';
+        $parts = [];
+        $missing = [];
+        foreach ($lines as $line) {
+            $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
+            $qty = self::n($line['qty']);
+            $basis = 'KG';
+            if ($m->uom === 'KG') {
+                $mass = $qty;
+            } else {
+                $v = $this->profile($db, $workOrder, $woItem, $line['item'], $date);
+                if ($v !== null && $v->formula_code === 'SHEET_V1') {
+                    $mass = bcmul($qty, VarianceFormulas::sheetKg(self::values((string) $v->inputs)), 6);
+                    $basis = 'sheet size';
+                } else {
+                    $w = $this->weight($db, $line['item'], $date);
+                    if ($w === null) {
+                        $missing[] = "mass of {$m->code} (no validated net weight per {$m->uom})";
+
+                        continue;
+                    }
+                    $mass = bcmul($qty, self::n($w->kg), 6);
+                    $basis = 'net weight v'.$w->version_no;
+                }
+            }
+            $kg = bcadd($kg, $mass, 6);
+            $parts[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'kg' => $mass, 'basis' => $basis];
+        }
+        if ($parts === [] && $missing === []) {
+            $missing[] = 'material consumed';
+        }
+
+        return ['kg' => $missing === [] ? $kg : null, 'parts' => $parts, 'missing' => $missing];
+    }
+
+    /** The conversion profile version of (WO item ← material): the one the WO froze at release (BR-PLN-01) first, else the one in force. */
+    private function profile(EoraPostgresConnection $db, string $workOrder, string $woItem, string $material, string $date): ?stdClass
+    {
+        $columns = "v.id, v.version_no, v.formula_code, (select jsonb_object_agg(e.key, e.value ->> 'value') from jsonb_each(v.inputs) e)::text as inputs";
+
+        return $db->selectOne(
+            "select {$columns} from work_order_materials m join conversion_profile_versions v on v.id = m.conversion_profile_version_id
+              where m.work_order_id = ? and m.component_item_id = ? order by m.line_no limit 1",
+            [$workOrder, $material],
+        ) ?? $db->selectOne(
+            "select {$columns} from conversion_profiles p join conversion_profile_versions v on v.profile_id = p.id
+              where p.item_id = ? and p.input_item_id = ? and p.status = 'ACTIVE' and v.status = 'VALIDATED'
+                and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
+              order by v.effective_from desc limit 1",
+            [$woItem, $material, $date, $date],
+        );
+    }
+
+    /** The validated net weight of an item in force on a date. */
+    private function weight(EoraPostgresConnection $db, string $item, string $date): ?stdClass
+    {
+        return $db->selectOne(
+            "select net_weight_kg::text as kg, version_no from item_weights where item_id = ? and status = 'VALIDATED'
+               and effective_from <= ?::date and (effective_to is null or effective_to >= ?::date) order by effective_from desc limit 1",
+            [$item, $date, $date],
+        );
     }
 
     /** Calculate and store the next version of a posting's result; returns its id. */
@@ -112,6 +169,7 @@ final class VarianceCalculator
             [$document],
         )));
         $theory = $this->theoretical($db, (string) $d->work_order_id, $day, $consumed);
+        $mass = $this->consumedKg($db, (string) $d->work_order_id, (string) $d->item_id, $day, $consumed);
         $outputs = $db->select(
             "select m.item_id, i.code, trim_scale(sum(m.qty_signed) filter (where m.movement_code = 'OUTPUT_GOOD'))::text as good,
                     trim_scale(sum(m.qty_signed))::text as total
@@ -130,11 +188,7 @@ final class VarianceCalculator
             $good = bcadd($good, self::n($o->good ?? '0'), 6);
             $w = $o->item_id === $d->item_id && $d->item_weight_id !== null
                 ? $db->selectOne('select net_weight_kg::text as kg, version_no from item_weights where id = ?', [$d->item_weight_id])
-                : $db->selectOne(
-                    "select net_weight_kg::text as kg, version_no from item_weights where item_id = ? and status = 'VALIDATED'
-                       and effective_from <= ?::date and (effective_to is null or effective_to >= ?::date) order by effective_from desc limit 1",
-                    [$o->item_id, $day, $day],
-                );
+                : $this->weight($db, (string) $o->item_id, $day);
             if ($w?->kg === null) {
                 $umvMissing[] = "net weight of {$o->code}";
             } else {
@@ -174,15 +228,15 @@ final class VarianceCalculator
                 [$r['e_raw'], $r['e'], $r['pvs'], $r['pvs_pct']] = VarianceFormulas::pvs($theory['t'], self::n($d->standard_yield), $good);
             }
         }
-        // Ckg comes from the same materials and profiles as T (sheets weigh through the profile's sheet size)
-        $umvMissing = array_values(array_unique([...$theory['missing'], ...$umvMissing]));
-        if ($umvMissing === [] && $theory['ckg'] !== null) {
-            [$r['umv'], $r['umv_pct']] = VarianceFormulas::umv($theory['ckg'], $piecesKg, $scrapKg);
+        // UMV stands on measured mass, not on nesting / pitch theory (ADR-0005): its own inputs only
+        $umvMissing = array_values(array_unique([...$mass['missing'], ...$umvMissing]));
+        if ($umvMissing === [] && $mass['kg'] !== null) {
+            [$r['umv'], $r['umv_pct']] = VarianceFormulas::umv($mass['kg'], $piecesKg, $scrapKg);
         } else {
             $missing['umv'] = $umvMissing;
         }
         $status = static fn (string $k) => isset($missing[$k]) ? 'NOT_CALCULABLE' : 'PROVISIONAL';
-        $inputs = ['productionDate' => $day, 'materials' => $theory['materials'], 'outputs' => $out, 'scrapKg' => $scrapKg, 'noScrap' => $noScrap,
+        $inputs = ['productionDate' => $day, 'materials' => $theory['materials'], 'consumedMass' => $mass['parts'], 'outputs' => $out, 'scrapKg' => $scrapKg, 'noScrap' => $noScrap,
             'standardYield' => $d->standard_yield, 'routingVersion' => $d->routing_version, 'piecesKg' => $piecesKg];
 
         return (string) $db->selectOne(
@@ -194,7 +248,7 @@ final class VarianceCalculator
                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) returning id',
             [$d->plant_id, $document, $d->work_order_id, $d->run_id, $document, $theory['formula'], $theory['profileVersionId'], json_encode($inputs, JSON_THROW_ON_ERROR),
                 $r['t_raw'], $r['t'], $accounted, $good, $r['gyv'], $r['gyv_pct'], $r['e_raw'], $r['e'], $r['pvs'], $r['pvs_pct'],
-                $theory['ckg'], $scrapKg, $r['umv'], $r['umv_pct'], $status('gyv'), $status('pvs'), $status('umv'),
+                $mass['kg'], $scrapKg, $r['umv'], $r['umv_pct'], $status('gyv'), $status('pvs'), $status('umv'),
                 json_encode((object) $missing, JSON_THROW_ON_ERROR), $overReportReason !== null, $overReportReason],
         )->id;
     }
