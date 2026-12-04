@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Traceability\Variance;
+
+use App\Platform\Database\EoraPostgresConnection;
+use LogicException;
+use stdClass;
+
+/**
+ * Theoretical output and variance indicators of a production posting (M5 step 8, doc 02, ADR-0005, D-144 B-5/B-8).
+ *
+ * Inputs come from the ledger and the versioned engineering data in force on the posting's production date: consumed C
+ * per material (consume legs), the conversion profile version VALIDATED for (WO item ← material), the standard yield of
+ * the WO's routing version, the net weight the WO snapshotted (else the one in force), outputs G / NR / NJ, scrap S in kg.
+ * Anything missing makes that indicator NOT_CALCULABLE with the missing inputs named — never a guess, and never a reason
+ * to refuse the posting. Results are PROVISIONAL here; FINAL arrives with the WO close (step 9, B-6).
+ */
+final class VarianceCalculator
+{
+    /**
+     * T of consumed materials for the WO item on a date. Lines without a profile are other components (e.g. weld nuts):
+     * they do not count; with no profile at all T is not calculable.
+     *
+     * @param  list<array{item: string, qty: string}>  $lines
+     * @return array{t: ?numeric-string, tRaw: ?numeric-string, ckg: ?numeric-string, formula: ?string, profileVersionId: ?string, materials: list<array<string, mixed>>, missing: list<string>}
+     */
+    public function theoretical(EoraPostgresConnection $db, string $workOrder, string $date, array $lines): array
+    {
+        $wo = $db->selectOne('select w.item_id, i.code from work_orders w join items i on i.id = w.item_id where w.id = ?', [$workOrder]);
+        $t = '0';
+        $tRaw = '0';
+        $ckg = '0';
+        $formula = null;
+        $profileVersion = null;
+        $materials = [];
+        $missing = [];
+        $without = [];
+        foreach ($lines as $line) {
+            $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
+            $v = $db->selectOne(
+                "select v.id, v.version_no, v.formula_code,
+                        (select jsonb_object_agg(e.key, e.value ->> 'value') from jsonb_each(v.inputs) e)::text as inputs from conversion_profiles p join conversion_profile_versions v on v.profile_id = p.id
+                  where p.item_id = ? and p.input_item_id = ? and p.status = 'ACTIVE' and v.status = 'VALIDATED'
+                    and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
+                  order by v.effective_from desc limit 1",
+                [$wo->item_id, $line['item'], $date, $date],
+            );
+            if ($v === null) {
+                $without[] = (string) $m->code;
+
+                continue;
+            }
+            $cp = self::values((string) $v->inputs);
+            $qty = self::n($line['qty']);
+            if ($v->formula_code === 'COIL_V1') {
+                if ($m->uom !== 'KG') {
+                    $missing[] = "{$m->code} in KG (it is counted in {$m->uom})";
+
+                    continue;
+                }
+                [$raw, $whole] = VarianceFormulas::coilT($qty, $cp);
+                $kg = $qty;
+            } else {
+                if (bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
+                    $missing[] = "{$m->code} in whole sheets";
+
+                    continue;
+                }
+                [$raw, $whole] = VarianceFormulas::sheetT($qty, $cp);
+                $kg = bcmul($qty, VarianceFormulas::sheetKg($cp), 6);
+            }
+            $t = bcadd($t, $whole, 0);
+            $tRaw = bcadd($tRaw, $raw, 6);
+            $ckg = bcadd($ckg, $kg, 6);
+            $formula ??= (string) $v->formula_code;
+            $profileVersion ??= (string) $v->id;
+            $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'kg' => $kg, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no, 'inputs' => $cp];
+        }
+        if ($materials === [] && $missing === []) {
+            $missing[] = $without === [] ? 'material consumed' : 'validated conversion profile of '.$wo->code.' from '.implode(', ', array_unique($without));
+        }
+
+        return $missing === []
+            ? ['t' => $t, 'tRaw' => $tRaw, 'ckg' => $ckg, 'formula' => $formula, 'profileVersionId' => $profileVersion, 'materials' => $materials, 'missing' => []]
+            : ['t' => null, 'tRaw' => null, 'ckg' => null, 'formula' => null, 'profileVersionId' => null, 'materials' => $materials, 'missing' => $missing];
+    }
+
+    /** Calculate and store the next version of a posting's result; returns its id. */
+    public function recordPosting(EoraPostgresConnection $db, string $document, bool $noScrap, ?string $overReportReason): string
+    {
+        $d = $db->selectOne(
+            'select d.id, d.plant_id, d.production_date::text as day, r.id as run_id, r.work_order_id, w.item_weight_id, w.item_id, rv.standard_yield, rv.version_no as routing_version
+               from inventory_documents d join production_runs r on r.id = d.source_id join work_orders w on w.id = r.work_order_id
+               left join routing_versions rv on rv.id = w.routing_version_id where d.id = ?',
+            [$document],
+        );
+        $day = (string) $d->day;
+        $consumed = array_values(array_map(static fn (stdClass $c) => ['item' => (string) $c->item_id, 'qty' => (string) $c->qty], $db->select(
+            "select m.item_id, trim_scale(sum(-m.qty_signed))::text as qty from inventory_movements m join locations l on l.id = m.location_id
+              where m.document_id = ? and m.movement_code = 'CONSUME' and m.qty_signed < 0 and l.location_type = 'MAT_AT_PROD' group by m.item_id order by m.item_id",
+            [$document],
+        )));
+        $theory = $this->theoretical($db, (string) $d->work_order_id, $day, $consumed);
+        $outputs = $db->select(
+            "select m.item_id, i.code, trim_scale(sum(m.qty_signed) filter (where m.movement_code = 'OUTPUT_GOOD'))::text as good,
+                    trim_scale(sum(m.qty_signed))::text as total
+               from inventory_movements m join items i on i.id = m.item_id join locations l on l.id = m.location_id
+              where m.document_id = ? and m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT') and m.qty_signed > 0
+                and l.location_type not like 'V\\_%' group by m.item_id, i.code order by i.code",
+            [$document],
+        );
+        $accounted = '0';
+        $good = '0';
+        $piecesKg = '0';
+        $umvMissing = [];
+        $out = [];
+        foreach ($outputs as $o) {
+            $accounted = bcadd($accounted, self::n($o->total), 6);
+            $good = bcadd($good, self::n($o->good ?? '0'), 6);
+            $w = $o->item_id === $d->item_id && $d->item_weight_id !== null
+                ? $db->selectOne('select net_weight_kg::text as kg, version_no from item_weights where id = ?', [$d->item_weight_id])
+                : $db->selectOne(
+                    "select net_weight_kg::text as kg, version_no from item_weights where item_id = ? and status = 'VALIDATED'
+                       and effective_from <= ?::date and (effective_to is null or effective_to >= ?::date) order by effective_from desc limit 1",
+                    [$o->item_id, $day, $day],
+                );
+            if ($w?->kg === null) {
+                $umvMissing[] = "net weight of {$o->code}";
+            } else {
+                $piecesKg = bcadd($piecesKg, bcmul(self::n($o->total), self::n($w->kg), 6), 6);
+            }
+            $out[] = ['itemCode' => $o->code, 'pieces' => $o->total, 'good' => $o->good ?? '0', 'netWeightKg' => $w?->kg, 'weightVersion' => $w?->version_no];
+        }
+        $scrap = $db->select(
+            "select u.code as uom, trim_scale(sum(m.qty_signed))::text as qty from inventory_movements m join uoms u on u.id = m.uom_id join locations l on l.id = m.location_id
+              where m.document_id = ? and m.movement_code = 'OUTPUT_SCRAP' and m.qty_signed > 0 and l.location_type = 'SCRAP_YARD' group by u.code",
+            [$document],
+        );
+        $scrapKg = '0';
+        foreach ($scrap as $s) {
+            if ($s->uom === 'KG') {
+                $scrapKg = bcadd($scrapKg, self::n($s->qty), 6);
+            } else {
+                $umvMissing[] = "scrap weighed in KG (posted in {$s->uom})";
+            }
+        }
+        if ($scrap === [] && ! $noScrap) {
+            $umvMissing[] = 'weighed scrap or "No scrap"';
+        }
+
+        $missing = [];
+        $r = ['t_raw' => null, 't' => null, 'gyv' => null, 'gyv_pct' => null, 'e_raw' => null, 'e' => null, 'pvs' => null, 'pvs_pct' => null, 'umv' => null, 'umv_pct' => null];
+        if ($theory['t'] === null) {
+            $missing['gyv'] = $theory['missing'];
+            $missing['pvs'] = $theory['missing'];
+        } else {
+            $r['t_raw'] = $theory['tRaw'];
+            $r['t'] = $theory['t'];
+            [$r['gyv'], $r['gyv_pct']] = VarianceFormulas::gyv($theory['t'], $accounted);
+            if ($d->standard_yield === null) {
+                $missing['pvs'] = ['standard yield of the routing'];
+            } else {
+                [$r['e_raw'], $r['e'], $r['pvs'], $r['pvs_pct']] = VarianceFormulas::pvs($theory['t'], self::n($d->standard_yield), $good);
+            }
+        }
+        // Ckg comes from the same materials and profiles as T (sheets weigh through the profile's sheet size)
+        $umvMissing = array_values(array_unique([...$theory['missing'], ...$umvMissing]));
+        if ($umvMissing === [] && $theory['ckg'] !== null) {
+            [$r['umv'], $r['umv_pct']] = VarianceFormulas::umv($theory['ckg'], $piecesKg, $scrapKg);
+        } else {
+            $missing['umv'] = $umvMissing;
+        }
+        $status = static fn (string $k) => isset($missing[$k]) ? 'NOT_CALCULABLE' : 'PROVISIONAL';
+        $inputs = ['productionDate' => $day, 'materials' => $theory['materials'], 'outputs' => $out, 'scrapKg' => $scrapKg, 'noScrap' => $noScrap,
+            'standardYield' => $d->standard_yield, 'routingVersion' => $d->routing_version, 'piecesKg' => $piecesKg];
+
+        return (string) $db->selectOne(
+            'insert into variance_results (tenant_id, plant_id, scope_type, document_id, work_order_id, run_id, version_no, formula_code, profile_version_id, inputs,
+                    t_raw, t, accounted, good, gyv, gyv_pct, e_raw, e, pvs, pvs_pct, ckg, scrap_kg, umv, umv_pct, gyv_status, pvs_status, umv_status, missing,
+                    over_reported, over_report_reason)
+             values ((select c.tenant from ctx_api.context() c), ?, \'POSTING\', ?, ?, ?,
+                     (select coalesce(max(version_no), 0) + 1 from variance_results where document_id = ?), ?, ?, ?::jsonb,
+                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) returning id',
+            [$d->plant_id, $document, $d->work_order_id, $d->run_id, $document, $theory['formula'], $theory['profileVersionId'], json_encode($inputs, JSON_THROW_ON_ERROR),
+                $r['t_raw'], $r['t'], $accounted, $good, $r['gyv'], $r['gyv_pct'], $r['e_raw'], $r['e'], $r['pvs'], $r['pvs_pct'],
+                $theory['ckg'], $scrapKg, $r['umv'], $r['umv_pct'], $status('gyv'), $status('pvs'), $status('umv'),
+                json_encode((object) $missing, JSON_THROW_ON_ERROR), $overReportReason !== null, $overReportReason],
+        )->id;
+    }
+
+    /** @return array<string, numeric-string> the profile input values as exact decimal text (jsonb ->> keeps the stored number) */
+    private static function values(string $json): array
+    {
+        $out = [];
+        foreach ((array) json_decode($json, true, 4, JSON_THROW_ON_ERROR) as $k => $v) {
+            if (is_string($v) && is_numeric($v)) {
+                $out[(string) $k] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return numeric-string a number read from the database */
+    private static function n(mixed $value): string
+    {
+        $text = is_scalar($value) ? (string) $value : '';
+        if (! is_numeric($text)) {
+            throw new LogicException('Expected a number from the ledger.');
+        }
+
+        return $text;
+    }
+}

@@ -49,7 +49,9 @@ final class ProductionPostingsQuery extends QueryDefinition
                                                join items oi on oi.tenant_id = l.tenant_id and oi.id = l.item_id
                                               where m.tenant_id = d.tenant_id and m.document_id = d.id
                                                 and m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT')) x) ol on true
-                 left join users up on up.id = d.posted_by";
+                 left join users up on up.id = d.posted_by
+                 left join lateral (select v.* from variance_results v where v.tenant_id = d.tenant_id and v.document_id = d.id
+                                     order by v.version_no desc limit 1) vr on true";
     }
 
     public function filterFrom(): string
@@ -106,6 +108,19 @@ final class ProductionPostingsQuery extends QueryDefinition
                                          and m.measurement_method = 'UNMEASURED_BY_DIFFERENCE')", Field::BOOLEAN),
             new Field('reconCaseCode', "(select c.case_no from recon_cases c where c.tenant_id = d.tenant_id and c.document_id = d.id
                                           and c.case_type = 'UNMEASURED_CONSUMPTION')"),
+            // M5 step 8 (doc 02, ADR-0005): the latest result of the posting; status NOT_CALCULABLE names what is missing
+            new Field('theoreticalQty', 'trim_scale(vr.t)::text'),
+            new Field('gyv', 'trim_scale(vr.gyv)::text'),
+            new Field('gyvPct', 'trim_scale(vr.gyv_pct)::text'),
+            new Field('gyvStatus', 'vr.gyv_status'),
+            new Field('pvs', 'trim_scale(vr.pvs)::text'),
+            new Field('pvsPct', 'trim_scale(vr.pvs_pct)::text'),
+            new Field('pvsStatus', 'vr.pvs_status'),
+            new Field('umvKg', 'trim_scale(round(vr.umv, 3))::text'),
+            new Field('umvPct', 'trim_scale(vr.umv_pct)::text'),
+            new Field('umvStatus', 'vr.umv_status'),
+            new Field('varianceMissing', "(select string_agg(distinct e.value #>> '{}', '; ') from jsonb_each(vr.missing) m cross join jsonb_array_elements(m.value) e)"),
+            new Field('overReported', 'coalesce(vr.over_reported, false)', Field::BOOLEAN),
             new Field('correctsCode', 'cd.doc_no'),
             new Field('note', 'd.note'),
             new Field('postedByName', 'up.display_name'),
@@ -138,6 +153,13 @@ final class ProductionPostingsQuery extends QueryDefinition
             new ExportColumn('Scrap', 'scrapSummary'),
             new ExportColumn('Output lot', 'outputLotNo'),
             new ExportColumn('Reconciliation case', 'reconCaseCode'),
+            new ExportColumn('Theoretical (T)', 'theoreticalQty', ExportColumn::DECIMAL),
+            new ExportColumn('GYV pcs', 'gyv', ExportColumn::DECIMAL),
+            new ExportColumn('GYV %', 'gyvPct', ExportColumn::DECIMAL),
+            new ExportColumn('PvS pcs', 'pvs', ExportColumn::DECIMAL),
+            new ExportColumn('UMV kg', 'umvKg', ExportColumn::DECIMAL),
+            new ExportColumn('UMV %', 'umvPct', ExportColumn::DECIMAL),
+            new ExportColumn('Not calculable because', 'varianceMissing'),
             new ExportColumn('Corrects', 'correctsCode'),
             new ExportColumn('Posted by', 'postedByName'),
         ];

@@ -29,7 +29,7 @@ Already decided, not asked again: formulas and finality (doc 02, ADR-0003, ADR-0
 ## 3. Plan after approval (doc 34 §1, one PR per step, CI + Codex clean, owner merges)
 
 7. `feat/m5-step7-by-difference` — B-1, case table + `UNMEASURED_CONSUMPTION`.
-8. `feat/m5-step8-indicators` — T per posting, BR-OUT-07 (B-2), `variance_results` versions, GYV/PvS/UMV, tolerance (B-3, B-4), "No scrap" (B-5).
-9. `feat/m5-step9-reconciliation` — engine at WO close + manual, case workflow (explain → approve, D-024 resolutions), WO card, Traceability → Reconciliation Cases, sheet 25 pcs scenario.
+8. `feat/m5-step8-indicators` — T per posting, BR-OUT-07 (B-2), `variance_results` versions, GYV/PvS/UMV, "No scrap" (B-5). Tolerance (B-3) and scale resolution (B-4) move to step 9, where FINAL values are evaluated against them.
+9. `feat/m5-step9-reconciliation` — tolerance (B-3) and scale resolution (B-4), engine at WO close + manual, case workflow (explain → approve, D-024 resolutions), WO card, Traceability → Reconciliation Cases, sheet 25 pcs scenario.
 10. `feat/m5-step10-control-tower` — read models + freshness (ADR-0016) for the M5-D8 screens; others keep "Mock data".
 11. `feat/m5-close` — `eora:demo:m5`, M5 e2e, `docs/uat/M5-UAT.md`, exit checklist; then M6 (staging online) needs its own milestone approval (O-008 hosting first).

@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Platform\Database\EoraPostgresConnection;
+use Illuminate\Database\QueryException;
+use Tests\Support\AccessFixtures;
+use Tests\Support\TenantFixtures;
+
+/*
+ * M5 step 8 (doc 42, D-144 B-2/B-5/B-8, doc 02, ADR-0005, BR-OUT-07): each production posting stores its theoretical
+ * output T and GYV / PvS / UMV (PROVISIONAL, or NOT_CALCULABLE naming what is missing); more pieces than T need a reason
+ * and open an OVER_REPORT case.
+ */
+
+beforeEach(function () {
+    $this->t = TenantFixtures::provision(2);
+    AccessFixtures::roles($this->t);
+});
+
+/** The doc 02 coil profile (SPCC 1.2 × 120, pitch 320, head + tail 1,500) and net weight 0.29 kg for the WO item, validated. */
+function viEngineering(object $test, array $t, array $f): void
+{
+    rtSwitch($test, $t, 'SUP');
+    spa($test)->putJson('/api/v1/core/items/'.$f['coil']['id'].'/material-spec', ['grade' => 'SPCC', 'thicknessMm' => 1.2, 'widthMm' => 120, 'densityGCm3' => 7.85])->assertSuccessful();
+    $v = spa($test)->postJson('/api/v1/planning/conversion-profile-versions', ['itemId' => $f['item']['id'], 'inputItemId' => $f['coil']['id'], 'effectiveFrom' => rtDay($t)])->assertCreated()->json('data');
+    $v = patchWith($test, '/api/v1/planning/conversion-profile-versions/'.$v['id'], ['inputs' => [
+        'thickness_mm' => ['value' => '1.2', 'unit' => 'mm'], 'width_mm' => ['value' => '120', 'unit' => 'mm'], 'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'],
+        'pitch_mm' => ['value' => '320', 'unit' => 'mm'], 'parts_per_stroke' => ['value' => '1', 'unit' => 'pc/stroke'],
+        'head_tail_mm' => ['value' => '1500', 'unit' => 'mm'], 'setup_mm' => ['value' => '0', 'unit' => 'mm'],
+    ]], $v['version'])->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/submit")->assertOk();
+    $w = spa($test)->postJson('/api/v1/planning/item-weights', ['itemId' => $f['item']['id'], 'effectiveFrom' => rtDay($t), 'netWeightKg' => 0.29])->assertCreated()->json('data');
+    spa($test)->postJson("/api/v1/planning/item-weights/{$w['id']}/actions/submit")->assertOk();
+    rtSwitch($test, $t, 'QCS');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/validate")->assertOk();
+    spa($test)->postJson("/api/v1/planning/item-weights/{$w['id']}/actions/validate")->assertOk();
+    signIn($test, $f['prl'], $t);
+}
+
+it('names what is missing when there is no conversion profile, no net weight and no scrap confirmation', function () {
+    $f = prFixture($this, $this->t);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    prPost($this, $f, $run['id'], ['scrap' => []])->assertCreated();
+    $row = spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()->json('data.0');
+    expect([$row['theoreticalQty'], $row['gyvStatus'], $row['pvsStatus'], $row['umvStatus'], $row['overReported']])
+        ->toBe([null, 'NOT_CALCULABLE', 'NOT_CALCULABLE', 'NOT_CALCULABLE', false]);
+    expect($row['varianceMissing'])->toContain('validated conversion profile of')->toContain('COIL-9')
+        ->toContain('net weight of')->toContain('weighed scrap or "No scrap"');
+})->group('integration', 'production', 'recon');
+
+it('stores T, GYV, PvS and UMV of a posting from the ledger and the engineering data in force', function () {
+    $f = prFixture($this, $this->t);
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    // 60 KG at the work center, 12 KG left: C = 48 KG → L = 42,462.8 mm → 128 strokes → T = 128
+    $posted = prPost($this, $f, $run['id'])->assertCreated()->json('data');
+    $row = spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()->json('data.0');
+    // GYV = 128 − (90 + 5 + 3) = 30 (23.44 %); E = floor(128 × 0.98) = 125, PvS = 90 − 125 = −35;
+    // UMV = 48 − (98 × 0.29 + 6) = 13.58 kg (28.29 %)
+    expect([$row['theoreticalQty'], $row['gyv'], $row['gyvPct'], $row['gyvStatus'], $row['pvs'], $row['pvsStatus'], $row['umvKg'], $row['umvPct'], $row['umvStatus']])
+        ->toBe(['128', '30', '23.44', 'PROVISIONAL', '-35', 'PROVISIONAL', '13.58', '28.29', 'PROVISIONAL']);
+    expect($row['varianceMissing'])->toBeNull();
+    $vr = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "select version_no, formula_code, inputs->'materials'->0->>'qty' as c, inputs->>'standardYield' as sy from variance_results where document_id = ?", [$posted['documentId']]));
+    expect([$vr->version_no, $vr->formula_code, $vr->c, $vr->sy])->toBe([1, 'COIL_V1', '48', '0.98000']);
+    // a result is never changed: a recalculation is a new version
+    expect(fn () => asApp($this->t, (string) $f['prl']['id'], fn (EoraPostgresConnection $db) => $db->update('update variance_results set gyv = 0 where document_id = ?', [$posted['documentId']])))
+        ->toThrow(QueryException::class);
+})->group('integration', 'production', 'recon');
+
+it('asks a reason for more pieces than T, then posts, marks the posting and opens an over-report case; "No scrap" makes UMV calculable', function () {
+    $f = prFixture($this, $this->t);
+    $year = substr($f['today'], 0, 4);
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    $body = ['goodQty' => '130', 'ngReworkQty' => '0', 'ngRejectQty' => '0', 'scrap' => [], 'noScrap' => true];
+    prPost($this, $f, $run['id'], $body, 'vi-post-0001')->assertStatus(422)
+        ->assertJsonPath('errors.overReportReason.0', '130 pcs reported, but the consumed material allows 128 pcs. Say why, or correct the quantities.');
+    prPost($this, $f, $run['id'], array_merge($body, ['scrap' => [['itemId' => $f['scrapItem'], 'qty' => '1', 'reasonCode' => 'SKELETON']], 'overReportReason' => 'Counter reset']), 'vi-post-0002')
+        ->assertStatus(422)->assertJsonValidationErrors(['noScrap']);
+    $posted = prPost($this, $f, $run['id'], $body + ['overReportReason' => 'Pieces from the previous coil end counted here'], 'vi-post-0003')->assertCreated()->json('data');
+
+    $row = spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()->json('data.0');
+    // GYV = 128 − 130 = −2; UMV = 48 − 130 × 0.29 − 0 = 10.3 kg
+    expect([$row['overReported'], $row['gyv'], $row['umvKg'], $row['umvStatus']])->toBe([true, '-2', '10.3', 'PROVISIONAL']);
+    spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=OVER_REPORT')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.code', "RC-P1-{$year}-0001")->assertJsonPath('data.0.documentId', $posted['documentId'])
+        ->assertJsonPath('data.0.summary', 'Reported 130 pcs, the consumed material allows 128 pcs (theoretical output). Reason: Pieces from the previous coil end counted here');
+})->group('integration', 'production', 'recon');
