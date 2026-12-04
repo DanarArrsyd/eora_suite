@@ -44,6 +44,16 @@ describe('Select', () => {
     expect(screen.getByRole('combobox', { name: 'Work order' }).textContent).toContain('WO-P1-2026-0007 · BRACKET FRONT');
   });
 
+  it('marks the field touched when a search result is chosen (onBlur, forms validate on touch)', async () => {
+    const user = userEvent.setup();
+    let blurs = 0;
+    render(<Select aria-label="Work order" value="" onValueChange={() => undefined} onBlur={() => (blurs += 1)} options={WOS} />);
+    await user.click(screen.getByRole('combobox', { name: 'Work order' }));
+    await user.type(screen.getByRole('combobox', { name: 'Search Work order' }), '0003');
+    await user.keyboard('{Enter}');
+    expect(blurs).toBe(1);
+  });
+
   it('keeps a short list as a plain list without a search box', async () => {
     const user = userEvent.setup();
     render(<Picker options={WOS.slice(0, 3)} />);
