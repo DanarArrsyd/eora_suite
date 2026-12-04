@@ -79,6 +79,8 @@ test('opening balance: inventory control enters several lines and sends them for
   await mockApi(page, '/query/core.locations?*', page1(PLACES));
   await mockApi(page, '/query/core.customers?*', page1([CUSTOMER]));
   await mockApi(page, '/query/inventory.opening_balance_lines?*', page1(LINES));
+  // before the production day starts it is still the previous day: the cut-over defaults to it
+  await mockApi(page, '/inventory/opening-balances/production-day?*', { status: 200, json: { data: { plantId: PLANT, productionDate: '2026-11-30' } } });
   const calls: { body: unknown; key: string | undefined }[] = [];
   await page.route('**/api/v1/inventory/opening-balances', (route) => {
     calls.push({ body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key'] });
@@ -129,6 +131,7 @@ test('opening balance: inventory control enters several lines and sends them for
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toMatchObject({
     plantId: PLANT,
+    effectiveDate: '2026-11-30',
     note: null,
     lines: [
       { itemId: FG.id, locationId: ID(11), qty: '480', ownerCustomerId: CUSTOMER.id, oldLotNo: 'TAG-77', oldLotDate: null },

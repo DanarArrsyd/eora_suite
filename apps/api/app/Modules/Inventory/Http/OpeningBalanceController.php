@@ -72,6 +72,19 @@ final class OpeningBalanceController
     }
 
     /**
+     * Today's production day at the plant (ADR-0012): the latest cut-over date an opening balance may have. Before the
+     * production day starts (e.g. 06:00) it is still the previous calendar day.
+     */
+    public function day(Request $request): JsonResponse
+    {
+        $data = $request->validate(['plantId' => ['required', 'uuid']]);
+        $db = $this->db();
+        $plant = $this->plant($db, $data['plantId'], 'inventory.opening.create');
+
+        return response()->json(['data' => ['plantId' => $plant, 'productionDate' => $this->openings->productionDay($db, $plant)]]);
+    }
+
+    /**
      * Approve a submitted opening balance (Idempotency-Key header required): the new lots are made and the stock posted
      * now, by the approver, never by its requester. 201 when posted, 200 when this key already posted it.
      */
