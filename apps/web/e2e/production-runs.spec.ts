@@ -117,6 +117,81 @@ test('production runs: the leader posts measured consumption, output and scrap o
   });
 });
 
+test('production runs: material not measured is consumed in full with a reason; the posting shows as provisional with its case', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', ME(PRL));
+  await mockApi(
+    page,
+    '/query/production.postings?*',
+    page1([
+      {
+        id: ID(60),
+        code: 'PRD-P1-2026-0002',
+        version: 1,
+        status: 'POSTED',
+        plantCode: 'P1',
+        runId: ID(1),
+        runCode: RUN.code,
+        workOrderCode: RUN.workOrderCode,
+        itemCode: RUN.itemCode,
+        uomCode: 'PCS',
+        workCenterCode: 'PRS-200',
+        productionDate: '2026-11-13',
+        shiftCode: null,
+        goodQty: '100',
+        ngReworkQty: '0',
+        ngRejectQty: '0',
+        scrapSummary: null,
+        outputLotNo: 'L2611-0002',
+        provisional: true,
+        reconCaseCode: 'RC-P1-2026-0001',
+        correctsCode: null,
+        postedByName: 'Production lead',
+        postedAt: '2026-11-13T08:00:00Z',
+      },
+    ]),
+  );
+  await mockApi(page, '/query/core.items?*', page1([]));
+  await page.route('**/api/v1/production/runs/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: RUN }) }),
+  );
+  await page.route('**/api/v1/production/postings', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: { documentId: ID(50), docNo: 'PRD-P1-2026-0003', productionDate: '2026-11-13', replayed: false, lotId: ID(51), lotNo: 'L2611-0003' },
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/production/runs?run=${ID(1)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'RUN-P1-2026-0001' })).toBeVisible();
+  await expect(page.getByText('Provisional · RC-P1-2026-0001')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add consumed material' }).click();
+  await choose(page, page.getByRole('combobox', { name: 'Material and lot 1' }), 'COIL-SPCC-12 · L2611-0001 · 335.500 KG here');
+  await choose(page, page.getByRole('combobox', { name: 'How measured 1' }), 'Not measured: all of it');
+  // all of the lot at the work center counts as used; nothing to type
+  await expect(page.getByRole('textbox', { name: 'Used (all) 1 (KG)' })).toHaveValue('335.5');
+  await expect(page.getByText('The posting stays provisional and opens a reconciliation case.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('900');
+  await page.getByRole('button', { name: 'Post production', exact: true }).click();
+  await expect(page.getByText('COIL-SPCC-12 L2611-0001: say why it was not measured.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Reason 1' }).fill('Scale broken this shift');
+  await axe(page);
+  await page.getByRole('button', { name: 'Post production', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await expect(page.getByText('PRD-P1-2026-0003 posted, output lot L2611-0003')).toBeVisible();
+  expect(writes[0]).toMatchObject({
+    consumptions: [{ itemId: ID(20), lotId: ID(30), method: 'UNMEASURED_BY_DIFFERENCE', evidence: 'Scale broken this shift' }],
+    goodQty: '900',
+  });
+  expect((writes[0] as { consumptions: Record<string, unknown>[] }).consumptions[0]).not.toHaveProperty('qty');
+});
+
 for (const paired of [false, true]) {
   test(`semi-finished production records ${paired ? 'separate paired lots' : 'the output lot'} at a selected materials location`, async ({ page }) => {
     const writes: unknown[] = [];

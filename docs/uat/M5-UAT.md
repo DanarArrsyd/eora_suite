@@ -222,3 +222,12 @@ Login sebagai INV di plant uji (SUP untuk import Excel).
 4. Terima coil lewat **RM Receipts**, lalu buat opening balance untuk coil itu lagi. Harapan: ditolak — "already has stock postings at this plant. Correct its stock with an adjustment."
 5. **Reversals**: reverse opening balance tadi, setujui sebagai orang lain. Harapan: stok kembali nol; opening balance untuk FG itu boleh diajukan lagi.
 6. Login SUP → **Master Data → Import → Opening balances**: file dengan satu baris salah (mis. FG ke rak RM). Harapan: semua ditolak dengan pesan per baris. Perbaiki lalu import lagi. Harapan: satu permintaan *Submitted* per plant atas nama SUP; SUP tidak bisa menyetujuinya sendiri.
+
+## Konsumsi tidak terukur — D-144 B-1 (M5 langkah 7)
+
+Login sebagai PRL di plant uji, WO released dengan coil di work center.
+
+1. **Production → Production Runs**: buka run, **Add consumed material** → pilih coil → *How measured* **Not measured: all of it**. Harapan: kolom *Used (all)* terisi qty coil di work center dan tidak bisa diketik; muncul peringatan *Not measured*.
+2. Kosongkan *Reason* lalu **Post production**. Harapan: ditolak "say why it was not measured". Isi alasan (mis. timbangan rusak), isi Good, post.
+3. Harapan: posting tercatat; di daftar posting ada badge **Provisional · RC-<plant>-<tahun>-0001**; sisa coil itu di work center jadi 0.
+4. Login INV → `GET /api/v1/query/recon.cases` (atau layar Reconciliation Cases saat langkah 9 jadi). Harapan: satu case *Unmeasured consumption*, status *Reconciliation required*, ringkasan menyebut coil, qty dan alasan. OPR tidak bisa membaca case.

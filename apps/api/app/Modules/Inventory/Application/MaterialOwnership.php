@@ -22,11 +22,13 @@ final class MaterialOwnership
             $there = (string) $db->selectOne("select coalesce(sum(qty_signed),0)::text as qty from inventory_movements
                 where wo_id=? and location_id=? and item_id=? and lot_id is not distinct from ?::uuid and stock_status='UNRESTRICTED'",
                 [$wo, $location, strtolower((string) $line['itemId']), $lot])->qty;
-            $qty = (string) $line['qty'];
+            // by difference (D-144 B-1) consumes all the work order has of the lot there
+            $byDifference = $line['method'] === 'UNMEASURED_BY_DIFFERENCE';
+            $qty = $byDifference ? '0' : (string) ($line['qty'] ?? '');
             if (! is_numeric($there) || ! is_numeric($qty)) {
                 throw new \LogicException('Consumption and ledger quantities must be numeric.');
             }
-            $used = str_ends_with((string) $line['method'], '_REMAINING') ? bcsub($there, $qty, 6) : $qty;
+            $used = $byDifference || str_ends_with((string) $line['method'], '_REMAINING') ? bcsub($there, $qty, 6) : $qty;
             if (bccomp($used, '0', 6) <= 0) {
                 continue;
             }

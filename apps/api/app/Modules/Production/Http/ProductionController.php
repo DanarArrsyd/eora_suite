@@ -13,6 +13,7 @@ use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Modules\Production\Queries\ProductionRunsQuery;
+use App\Modules\Traceability\Application\ReconCases;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Audit\AuditRecorder;
@@ -52,8 +53,10 @@ final class ProductionController
 
     private const string POST = 'production.posting.post';
 
-    /** ADR-0003 methods in M4 (D-111); by-difference arrives with its reconciliation case in M5. */
-    public const array METHODS = ['WEIGHED_REMAINING', 'COUNTED_REMAINING', 'WEIGHED_CONSUMED'];
+    /** ADR-0003 methods; by difference (D-144 B-1) consumes all the WO has of the lot there and opens a reconciliation case. */
+    public const array METHODS = ['WEIGHED_REMAINING', 'COUNTED_REMAINING', 'WEIGHED_CONSUMED', 'UNMEASURED_BY_DIFFERENCE'];
+
+    public const string BY_DIFFERENCE = 'UNMEASURED_BY_DIFFERENCE';
 
     /** BR-OUT-04 scrap reasons (D-111; tenant configuration later); OTHER needs a note. */
     public const array SCRAP_REASONS = ['SKELETON', 'SETUP', 'EDGE_TRIM', 'DEFECT', 'OTHER'];
@@ -66,6 +69,7 @@ final class ProductionController
         private readonly OutboxPublisher $outbox,
         private readonly InventoryPostingService $postings,
         private readonly LotNumbers $lots,
+        private readonly ReconCases $cases,
     ) {}
 
     /** Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing. */
@@ -170,7 +174,8 @@ final class ProductionController
             'consumptions.*.itemId' => ['required', 'uuid'],
             'consumptions.*.lotId' => ['nullable', 'uuid'],
             'consumptions.*.method' => ['required', Rule::in(ProductionController::METHODS)],
-            'consumptions.*.qty' => ['required', 'string', 'regex:'.ProductionController::MEASURED],
+            // by difference (D-144 B-1) takes no quantity: it consumes all the work order has of the lot there
+            'consumptions.*.qty' => ['nullable', 'required_unless:consumptions.*.method,UNMEASURED_BY_DIFFERENCE', 'prohibited_if:consumptions.*.method,UNMEASURED_BY_DIFFERENCE', 'string', 'regex:'.ProductionController::MEASURED],
             'consumptions.*.evidence' => ['required', 'string', 'min:1', 'max:200'],
             // a category may be zero (nothing of it made); something must be made overall (checked below)
             'goodQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
@@ -325,11 +330,17 @@ final class ProductionController
         }
         ksort($lines);
         $genealogy = [];
+        $unmeasured = false;
         foreach ($lines as $line) {
             $i = $line['i'];
             $mu = $db->selectOne('select i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']])
                 ?? throw ValidationException::withMessages(["consumptions.{$i}.itemId" => 'Unknown material.']);
-            $this->precision($line['qty'], $mu, "consumptions.{$i}.qty");
+            $byDifference = $line['method'] === self::BY_DIFFERENCE;
+            if (! $byDifference) {
+                $this->precision((string) $line['qty'], $mu, "consumptions.{$i}.qty");
+            } elseif (mb_strlen(trim((string) $line['evidence'])) < 3) {
+                throw ValidationException::withMessages(["consumptions.{$i}.evidence" => 'Say why the consumption was not measured.']);
+            }
             // held until the posting commits, so what the WO has there cannot change in between (BR-INV-05 order: by key)
             $db->select("select id from stock_balances where location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED' for update",
                 [$r->map_id, $line['item'], $line['lot']]);
@@ -338,8 +349,12 @@ final class ProductionController
                   where wo_id = ? and location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED'",
                 [$r->work_order_id, $r->map_id, $line['item'], $line['lot']],
             )->q);
-            $measured = self::num($line['qty']);
-            $used = $line['method'] === 'WEIGHED_CONSUMED' ? $measured : bcsub($there, $measured, 6);
+            $measured = $byDifference ? null : self::num((string) $line['qty']);
+            $used = match (true) {
+                $measured === null => $there,
+                $line['method'] === 'WEIGHED_CONSUMED' => $measured,
+                default => bcsub($there, $measured, 6),
+            };
             if (bccomp($used, '0', 6) <= 0) {
                 throw ValidationException::withMessages(["consumptions.{$i}.qty" => bccomp($there, '0', 6) <= 0
                     ? "{$r->wo_no} has none of this lot at the work center."
@@ -352,7 +367,8 @@ final class ProductionController
             }
             $evidence = trim((string) $line['evidence']);
             $legs[] = new PostingLeg('CONSUME', (string) $r->map_id, $line['item'], $line['lot'], 'UNRESTRICTED', '-'.$this->plain($used), woId: (string) $r->work_order_id,
-                measurementMethod: $line['method'], measuredQty: $this->plain($measured), measurementEvidence: $evidence);
+                measurementMethod: $line['method'], measuredQty: $measured === null ? null : $this->plain($measured), measurementEvidence: $evidence);
+            $unmeasured = $unmeasured || $byDifference;
             $legs[] = new PostingLeg('CONSUME', $consumed, $line['item'], $line['lot'], 'UNRESTRICTED', $this->plain($used));
             if ($line['lot'] !== null) {
                 foreach ($lots as $lot) {
@@ -381,8 +397,14 @@ final class ProductionController
             $legs[] = new PostingLeg('OUTPUT_SCRAP', (string) $scrapYard, (string) $item->id, $scrapLot, 'UNRESTRICTED', $s['qty'], reasonCode: $s['reasonCode'], reasonNote: $note);
         }
 
+        // D-144 B-1: a posting that consumed by difference opens its case before the ledger checks the posting at commit
+        $openCase = $unmeasured
+            ? function (string $document) use ($db, $plant, $r): void {
+                $this->cases->openUnmeasured($db, $plant, (string) $r->work_order_id, (string) $r->id, $document);
+            }
+        : null;
         $result = $this->postings->post($db, new PostingCommand('PRODUCTION_POSTING', $plant, $key, $legs, $genealogy, note: self::optionalText($data['note'] ?? null),
-            sourceType: 'production_run', sourceId: (string) $r->id, requestHash: $hash, correctsDocumentId: $corrects));
+            sourceType: 'production_run', sourceId: (string) $r->id, requestHash: $hash, correctsDocumentId: $corrects), $openCase);
         $this->outbox->publish($db, 'production.output_posted', 'inventory_document', $result->documentId,
             ['plantId' => $plant, 'runId' => $r->id, 'workOrderId' => $r->work_order_id, 'pendingQc' => $pendingQc]);
 

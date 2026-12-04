@@ -101,6 +101,11 @@ final class ProductionPostingsQuery extends QueryDefinition
                                           where m.tenant_id = d.tenant_id and m.document_id = d.id and m.movement_code = 'OUTPUT_SCRAP' and m.qty_signed > 0
                                           group by su.code) s)"),
             new Field('outputLotNo', 'ol.lot_no'),
+            // D-144 B-1: a posting that consumed by difference is provisional and has its reconciliation case
+            new Field('provisional', "exists (select 1 from inventory_movements m where m.tenant_id = d.tenant_id and m.document_id = d.id
+                                         and m.measurement_method = 'UNMEASURED_BY_DIFFERENCE')", Field::BOOLEAN),
+            new Field('reconCaseCode', "(select c.case_no from recon_cases c where c.tenant_id = d.tenant_id and c.document_id = d.id
+                                          and c.case_type = 'UNMEASURED_CONSUMPTION')"),
             new Field('correctsCode', 'cd.doc_no'),
             new Field('note', 'd.note'),
             new Field('postedByName', 'up.display_name'),
@@ -132,6 +137,7 @@ final class ProductionPostingsQuery extends QueryDefinition
             new ExportColumn('Unit', 'uomCode'),
             new ExportColumn('Scrap', 'scrapSummary'),
             new ExportColumn('Output lot', 'outputLotNo'),
+            new ExportColumn('Reconciliation case', 'reconCaseCode'),
             new ExportColumn('Corrects', 'correctsCode'),
             new ExportColumn('Posted by', 'postedByName'),
         ];

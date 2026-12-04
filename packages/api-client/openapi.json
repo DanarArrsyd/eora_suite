@@ -60206,11 +60206,16 @@
                                                     "enum": [
                                                         "WEIGHED_REMAINING",
                                                         "COUNTED_REMAINING",
-                                                        "WEIGHED_CONSUMED"
+                                                        "WEIGHED_CONSUMED",
+                                                        "UNMEASURED_BY_DIFFERENCE"
                                                     ]
                                                 },
                                                 "qty": {
-                                                    "type": "string",
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "by difference (D-144 B-1) takes no quantity: it consumes all the work order has of the lot there",
                                                     "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
                                                 },
                                                 "evidence": {
@@ -60222,7 +60227,6 @@
                                             "required": [
                                                 "itemId",
                                                 "method",
-                                                "qty",
                                                 "evidence"
                                             ]
                                         },
