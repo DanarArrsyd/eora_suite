@@ -113,7 +113,7 @@ erDiagram
 |---|---|---|
 | `recon_scopes` | tenant_id, id, scope_type (`RUN, WO, LOT`), scope_id, status | |
 | `variance_results` | tenant_id, id, scope_id, indicator (`GYV, PVS, UMV`), calc_version, status (`NOT_CALCULABLE, PROVISIONAL, FINAL`), value NUMERIC(20,6), value_pct, unit, inputs_snapshot JSONB (C, T unrounded, G, NR, NJ, O, S, D, CP/SY/NW versions), missing_inputs[], tolerance_applied, breach, calculated_at | append new version, never update value in place |
-| `recon_cases` | tenant_id, id, case_type (`VARIANCE_BREACH, UNMEASURED_CONSUMPTION, CUSTODY_DISCREPANCY, COUNT_VARIANCE`), scope_id, status (doc 16 §7), owner, due_date, cause_code, resolution_type | |
+| `recon_cases` | tenant_id, id, case_type (`VARIANCE_BREACH, UNMEASURED_CONSUMPTION, CUSTODY_DISCREPANCY, COUNT_VARIANCE`), scope_id, status (doc 16 §7), owner, due_date, cause_code, resolution_type | **Built M5 step 7 (migration 005700, D-144):** plant_id, case_no `RC-<plant>-<year>-NNNN`, case_type `UNMEASURED_CONSUMPTION` (others added with their steps), status (doc 16 §7 values, opened `REQUIRED`), work_order_id, run_id, document_id (one case per posting and type), summary; tenant RLS; SELECT/INSERT only until step 9 adds the workflow. |
 | `recon_case_evidence` | case_id, file_id, measurement refs | |
 
 ### Eventing / exchange

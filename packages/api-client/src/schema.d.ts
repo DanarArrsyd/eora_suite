@@ -30838,8 +30838,9 @@ export interface operations {
                         /** Format: uuid */
                         lotId?: string | null;
                         /** @enum {string} */
-                        method: "WEIGHED_REMAINING" | "COUNTED_REMAINING" | "WEIGHED_CONSUMED";
-                        qty: string;
+                        method: "WEIGHED_REMAINING" | "COUNTED_REMAINING" | "WEIGHED_CONSUMED" | "UNMEASURED_BY_DIFFERENCE";
+                        /** @description by difference (D-144 B-1) takes no quantity: it consumes all the work order has of the lot there */
+                        qty?: string | null;
                         evidence: string;
                     }[];
                     /** @description a category may be zero (nothing of it made); something must be made overall (checked below) */

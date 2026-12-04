@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -106,16 +107,21 @@ type PostingRow = {
   ngRejectQty: string;
   scrapSummary: string | null;
   outputLotNo: string | null;
+  /** D-144 B-1: consumed by difference; its reconciliation case. */
+  provisional: boolean;
+  reconCaseCode: string | null;
   correctsCode: string | null;
   postedByName: string | null;
   postedAt: string;
 };
 
-/** ADR-0003 methods in M4 (D-111). */
+/** ADR-0003 methods; by difference (D-144 B-1) consumes all of the lot here and opens a reconciliation case. */
+const BY_DIFFERENCE = 'UNMEASURED_BY_DIFFERENCE' as const;
 const METHODS = [
   { value: 'WEIGHED_REMAINING', label: 'Weighed what is left' },
   { value: 'COUNTED_REMAINING', label: 'Counted what is left' },
   { value: 'WEIGHED_CONSUMED', label: 'Weighed what was used' },
+  { value: BY_DIFFERENCE, label: 'Not measured: all of it' },
 ];
 /** BR-OUT-04 scrap reasons (D-111). */
 const SCRAP_REASONS = [
@@ -457,6 +463,10 @@ function RunPage({ id }: { id: string }) {
       if (seen.has(c.line)) return `${label}: enter each lot once.`;
       seen.add(c.line);
       if (!c.method) return `${label}: choose how it was measured.`;
+      if (c.method === BY_DIFFERENCE) {
+        if (c.evidence.trim().length < 3) return `${label}: say why it was not measured.`;
+        continue;
+      }
       if (!/^\d+(\.\d+)?$/.test(c.qty)) return `${label}: enter the measured quantity.`;
       const precision = unitPrecisionError(c.qty, m.uomCode, m.uomDecimals);
       if (precision) return `${label}: ${precision}`;
@@ -501,7 +511,9 @@ function RunPage({ id }: { id: string }) {
           runId: id,
           consumptions: consumptions.map((c) => {
             const m = lineOf(c.line)!;
-            return { itemId: m.itemId, lotId: m.lotId, method: c.method as 'WEIGHED_REMAINING', qty: c.qty, evidence: c.evidence.trim() };
+            return c.method === BY_DIFFERENCE
+              ? { itemId: m.itemId, lotId: m.lotId, method: BY_DIFFERENCE, evidence: c.evidence.trim() }
+              : { itemId: m.itemId, lotId: m.lotId, method: c.method as 'WEIGHED_REMAINING', qty: c.qty, evidence: c.evidence.trim() };
           }),
           goodQty: good || null,
           ...(needsDestination && semiFinishedLocationId ? { semiFinishedLocationId } : {}),
@@ -562,7 +574,16 @@ function RunPage({ id }: { id: string }) {
     { id: 'ngQty', header: 'NG', numeric: true, cell: (p) => `${Number(p.ngReworkQty) + Number(p.ngRejectQty)} ${p.uomCode}` },
     { id: 'scrapSummary', header: 'Scrap', numeric: true, cell: (p) => p.scrapSummary ?? '—' },
     { id: 'outputLotNo', header: 'Output lot', cell: (p) => p.outputLotNo ?? '—' },
-    { id: 'status', header: 'Status', cell: (p) => <DomainStatusBadge domain="document" status={p.status} /> },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (p) => (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <DomainStatusBadge domain="document" status={p.status} />
+          {p.provisional ? <Badge tone="warning">{`Provisional${p.reconCaseCode ? ` · ${p.reconCaseCode}` : ''}`}</Badge> : null}
+        </span>
+      ),
+    },
   ];
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: 'Work order', value: <span className="font-mono">{r.workOrderCode}</span> },
@@ -685,23 +706,26 @@ function RunPage({ id }: { id: string }) {
                         />
                       )}
                     </Field>
-                    <Field label={`${c.method === 'WEIGHED_CONSUMED' ? 'Used' : 'Left'} ${i + 1}${lineOf(c.line) ? ` (${lineOf(c.line)!.uomCode})` : ''}`}>
+                    <Field
+                      label={`${c.method === BY_DIFFERENCE ? 'Used (all)' : c.method === 'WEIGHED_CONSUMED' ? 'Used' : 'Left'} ${i + 1}${lineOf(c.line) ? ` (${lineOf(c.line)!.uomCode})` : ''}`}
+                    >
                       {(control) => (
                         <Input
                           {...control}
                           inputMode="decimal"
                           className="tabular-nums"
-                          value={c.qty}
+                          readOnly={c.method === BY_DIFFERENCE}
+                          value={c.method === BY_DIFFERENCE ? (lineOf(c.line)?.qty ?? '') : c.qty}
                           onChange={(e) => setConsumptions((all) => all.map((x, j) => (j === i ? { ...x, qty: e.target.value.trim() } : x)))}
                         />
                       )}
                     </Field>
-                    <Field label={`Evidence ${i + 1}`}>
+                    <Field label={`${c.method === BY_DIFFERENCE ? 'Reason' : 'Evidence'} ${i + 1}`}>
                       {(control) => (
                         <Input
                           {...control}
                           maxLength={200}
-                          placeholder="Scale ID, counter"
+                          placeholder={c.method === BY_DIFFERENCE ? 'Why it was not measured' : 'Scale ID, counter'}
                           value={c.evidence}
                           onChange={(e) => setConsumptions((all) => all.map((x, j) => (j === i ? { ...x, evidence: e.target.value } : x)))}
                         />
@@ -716,6 +740,11 @@ function RunPage({ id }: { id: string }) {
                     </Button>
                   </div>
                 ))}
+                {consumptions.some((c) => c.method === BY_DIFFERENCE) ? (
+                  <InlineAlert tone="warning" title="Not measured" className="mt-3">
+                    All of that lot at the work center counts as used. The posting stays provisional and opens a reconciliation case.
+                  </InlineAlert>
+                ) : null}
                 <Button
                   size="sm"
                   className="mt-3"
