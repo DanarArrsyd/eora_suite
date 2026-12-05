@@ -77,8 +77,9 @@ return new class extends Migration
                 END IF;
                 IF NEW.adjustment_document_id IS NOT NULL AND NOT EXISTS (
                      SELECT 1 FROM public.inventory_documents d WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.adjustment_document_id
-                        AND d.doc_type = 'STOCK_ADJUSTMENT' AND d.status = 'POSTED' AND d.plant_id = NEW.plant_id) THEN
-                  RAISE EXCEPTION 'a confirmed loss names a posted stock adjustment of the plant' USING ERRCODE = '23514';
+                        AND d.doc_type = 'STOCK_ADJUSTMENT' AND d.status = 'POSTED' AND d.plant_id = NEW.plant_id
+                        AND EXISTS (SELECT 1 FROM public.inventory_movements m WHERE m.document_id = d.id AND m.movement_code = 'ADJ_MINUS')) THEN
+                  RAISE EXCEPTION 'a confirmed loss names a posted minus stock adjustment of the plant' USING ERRCODE = '23514';
                 END IF;
               ELSIF OLD.status = 'EXPLAINED' AND NEW.status IN ('CLOSED', 'REQUIRED') THEN
                 IF NOT public.eora_actor_may('recon.case.approve', NEW.plant_id) OR a = OLD.explained_by THEN
@@ -94,6 +95,13 @@ return new class extends Migration
                 IF NEW.status = 'CLOSED' AND NEW.adjustment_document_id IS NOT NULL AND NOT EXISTS (
                      SELECT 1 FROM public.inventory_documents d WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.adjustment_document_id AND d.status = 'POSTED') THEN
                   RAISE EXCEPTION 'a confirmed loss closes only while its stock adjustment stands' USING ERRCODE = '23514';
+                END IF;
+                -- BR-REC-04: a variance or over-report closes on a FINAL work order result, or as an approved exception
+                IF NEW.status = 'CLOSED' AND NEW.case_type IN ('VARIANCE_BREACH', 'OVER_REPORT') AND NEW.resolution_type <> 'APPROVED_EXCEPTION'
+                   AND NOT EXISTS (SELECT 1 FROM (SELECT v.gyv_status, v.umv_status FROM public.variance_results v
+                                                   WHERE v.tenant_id = NEW.tenant_id AND v.work_order_id = NEW.work_order_id AND v.scope_type = 'WORK_ORDER'
+                                                   ORDER BY v.version_no DESC LIMIT 1) l WHERE 'FINAL' IN (l.gyv_status, l.umv_status)) THEN
+                  RAISE EXCEPTION 'a variance case closes on a final work order result, or as an approved exception' USING ERRCODE = '23514';
                 END IF;
                 IF NEW.status = 'REQUIRED' AND NEW.reject_reason IS NULL THEN
                   RAISE EXCEPTION 'a case sent back carries the reason' USING ERRCODE = '23514';

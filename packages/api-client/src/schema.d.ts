@@ -2931,7 +2931,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The POSTED stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss
+         * The POSTED minus (write-off) stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss
          *     (`recon.case.create`): a narrow lookup, not the adjustment list (Codex on #110)
          */
         get: operations["v1.traceability.recon-cases.adjustments"];

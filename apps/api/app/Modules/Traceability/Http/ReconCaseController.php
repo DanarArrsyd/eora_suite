@@ -69,9 +69,11 @@ final class ReconCaseController
         if ($data['resolutionType'] === 'ACTUAL_MATERIAL_LOSS_CONFIRMED') {
             $adjustment = isset($data['adjustmentDocumentId']) ? strtolower((string) $data['adjustmentDocumentId']) : null;
             if ($adjustment === null || $db->selectOne(
-                "select 1 as ok from inventory_documents where id = ? and doc_type = 'STOCK_ADJUSTMENT' and status = 'POSTED' and plant_id = ?",
+                "select 1 as ok from inventory_documents d where d.id = ? and d.doc_type = 'STOCK_ADJUSTMENT' and d.status = 'POSTED' and d.plant_id = ?
+                    and exists (select 1 from inventory_movements m where m.document_id = d.id and m.movement_code = 'ADJ_MINUS')",
                 [$adjustment, $c->plant_id]) === null) {
-                throw ValidationException::withMessages(['adjustmentDocumentId' => 'A confirmed loss names the posted stock adjustment of this plant that wrote it off.']);
+                // a write-off removes stock: an adjustment that added stock is no loss (Codex on #110)
+                throw ValidationException::withMessages(['adjustmentDocumentId' => 'A confirmed loss names the posted minus stock adjustment of this plant that wrote it off.']);
             }
         } elseif (isset($data['adjustmentDocumentId'])) {
             throw ValidationException::withMessages(['adjustmentDocumentId' => 'Only a confirmed material loss names a stock adjustment.']);
@@ -91,6 +93,12 @@ final class ReconCaseController
     {
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
+        // the work order is locked first, as by reconcile() and a reversal's reopen: the FINAL result read below cannot
+        // be superseded by a concurrent reversal before this decision commits (Codex on #110)
+        $wo = $db->selectOne('select work_order_id from recon_cases where id = ?', [$this->existing($db, 'recon_cases', $case)])->work_order_id;
+        if ($wo !== null) {
+            $db->selectOne('select id from work_orders where id = ? for update', [$wo]);
+        }
         $c = $this->case($db, $case, self::APPROVE, 'EXPLAINED', 'Only an explained case is decided.');
         $this->secondPerson($db, $c);
         // a confirmed loss closes only while its write-off stands: the adjustment is held until this commits (Codex on #110)
@@ -134,7 +142,7 @@ final class ReconCaseController
     }
 
     /**
-     * The POSTED stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss
+     * The POSTED minus (write-off) stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss
      * (`recon.case.create`): a narrow lookup, not the adjustment list (Codex on #110).
      */
     public function adjustments(string $case): JsonResponse
@@ -147,6 +155,7 @@ final class ReconCaseController
             "select d.id, d.doc_no, d.posted_at::text as posted_at, d.note,
                     (select string_agg(distinct i.code, ', ') from inventory_movements m join items i on i.id = m.item_id where m.document_id = d.id) as items
                from inventory_documents d where d.plant_id = ? and d.doc_type = 'STOCK_ADJUSTMENT' and d.status = 'POSTED'
+                and exists (select 1 from inventory_movements m where m.document_id = d.id and m.movement_code = 'ADJ_MINUS')
               order by d.posted_at desc limit 200",
             [$plant],
         );

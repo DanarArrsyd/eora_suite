@@ -85,10 +85,17 @@ it('runs the sheet 25 pcs scenario: a FINAL breach opens a case, explained, sent
     rtSwitch($this, $this->t, 'INV');
     $adj = adRequest($this, ['plant' => $f['plant'], 'coil' => $f['coil']['id'], 'lotId' => $f['lot'], 'rm1' => $f['rack']],
         ['stockStatus' => 'UNRESTRICTED', 'qty' => '1'], 'rc-adjust-0001')->assertCreated()->json('data.documentId');
+    // a stock increase is no write-off: neither offered nor accepted (Codex on #110)
+    $plus = adRequest($this, ['plant' => $f['plant'], 'coil' => $f['coil']['id'], 'lotId' => $f['lot'], 'rm1' => $f['rack']],
+        ['stockStatus' => 'UNRESTRICTED', 'qty' => '1', 'direction' => 'PLUS', 'reasonCode' => 'FOUND'], 'rc-adjust-plus-0001')->assertCreated()->json('data.documentId');
     rtSwitch($this, $this->t, 'CSA');
     adApprove($this, $adj, 'rc-adjust-approve-0001')->assertCreated();
+    adApprove($this, $plus, 'rc-adjust-approve-plus-0001')->assertCreated();
     signIn($this, $f['prl'], $this->t);
-    spa($this)->getJson("/api/v1/traceability/recon-cases/{$case['id']}/adjustments")->assertOk()->assertJsonPath('data.0.id', $adj);
+    spa($this)->getJson("/api/v1/traceability/recon-cases/{$case['id']}/adjustments")->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $adj);
+    $act('explain', ['resolutionType' => 'ACTUAL_MATERIAL_LOSS_CONFIRMED', 'explanation' => 'Two sheets were scratched', 'adjustmentDocumentId' => $plus], $back['version'])
+        ->assertStatus(422)->assertJsonValidationErrors(['adjustmentDocumentId']);
     $loss = $act('explain', ['resolutionType' => 'ACTUAL_MATERIAL_LOSS_CONFIRMED', 'explanation' => 'Two sheets were scratched', 'adjustmentDocumentId' => $adj], $back['version'])
         ->assertOk()->json('data');
     // the write-off is reversed before the decision: the loss cannot be closed on it (Codex on #110)

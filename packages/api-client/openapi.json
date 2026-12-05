@@ -64593,7 +64593,7 @@
         "/traceability/recon-cases/{case}/adjustments": {
             "get": {
                 "operationId": "v1.traceability.recon-cases.adjustments",
-                "summary": "The POSTED stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss\n(`recon.case.create`): a narrow lookup, not the adjustment list (Codex on #110)",
+                "summary": "The POSTED minus (write-off) stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss\n(`recon.case.create`): a narrow lookup, not the adjustment list (Codex on #110)",
                 "tags": [
                     "ReconCase"
                 ],
