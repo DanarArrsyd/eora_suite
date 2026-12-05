@@ -73,6 +73,7 @@ use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Production\Queries\SpkQuery;
 use App\Modules\Quality\Queries\DispositionsQuery;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
+use App\Modules\Traceability\Queries\WorkOrderResultsQuery;
 use App\Modules\Warehouse\Queries\FgReceiptsQuery;
 use App\Platform\Export\ExportJobsQuery;
 use App\Platform\Import\ImportJobsQuery;
@@ -163,6 +164,7 @@ return [
         'production.spk' => SpkQuery::class,
         'production.postings' => ProductionPostingsQuery::class,
         'recon.cases' => ReconCasesQuery::class,
+        'recon.wo_results' => WorkOrderResultsQuery::class,
         'quality.dispositions' => DispositionsQuery::class,
         'warehouse.fg_receipts' => FgReceiptsQuery::class,
         'delivery.schedule_lines' => OpenDemandQuery::class,

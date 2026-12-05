@@ -2923,6 +2923,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/traceability/work-orders/{order}/actions/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile a work order now (201): a new version of its result, held against the tolerance when FINAL */
+        post: operations["v1.traceability.work-orders.reconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/traceability/recon-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tenant's reconciliation settings; the defaults when none are kept yet (version 0) */
+        get: operations["v1.traceability.recon-settings.show"];
+        /** Keep the settings (If-Match: the version read; 0 before the first save). Empty pair = strict default */
+        put: operations["v1.traceability.recon-settings.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/work-centers": {
         parameters: {
             query?: never;
@@ -3875,7 +3910,24 @@ export interface components {
             permissions: string[];
         };
     };
-    responses: never;
+    responses: {
+        /** @description Validation error */
+        ValidationException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Errors overview. */
+                    message: string;
+                    /** @description A detailed description of each field that failed validation. */
+                    errors: {
+                        [key: string]: string[];
+                    };
+                };
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -29723,6 +29775,11 @@ export interface operations {
                     productionLeadTimeDays?: number | null;
                     purchaseLeadTimeDays?: number | null;
                     safetyStock?: string | null;
+                    /** @description D-144 B-3 / D-145 C-4: tolerance of this item (abs AND %); empty pair = the tenant default */
+                    gyvTolAbsPcs?: number | null;
+                    gyvTolPct?: string | null;
+                    umvTolAbsKg?: string | null;
+                    umvTolPct?: string | null;
                 };
             };
         };
@@ -29893,6 +29950,10 @@ export interface operations {
                     productionLeadTimeDays?: number | null;
                     purchaseLeadTimeDays?: number | null;
                     safetyStock?: string | null;
+                    gyvTolAbsPcs?: number | null;
+                    gyvTolPct?: string | null;
+                    umvTolAbsKg?: string | null;
+                    umvTolPct?: string | null;
                 };
             };
         };
@@ -32648,6 +32709,98 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    "v1.traceability.work-orders.reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "v1.traceability.recon-settings.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            gyvAbsPcs: string | null;
+                            gyvPct: string | null;
+                            umvAbsKg: string | null;
+                            umvPct: string | null;
+                            scaleResolutionKg: string | "0.1";
+                            version: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "v1.traceability.recon-settings.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    gyvAbsPcs?: number | null;
+                    gyvPct?: string | null;
+                    umvAbsKg?: string | null;
+                    umvPct?: string | null;
+                    scaleResolutionKg: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            gyvAbsPcs: string | null;
+                            gyvPct: string | null;
+                            umvAbsKg: string | null;
+                            umvPct: string | null;
+                            scaleResolutionKg: string | "0.1";
+                            version: number;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
         };
     };
     "v1.core.work-centers.store": {

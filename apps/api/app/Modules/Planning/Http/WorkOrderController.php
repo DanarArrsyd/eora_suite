@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Http;
 
 use App\Modules\Planning\Queries\WorkOrdersQuery;
+use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Approvals\Approvals;
@@ -65,6 +66,7 @@ final class WorkOrderController
         private readonly QueryRunner $rows,
         private readonly BusinessCalendar $calendar,
         private readonly OutboxPublisher $outbox,
+        private readonly WorkOrderReconciler $reconciler,
     ) {}
 
     /** A new DRAFT WO; its number `WO-<plant>-<year>-NNNN` is taken now and never reused (D-049). */
@@ -354,6 +356,8 @@ final class WorkOrderController
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not closable', "{$wo->wo_no}: {$why}");
         }
         $this->transition($db, $wo, $expected, "status = 'CLOSED', closed_by = ?, closed_at = now()", [$this->actor($db)], 'work_order.closed');
+        // M5-D7, D-145 C-5: the close reconciles the work order (FINAL when everything is measured and released)
+        $this->reconciler->reconcile($db, (string) $wo->id);
         $this->outbox->publish($db, 'wo.closed', 'work_order', (string) $wo->id, ['plantId' => $wo->plant_id]);
 
         return $this->respondOrder($db, (string) $wo->id);

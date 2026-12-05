@@ -9,6 +9,7 @@ import type { Option } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState } from '@eora/ui';
 import { MasterEditor } from '@/modules/master/editor';
+import { ReconciliationCard } from '@/modules/ppic/reconciliation-card';
 import { useFormParam } from '@/modules/master/form-url';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
@@ -564,6 +565,12 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           </CardContent>
         </Card>
       </div>
+
+      {['IN_PROGRESS', 'ON_HOLD', 'PRODUCTION_COMPLETE', 'CLOSED'].includes(o.status) ? (
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-lg:grid-cols-1">
+          <ReconciliationCard workOrderId={o.id} uomCode={o.uomCode} />
+        </div>
+      ) : null}
 
       {closable && (canPost || canAskException || canDecideException) ? (
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-lg:grid-cols-1">

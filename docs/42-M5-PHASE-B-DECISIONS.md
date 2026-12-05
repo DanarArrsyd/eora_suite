@@ -33,3 +33,19 @@ Already decided, not asked again: formulas and finality (doc 02, ADR-0003, ADR-0
 9. `feat/m5-step9-reconciliation` — tolerance (B-3) and scale resolution (B-4), engine at WO close + manual, case workflow (explain → approve, D-024 resolutions), WO card, Traceability → Reconciliation Cases, sheet 25 pcs scenario.
 10. `feat/m5-step10-control-tower` — read models + freshness (ADR-0016) for the M5-D8 screens; others keep "Mock data".
 11. `feat/m5-close` — `eora:demo:m5`, M5 e2e, `docs/uat/M5-UAT.md`, exit checklist; then M6 (staging online) needs its own milestone approval (O-008 hosting first).
+
+## 4. Step 9 — rules (APPROVED, 2026-12-05, D-145: "Approve, pakai usulan")
+
+Audit (main `16be29f`): WO close with blockers (D-063) and close exceptions exist; cases open as `REQUIRED` (steps 7–8); indicators per posting are PROVISIONAL. Missing: WO-level result and FINAL, tolerance and scale settings, the case workflow, a cases screen, a WO card. No file-attachment service exists yet; moving leftover material to another WO's allocation (D-063 option 2) has no document yet (MAT_TRANSFER is location to location).
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| C-1 | Case workflow in M5 (doc 16 §7 has 6 states) | **Three steps: Required → Explained (PRL/PPC: cause, resolution type, evidence text) → Closed (INV/CSA approve, never the explainer) or back to Required (reject with reason). Reopen = a new case.** The doc 16 states stay the target for M7. | Same maker-checker as M5-D9 with fewer clicks; the full chain needs owners and due dates not decided. |
+| C-2 | Evidence | **Text in M5** (measurements, scale id, note, document numbers); file attachments with the attachment service (M7). | No upload service exists; building one is its own scope (security, storage, AV). |
+| C-3 | Resolution `ACTUAL_MATERIAL_LOSS_CONFIRMED` | **Names a POSTED stock adjustment (its number) made through the existing two-person adjustment; the case does not post stock itself.** `PHYSICAL_DISCREPANCY_CONFIRMED` → M7 (stock count). | D-024 needs an adjustment; reuse the approved flow instead of a second one. |
+| C-4 | Where tolerance and scale live (B-3, B-4) | **Tenant default (GYV abs pcs + %, UMV abs kg + %) and scale resolution on a small *Reconciliation settings* page (Master Data, CSA); per item on Planning Parameters (PPC).** | Matches who maintains each today. |
+| C-5 | WO-level result | **At WO close: one result per WO summing its postings (T, pieces, Ckg, scrap); FINAL when no output is Pending QC and no posting consumed by difference (else PROVISIONAL with the reason); breach on FINAL opens `VARIANCE_BREACH`. PPC/INV can recalculate a WO on demand (new version).** | B-6, ADR-0005 finality, M5-D7. |
+| C-6 | Unmeasured / over-report cases | **Closed by the same workflow; an unmeasured case closes only as an approved exception ("measurement impossible", BR-REC-04).** | BR-REC-04. |
+| C-7 | Leftover material to another WO (D-063 option 2) | **Not in step 9: return or close exception cover close today; WO-to-WO reallocation becomes its own small item after M5.** | Keeps step 9 to reconciliation; no blocker for kmi. |
+
+Proposed split: **9a** tolerance + scale + WO result + FINAL + `VARIANCE_BREACH` (API, WO card); **9b** case workflow + Traceability → Reconciliation Cases screen + sheet 25 pcs scenario. One PR each.

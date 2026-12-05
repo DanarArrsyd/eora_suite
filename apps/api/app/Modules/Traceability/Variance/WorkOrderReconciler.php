@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Traceability\Variance;
+
+use App\Modules\Traceability\Application\ReconCases;
+use App\Platform\Database\EoraPostgresConnection;
+use LogicException;
+
+/**
+ * Reconciliation of a work order (M5 step 9a, doc 02 engine, ADR-0005, D-144 B-3/B-4/B-6, D-145 C-4/C-5, BR-REC-01/03).
+ *
+ * Sums the latest result of each POSTED production posting of the WO (T, pieces, good, UMV) into a new append-only
+ * `variance_results` version of scope WORK_ORDER. FINAL when the WO is closed, none of its output is Pending QC and
+ * nothing was consumed by difference; otherwise PROVISIONAL with the reasons. A FINAL indicator is held against the
+ * tolerance — per item and plant, else the tenant default, else the strict default (D-061, D-075): GYV |v| ≥ 1 pc,
+ * UMV |v| above the measurement floor (scale resolution × number of weighings) — and a breach opens one
+ * VARIANCE_BREACH case per work order while it is not closed.
+ */
+final class WorkOrderReconciler
+{
+    public function __construct(private readonly ReconCases $cases) {}
+
+    /** Write the next WO result; returns its id. */
+    public function reconcile(EoraPostgresConnection $db, string $workOrder): string
+    {
+        $wo = $db->selectOne(
+            'select w.id, w.plant_id, w.status, w.item_id, w.wo_no, rv.standard_yield from work_orders w
+               left join routing_versions rv on rv.id = w.routing_version_id where w.id = ?',
+            [$workOrder],
+        ) ?? throw new LogicException('Unknown work order.');
+        $postings = $db->select(
+            "select distinct on (v.document_id) v.*, v.missing::text as missing_text, v.inputs->>'piecesKg' as pieces_kg
+               from variance_results v join inventory_documents d on d.id = v.document_id
+              where v.work_order_id = ? and v.scope_type = 'POSTING' and d.status = 'POSTED'
+              order by v.document_id, v.version_no desc",
+            [$workOrder],
+        );
+
+        $missing = ['gyv' => [], 'pvs' => [], 'umv' => []];
+        $sum = ['t' => '0', 'tRaw' => '0', 'accounted' => '0', 'good' => '0', 'umv' => '0', 'ckg' => '0', 'scrap' => '0'];
+        $formula = null;
+        foreach ($postings as $p) {
+            foreach ((array) json_decode((string) $p->missing_text, true, 8, JSON_THROW_ON_ERROR) as $k => $list) {
+                $missing[(string) $k] = [...($missing[(string) $k] ?? []), ...(array) $list];
+            }
+            $sum['accounted'] = bcadd($sum['accounted'], self::n($p->accounted), 6);
+            $sum['good'] = bcadd($sum['good'], self::n($p->good), 6);
+            if ($p->t !== null) {
+                $sum['t'] = bcadd($sum['t'], self::n($p->t), 0);
+                $sum['tRaw'] = bcadd($sum['tRaw'], self::n($p->t_raw), 6);
+                $formula ??= (string) $p->formula_code;
+            }
+            if ($p->umv !== null) {
+                $sum['umv'] = bcadd($sum['umv'], self::n($p->umv), 6);
+                $sum['ckg'] = bcadd($sum['ckg'], self::n($p->ckg), 6);
+                $sum['scrap'] = bcadd($sum['scrap'], self::n($p->scrap_kg), 6);
+            }
+        }
+        if ($postings === []) {
+            $missing = ['gyv' => ['production posted'], 'pvs' => ['production posted'], 'umv' => ['production posted']];
+        }
+        $missing = array_filter(array_map(static fn (array $l) => array_values(array_unique($l)), $missing));
+        if (isset($missing['gyv']) && ! isset($missing['pvs'])) {
+            $missing['pvs'] = $missing['gyv'];
+        }
+        if (! isset($missing['gyv']) && $wo->standard_yield === null) {
+            $missing['pvs'] = ['standard yield of the routing'];
+        }
+
+        // finality (B-6, ADR-0005): closed, nothing Pending QC, everything measured
+        $notFinal = [];
+        if ($wo->status !== 'CLOSED') {
+            $notFinal[] = 'work order not closed';
+        }
+        $pendingQc = (string) $db->selectOne(
+            "select coalesce(trim_scale(sum(b.qty)), 0)::text as q from stock_balances b
+              where b.stock_status = 'PENDING_QC' and b.qty > 0 and b.lot_id in (
+                select m.lot_id from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
+                 where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is not null)",
+            [$workOrder],
+        )->q;
+        if (bccomp(self::n($pendingQc), '0', 6) > 0) {
+            $notFinal[] = "{$pendingQc} pcs still Pending QC";
+        }
+        $byDifference = $db->selectOne(
+            "select string_agg(distinct c.case_no, ', ') as cases from inventory_movements m join inventory_documents d on d.id = m.document_id
+               join production_runs r on r.id = d.source_id left join recon_cases c on c.document_id = d.id and c.case_type = 'UNMEASURED_CONSUMPTION'
+              where r.work_order_id = ? and d.status = 'POSTED' and m.measurement_method = 'UNMEASURED_BY_DIFFERENCE'",
+            [$workOrder],
+        )->cases;
+        if ($byDifference !== null) {
+            $notFinal[] = "consumption by difference ({$byDifference})";
+        }
+        $final = $notFinal === [];
+
+        $r = ['t' => null, 'tRaw' => null, 'gyv' => null, 'gyvPct' => null, 'eRaw' => null, 'e' => null, 'pvs' => null, 'pvsPct' => null, 'umv' => null, 'umvPct' => null];
+        if (! isset($missing['gyv'])) {
+            $r['t'] = $sum['t'];
+            $r['tRaw'] = $sum['tRaw'];
+            [$r['gyv'], $r['gyvPct']] = VarianceFormulas::gyv($sum['t'], $sum['accounted']);
+            if (! isset($missing['pvs'])) {
+                [$r['eRaw'], $r['e'], $r['pvs'], $r['pvsPct']] = VarianceFormulas::pvs($sum['t'], self::n($wo->standard_yield), $sum['good']);
+            }
+        }
+        if (! isset($missing['umv'])) {
+            $r['umv'] = $sum['umv'];
+            $r['umvPct'] = VarianceFormulas::pct($sum['umv'], $sum['ckg']);
+        }
+        $status = static fn (string $k) => isset($missing[$k]) ? 'NOT_CALCULABLE' : ($final ? 'FINAL' : 'PROVISIONAL');
+
+        // tolerance (B-3, B-4): per item and plant, else tenant default, else strict; the UMV floor never goes below the scales
+        $item = $db->selectOne('select gyv_tol_abs_pcs::text as ga, gyv_tol_pct::text as gp, umv_tol_abs_kg::text as ua, umv_tol_pct::text as up
+                                  from item_plan_parameters where plant_id = ? and item_id = ?', [$wo->plant_id, $wo->item_id]);
+        $tenant = $db->selectOne('select gyv_abs_pcs::text as ga, gyv_pct::text as gp, umv_abs_kg::text as ua, umv_pct::text as up, scale_resolution_kg::text as scale
+                                    from recon_settings');
+        $gyvTol = $item?->ga !== null ? ['abs' => $item->ga, 'pct' => $item->gp, 'from' => 'item'] : ($tenant?->ga !== null ? ['abs' => $tenant->ga, 'pct' => $tenant->gp, 'from' => 'tenant'] : null);
+        $umvTol = $item?->ua !== null ? ['abs' => $item->ua, 'pct' => $item->up, 'from' => 'item'] : ($tenant?->ua !== null ? ['abs' => $tenant->ua, 'pct' => $tenant->up, 'from' => 'tenant'] : null);
+        $scale = self::n($tenant->scale ?? '0.1');
+        $weighings = (int) $db->selectOne(
+            "select count(*) as n from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
+               join locations l on l.id = m.location_id
+              where r.work_order_id = ? and d.status = 'POSTED' and m.qty_signed < 0 and l.location_type = 'MAT_AT_PROD'
+                and m.measurement_method in ('WEIGHED_REMAINING', 'WEIGHED_CONSUMED')",
+            [$workOrder],
+        )->n + (int) $db->selectOne(
+            "select count(*) as n from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
+               join locations l on l.id = m.location_id
+              where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_SCRAP' and m.qty_signed > 0 and l.location_type = 'SCRAP_YARD'",
+            [$workOrder],
+        )->n;
+        $floor = bcmul($scale, (string) $weighings, 6);
+        $gyvBreach = $status('gyv') === 'FINAL' && $r['gyv'] !== null ? self::breach($r['gyv'], $r['gyvPct'], $gyvTol, '0', true) : null;
+        $umvBreach = $status('umv') === 'FINAL' && $r['umv'] !== null ? self::breach($r['umv'], $r['umvPct'], $umvTol, $floor, false) : null;
+
+        $inputs = ['postings' => count($postings), 'accounted' => $sum['accounted'], 'good' => $sum['good'], 'ckg' => $sum['ckg'], 'scrapKg' => $sum['scrap'],
+            'standardYield' => $wo->standard_yield, 'notFinalBecause' => $notFinal, 'gyvTolerance' => $gyvTol, 'umvTolerance' => $umvTol,
+            'scaleResolutionKg' => $scale, 'weighings' => $weighings, 'umvFloorKg' => $floor];
+        $id = (string) $db->selectOne(
+            "insert into variance_results (tenant_id, plant_id, scope_type, work_order_id, version_no, formula_code, inputs, t_raw, t, accounted, good,
+                    gyv, gyv_pct, e_raw, e, pvs, pvs_pct, ckg, scrap_kg, umv, umv_pct, gyv_status, pvs_status, umv_status, missing, gyv_breach, umv_breach)
+             values ((select c.tenant from ctx_api.context() c), ?, 'WORK_ORDER', ?,
+                     (select coalesce(max(version_no), 0) + 1 from variance_results where work_order_id = ? and scope_type = 'WORK_ORDER'), ?, ?::jsonb,
+                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) returning id",
+            [$wo->plant_id, $workOrder, $workOrder, $r['t'] === null ? null : $formula, json_encode($inputs, JSON_THROW_ON_ERROR),
+                $r['tRaw'], $r['t'], $sum['accounted'], $sum['good'], $r['gyv'], $r['gyvPct'], $r['eRaw'], $r['e'], $r['pvs'], $r['pvsPct'],
+                $r['umv'] === null ? null : $sum['ckg'], $r['umv'] === null ? null : $sum['scrap'], $r['umv'], $r['umvPct'],
+                $status('gyv'), $status('pvs'), $status('umv'), json_encode((object) $missing, JSON_THROW_ON_ERROR), $gyvBreach, $umvBreach],
+        )->id;
+
+        if (($gyvBreach || $umvBreach) && $db->selectOne(
+            "select 1 as ok from recon_cases where work_order_id = ? and case_type = 'VARIANCE_BREACH' and status <> 'CLOSED'", [$workOrder]) === null) {
+            $parts = [];
+            if ($gyvBreach) {
+                $parts[] = "GYV {$r['gyv']} pcs".($r['gyvPct'] === null ? '' : " ({$r['gyvPct']} %)").' beyond '.self::describe($gyvTol, 'pcs', null);
+            }
+            if ($umvBreach) {
+                $parts[] = 'UMV '.rtrim(rtrim((string) $r['umv'], '0'), '.').' kg'.($r['umvPct'] === null ? '' : " ({$r['umvPct']} %)").' beyond '.self::describe($umvTol, 'kg', $floor);
+            }
+            $this->cases->openBreach($db, (string) $wo->plant_id, $workOrder, $id, "{$wo->wo_no}: ".implode('; ', $parts));
+        }
+
+        return $id;
+    }
+
+    /**
+     * ADR-0005: breach = |v| > abs AND |v%| > pct; strict default (nothing configured): pieces |v| ≥ 1, mass |v| > floor.
+     *
+     * @param  array{abs: string, pct: string, from: string}|null  $tol
+     */
+    private static function breach(string $value, ?string $pct, ?array $tol, string $floor, bool $pieces): bool
+    {
+        $abs = self::abs(self::n($value));
+        if ($tol === null) {
+            return $pieces ? bccomp($abs, '1', 6) >= 0 : bccomp($abs, self::n($floor), 6) > 0;
+        }
+        $limit = bccomp(self::n($tol['abs']), self::n($floor), 6) >= 0 ? self::n($tol['abs']) : self::n($floor);
+
+        return bccomp($abs, $limit, 6) > 0 && ($pct === null || bccomp(self::abs(self::n($pct)), self::n($tol['pct']), 6) > 0);
+    }
+
+    /** @param  array{abs: string, pct: string, from: string}|null  $tol */
+    private static function describe(?array $tol, string $unit, ?string $floor): string
+    {
+        if ($tol === null) {
+            return $floor === null ? 'the strict default (any piece)' : 'the strict default (measurement floor '.rtrim(rtrim($floor, '0'), '.')." {$unit})";
+        }
+
+        return "the {$tol['from']} tolerance ({$tol['abs']} {$unit} and {$tol['pct']} %)";
+    }
+
+    /**
+     * @param  numeric-string  $v
+     * @return numeric-string
+     */
+    private static function abs(string $v): string
+    {
+        return str_starts_with($v, '-') ? bcmul($v, '-1', 6) : $v;
+    }
+
+    /** @return numeric-string */
+    private static function n(mixed $value): string
+    {
+        $text = is_scalar($value) ? (string) $value : '';
+        if (! is_numeric($text)) {
+            throw new LogicException('Expected a number.');
+        }
+
+        return $text;
+    }
+}

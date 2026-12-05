@@ -240,3 +240,11 @@ Siapkan conversion profile yang *Validated* untuk part ← coil, berat bersih pa
 2. Posting lain tanpa scrap dan tanpa centang **No scrap**. Harapan: UMV *Not calculable* — "Missing: weighed scrap or "No scrap"". Dengan centang: UMV terhitung.
 3. Isi good lebih besar dari T. Harapan: ditolak dengan pesan "… pcs reported, but the consumed material allows … pcs"; muncul kolom alasan. Isi alasan, post lagi. Harapan: posting masuk dengan badge **Over-reported**; `recon.cases` punya case *Over-reported output*.
 4. Part tanpa conversion profile. Harapan: posting tetap masuk; Theoretical "—" dengan "Missing: validated conversion profile of …".
+
+## Rekonsiliasi WO — D-145 (M5 langkah 9a)
+
+1. Login CSA → **Master Data → Reconciliation Settings**. Isi GYV 5 pcs tanpa % → ditolak "give both …". Isi 5 / 5 %, simpan. Harapan: tersimpan.
+2. Login PPC → **Planning Parameters** part uji: isi GYV 2 pcs dan 1 %. Harapan: tersimpan; hanya satu dari pasangan ditolak.
+3. Produksi WO sampai material habis di work center, close run, buka halaman WO. Harapan: kartu **Reconciliation** *Provisional* "Not final yet: work order not closed"; **Reconcile now** membuat versi baru.
+4. Close WO. Harapan: status *Final*; bila GYV di luar toleransi part (2 pcs / 1 %): badge *Beyond tolerance* dan case `RC-…` *Variance beyond tolerance*; hanya satu case terbuka per WO.
+5. WO dengan output masih Pending QC atau konsumsi by-difference lalu close. Harapan: tetap *Provisional* dengan alasannya; tidak ada case breach.
