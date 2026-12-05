@@ -84,6 +84,19 @@ final class WorkOrderReconciler
         if (bccomp(self::n($pendingQc), '0', 6) > 0) {
             $notFinal[] = "{$pendingQc} pcs still Pending QC";
         }
+        // output without a lot cannot be told apart from other orders' at QC: while the plant holds any of that item
+        // Pending QC, this work order's inspection cannot be shown complete (Codex on #109)
+        foreach ($db->select(
+            "select i.code, coalesce(trim_scale(sum(b.qty)), 0)::text as q from items i
+               join stock_balances b on b.item_id = i.id and b.lot_id is null and b.stock_status = 'PENDING_QC' and b.qty > 0 and b.plant_id = ?
+              where i.id in (select m.item_id from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
+                              where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is null
+                                and m.stock_status = 'PENDING_QC' and m.qty_signed > 0)
+              group by i.code order by i.code",
+            [$wo->plant_id, $workOrder],
+        ) as $nl) {
+            $notFinal[] = "{$nl->q} pcs of {$nl->code} (not lot-tracked) still Pending QC at the plant";
+        }
         $byDifference = $db->selectOne(
             "select string_agg(distinct c.case_no, ', ') as cases from inventory_movements m join inventory_documents d on d.id = m.document_id
                join production_runs r on r.id = d.source_id left join recon_cases c on c.document_id = d.id and c.case_type = 'UNMEASURED_CONSUMPTION'
@@ -131,8 +144,9 @@ final class WorkOrderReconciler
             [$workOrder],
         )->n;
         $floor = bcmul($scale, (string) $weighings, 6);
-        $gyvBreach = $status('gyv') === 'FINAL' && $r['gyv'] !== null ? self::breach($r['gyv'], $r['gyvPct'], $gyvTol, '0', true) : null;
-        $umvBreach = $status('umv') === 'FINAL' && $r['umv'] !== null ? self::breach($r['umv'], $r['umvPct'], $umvTol, $floor, false) : null;
+        // the percentage is compared unrounded (the stored one is rounded for display)
+        $gyvBreach = $status('gyv') === 'FINAL' && $r['gyv'] !== null ? self::breach($r['gyv'], $sum['t'], $gyvTol, '0', true) : null;
+        $umvBreach = $status('umv') === 'FINAL' && $r['umv'] !== null ? self::breach($r['umv'], $sum['ckg'], $umvTol, $floor, false) : null;
 
         $inputs = ['postings' => count($postings), 'accounted' => $sum['accounted'], 'good' => $sum['good'], 'ckg' => $sum['ckg'], 'scrapKg' => $sum['scrap'],
             'standardYield' => $wo->standard_yield, 'notFinalBecause' => $notFinal, 'gyvTolerance' => $gyvTol, 'umvTolerance' => $umvTol,
@@ -165,11 +179,12 @@ final class WorkOrderReconciler
     }
 
     /**
-     * ADR-0005: breach = |v| > abs AND |v%| > pct; strict default (nothing configured): pieces |v| ≥ 1, mass |v| > floor.
+     * ADR-0005: breach = |v| > abs AND |v| ÷ base > pct (unrounded); strict default (nothing configured): pieces |v| ≥ 1,
+     * mass |v| > floor. Without a base (0) only the amount counts.
      *
      * @param  array{abs: string, pct: string, from: string}|null  $tol
      */
-    private static function breach(string $value, ?string $pct, ?array $tol, string $floor, bool $pieces): bool
+    public static function breach(string $value, string $base, ?array $tol, string $floor, bool $pieces): bool
     {
         $abs = self::abs(self::n($value));
         if ($tol === null) {
@@ -177,7 +192,12 @@ final class WorkOrderReconciler
         }
         $limit = bccomp(self::n($tol['abs']), self::n($floor), 6) >= 0 ? self::n($tol['abs']) : self::n($floor);
 
-        return bccomp($abs, $limit, 6) > 0 && ($pct === null || bccomp(self::abs(self::n($pct)), self::n($tol['pct']), 6) > 0);
+        $base = self::n($base);
+        if (bccomp($base, '0', 6) === 0) {
+            return bccomp($abs, $limit, 6) > 0;
+        }
+
+        return bccomp($abs, $limit, 6) > 0 && bccomp(bcdiv(bcmul($abs, '100', 12), self::abs($base), 12), self::n($tol['pct']), 12) > 0;
     }
 
     /** @param  array{abs: string, pct: string, from: string}|null  $tol */

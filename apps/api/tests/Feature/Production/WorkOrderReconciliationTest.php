@@ -47,6 +47,8 @@ it('reconciles a work order: provisional while open, final at the close, breach 
     $latest = fn () => spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
     expect($latest())->toMatchArray(['versionNo' => 2, 'gyvStatus' => 'FINAL', 'pvsStatus' => 'FINAL', 'gyvBreach' => true, 'notFinalBecause' => null,
         'caseCode' => "RC-P1-{$year}-0001"]);
+    // searching and sorting by work order number (Codex on #109)
+    spa($this)->getJson('/api/v1/query/recon.wo_results?q=WO-&sort=workOrderCode')->assertOk()->assertJsonCount(2, 'data');
     $case = spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(1, 'data')->json('data.0');
     expect($case['summary'])->toContain('GYV 3 pcs (1.86 %) beyond the strict default (any piece)')->and($case['workOrderId'])->toBe($f['wo']['id']);
 
@@ -81,7 +83,8 @@ it('reconciles a work order: provisional while open, final at the close, breach 
 
 it('keeps a closed work order provisional while its output is Pending QC or was consumed by difference', function () {
     $f = prFixture($this, $this->t);
-    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true where id = ?', [$f['item']['id']]));
+    // inspected output without a lot (Codex on #109): its QC cannot be told apart from other orders' at the plant
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true, lot_controlled = false where id = ?', [$f['item']['id']]));
     $run = prOpen($this, $f)->assertCreated()->json('data');
     prPost($this, $f, $run['id'], ['consumptions' => [
         ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'UNMEASURED_BY_DIFFERENCE', 'evidence' => 'Scale broken'],
@@ -94,7 +97,7 @@ it('keeps a closed work order provisional while its output is Pending QC or was 
     $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
     woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
     $row = spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
-    expect($row['notFinalBecause'])->toContain('90 pcs still Pending QC')->toContain('consumption by difference (RC-P1-');
+    expect($row['notFinalBecause'])->toContain('90 pcs of')->toContain('(not lot-tracked) still Pending QC at the plant')->toContain('consumption by difference (RC-P1-');
     expect([$row['gyvStatus'], $row['gyvBreach']])->toBe(['NOT_CALCULABLE', null]);
     spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(0, 'data');
 })->group('integration', 'production', 'recon');

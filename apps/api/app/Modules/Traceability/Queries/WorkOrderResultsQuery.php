@@ -46,7 +46,9 @@ final class WorkOrderResultsQuery extends QueryDefinition
 
     public function filterFrom(): string
     {
-        return "variance_results v join plants p on p.tenant_id = v.tenant_id and p.id = v.plant_id and v.scope_type = 'WORK_ORDER'";
+        // the searchable / sortable work order number lives on the work order (Codex on #109)
+        return "variance_results v join plants p on p.tenant_id = v.tenant_id and p.id = v.plant_id and v.scope_type = 'WORK_ORDER'
+                 join work_orders w on w.tenant_id = v.tenant_id and w.id = v.work_order_id";
     }
 
     public function idColumn(): string
