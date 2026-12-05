@@ -123,6 +123,23 @@ final class WorkOrderReconciler
         if ($byDifference !== null) {
             $notFinal[] = "consumption by difference ({$byDifference})";
         }
+        // ADR-0005 finality: no pending reversal of a document the result stands on (its postings, the QC dispositions
+        // of its output) — until it is decided the numbers may still change (Codex on #109)
+        $pendingReversals = $db->selectOne(
+            "select string_agg(distinct o.doc_no, ', ') as docs from inventory_documents rv join inventory_documents o on o.id = rv.reverses_document_id
+              where rv.doc_type = 'REVERSAL' and rv.status = 'SUBMITTED' and (
+                    o.id in (select d.id from inventory_documents d join production_runs r on r.id = d.source_id
+                              where d.doc_type = 'PRODUCTION_POSTING' and r.work_order_id = ?)
+                 or (o.doc_type = 'QC_DISPOSITION' and exists (
+                      select 1 from inventory_movements q join inventory_movements m on m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
+                         and m.item_id = q.item_id and (m.lot_id = q.lot_id or (q.lot_id is null and m.lot_id is null))
+                        join inventory_documents d on d.id = m.document_id and d.status = 'POSTED' join production_runs r on r.id = d.source_id
+                       where q.document_id = o.id and r.work_order_id = ?)))",
+            [$workOrder, $workOrder],
+        )->docs;
+        if ($pendingReversals !== null) {
+            $notFinal[] = "reversal requested for {$pendingReversals}, not decided yet";
+        }
         if ($reopenedBy !== null) {
             $notFinal[] = $reopenedBy;
         }

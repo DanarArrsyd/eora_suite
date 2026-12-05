@@ -162,3 +162,25 @@ it('calculates a posting that has no result yet (posted before the indicators) i
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne(
         "select count(*) as n from variance_results where document_id = ? and scope_type = 'POSTING'", [$doc])->n))->toBe(1);
 })->group('integration', 'production', 'recon');
+
+it('stays provisional while a reversal of one of its postings waits for its decision (ADR-0005 finality)', function () {
+    $f = prFixture($this, $this->t);
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    $posted = prPost($this, $f, $run['id'], ['consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
+    ]])->assertCreated()->json('data');
+    $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    rvRequest($this, $posted['documentId'], 'wr-pending-0001')->assertCreated();
+    rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
+    $row = spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
+    expect([$row['gyvStatus'], $row['gyvBreach']])->toBe(['PROVISIONAL', null])
+        ->and($row['notFinalBecause'])->toBe("reversal requested for {$posted['docNo']}, not decided yet");
+    spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(0, 'data');
+})->group('integration', 'production', 'recon');
