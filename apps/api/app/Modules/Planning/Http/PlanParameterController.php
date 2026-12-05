@@ -50,6 +50,11 @@ final class PlanParameterController
             'productionLeadTimeDays' => ['nullable', 'integer', 'min:0', 'max:365'],
             'purchaseLeadTimeDays' => ['nullable', 'integer', 'min:0', 'max:365'],
             'safetyStock' => ['nullable', 'string', 'regex:/^\d{1,12}(\.\d{1,6})?$/'],
+            // D-144 B-3 / D-145 C-4: tolerance of this item (abs AND %); empty pair = the tenant default
+            'gyvTolAbsPcs' => ['nullable', 'integer', 'min:0', 'max:999999999'],
+            'gyvTolPct' => ['nullable', 'string', 'regex:/^\d{1,3}(\.\d{1,2})?$/'],
+            'umvTolAbsKg' => ['nullable', 'string', 'regex:/^\d{1,12}(\.\d{1,6})?$/'],
+            'umvTolPct' => ['nullable', 'string', 'regex:/^\d{1,3}(\.\d{1,2})?$/'],
         ]);
         $db = $this->db();
         $this->authorizer->requireAnywhere($db, self::CREATE);
@@ -61,9 +66,11 @@ final class PlanParameterController
             throw ValidationException::withMessages(['itemId' => 'This item has planning parameters at this plant already; change them instead.']);
         }
         $id = $this->insert($db,
-            'insert into item_plan_parameters (tenant_id, plant_id, item_id, production_lead_time_days, purchase_lead_time_days, safety_stock)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?) returning id',
-            [$plant, $item->id, $values['production_lead_time_days'], $values['purchase_lead_time_days'], $values['safety_stock']],
+            'insert into item_plan_parameters (tenant_id, plant_id, item_id, production_lead_time_days, purchase_lead_time_days, safety_stock,
+                    gyv_tol_abs_pcs, gyv_tol_pct, umv_tol_abs_kg, umv_tol_pct)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id',
+            [$plant, $item->id, $values['production_lead_time_days'], $values['purchase_lead_time_days'], $values['safety_stock'],
+                $values['gyv_tol_abs_pcs'], $values['gyv_tol_pct'], $values['umv_tol_abs_kg'], $values['umv_tol_pct']],
             'This item has planning parameters at this plant already; change them instead.');
         $this->audit->record($db, 'plan_parameter.created', 'plan_parameter', $id, null, $this->state($db, 'item_plan_parameters', $id), [], $plant);
 
@@ -77,6 +84,10 @@ final class PlanParameterController
             'productionLeadTimeDays' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:365'],
             'purchaseLeadTimeDays' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:365'],
             'safetyStock' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,12}(\.\d{1,6})?$/'],
+            'gyvTolAbsPcs' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999'],
+            'gyvTolPct' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,3}(\.\d{1,2})?$/'],
+            'umvTolAbsKg' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,12}(\.\d{1,6})?$/'],
+            'umvTolPct' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,3}(\.\d{1,2})?$/'],
         ]);
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
@@ -84,10 +95,20 @@ final class PlanParameterController
         $id = $this->existing($db, 'item_plan_parameters', $parameter);
         $row = $db->selectOne('select plant_id, item_id from item_plan_parameters where id = ? for update', [$id]);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, (string) $row->plant_id));
-        $values = $this->values($this->item($db, (string) $row->item_id, false), $data);
         $changes = [];
-        foreach (['productionLeadTimeDays' => 'production_lead_time_days', 'purchaseLeadTimeDays' => 'purchase_lead_time_days', 'safetyStock' => 'safety_stock'] as $field => $column) {
-            if (array_key_exists($field, $data)) {
+        $sent = array_keys($data);
+        $current = $db->selectOne('select gyv_tol_abs_pcs::text as gyv_tol_abs_pcs, trim_scale(gyv_tol_pct)::text as gyv_tol_pct,
+                                          trim_scale(umv_tol_abs_kg)::text as umv_tol_abs_kg, trim_scale(umv_tol_pct)::text as umv_tol_pct
+                                     from item_plan_parameters where id = ?', [$id]);
+        // a tolerance pair is checked as it will be stored: what is not sent keeps its value
+        foreach ([['gyvTolAbsPcs', 'gyvTolPct', 'gyv_tol_abs_pcs', 'gyv_tol_pct'], ['umvTolAbsKg', 'umvTolPct', 'umv_tol_abs_kg', 'umv_tol_pct']] as [$a, $p, $ca, $cp]) {
+            $data[$a] = array_key_exists($a, $data) ? $data[$a] : $current->{$ca};
+            $data[$p] = array_key_exists($p, $data) ? $data[$p] : $current->{$cp};
+        }
+        $values = $this->values($this->item($db, (string) $row->item_id, false), $data);
+        foreach (['productionLeadTimeDays' => 'production_lead_time_days', 'purchaseLeadTimeDays' => 'purchase_lead_time_days', 'safetyStock' => 'safety_stock',
+            'gyvTolAbsPcs' => 'gyv_tol_abs_pcs', 'gyvTolPct' => 'gyv_tol_pct', 'umvTolAbsKg' => 'umv_tol_abs_kg', 'umvTolPct' => 'umv_tol_pct'] as $field => $column) {
+            if (in_array($field, $sent, true)) {
                 $changes[$column] = $values[$column];
             }
         }
@@ -115,7 +136,7 @@ final class PlanParameterController
      * safety stock keeps the unit's decimals.
      *
      * @param  array<string, mixed>  $data
-     * @return array{production_lead_time_days: ?int, purchase_lead_time_days: ?int, safety_stock: ?string}
+     * @return array{production_lead_time_days: ?int, purchase_lead_time_days: ?int, safety_stock: ?string, gyv_tol_abs_pcs: ?int, gyv_tol_pct: ?string, umv_tol_abs_kg: ?string, umv_tol_pct: ?string}
      */
     private function values(stdClass $item, array $data): array
     {
@@ -131,7 +152,17 @@ final class PlanParameterController
             throw ValidationException::withMessages(['safetyStock' => "{$item->uom} takes ".((int) $item->decimals === 0 ? 'whole numbers' : "at most {$item->decimals} decimals").'.']);
         }
 
+        foreach ([['gyvTolAbsPcs', 'gyvTolPct'], ['umvTolAbsKg', 'umvTolPct']] as [$abs, $pct]) {
+            if (isset($data[$abs]) !== isset($data[$pct])) {
+                throw ValidationException::withMessages([isset($data[$abs]) ? $pct : $abs => 'A tolerance needs both its amount and its percentage, or neither (tenant default).']);
+            }
+        }
+
         return [
+            'gyv_tol_abs_pcs' => isset($data['gyvTolAbsPcs']) ? (int) $data['gyvTolAbsPcs'] : null,
+            'gyv_tol_pct' => isset($data['gyvTolPct']) ? (string) $data['gyvTolPct'] : null,
+            'umv_tol_abs_kg' => isset($data['umvTolAbsKg']) ? (string) $data['umvTolAbsKg'] : null,
+            'umv_tol_pct' => isset($data['umvTolPct']) ? (string) $data['umvTolPct'] : null,
             'production_lead_time_days' => isset($data['productionLeadTimeDays']) ? (int) $data['productionLeadTimeDays'] : null,
             'purchase_lead_time_days' => isset($data['purchaseLeadTimeDays']) ? (int) $data['purchaseLeadTimeDays'] : null,
             'safety_stock' => $safety,

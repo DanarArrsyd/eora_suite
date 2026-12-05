@@ -1,5 +1,6 @@
 'use client';
 
+import { ReconciliationSettingsScreen } from '@/modules/master/reconciliation-settings';
 import { DIE_ITEMS, PART_SCREENS } from './part-resources';
 import { PROCESS_TYPES } from './engineering-resources';
 import { PLANNING_SCREENS } from './planning-resources';
@@ -24,6 +25,7 @@ const GROUPS: Record<string, MasterGroup> = {
 
 export function MasterDataScreen({ item }: { item: string }) {
   if (item === 'calendars') return <CalendarsScreen />;
+  if (item === 'reconciliation-settings') return <ReconciliationSettingsScreen />;
   if (item === 'routings') return <RoutingsScreen />;
   if (item === 'boms') return <BomsScreen />;
   if (item === 'conversion-data') return <ConversionDataScreen />;

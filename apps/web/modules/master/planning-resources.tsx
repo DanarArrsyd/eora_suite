@@ -22,6 +22,11 @@ export type PlanParameterRow = MasterRow & {
   safetyStock: string | null;
   safetyStockConfigured: boolean;
   lotPolicy: 'LOT_FOR_LOT';
+  /** D-145 C-4: this item's reconciliation tolerance (abs AND %); empty = the tenant default. */
+  gyvTolAbsPcs: string | null;
+  gyvTolPct: string | null;
+  umvTolAbsKg: string | null;
+  umvTolPct: string | null;
   updatedAt: string;
   updatedByName: string | null;
 };
@@ -102,9 +107,20 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
       hint: 'Production lead time for a made item, purchase lead time for a bought item.',
     },
     { key: 'safetyStock', label: 'Safety stock', kind: 'number', decimals: 6, min: 0, hint: "In the item's base unit. Leave empty: Not configured." },
+    { key: 'gyvTolAbsPcs', label: 'GYV tolerance (pcs)', kind: 'number', decimals: 0, min: 0, hint: 'With the %. Both empty: the tenant default.' },
+    { key: 'gyvTolPct', label: 'GYV tolerance (%)', kind: 'number', decimals: 2, min: 0, max: 100 },
+    { key: 'umvTolAbsKg', label: 'UMV tolerance (kg)', kind: 'number', decimals: 6, min: 0, hint: 'With the %. Both empty: the tenant default.' },
+    { key: 'umvTolPct', label: 'UMV tolerance (%)', kind: 'number', decimals: 2, min: 0, max: 100 },
   ],
-  blank: { plantId: '', itemId: '', leadTimeDays: '', safetyStock: '' },
-  toForm: (r) => ({ leadTimeDays: leadTime(r) === null ? '' : String(leadTime(r)), safetyStock: r.safetyStock ?? '' }),
+  blank: { plantId: '', itemId: '', leadTimeDays: '', safetyStock: '', gyvTolAbsPcs: '', gyvTolPct: '', umvTolAbsKg: '', umvTolPct: '' },
+  toForm: (r) => ({
+    leadTimeDays: leadTime(r) === null ? '' : String(leadTime(r)),
+    safetyStock: r.safetyStock ?? '',
+    gyvTolAbsPcs: r.gyvTolAbsPcs ?? '',
+    gyvTolPct: r.gyvTolPct ?? '',
+    umvTolAbsKg: r.umvTolAbsKg ?? '',
+    umvTolPct: r.umvTolPct ?? '',
+  }),
   facts: (r) => [
     { label: 'Item', value: `${r.code} · ${r.itemName}` },
     { label: 'Plant', value: r.plantCode },
@@ -116,6 +132,13 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
     const problem = item && v.safetyStock ? unitPrecisionError(v.safetyStock, item.baseUomCode, item.baseUomDecimals) : undefined;
     const problems: Record<string, string> = {};
     if (problem) problems.safetyStock = problem;
+    // a tolerance is "amount AND %" (ADR-0005): both or neither
+    for (const [abs, pct] of [
+      ['gyvTolAbsPcs', 'gyvTolPct'],
+      ['umvTolAbsKg', 'umvTolPct'],
+    ] as const) {
+      if (!v[abs] !== !v[pct]) problems[v[abs] ? pct : abs] = 'Give both the amount and the percentage, or leave both empty.';
+    }
     return problems;
   },
   create: async (v) => {
@@ -128,6 +151,10 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
           itemId: v.itemId!,
           ...(MADE.includes(item?.itemType ?? '') ? { productionLeadTimeDays: lead } : { purchaseLeadTimeDays: lead }),
           safetyStock: v.safetyStock || null,
+          gyvTolAbsPcs: v.gyvTolAbsPcs === '' ? null : Number(v.gyvTolAbsPcs),
+          gyvTolPct: v.gyvTolPct || null,
+          umvTolAbsKg: v.umvTolAbsKg || null,
+          umvTolPct: v.umvTolPct || null,
         },
       }),
     );
@@ -137,6 +164,19 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
     const body: Record<string, unknown> = {};
     if (lead !== leadTime(r)) body[MADE.includes(r.itemType) ? 'productionLeadTimeDays' : 'purchaseLeadTimeDays'] = lead;
     if ((v.safetyStock || null) !== r.safetyStock) body.safetyStock = v.safetyStock || null;
+    if ((v.gyvTolAbsPcs || null) !== r.gyvTolAbsPcs) body.gyvTolAbsPcs = v.gyvTolAbsPcs === '' ? null : Number(v.gyvTolAbsPcs);
+    for (const key of ['gyvTolPct', 'umvTolAbsKg', 'umvTolPct'] as const) {
+      if ((v[key] || null) !== r[key]) body[key] = v[key] || null;
+    }
+    // the pair travels together so the server checks it as it will be stored
+    if ('gyvTolAbsPcs' in body || 'gyvTolPct' in body) {
+      body.gyvTolAbsPcs = v.gyvTolAbsPcs === '' ? null : Number(v.gyvTolAbsPcs);
+      body.gyvTolPct = v.gyvTolPct || null;
+    }
+    if ('umvTolAbsKg' in body || 'umvTolPct' in body) {
+      body.umvTolAbsKg = v.umvTolAbsKg || null;
+      body.umvTolPct = v.umvTolPct || null;
+    }
     return call(() =>
       api.PATCH('/planning/plan-parameters/{parameter}', { params: { path: { parameter: r.id } }, headers: ifMatch(r.version), body: body as never }),
     );

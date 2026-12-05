@@ -14,7 +14,8 @@ use DateTimeImmutable;
  * Reconciliation cases (doc 02 investigation workflow, doc 16 §7, `recon_cases`): opened by the service that finds the
  * reason, inside its transaction, as REQUIRED: `UNMEASURED_CONSUMPTION` for a production posting that consumed by
  * difference (step 7, ADR-0003 §3, D-144 B-1), `OVER_REPORT` for one that reported more than T (step 8, BR-OUT-07,
- * D-144 B-2); explaining and resolving arrive with step 9.
+ * D-144 B-2), `VARIANCE_BREACH` for a FINAL work order result beyond its tolerance (step 9a, D-145 C-5); explaining
+ * and resolving arrive with step 9b.
  */
 final class ReconCases
 {
@@ -45,7 +46,13 @@ final class ReconCases
             mb_substr("Reported {$reported} pcs, the consumed material allows {$t} pcs (theoretical output). Reason: {$reason}", 0, 1000));
     }
 
-    private function open(EoraPostgresConnection $db, string $plant, string $type, string $workOrder, ?string $run, ?string $document, string $summary): string
+    /** D-145 C-5: a FINAL work order result beyond its tolerance (one open breach case per work order). */
+    public function openBreach(EoraPostgresConnection $db, string $plant, string $workOrder, string $result, string $summary): string
+    {
+        return $this->open($db, $plant, 'VARIANCE_BREACH', $workOrder, null, null, mb_substr($summary, 0, 1000), $result);
+    }
+
+    private function open(EoraPostgresConnection $db, string $plant, string $type, string $workOrder, ?string $run, ?string $document, string $summary, ?string $result = null): string
     {
         $code = (string) $db->selectOne('select code from plants where id = ?', [$plant])->code;
         $year = (int) substr($this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate, 0, 4);
@@ -55,9 +62,9 @@ final class ReconCases
             [$plant, $year],
         )->last_no;
         $id = (string) $db->selectOne(
-            'insert into recon_cases (tenant_id, plant_id, case_no, case_type, work_order_id, run_id, document_id, summary)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?) returning id',
-            [$plant, sprintf('RC-%s-%d-%04d', $code, $year, $number), $type, $workOrder, $run, $document, $summary],
+            'insert into recon_cases (tenant_id, plant_id, case_no, case_type, work_order_id, run_id, document_id, summary, variance_result_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?) returning id',
+            [$plant, sprintf('RC-%s-%d-%04d', $code, $year, $number), $type, $workOrder, $run, $document, $summary, $result],
         )->id;
         $this->audit->record($db, 'recon_case.opened', 'recon_case', $id, null, (array) $db->selectOne('select * from recon_cases where id = ?', [$id]), ['caseType' => $type], $plant);
         $this->outbox->publish($db, 'recon.case_opened', 'recon_case', $id, ['plantId' => $plant, 'caseType' => $type, 'workOrderId' => $workOrder, 'documentId' => $document]);

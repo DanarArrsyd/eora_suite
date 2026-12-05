@@ -32,6 +32,7 @@ use App\Modules\Production\Http\ProductionController;
 use App\Modules\Production\Http\SpkController;
 use App\Modules\Quality\Http\QualityController;
 use App\Modules\Traceability\Http\LotTraceController;
+use App\Modules\Traceability\Http\ReconciliationController;
 use App\Modules\Warehouse\Http\FgReceiptController;
 use App\Platform\Access\Http\AccessController;
 use App\Platform\Access\Http\MemberController;
@@ -327,6 +328,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
 
     // Traceability → lot trace (doc 33 §1.9, D-118): read only
     Route::prefix('traceability')->name('traceability.')->middleware('tenant')->group(function (): void {
+        // M5 step 9a (D-145 C-4/C-5): reconcile a work order now; the tenant's tolerance and scale resolution
+        Route::post('work-orders/{order}/actions/reconcile', [ReconciliationController::class, 'reconcile'])->name('work-orders.reconcile');
+        Route::get('recon-settings', [ReconciliationController::class, 'settings'])->name('recon-settings.show');
+        Route::put('recon-settings', [ReconciliationController::class, 'saveSettings'])->name('recon-settings.update');
         Route::get('lot-trace', [LotTraceController::class, 'show'])->name('lot-trace.show');
     });
 

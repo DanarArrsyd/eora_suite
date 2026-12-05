@@ -11,13 +11,13 @@ use App\Platform\Query\QueryDefinition;
 /**
  * `recon.cases` — reconciliation cases (doc 02, doc 16 §7, D-144): one row per case with its type, state, work order,
  * run and posting. Read with `recon.case.view` inside the plants of its scopes. Opened: UNMEASURED_CONSUMPTION (step 7),
- * OVER_REPORT (step 8).
+ * OVER_REPORT (step 8), VARIANCE_BREACH (step 9a).
  */
 final class ReconCasesQuery extends QueryDefinition
 {
-    public const array TYPES = ['UNMEASURED_CONSUMPTION', 'OVER_REPORT'];
+    public const array TYPES = ['UNMEASURED_CONSUMPTION', 'OVER_REPORT', 'VARIANCE_BREACH'];
 
-    public const array TYPE_LABELS = ['UNMEASURED_CONSUMPTION' => 'Unmeasured consumption', 'OVER_REPORT' => 'Over-reported output'];
+    public const array TYPE_LABELS = ['UNMEASURED_CONSUMPTION' => 'Unmeasured consumption', 'OVER_REPORT' => 'Over-reported output', 'VARIANCE_BREACH' => 'Variance beyond tolerance'];
 
     public const array STATUSES = ['REQUIRED', 'INVESTIGATION_OPEN', 'EVIDENCE_COLLECTED', 'REVIEWED', 'APPROVED_RESOLUTION', 'CLOSED'];
 

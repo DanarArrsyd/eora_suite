@@ -102,3 +102,10 @@ SPK tidak memindahkan stok: WO manual tetap dirilis orang kedua seperti biasa, d
 3. Kapasitas line per shift = **yang lebih kecil** antara jam kerja shift dan **hours per shift** work center (kosong = jam kerja shift). Contoh: Sabtu 5 jam walau work center 7 jam.
 4. Tab **Working days**: hari kerja Senin–Sabtu. **New version** mengubah **jam mulai hari produksi** mulai tanggal tertentu (posting sebelum jam itu milik tanggal produksi sebelumnya). **Add exception day**: *Holiday* / *Non-working day* (hari kerja jadi libur) atau *Extra working day* (Minggu masuk). Hanya hari ini atau sesudahnya; bisa **Edit** atau hapus.
 5. Versi yang sudah berlaku tidak bisa diubah. Mau ganti jam? Buat versi baru dari tanggal berikutnya. Versi yang belum mulai boleh dihapus (**Remove**); hari pengecualiannya ikut terhapus.
+
+## Rekonsiliasi WO (M5 langkah 9a)
+
+- Halaman WO punya kartu **Reconciliation**: T (hasil teoritis) vs pcs dilaporkan, **GYV**, **PvS**, **UMV** dengan status *Provisional* / *Final* / *Not calculable*. Close WO menghitungnya otomatis; tombol **Reconcile now** menghitung ulang (versi baru).
+- *Final* hanya setelah WO close, tanpa output Pending QC dan tanpa konsumsi by-difference. Nilai final di luar toleransi membuka case *Variance beyond tolerance*.
+- Toleransi per part: **Master Data → Planning Parameters** (GYV pcs + %, UMV kg + %; kosong = default tenant).
+

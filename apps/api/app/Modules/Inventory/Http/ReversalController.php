@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Http;
 
 use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
@@ -24,6 +25,7 @@ final class ReversalController
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly InventoryPostingService $postings,
+        private readonly WorkOrderReconciler $reconciler,
     ) {}
 
     /**
@@ -55,7 +57,13 @@ final class ReversalController
         $key = $this->key($request);
         $db = $this->db();
 
-        return $this->answer($db, $this->postings->approve($db, $this->document($db, $reversal, $this->approver($db, $reversal), 'REVERSAL'), $key));
+        $result = $this->postings->approve($db, $this->document($db, $reversal, $this->approver($db, $reversal), 'REVERSAL'), $key);
+        // BR-REC-05: a FINAL work order result that stood on what this reversal undid becomes PROVISIONAL again
+        if (! $result->replayed) {
+            $this->reconciler->reopenAfterReversal($db, $result->documentId);
+        }
+
+        return $this->answer($db, $result);
     }
 
     /** Reject a submitted reversal with the reason; nothing moves. 204, also when it was already rejected. */

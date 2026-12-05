@@ -3,6 +3,7 @@ export const MASTER_IMPLEMENTED = [
   'plants',
   'work-centers',
   'calendars',
+  'reconciliation-settings',
   'items',
   'units',
   'customers',

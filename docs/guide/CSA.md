@@ -96,3 +96,8 @@ Master data diubah oleh **Supervisor** (D-128); CSA menyetujui, tidak menginput 
 - Tidak bisa menyetujui yang Anda buat sendiri.
 
 Kembali ke [Panduan Pengguna](README.md).
+
+## Reconciliation Settings (M5 langkah 9a)
+
+- **Master Data → Reconciliation Settings**: toleransi default tenant (GYV pcs **dan** %, UMV kg **dan** %; kosong keduanya = default strict: setiap pcs / material di atas batas timbangan membuka case) dan **resolusi timbangan** (kg) untuk batas UMV.
+

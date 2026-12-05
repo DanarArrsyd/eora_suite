@@ -785,6 +785,17 @@ export const NAV_MODULES: readonly NavModule[] = [
             permission: 'master.calendar.view',
             phase: 'later',
           },
+          {
+            // M5 step 9a (D-145 C-4): tenant tolerance and scale resolution, kept by the controller
+            id: 'reconciliation-settings',
+            live: true,
+            menu: ['recon.settings.create'],
+            label: 'Reconciliation Settings',
+            icon: Scale,
+            release: 'R1',
+            permission: 'recon.settings.create',
+            phase: 'later',
+          },
         ],
       },
       {
