@@ -51,6 +51,9 @@ Legend: **V** view · **C** create/edit draft · **S** submit · **P** post/exec
 | inventory.period.close | A | — | — | — | — | — | — | — | — | VP | V |
 | inventory.period.reopen | R A (D-102: A by another CSA) | — | — | — | — | — | — | — | — | — | V |
 | recon.case | V A | V | V | VC (evidence) | — | V | V | — | — | VCS A | V |
+
+*Built M5 (D-144/D-145): `recon.case.view` CSA, PPC, MAT, PRL, QCI, QCS, INV, AUD; `recon.case.create` (explain) PRL, PPC; `recon.case.approve` (decide) INV, CSA — never the explainer; `recon.result.create` (reconcile a WO) PPC, INV; `recon.settings.create` CSA. SUP holds all.*
+
 | core.approval (any) | A | — | — | — | — | — | A(QC) | — | — | A | — |
 | core.users_roles | VCP | — | — | — | — | — | — | — | — | — | V |
 | core.audit | V X | — | — | — | — | — | — | — | — | V | V X |

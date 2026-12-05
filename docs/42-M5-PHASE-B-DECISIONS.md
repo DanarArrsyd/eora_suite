@@ -48,4 +48,6 @@ Audit (main `16be29f`): WO close with blockers (D-063) and close exceptions exis
 | C-6 | Unmeasured / over-report cases | **Closed by the same workflow; an unmeasured case closes only as an approved exception ("measurement impossible", BR-REC-04).** | BR-REC-04. |
 | C-7 | Leftover material to another WO (D-063 option 2) | **Not in step 9: return or close exception cover close today; WO-to-WO reallocation becomes its own small item after M5.** | Keeps step 9 to reconciliation; no blocker for kmi. |
 
+Implementation (9b): the step after Required is stored as status `EXPLAINED`; permissions `recon.case.create` (explain: PRL, PPC) and `recon.case.approve` (decide: INV, CSA); an over-report case follows BR-REC-04 like a variance case.
+
 Proposed split: **9a** tolerance + scale + WO result + FINAL + `VARIANCE_BREACH` (API, WO card); **9b** case workflow + Traceability → Reconciliation Cases screen + sheet 25 pcs scenario. One PR each.

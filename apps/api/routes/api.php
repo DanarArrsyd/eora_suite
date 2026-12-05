@@ -32,6 +32,7 @@ use App\Modules\Production\Http\ProductionController;
 use App\Modules\Production\Http\SpkController;
 use App\Modules\Quality\Http\QualityController;
 use App\Modules\Traceability\Http\LotTraceController;
+use App\Modules\Traceability\Http\ReconCaseController;
 use App\Modules\Traceability\Http\ReconciliationController;
 use App\Modules\Warehouse\Http\FgReceiptController;
 use App\Platform\Access\Http\AccessController;
@@ -332,6 +333,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('work-orders/{order}/actions/reconcile', [ReconciliationController::class, 'reconcile'])->name('work-orders.reconcile');
         Route::get('recon-settings', [ReconciliationController::class, 'settings'])->name('recon-settings.show');
         Route::put('recon-settings', [ReconciliationController::class, 'saveSettings'])->name('recon-settings.update');
+        // M5 step 9b (D-145 C-1): explain → approve / send back
+        Route::post('recon-cases/{case}/actions/explain', [ReconCaseController::class, 'explain'])->name('recon-cases.explain');
+        Route::post('recon-cases/{case}/actions/approve', [ReconCaseController::class, 'approve'])->name('recon-cases.approve');
+        Route::post('recon-cases/{case}/actions/reject', [ReconCaseController::class, 'reject'])->name('recon-cases.reject');
         Route::get('lot-trace', [LotTraceController::class, 'show'])->name('lot-trace.show');
     });
 

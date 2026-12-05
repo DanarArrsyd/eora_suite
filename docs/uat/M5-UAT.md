@@ -248,3 +248,13 @@ Siapkan conversion profile yang *Validated* untuk part ← coil, berat bersih pa
 3. Produksi WO sampai material habis di work center, close run, buka halaman WO. Harapan: kartu **Reconciliation** *Provisional* "Not final yet: work order not closed"; **Reconcile now** membuat versi baru.
 4. Close WO. Harapan: status *Final*; bila GYV di luar toleransi part (2 pcs / 1 %): badge *Beyond tolerance* dan case `RC-…` *Variance beyond tolerance*; hanya satu case terbuka per WO.
 5. WO dengan output masih Pending QC atau konsumsi by-difference lalu close. Harapan: tetap *Provisional* dengan alasannya; tidak ada case breach.
+
+## Case rekonsiliasi — D-145 (M5 langkah 9b), skenario sheet 25 pcs
+
+Siapkan part dengan conversion profile sheet 10 pcs/sheet. Issue 80 sheet ke WO, kembalikan 1 sheet (Material Return).
+
+1. PRL posting: 79 sheet terpakai (sisa 0), good 760, NG 5. Close run; PPC close WO. Harapan: kartu Reconciliation **Final**, T 790, GYV **25 pcs (3,16 %)**, *Beyond tolerance* (default strict), case `RC-…` *Variance beyond tolerance*.
+2. PRL → **Traceability → Reconciliation Cases** → case: pilih *Actual material loss* tanpa adjustment. Harapan: ditolak. Pilih *Process loss explained*, isi penjelasan + bukti, **Send for decision**. Harapan: status *Waiting for decision*; PRL tidak punya tombol keputusan.
+3. CSA: **Send back** tanpa alasan → ditolak; dengan alasan → kembali *Explanation required* dengan alasannya.
+4. PRL jelaskan lagi; INV **Close case**. Harapan: *Closed*, "Closed by" INV.
+5. Case konsumsi tidak terukur: hanya *Approved exception* yang bisa dipilih.

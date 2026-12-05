@@ -101,3 +101,6 @@ Kembali ke [Panduan Pengguna](README.md).
 
 - **Master Data → Reconciliation Settings**: toleransi default tenant (GYV pcs **dan** %, UMV kg **dan** %; kosong keduanya = default strict: setiap pcs / material di atas batas timbangan membuka case) dan **resolusi timbangan** (kg) untuk batas UMV.
 
+## Reconciliation Cases (M5 langkah 9b)
+
+- Case *Waiting for decision*: baca penjelasan, lalu **Close case** atau **Send back** dengan alasan. Anda tidak bisa memutuskan case yang Anda jelaskan sendiri. Case variance/over-report baru bisa ditutup bila hasil WO sudah *Final*, kecuali penyelesaiannya *Approved exception*.

@@ -320,6 +320,11 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         // M5 step 9a (D-145 C-4/C-5): reconcile a work order now; the tenant's reconciliation settings
         'v1.traceability.work-orders.reconcile' => self::TENANT_WRITE + self::MASTER_403 + [404 => ['NOT_FOUND']],
         'v1.traceability.recon-settings.show' => self::TENANT_READ,
+        'v1.traceability.recon-cases.explain' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
+        'v1.traceability.recon-cases.approve' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION', 'RECON_NOT_FINAL'],
+            412 => ['VERSION_CONFLICT'], 428 => ['PRECONDITION_REQUIRED']],
+        'v1.traceability.recon-cases.reject' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'],
+            412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
         'v1.traceability.recon-settings.update' => self::TENANT_WRITE + self::MASTER_403 + [412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
         'v1.delivery.shipments.store' => [409 => [...self::POSTING[409], 'NO_VIRTUAL_LOCATION']] + self::POSTING,
         // D-114: FG receipt of QC-released finished goods, posted by the FG warehouse
