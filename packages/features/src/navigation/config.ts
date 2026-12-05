@@ -718,7 +718,19 @@ export const NAV_MODULES: readonly NavModule[] = [
       },
       {
         label: 'Reconciliation',
-        items: [{ id: 'reconciliation-cases', label: 'Reconciliation Cases', icon: SearchCheck, release: 'R1', badge: 'variance', phase: 4 }],
+        items: [
+          {
+            // M5 step 9b (D-145 C-1): cases to explain (PRL / PPC) and decide (INV / CSA)
+            id: 'reconciliation-cases',
+            live: true,
+            menu: ['recon.case.view'],
+            label: 'Reconciliation Cases',
+            icon: SearchCheck,
+            release: 'R1',
+            permission: 'recon.case.view',
+            phase: 4,
+          },
+        ],
       },
     ],
   },

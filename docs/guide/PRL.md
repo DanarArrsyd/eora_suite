@@ -38,3 +38,8 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 - Posting yang salah dibetulkan lewat reversal, disetujui INV / CSA.
 
 Kembali ke [Panduan Pengguna](README.md).
+
+## Reconciliation Cases (M5 langkah 9b)
+
+- **Traceability → Reconciliation Cases**: case *Explanation required* untuk WO/posting Anda. Buka, pilih **Resolution**, tulis **What happened** dan **Evidence** (angka timbang, hitungan, nomor dokumen), lalu **Send for decision**. Kalau dikembalikan, alasannya tampil di atas form.
+- Konsumsi tidak terukur hanya bisa dijelaskan sebagai *Approved exception*. *Actual material loss* wajib memilih stock adjustment yang sudah posted.

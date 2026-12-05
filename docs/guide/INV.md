@@ -91,3 +91,7 @@ Menu Master Data hanya untuk dilihat; perubahannya oleh **Supervisor** (D-128).
 - Koreksi dan tutup buku yang Anda ajukan disetujui CSA.
 
 Kembali ke [Panduan Pengguna](README.md).
+
+## Reconciliation Cases (M5 langkah 9b)
+
+- Sama seperti CSA: **Close case** atau **Send back** untuk case *Waiting for decision*; penjelas tidak memutuskan sendiri. Bila terbukti kehilangan material, buat **Stock Adjustment** (dua orang) dulu; case *Actual material loss* menyebut nomornya.
