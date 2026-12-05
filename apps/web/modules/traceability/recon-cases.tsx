@@ -23,7 +23,7 @@ import {
 } from '@eora/ui';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
-import { queryAll, queryString } from '@/modules/master/source';
+import { queryString } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 
@@ -180,10 +180,17 @@ function ReconCasePage({ id }: { id: string }) {
   });
   const c = query.data;
   const needsAdjustment = resolution === 'ACTUAL_MATERIAL_LOSS_CONFIRMED';
+  // the case's own lookup of posted stock adjustments: readable by who explains (Codex on #110)
   const adjustments = useQuery({
-    queryKey: ['master', 'inventory.adjustments', 'posted', c?.plantId],
-    queryFn: ({ signal }) => queryAll<{ id: string; code: string }>('inventory.adjustments', { status: ['POSTED'], plantId: c!.plantId }, signal),
+    queryKey: ['master', 'recon.cases', 'adjustments', id],
+    queryFn: async () =>
+      (
+        (await call(() => api.GET('/traceability/recon-cases/{case}/adjustments', { params: { path: { case: id } } }))) as {
+          data: { id: string; code: string; postedAt: string; items: string | null }[];
+        }
+      ).data,
     enabled: !!c && needsAdjustment,
+    retry: false,
   });
 
   if (me.isPending || (canView && query.isPending)) return <LoadingState title="Loading case" />;
@@ -354,14 +361,19 @@ function ReconCasePage({ id }: { id: string }) {
                     )}
                   </Field>
                   {needsAdjustment ? (
-                    <Field label="Stock adjustment" required hint="The posted adjustment of this plant that wrote the loss off.">
+                    <Field
+                      label="Stock adjustment"
+                      required
+                      hint="The posted adjustment of this plant that wrote the loss off."
+                      error={adjustments.isError ? 'The adjustments could not be loaded.' : undefined}
+                    >
                       {(control) => (
                         <Select
                           {...control}
                           value={adjustment}
                           onValueChange={setAdjustment}
                           placeholder={adjustments.isPending ? 'Loading…' : 'Choose the adjustment'}
-                          options={(adjustments.data ?? []).map((a) => ({ value: a.id, label: a.code }))}
+                          options={(adjustments.data ?? []).map((a) => ({ value: a.id, label: `${a.code}${a.items ? ` · ${a.items}` : ''}` }))}
                         />
                       )}
                     </Field>

@@ -320,6 +320,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         // M5 step 9a (D-145 C-4/C-5): reconcile a work order now; the tenant's reconciliation settings
         'v1.traceability.work-orders.reconcile' => self::TENANT_WRITE + self::MASTER_403 + [404 => ['NOT_FOUND']],
         'v1.traceability.recon-settings.show' => self::TENANT_READ,
+        'v1.traceability.recon-cases.adjustments' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND']],
         'v1.traceability.recon-cases.explain' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.traceability.recon-cases.approve' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION', 'RECON_NOT_FINAL'],
             412 => ['VERSION_CONFLICT'], 428 => ['PRECONDITION_REQUIRED']],

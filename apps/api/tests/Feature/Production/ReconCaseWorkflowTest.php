@@ -80,6 +80,25 @@ it('runs the sheet 25 pcs scenario: a FINAL breach opens a case, explained, sent
     rtSwitch($this, $this->t, 'CSA');
     $back = $act('reject', ['reason' => 'Show the count of the cracked pieces'], $explained['version'])->assertOk()
         ->assertJsonPath('data.status', 'REQUIRED')->assertJsonPath('data.rejectReason', 'Show the count of the cracked pieces')->json('data');
+    // a confirmed loss: inventory control writes 1 KG of coil off (two people); the leader picks it from the case's own lookup
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    $adj = adRequest($this, ['plant' => $f['plant'], 'coil' => $f['coil']['id'], 'lotId' => $f['lot'], 'rm1' => $f['rack']],
+        ['stockStatus' => 'UNRESTRICTED', 'qty' => '1'], 'rc-adjust-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    adApprove($this, $adj, 'rc-adjust-approve-0001')->assertCreated();
+    signIn($this, $f['prl'], $this->t);
+    spa($this)->getJson("/api/v1/traceability/recon-cases/{$case['id']}/adjustments")->assertOk()->assertJsonPath('data.0.id', $adj);
+    $loss = $act('explain', ['resolutionType' => 'ACTUAL_MATERIAL_LOSS_CONFIRMED', 'explanation' => 'Two sheets were scratched', 'adjustmentDocumentId' => $adj], $back['version'])
+        ->assertOk()->json('data');
+    // the write-off is reversed before the decision: the loss cannot be closed on it (Codex on #110)
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $adj, 'rc-adjust-reverse-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv, 'rc-adjust-reverse-approve-0001')->assertCreated();
+    $act('approve', [], $loss['version'])->assertStatus(409)->assertJsonPath('code', 'INVALID_STATE_TRANSITION');
+    $back = $act('reject', ['reason' => 'The write-off was reversed'], $loss['version'])->assertOk()->json('data');
     signIn($this, $f['prl'], $this->t);
     $again = $act('explain', ['resolutionType' => 'PROCESS_LOSS_EXPLAINED', 'explanation' => '25 pieces with edge cracks, scrapped at the press',
         'evidence' => 'Count sheet 7: 25 pcs'], $back['version'])->assertOk()->json('data');

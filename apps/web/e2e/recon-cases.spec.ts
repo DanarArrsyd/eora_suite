@@ -51,8 +51,12 @@ test('reconciliation cases: the production leader explains a variance case with 
   await page.route('**/api/v1/query/recon.cases?*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page1([row])) }),
   );
-  await page.route('**/api/v1/query/inventory.adjustments?*', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page1([{ id: ID(40), code: 'ADJ-P1-2026-0003' }])) }),
+  await page.route('**/api/v1/traceability/recon-cases/*/adjustments', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [{ id: ID(40), code: 'ADJ-P1-2026-0003', postedAt: '2026-12-05T01:00:00Z', items: 'COIL-SPCC-12' }] }),
+    }),
   );
   await page.route('**/api/v1/traceability/recon-cases/*/actions/*', (route) => {
     sent.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON(), ifMatch: route.request().headers()['if-match'] });

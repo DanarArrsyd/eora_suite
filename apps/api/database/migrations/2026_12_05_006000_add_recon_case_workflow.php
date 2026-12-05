@@ -91,6 +91,10 @@ return new class extends Migration
                 IF NEW.status = 'CLOSED' AND NEW.decided_by IS DISTINCT FROM a THEN
                   RAISE EXCEPTION 'the decision is taken in the decider''s own name' USING ERRCODE = '42501';
                 END IF;
+                IF NEW.status = 'CLOSED' AND NEW.adjustment_document_id IS NOT NULL AND NOT EXISTS (
+                     SELECT 1 FROM public.inventory_documents d WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.adjustment_document_id AND d.status = 'POSTED') THEN
+                  RAISE EXCEPTION 'a confirmed loss closes only while its stock adjustment stands' USING ERRCODE = '23514';
+                END IF;
                 IF NEW.status = 'REQUIRED' AND NEW.reject_reason IS NULL THEN
                   RAISE EXCEPTION 'a case sent back carries the reason' USING ERRCODE = '23514';
                 END IF;

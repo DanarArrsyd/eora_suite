@@ -334,6 +334,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('recon-settings', [ReconciliationController::class, 'settings'])->name('recon-settings.show');
         Route::put('recon-settings', [ReconciliationController::class, 'saveSettings'])->name('recon-settings.update');
         // M5 step 9b (D-145 C-1): explain → approve / send back
+        Route::get('recon-cases/{case}/adjustments', [ReconCaseController::class, 'adjustments'])->name('recon-cases.adjustments');
         Route::post('recon-cases/{case}/actions/explain', [ReconCaseController::class, 'explain'])->name('recon-cases.explain');
         Route::post('recon-cases/{case}/actions/approve', [ReconCaseController::class, 'approve'])->name('recon-cases.approve');
         Route::post('recon-cases/{case}/actions/reject', [ReconCaseController::class, 'reject'])->name('recon-cases.reject');

@@ -93,6 +93,12 @@ final class ReconCaseController
         $db = $this->db();
         $c = $this->case($db, $case, self::APPROVE, 'EXPLAINED', 'Only an explained case is decided.');
         $this->secondPerson($db, $c);
+        // a confirmed loss closes only while its write-off stands: the adjustment is held until this commits (Codex on #110)
+        if ($c->adjustment_document_id !== null && $db->selectOne(
+            "select 1 as ok from inventory_documents where id = ? and status = 'POSTED' for share", [$c->adjustment_document_id]) === null) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Adjustment no longer posted',
+                'The stock adjustment named as the loss was reversed: send the case back to be explained again.');
+        }
         if ($c->resolution_type !== 'APPROVED_EXCEPTION' && in_array($c->case_type, ['VARIANCE_BREACH', 'OVER_REPORT'], true)) {
             $final = $db->selectOne(
                 "select 1 as ok from (select gyv_status, umv_status from variance_results where work_order_id = ? and scope_type = 'WORK_ORDER'
@@ -125,6 +131,29 @@ final class ReconCaseController
             ['status' => 'REQUIRED', 'reject_reason' => trim((string) $data['reason'])], 'recon_case.sent_back', (string) $c->plant_id);
 
         return $this->respond($db, new ReconCasesQuery, (string) $c->id);
+    }
+
+    /**
+     * The POSTED stock adjustments of the case's plant, newest first, for the one who explains a confirmed loss
+     * (`recon.case.create`): a narrow lookup, not the adjustment list (Codex on #110).
+     */
+    public function adjustments(string $case): JsonResponse
+    {
+        $db = $this->db();
+        $id = $this->existing($db, 'recon_cases', $case);
+        $plant = (string) $db->selectOne('select plant_id from recon_cases where id = ?', [$id])->plant_id;
+        $this->authorizer->authorize($db, self::EXPLAIN, $this->plantScope($db, $plant));
+        $rows = $db->select(
+            "select d.id, d.doc_no, d.posted_at::text as posted_at, d.note,
+                    (select string_agg(distinct i.code, ', ') from inventory_movements m join items i on i.id = m.item_id where m.document_id = d.id) as items
+               from inventory_documents d where d.plant_id = ? and d.doc_type = 'STOCK_ADJUSTMENT' and d.status = 'POSTED'
+              order by d.posted_at desc limit 200",
+            [$plant],
+        );
+
+        return response()->json(['data' => array_map(static fn (stdClass $r) => [
+            'id' => (string) $r->id, 'code' => (string) $r->doc_no, 'postedAt' => (string) $r->posted_at, 'items' => $r->items, 'note' => $r->note,
+        ], $rows)]);
     }
 
     /** The case, locked, in a plant the actor may act in with $permission, in the expected state. */
