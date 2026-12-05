@@ -245,6 +245,9 @@ final class WorkOrderReconciler
             return [];
         }
         if ($r->doc_type === 'PRODUCTION_POSTING') {
+            // the run's work order is locked first, as reconcile() does: posting results are written one at a time (Codex on #109)
+            $db->selectOne('select w.id from work_orders w join production_runs pr on pr.work_order_id = w.id join inventory_documents d on d.source_id = pr.id
+                             where d.id = ? for update of w', [$r->original]);
             $this->recalculateRun($db, (string) $r->original);
         }
         $affected = $r->doc_type === 'PRODUCTION_POSTING'
