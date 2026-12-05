@@ -227,3 +227,19 @@ it('finds Pending QC output in lots split off the output lot (a split keeps the 
     rtSwitch($this, $this->t, 'PPC');
     expect($latest()['notFinalBecause'])->toContain('60 pcs still Pending QC');
 })->group('integration', 'production', 'recon');
+
+it('takes engineering data validated after the posting: a reconcile recalculates a not calculable posting', function () {
+    $f = prFixture($this, $this->t);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    // posted before any profile or net weight: everything not calculable
+    prPost($this, $f, $run['id'], ['noScrap' => true, 'scrap' => [], 'consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01'],
+    ]])->assertCreated();
+    viEngineering($this, $this->t, $f);
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'PPC');
+    // C = 48 KG → T = 128; UMV = 48 − 98 × 0.29 = 19.58 kg ("No scrap" kept from the posting)
+    spa($this)->postJson("/api/v1/traceability/work-orders/{$f['wo']['id']}/actions/reconcile")->assertCreated()
+        ->assertJsonPath('data.theoreticalQty', '128')->assertJsonPath('data.gyvStatus', 'PROVISIONAL')
+        ->assertJsonPath('data.umvKg', '19.58')->assertJsonPath('data.missing', null);
+})->group('integration', 'production', 'recon');

@@ -39,15 +39,18 @@ final class WorkOrderReconciler
             [$workOrder],
         ) ?? throw new LogicException('Unknown work order.');
         // every POSTED posting counts: one without a result yet (posted before the indicators existed) is calculated now,
-        // never left out of the total (Codex on #109)
+        // never left out of the total; one whose latest result is not calculable is calculated again, so engineering data
+        // validated since (net weight, conversion profile in force on its production date) is taken (Codex on #109)
         foreach ($db->select(
-            "select d.id from inventory_documents d join production_runs r on r.id = d.source_id
-              where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and r.work_order_id = ?
-                and not exists (select 1 from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING')
+            "select d.id, lv.no_scrap, lv.reason from inventory_documents d join production_runs r on r.id = d.source_id
+               left join lateral (select v.inputs->>'noScrap' as no_scrap, v.over_report_reason as reason,
+                                         'NOT_CALCULABLE' in (v.gyv_status, v.pvs_status, v.umv_status) as stale
+                                    from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING' order by v.version_no desc limit 1) lv on true
+              where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and r.work_order_id = ? and (lv.stale is null or lv.stale)
               order by d.posted_at",
             [$workOrder],
-        ) as $missingResult) {
-            $this->postings->recordPosting($db, (string) $missingResult->id, false, null);
+        ) as $redo) {
+            $this->postings->recordPosting($db, (string) $redo->id, $redo->no_scrap === 'true', $redo->reason === null ? null : (string) $redo->reason);
         }
         $postings = $db->select(
             "select distinct on (v.document_id) v.*, v.missing::text as missing_text, v.inputs->>'piecesKg' as pieces_kg
