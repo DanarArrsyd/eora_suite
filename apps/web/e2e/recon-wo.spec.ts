@@ -102,9 +102,11 @@ test('work order: the reconciliation card shows T, GYV, PvS and UMV with status,
       body: JSON.stringify({ data: wo({ closeBlockers: [], atProduction: [] }) }),
     }),
   );
-  await page.route('**/api/v1/query/recon.wo_results?*', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page1(rows).json) }),
-  );
+  const sorts: (string | null)[] = [];
+  await page.route('**/api/v1/query/recon.wo_results?*', (route) => {
+    sorts.push(new URL(route.request().url()).searchParams.get('sort'));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page1(rows).json) });
+  });
   await page.route('**/api/v1/traceability/work-orders/*/actions/reconcile', (route) => {
     reconciled += 1;
     rows = [result({ versionNo: 2, gyvStatus: 'FINAL', pvsStatus: 'FINAL', gyvBreach: true, notFinalBecause: null, caseCode: 'RC-P1-2026-0001' })];
@@ -124,6 +126,8 @@ test('work order: the reconciliation card shows T, GYV, PvS and UMV with status,
   await expect(page.getByText('Beyond tolerance')).toBeVisible();
   await expect(page.getByText('Case RC-P1-2026-0001 is open')).toBeVisible();
   expect(reconciled).toBe(1);
+  // the newest version, whatever its timestamp
+  expect(sorts.every((s) => s === '-versionNo')).toBe(true);
 });
 
 test('reconciliation settings: the controller keeps the tenant tolerance; half a pair is refused before sending', async ({ page }) => {

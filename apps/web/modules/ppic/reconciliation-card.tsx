@@ -98,7 +98,8 @@ export function ReconciliationCard({ workOrderId, uomCode }: { workOrderId: stri
   const result = useQuery({
     queryKey: ['master', 'recon.wo_results', workOrderId],
     queryFn: async ({ signal }) => {
-      const qs = queryString({ filters: { workOrderId }, search: '', sort: [{ id: 'calculatedAt', desc: true }], page: 1, pageSize: 1 });
+      // the newest version, not the newest timestamp: concurrent writers stamp the transaction start (Codex on #109)
+      const qs = queryString({ filters: { workOrderId }, search: '', sort: [{ id: 'versionNo', desc: true }], page: 1, pageSize: 1 });
       const page = (await call(() =>
         api.GET('/query/{resource}', { params: { path: { resource: 'recon.wo_results' } }, querySerializer: () => qs, signal }),
       )) as { data: WorkOrderResult[] };
