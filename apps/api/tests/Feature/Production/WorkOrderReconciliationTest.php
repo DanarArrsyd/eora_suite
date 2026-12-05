@@ -74,8 +74,9 @@ it('reconciles a work order: provisional while open, final at the close, breach 
         ->assertStatus(422)->assertJsonValidationErrors(['gyvTolPct']);
     spa($this)->postJson('/api/v1/planning/plan-parameters', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'gyvTolAbsPcs' => 2, 'gyvTolPct' => '1'])
         ->assertCreated()->assertJsonPath('data.gyvTolAbsPcs', '2');
+    // the open case stays on every later version (Codex on #109)
     spa($this)->postJson("/api/v1/traceability/work-orders/{$f['wo']['id']}/actions/reconcile")->assertCreated()->assertJsonPath('data.gyvBreach', true)
-        ->assertJsonPath('data.caseCode', null);
+        ->assertJsonPath('data.caseCode', "RC-P1-{$year}-0001");
     spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(1, 'data');
 
     // results are never changed

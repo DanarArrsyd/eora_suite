@@ -98,7 +98,9 @@ final class WorkOrderResultsQuery extends QueryDefinition
             // aliases away from the result's own columns (it has one named e)
             new Field('missing', "(select string_agg(distinct mi.reason, '; ') from jsonb_each(v.missing) mk cross join jsonb_array_elements_text(mk.value) as mi(reason))"),
             new Field('notFinalBecause', "(select string_agg(nf.reason, '; ') from jsonb_array_elements_text(v.inputs->'notFinalBecause') as nf(reason))"),
-            new Field('caseCode', 'c.case_no'),
+            // the case this version opened, else the work order's breach case still open (a recalculation reuses it)
+            new Field('caseCode', "coalesce(c.case_no, (select oc.case_no from recon_cases oc where oc.tenant_id = v.tenant_id and oc.work_order_id = v.work_order_id
+                                     and oc.case_type = 'VARIANCE_BREACH' and oc.status <> 'CLOSED' order by oc.created_at desc limit 1))"),
             new Field('calculatedByName', 'uc.display_name'),
             new Field('calculatedAt', 'v.created_at', Field::INSTANT, sortable: true),
             new Field('version', 'v.version', Field::INTEGER),

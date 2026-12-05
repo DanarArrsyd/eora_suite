@@ -161,7 +161,7 @@ export function ReconciliationCard({ workOrderId, uomCode }: { workOrderId: stri
             {r.notFinalBecause ? <p className="m-0 mt-3 text-[13px] text-ink-2">{`Not final yet: ${r.notFinalBecause}.`}</p> : null}
             {r.missing ? <p className="m-0 mt-2 text-[13px] text-ink-2">{`Not calculable without: ${r.missing}.`}</p> : null}
             {r.caseCode ? (
-              <InlineAlert tone="warning" title={`Case ${r.caseCode} opened`} className="mt-3">
+              <InlineAlert tone="warning" title={`Case ${r.caseCode} is open`} className="mt-3">
                 A final value is beyond its tolerance. The case is explained and closed in Reconciliation Cases.
               </InlineAlert>
             ) : null}

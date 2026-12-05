@@ -122,7 +122,7 @@ test('work order: the reconciliation card shows T, GYV, PvS and UMV with status,
 
   await page.getByRole('button', { name: 'Reconcile now' }).click();
   await expect(page.getByText('Beyond tolerance')).toBeVisible();
-  await expect(page.getByText('Case RC-P1-2026-0001 opened')).toBeVisible();
+  await expect(page.getByText('Case RC-P1-2026-0001 is open')).toBeVisible();
   expect(reconciled).toBe(1);
 });
 
