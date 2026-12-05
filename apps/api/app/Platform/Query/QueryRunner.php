@@ -20,6 +20,9 @@ final class QueryRunner
 {
     private const int DEFAULT_PAGE_SIZE = 50;
 
+    /** ADR-0016 freshness of a live read: no lag; the tenant threshold (default 10 min) stays the stale line. */
+    public const array LIVE = ['source' => 'live', 'lagSeconds' => 0, 'stale' => false, 'thresholdSeconds' => 600];
+
     public function __construct(private readonly Authorizer $authorizer) {}
 
     /**
@@ -40,6 +43,8 @@ final class QueryRunner
                 'page' => ['number' => $query->pageNumber, 'size' => $query->pageSize],
                 'asOf' => Date::now()->utc()->format('Y-m-d\TH:i:s\Z'),
                 'timezone' => (string) ($tenant->timezone ?? 'Asia/Jakarta'),
+                // every list reads the ledger tables at request time (D-146 D-1); a projection would report its lag here (ADR-0016)
+                'freshness' => self::LIVE,
             ],
         ];
     }
@@ -60,6 +65,11 @@ final class QueryRunner
 
         [$where, $bindings] = $definition->scopePredicate($scopes);
         $clauses = [$where];
+        foreach ($definition->alsoRequires() as $permission) {
+            [$also, $alsoBindings] = $definition->scopePredicate($this->authorizer->requireAnyOf($db, [$permission]));
+            $clauses[] = $also;
+            array_push($bindings, ...$alsoBindings);
+        }
         foreach ($this->filters($input['filter'] ?? [], $fields) as [$sql, $values]) {
             $clauses[] = $sql;
             array_push($bindings, ...$values);
@@ -131,11 +141,35 @@ final class QueryRunner
                 Field::BOOLEAN => count($values) === 1 && in_array($values[0], ['true', 'false'], true)
                     ? ["{$field->sql} = ?", [$values[0] === 'true']]
                     : throw ValidationException::withMessages(["filter.{$field->key}" => 'Use true or false.']),
+                Field::DATE => $this->dateRange($field, $values[0]),
                 default => ["{$field->sql} ilike ? escape '\\'", [self::like($values[0]).'%']],
             };
         }
 
         return $out;
+    }
+
+    /**
+     * `from..to` (ISO dates, either side optional) on a DATE field; a single date is that day.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private function dateRange(Field $field, string $value): array
+    {
+        [$from, $to] = str_contains($value, '..') ? explode('..', $value, 2) : [$value, $value];
+        $clauses = $bindings = [];
+        foreach ([[$from, '>='], [$to, '<=']] as [$day, $op]) {
+            if ($day === '') {
+                continue;
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) !== 1 || ! checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))) {
+                throw ValidationException::withMessages(["filter.{$field->key}" => 'Use dates as YYYY-MM-DD..YYYY-MM-DD.']);
+            }
+            $clauses[] = "({$field->sql})::date {$op} ?::date";
+            $bindings[] = $day;
+        }
+
+        return [$clauses === [] ? 'true' : implode(' and ', $clauses), $bindings];
     }
 
     /**

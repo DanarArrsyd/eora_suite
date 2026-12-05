@@ -24,6 +24,9 @@ final readonly class Field
 
     public const string INTEGER = 'integer';
 
+    /** ISO date (`YYYY-MM-DD` text); filtered as a range `from..to`, either side optional. */
+    public const string DATE = 'date';
+
     /**
      * @param  string  $sql  SQL expression over the definition's FROM clause (trusted, written in code)
      * @param  list<string>  $options  allowed values of an enum field
@@ -55,7 +58,7 @@ final readonly class Field
         if (preg_match('/^[a-z][A-Za-z0-9]{0,39}$/', $key) !== 1) {
             throw new InvalidArgumentException("Invalid field key {$key}.");
         }
-        if (! in_array($type, [self::STRING, self::ENUM, self::UUID, self::BOOLEAN, self::INSTANT, self::INTEGER], true)) {
+        if (! in_array($type, [self::STRING, self::ENUM, self::UUID, self::BOOLEAN, self::INSTANT, self::INTEGER, self::DATE], true)) {
             throw new InvalidArgumentException("Unknown field type {$type}.");
         }
         if ($searchSql !== null && ($search === null || substr_count($searchSql, '{match}') !== 1)) {

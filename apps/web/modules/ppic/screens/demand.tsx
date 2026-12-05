@@ -9,7 +9,20 @@ import type { BlanketOrderRow, ControlTowerSources, DailyDeliveryRow, DeliveryRi
 import { CtScreen, type CtScreenConfig } from '../components/ct-screen';
 import { RiskReasons } from '../components/badges';
 import { fmtDate, fmtDay, fmtQty } from '../components/format';
-import { CUSTOMER_FIELD, DUE_FIELD, HREF, PART_FIELD, PLANT_FIELD, customerLabel, partLabel, q } from './common';
+import {
+  CUSTOMER_FIELD,
+  DUE_FIELD,
+  HREF,
+  LIVE_CUSTOMER_FIELD,
+  LIVE_DUE_FIELD,
+  LIVE_PART_FIELD,
+  LIVE_PLANT_FIELD,
+  PART_FIELD,
+  PLANT_FIELD,
+  customerLabel,
+  partLabel,
+  q,
+} from './common';
 
 const EXCEPTION_LABEL = {
   REVISION_MAPPING_AMBIGUOUS: 'Revision mapping needs confirmation',
@@ -37,9 +50,10 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
     search: '',
     view: 'all',
   });
+  // live (D-146): the plants of the reader's scopes; the sample filters of the mock list below do not narrow it
   const weekly = useQuery({
-    queryKey: [sources.weeklyDemand.resource, mode, scope],
-    queryFn: ({ signal }) => sources.weeklyDemand.list(listQuery('bucket'), signal),
+    queryKey: [sources.weeklyDemand.resource],
+    queryFn: ({ signal }) => sources.weeklyDemand.list({ ...listQuery('bucketStart'), filters: {} }, signal),
     placeholderData: keepPreviousData,
   });
   const blanket = useQuery({
@@ -50,8 +64,13 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
   });
   const weeklyCols: EoraColumn<WeeklyDemandRow>[] = [
     { id: 'bucket', header: 'Week', lead: true, cell: (r) => <span className="font-medium">{r.bucket}</span>, sub: (r) => `from ${fmtDate(r.bucketStart)}` },
-    { id: 'part', header: 'Part', cell: (r) => r.part },
-    { id: 'customer', header: 'Customer', cell: (r) => (r.customer ? r.customer : <Badge tone="warning">No customer</Badge>) },
+    { id: 'part', header: 'Part', cell: (r) => r.part, sub: (r) => r.partName },
+    {
+      id: 'customer',
+      header: 'Customer',
+      cell: (r) => (r.customer ? r.customer : <Badge tone="warning">No customer</Badge>),
+      sub: (r) => (r.customerPart ? `part ${r.customerPart}` : undefined),
+    },
     { id: 'firmRequired', header: 'Firm required', numeric: true, cell: (r) => q(r.firmRequired, 'pcs') },
     { id: 'firmOutstanding', header: 'Firm outstanding', numeric: true, critical: true, cell: (r) => q(r.firmOutstanding, 'pcs') },
     { id: 'forecast', header: 'Forecast', numeric: true, cell: (r) => q(r.forecast, 'pcs') },
@@ -104,10 +123,12 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Weekly demand · MPS netting bucket</CardTitle>
+            <CardTitle>
+              Weekly demand · MPS netting bucket <Badge tone="success">Live</Badge>
+            </CardTitle>
             <CardDescription>
-              Weekly buckets (plant calendar, ISO week from Monday 00:00 WIB) for basic netting. Firm demand consumes forecast only for the same customer, part
-              and plant (D-040). Daily due dates stay in the list below (D-041).
+              Weekly buckets (ISO week from Monday) for basic netting, from the current week on, for every plant you can see. Firm demand consumes forecast only
+              for the same customer part and plant (D-040). The sample filters of the list below do not narrow it.
             </CardDescription>
           </div>
         </CardHeader>
@@ -116,7 +137,7 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
           columns={weeklyCols}
           rows={weekly.data?.rows ?? []}
           getRowId={(r) => r.id}
-          rowLabel={(r) => `${r.bucket} ${r.part} ${r.customer ?? 'no customer'}`}
+          rowLabel={(r) => `${r.bucket} ${r.part} ${r.customer ?? 'no customer'}${r.customerPart ? ` part ${r.customerPart}` : ''}`}
           status={weekly.isError ? 'error' : weekly.isPending ? 'loading' : 'ready'}
           error={weekly.error}
           onRetry={() => weekly.refetch()}
@@ -377,7 +398,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
   description: 'Deliveries at risk and why.',
   source: (s) => s.deliveryRisk,
   itemLabel: 'demand lines',
-  fields: [PLANT_FIELD, CUSTOMER_FIELD, PART_FIELD, DUE_FIELD],
+  fields: [LIVE_PLANT_FIELD, LIVE_CUSTOMER_FIELD, LIVE_PART_FIELD, LIVE_DUE_FIELD],
   views: [
     { value: 'all', label: 'All open' },
     { value: 'atRisk', label: 'At risk' },
@@ -385,7 +406,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
     { value: 'covered', label: 'Covered' },
   ],
   defaultSort: [{ id: 'dueDate', desc: false }],
-  searchPlaceholder: 'Search schedule, part…',
+  searchPlaceholder: 'Search sales order or part…',
   rowLabel: (r) => `demand line ${r.scheduleRef}`,
   groups: [{ id: 'sup', label: 'Projected supply before due (pcs)', title: 'Projected = FG available + QC released + planned output − earlier demand' }],
   columns: [
@@ -397,7 +418,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
       cell: (r) => <span className="font-medium">{fmtDay(r.dueDate)}</span>,
       sub: (r) => r.scheduleRef,
     },
-    { id: 'part', header: 'Part', cell: (r) => r.part, sub: (r) => customerLabel(r.customer) },
+    { id: 'part', header: 'Part', cell: (r) => r.part, sub: (r) => customerLabel(r.customer, r.customerName) },
     { id: 'outstanding', header: 'Outstanding', numeric: true, critical: true, cell: (r) => q(r.outstanding, 'pcs') },
     { id: 'fgAvailable', header: 'FG available', numeric: true, group: 'sup', cell: (r) => q(r.fgAvailable, 'pcs') },
     { id: 'qcReleased', header: 'QC released', numeric: true, group: 'sup', cell: (r) => q(r.qcReleased, 'pcs') },
@@ -436,7 +457,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
   ],
   detail: (r) => ({
     title: `Delivery risk · ${r.scheduleRef}`,
-    subtitle: `${customerLabel(r.customer)} · ${partLabel(r.part)} · due ${fmtDay(r.dueDate)}`,
+    subtitle: `${customerLabel(r.customer, r.customerName)} · ${partLabel(r.part, r.partName)} · due ${fmtDay(r.dueDate)}`,
     sections: [
       {
         title: 'Projection (pcs)',
@@ -466,7 +487,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
       { label: 'Delivery schedule', ref: r.scheduleRef, href: HREF.schedules },
       { label: 'Work orders for the part', ref: r.part, href: HREF.workOrders },
       { label: 'FG stock', ref: r.part, href: HREF.finishedGoods },
-      { label: 'Demand line in CT-9', ref: r.scheduleRef, href: `/ppic/demand-fulfillment?f.part=${r.part}` },
+      { label: 'FG availability of the part', ref: r.part, href: r.itemId ? `/ppic/fg-availability?f.itemId=${r.itemId}` : '/ppic/fg-availability' },
     ],
   }),
   footnote: 'At-risk lines are not delivery failures yet; they show where supply timing does not cover the due date.',

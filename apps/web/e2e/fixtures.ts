@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { mockControlTower } from './ct-live';
 import { NAV_MODULES } from '../../../packages/features/src/navigation/config';
 
 /** Every permission the navigation names (view and work): a Supervisor's menus (D-126). */
@@ -131,6 +132,8 @@ export const test = base.extend<{ session: void; page: Page }>({
       });
       await page.route('**/sanctum/csrf-cookie', (route) => route.fulfill({ status: 204, headers: { 'set-cookie': 'XSRF-TOKEN=e2e-token; Path=/' } }));
       await mockApi(page, '/auth/me', { status: 200, json: SESSION });
+      // the live Control Tower screens (D-146) answer from synthetic rows of the API's shape
+      await mockControlTower(page);
       await mockApi(page, '/inbox', {
         status: 200,
         json: { data: INBOX, meta: { unread: INBOX.filter((n) => !n.readAt).length, actionRequired: INBOX.filter((n) => n.actionRequired).length } },

@@ -26,10 +26,11 @@ import { MaterialFlowStrip } from '../components/flow-strip';
 import { KpiCard } from '../components/kpi-card';
 import { fmtDateTime, fmtDay, fmtQty } from '../components/format';
 import { useCtSources } from '../components/use-ct-sources';
-import { CUSTOMER_FIELD, PART_FIELD, PLANT_FIELD } from './common';
+import { LIVE_CUSTOMER_FIELD, LIVE_PART_FIELD } from './common';
 
-const FIELDS = [PLANT_FIELD, CUSTOMER_FIELD, PART_FIELD];
-const CFG: ListUrlConfig = { filterKeys: FIELDS.map((f) => f.key), defaultSort: [], defaultPageSize: 20, lockedFilters: { plant: 'PA' } };
+// live (D-146): every widget is scoped by the server to the reader's plants; customer and part narrow it further
+const FIELDS = [LIVE_CUSTOMER_FIELD, LIVE_PART_FIELD];
+const CFG: ListUrlConfig = { filterKeys: FIELDS.map((f) => f.key), defaultSort: [], defaultPageSize: 20 };
 
 const TYPE: Record<ExceptionRow['type'], { label: string; tone: 'danger' | 'warning' | 'info' | 'neutral' }> = {
   DELIVERY_AT_RISK: { label: 'Delivery at risk', tone: 'danger' },
@@ -43,8 +44,11 @@ const TYPE: Record<ExceptionRow['type'], { label: string; tone: 'danger' | 'warn
   MATERIAL_IDLE: { label: 'Material idle', tone: 'neutral' },
 };
 
+/** Detail screens on live data (D-146 D-2); the others still show sample data with the "Mock data" label. */
+const LIVE = new Set(['/ppic/shortage', '/ppic/wo-progress', '/ppic/fg-availability']);
+
 const SCREENS = [
-  ['CT-9', 'Demand & Fulfillment', '/ppic/demand-fulfillment', 'Customer PO, SO lines, schedules, weekly netting view, blanket balances'],
+  ['CT-9', 'Demand & Fulfillment', '/ppic/demand-fulfillment', 'Weekly netting view (live); schedule lines and blanket balances (sample)'],
   ['CT-5', 'Daily Delivery & Outstanding', '/ppic/daily-delivery', 'Daily due, shipped, outstanding, partial shipments'],
   ['CT-8', 'Shortage & Delivery Risk', '/ppic/shortage', 'Projection per due date with reasons'],
   ['CT-1', 'Raw Material Availability', '/ppic/rm-availability', 'Coil kg / sheet stock, allocated, available'],
@@ -65,8 +69,8 @@ export function ControlTowerOverview() {
   const list = useListUrlState(CFG);
   const panel = useFilterPanel();
   const filters = {
-    customer: typeof list.query.filters.customer === 'string' ? list.query.filters.customer : undefined,
-    part: typeof list.query.filters.part === 'string' ? list.query.filters.part : undefined,
+    customer: typeof list.query.filters.customerId === 'string' ? list.query.filters.customerId : undefined,
+    part: typeof list.query.filters.itemId === 'string' ? list.query.filters.itemId : undefined,
   };
   const ov = useQuery({
     queryKey: [sources.overview.resource, mode, filters],
@@ -95,7 +99,7 @@ export function ControlTowerOverview() {
   return (
     <EnterprisePage
       title="PPIC Control Tower"
-      mock
+      mock={sources.overview.isMock}
       description="What needs action for the next deliveries."
       meta={
         <>
@@ -103,7 +107,9 @@ export function ControlTowerOverview() {
             <span className="font-medium text-ink">CT-0</span> · Overview
           </span>
           <span>Scope: {workspace.plant}</span>
-          <span>Business date {data ? fmtDay(data.businessDate) : '…'} 2026 · Asia/Jakarta</span>
+          <span>
+            Business date {data ? `${fmtDay(data.businessDate)} ${data.businessDate.slice(0, 4)}` : '…'} · {data?.meta.timezone ?? '…'}
+          </span>
           {data ? <FreshnessBadge asOf={data.meta.asOf} receivedAt={ov.dataUpdatedAt} /> : null}
         </>
       }
@@ -162,7 +168,13 @@ export function ControlTowerOverview() {
             ))}
           </section>
 
-          <MaterialFlowStrip material={data.flow.material} output={data.flow.output} />
+          {data.flow ? (
+            <MaterialFlowStrip material={data.flow.material} output={data.flow.output} />
+          ) : (
+            <p className="m-0 rounded-lg border border-line bg-surface px-5 py-4 text-[13.5px] text-ink-2">
+              The material flow needs stock view access (inventory.stock.view); your roles cannot see it.
+            </p>
+          )}
 
           <div className="grid gap-5 3xl:grid-cols-[3fr_2fr]">
             <section aria-labelledby="ct0-ex" className="min-w-0 rounded-lg border border-line bg-surface shadow-[var(--shadow-card)]">
@@ -210,6 +222,11 @@ export function ControlTowerOverview() {
                       <span className="block text-[13.5px] font-medium">
                         <span className="mr-1.5 text-xs text-ink-2">{code}</span>
                         {label}
+                        {LIVE.has(href) ? (
+                          <Badge tone="success" className="ml-1.5">
+                            Live
+                          </Badge>
+                        ) : null}
                       </span>
                       <span className="block text-xs text-ink-2">{note}</span>
                     </span>

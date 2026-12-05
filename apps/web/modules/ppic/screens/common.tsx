@@ -1,13 +1,15 @@
 import * as React from 'react';
 import type { FilterField } from '@eora/features/patterns';
 import { QuantityWithUom } from '@/components/quantity';
+import { queryOptions } from '@/modules/master/source';
 import { CUSTOMERS, PARTS } from '../mock/world';
 import { PLANT_FIELD } from '../components/ct-screen';
 
 export { PLANT_FIELD };
 export const q = (value: number, uom: string) => <QuantityWithUom value={value} uom={uom} />;
-export const partLabel = (p: string) => `${p} · ${PARTS[p]?.name ?? ''}`;
-export const customerLabel = (c: string) => CUSTOMERS[c] ?? c;
+/** Code · name; a live row brings its own name (D-146), a mock row takes it from the sample world. */
+export const partLabel = (p: string, name?: string) => `${p} · ${name ?? PARTS[p]?.name ?? ''}`;
+export const customerLabel = (c: string, name?: string) => (name ? `${c} · ${name}` : (CUSTOMERS[c] ?? c));
 
 export const CUSTOMER_FIELD: FilterField = {
   key: 'customer',
@@ -24,6 +26,31 @@ export const PART_FIELD: FilterField = {
   options: Object.keys(PARTS).map((value) => ({ value, label: partLabel(value) })),
 };
 export const DUE_FIELD: FilterField = { key: 'due', type: 'daterange', label: 'Due date' };
+
+/* Live screens (D-146): the server filters by id, the plant chip comes from the reader's own plants. */
+export const LIVE_PLANT_FIELD: FilterField = {
+  key: 'plantId',
+  type: 'entity',
+  entity: 'plant',
+  label: 'Plant',
+  loadOptions: (_deps, signal) => queryOptions('core.plants', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
+};
+export const LIVE_CUSTOMER_FIELD: FilterField = {
+  key: 'customerId',
+  type: 'entity',
+  entity: 'customer',
+  label: 'Customer',
+  loadOptions: (_deps, signal) => queryOptions('core.customers', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
+};
+export const LIVE_PART_FIELD: FilterField = {
+  key: 'itemId',
+  type: 'entity',
+  entity: 'part',
+  label: 'Part',
+  loadOptions: (_deps, signal) =>
+    queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, { itemType: ['FINISHED', 'SEMI_FINISHED'] }, signal),
+};
+export const LIVE_DUE_FIELD: FilterField = { key: 'dueDate', type: 'daterange', label: 'Due date' };
 export const SHIFT_FIELD: FilterField = {
   key: 'shift',
   type: 'select',

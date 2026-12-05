@@ -1,0 +1,299 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Planning\ControlTower;
+
+use App\Platform\Access\Authorizer;
+use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Query\QueryDefinition;
+use App\Platform\Query\QueryRunner;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+use stdClass;
+
+/**
+ * CT-0 Overview (doc 19 §3/§9, D-146 D-2/D-5/D-6): four decision KPIs, the material flow strip, the exception queue and
+ * "will FG supply cover customer dues each day?" — all read live from the same `ct.*` lists the cards drill to, inside
+ * the reader's `planning.control_tower.view` scope. A widget whose module view permission the reader lacks comes back
+ * `locked` with no number (never a zero). Optional `filter[plantId|customerId|itemId]` narrows every widget.
+ */
+final class OverviewController
+{
+    private const int SLA_HOURS = 24;
+
+    /** Exception order after the due date (doc 19 §3 CT-0). */
+    private const array ORDER = ['DELIVERY_AT_RISK', 'MATERIAL_SHORTAGE', 'PENDING_QC_AGING', 'VARIANCE_CASE'];
+
+    public function __construct(private readonly Authorizer $authorizer, private readonly QueryRunner $runner) {}
+
+    /** The overview of the plants the reader sees. */
+    public function show(Request $request): JsonResponse
+    {
+        $db = $this->db();
+        $scopes = $this->authorizer->requireAnyOf($db, ['planning.control_tower.view']);
+        $input = $request->query('filter');
+        $filter = [];
+        foreach (['plantId', 'customerId', 'itemId'] as $key) {
+            if (is_array($input) && is_string($input[$key] ?? null) && $input[$key] !== '') {
+                $filter[$key] = $input[$key];
+            }
+        }
+        $can = fn (string $permission): bool => $this->authorizer->scopes($db, $permission) !== [];
+        $today = (string) $db->selectOne('select '.CtSql::TODAY.'::text as d')->d;
+        [$where, $bindings] = (new CtPlants)->scopePredicate($scopes);
+        $plants = '{'.implode(',', array_map(static fn (stdClass $p) => (string) $p->id, $db->select(
+            "select p.id from plants p where {$where}".(isset($filter['plantId']) ? ' and p.id = ?::uuid' : ''),
+            [...$bindings, ...(isset($filter['plantId']) ? [$filter['plantId']] : [])],
+        ))).'}';
+        $item = $filter['itemId'] ?? null;
+
+        $risk = $can('demand.sales_order.view') ? $this->rows($db, new DeliveryRiskQuery, $filter) : null;
+        $wos = $can('planning.wo.view')
+            ? $this->rows($db, new WoProgressQuery, array_intersect_key($filter, ['plantId' => 1, 'itemId' => 1]) + ['open' => 'true'])
+            : null;
+        $qc = $can('quality.inspection.view') && ! isset($filter['customerId']) ? $this->pendingQc($db, $plants, $item) : null;
+        $cases = $can('recon.case.view') && ! isset($filter['customerId']) ? $this->openCases($db, $plants, $item) : null;
+
+        $risk7 = $risk === null ? [] : array_values(array_filter($risk, static fn (array $r) => $r['atRisk'] && $r['dueDate'] <= self::plus($today, 7)));
+        $short = $wos === null ? [] : array_values(array_filter($wos, static fn (array $w) => $w['materialShort']));
+        $late = $qc === null ? [] : array_values(array_filter($qc, static fn (stdClass $q) => (float) $q->age_hours > self::SLA_HOURS));
+        $breach = $cases === null ? 0 : count(array_filter($cases, static fn (stdClass $c) => $c->case_type === 'VARIANCE_BREACH'));
+
+        $kpis = [
+            self::kpi('delivery-risk', 'Demand lines at delivery risk · next 7 days', $risk === null, count($risk7), 'lines',
+                ['value' => array_sum(array_column($risk7, 'gap')), 'uom' => 'pcs'],
+                'Schedule lines due within 7 days whose projected FG supply is below the outstanding quantity.', 'Demand · Inventory · Planning (CT-8)',
+                'Projected = FG available + QC released + planned output of released WOs before due − earlier demand. Pending QC is not projected.',
+                'Pieces still uncovered (gap). Not a material shortage and not a delivery failure yet.', '/ppic/shortage?view=next7', 'danger'),
+            self::kpi('material-short', 'Released WOs short of material', $wos === null, count($short), 'WOs', null,
+                'Released or in-progress work orders whose still-needed material exceeds the plant stock left for them in due-date order.',
+                'Planning · Materials (CT-10)', 'Compared in the material unit (kg or sheet), never in estimated pieces.',
+                'Material must be received or substituted before the WO can finish.', '/ppic/wo-progress?view=materialShort', 'warning'),
+            self::kpi('qc-aging', 'Pending QC over 24 h SLA', $qc === null, count($late), 'lots',
+                ['value' => array_sum(array_map(static fn (stdClass $q) => (float) $q->qty, $late)), 'uom' => 'pcs'],
+                'Output still PENDING_QC more than 24 hours after it was posted.', 'Quality', 'Age from the output lot to now.',
+                'Output that exists but is not FG available until QC releases it and FG receipt is posted.', '/quality/pending-qc', 'warning'),
+            self::kpi('variance-cases', 'Open material variance cases', $cases === null, $cases === null ? 0 : count($cases), 'cases', null,
+                $cases === null ? 'Reconciliation cases not closed.'
+                    : "Reconciliation cases not closed: {$breach} from a FINAL tolerance breach, ".(count($cases) - $breach).' on unmeasured or over-reported postings.',
+                'Reconciliation', 'Opened per ADR-0005 tolerance on FINAL results, or unmeasured consumption and over-reports.',
+                'Unexplained variance under investigation — not confirmed material loss.', '/traceability/reconciliation-cases', 'warning'),
+        ];
+
+        $exceptions = [];
+        foreach ($risk ?? [] as $r) {
+            if ($r['atRisk']) {
+                $exceptions[] = ['id' => "x-{$r['id']}", 'type' => 'DELIVERY_AT_RISK', 'title' => "{$r['part']} · {$r['scheduleRef']} ({$r['customer']})",
+                    'detail' => 'Gap '.self::fmt($r['gap']).' pcs · '.($r['reasons'] === [] ? 'supply timing' : implode(', ', $r['reasons'])),
+                    'part' => $r['part'], 'dueDate' => $r['dueDate'], 'qty' => $r['gap'], 'uom' => 'pcs', 'href' => '/ppic/shortage?view=atRisk'];
+            }
+        }
+        foreach ($short as $w) {
+            $exceptions[] = ['id' => "x-{$w['id']}", 'type' => 'MATERIAL_SHORTAGE', 'title' => "{$w['wo']} · {$w['part']} short of material",
+                'detail' => 'Still-needed material above the plant stock left for it after earlier work orders (material unit)',
+                'part' => $w['part'], 'dueDate' => $w['dueDate'], 'qty' => null, 'uom' => null, 'href' => '/ppic/wo-progress?view=materialShort'];
+        }
+        foreach ($late as $q) {
+            $exceptions[] = ['id' => 'x-qc-'.$q->id, 'type' => 'PENDING_QC_AGING', 'title' => ($q->lot_no ?? 'No lot')." · {$q->part} pending ".((int) $q->age_hours).' h',
+                'detail' => self::fmt((float) $q->qty).' pcs waiting for disposition', 'part' => $q->part, 'dueDate' => null,
+                'qty' => (float) $q->qty, 'uom' => 'pcs', 'href' => '/quality/pending-qc'];
+        }
+        foreach ($cases ?? [] as $c) {
+            $exceptions[] = ['id' => 'x-case-'.$c->id, 'type' => 'VARIANCE_CASE', 'title' => "{$c->case_no} · {$c->wo_no} ({$c->part})",
+                'detail' => ($c->case_type === 'VARIANCE_BREACH' ? 'FINAL tolerance breach' : 'Unmeasured or over-reported posting').' — '.($c->status === 'EXPLAINED' ? 'explained, waiting for the decision' : 'waiting for the explanation'),
+                'part' => $c->part, 'dueDate' => null, 'qty' => null, 'uom' => null, 'href' => "/traceability/reconciliation-cases/{$c->id}"];
+        }
+        usort($exceptions, static fn (array $a, array $b) => [$a['dueDate'] ?? '9999-12-31', array_search($a['type'], self::ORDER, true), -($a['qty'] ?? 0)]
+            <=> [$b['dueDate'] ?? '9999-12-31', array_search($b['type'], self::ORDER, true), -($b['qty'] ?? 0)]);
+        $exceptions = array_slice($exceptions, 0, 10);
+        foreach ($exceptions as $i => $e) {
+            $exceptions[$i]['impactRank'] = $i + 1;
+        }
+
+        return response()->json(['data' => [
+            'businessDate' => $today,
+            'kpis' => $kpis,
+            'flow' => $can('inventory.stock.view') ? $this->flow($db, $plants, $item, $today) : null,
+            'exceptions' => $exceptions,
+            'dueVsSupply' => $risk === null || $wos === null ? [] : self::dueVsSupply($risk, $wos, $today),
+        ], 'meta' => [
+            'asOf' => Date::now()->utc()->format('Y-m-d\TH:i:s\Z'),
+            'timezone' => (string) ($db->selectOne('select t.timezone from tenants t where t.id = (select c.tenant from ctx_api.context() c)')->timezone ?? 'Asia/Jakarta'),
+            'freshness' => QueryRunner::LIVE,
+        ]]);
+    }
+
+    /**
+     * Every row of a `ct.*` list for the reader, as the list returns it.
+     *
+     * @param  array<string, string>  $filter
+     * @return list<array<string, mixed>>
+     */
+    private function rows(EoraPostgresConnection $db, QueryDefinition $definition, array $filter): array
+    {
+        $built = $this->runner->build($db, $definition, ['filter' => $filter]);
+
+        // the full FROM (the shown columns' joins too): the filter predicate only uses aliases it shares with filterFrom()
+        return array_values(array_map($definition->row(...), $db->select("select {$built->select} from {$built->from} where {$built->where} order by {$built->orderBy}", $built->bindings)));
+    }
+
+    /** @return list<stdClass> Pending QC balances with their age (output lot creation; a balance without a lot: its last change). */
+    private function pendingQc(EoraPostgresConnection $db, string $plants, ?string $item): array
+    {
+        return array_values($db->select(
+            "select b.id, lt.lot_no, i.code as part, trim_scale(b.qty)::text as qty,
+                    extract(epoch from now() - coalesce(lt.created_at, b.updated_at)) / 3600 as age_hours
+               from stock_balances b join items i on i.tenant_id = b.tenant_id and i.id = b.item_id
+               left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
+              where b.stock_status = 'PENDING_QC' and b.qty > 0 and b.plant_id = any(?::uuid[]) and (?::uuid is null or b.item_id = ?::uuid)
+              order by age_hours desc",
+            [$plants, $item, $item],
+        ));
+    }
+
+    /** @return list<stdClass> reconciliation cases still Required or Explained */
+    private function openCases(EoraPostgresConnection $db, string $plants, ?string $item): array
+    {
+        return array_values($db->select(
+            "select c.id, c.case_no, c.case_type, c.status, w.wo_no, i.code as part from recon_cases c
+               join work_orders w on w.tenant_id = c.tenant_id and w.id = c.work_order_id
+               join items i on i.tenant_id = w.tenant_id and i.id = w.item_id
+              where c.status <> 'CLOSED' and c.plant_id = any(?::uuid[]) and (?::uuid is null or w.item_id = ?::uuid)
+              order by c.case_no",
+            [$plants, $item, $item],
+        ));
+    }
+
+    /**
+     * Material flow strip (doc 19 §2): physical material per unit (never summed across kg and sheet), then pieces from
+     * Pending QC to shipped this ISO week.
+     *
+     * @return array<string, mixed>
+     */
+    private function flow(EoraPostgresConnection $db, string $plants, ?string $item, string $today): array
+    {
+        $by = $db->select(
+            'select l.location_type, b.stock_status, lower(u.code) as uom, trim_scale(sum(b.qty))::text as qty
+               from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
+               join uoms u on u.tenant_id = b.tenant_id and u.id = b.uom_id
+              where b.qty > 0 and b.plant_id = any(?::uuid[]) and (?::uuid is null or b.item_id = ?::uuid)
+              group by 1, 2, 3',
+            [$plants, $item, $item],
+        );
+        $sum = static function (callable $match) use ($by): array {
+            $out = [];
+            foreach ($by as $r) {
+                if ($match($r)) {
+                    $out[(string) $r->uom] = ($out[(string) $r->uom] ?? 0) + (float) $r->qty;
+                }
+            }
+            ksort($out);
+
+            return array_map(static fn (string $uom, float $v) => ['value' => $v, 'uom' => $uom], array_keys($out), array_values($out));
+        };
+        $pcs = static fn (array $q) => [['value' => array_sum(array_column($q, 'value')), 'uom' => 'pcs']];
+        $allocated = (float) $db->selectOne(
+            "select coalesce(sum(a.qty), 0) as q from stock_allocations a join stock_balances b on b.tenant_id = a.tenant_id and b.id = a.balance_id
+               join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type in ('FG_WAREHOUSE', 'STAGING')
+              where a.status = 'ACTIVE' and b.stock_status = 'UNRESTRICTED' and b.plant_id = any(?::uuid[]) and (?::uuid is null or b.item_id = ?::uuid)",
+            [$plants, $item, $item],
+        )->q;
+        $fg = $sum(static fn ($r) => $r->stock_status === 'UNRESTRICTED' && in_array($r->location_type, ['FG_WAREHOUSE', 'STAGING'], true));
+        $shipped = (float) $db->selectOne(
+            "select coalesce(sum(m.qty_signed), 0) as q from inventory_movements m
+               join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'V_CUSTOMER'
+              where m.plant_id = any(?::uuid[]) and (?::uuid is null or m.item_id = ?::uuid) and m.created_at >= date_trunc('week', ?::date)",
+            [$plants, $item, $item, $today],
+        )->q;
+
+        return [
+            'material' => [
+                ['id' => 'rm', 'label' => 'RM unrestricted', 'href' => '/inventory/raw-material',
+                    'quantities' => $sum(static fn ($r) => $r->stock_status === 'UNRESTRICTED' && $r->location_type === 'RM_WAREHOUSE')],
+                ['id' => 'atprod', 'label' => 'Material at Production', 'href' => '/materials/material-at-production',
+                    'quantities' => $sum(static fn ($r) => $r->location_type === 'MAT_AT_PROD')],
+            ],
+            'output' => [
+                ['id' => 'pending', 'label' => 'Pending QC', 'href' => '/quality/pending-qc', 'quantities' => $pcs($sum(static fn ($r) => $r->stock_status === 'PENDING_QC'))],
+                ['id' => 'released', 'label' => 'QC released · not received', 'href' => '/warehouse/fg-receipt',
+                    'quantities' => $pcs($sum(static fn ($r) => $r->stock_status === 'QC_RELEASED')), 'note' => 'Not FG available until FG receipt'],
+                ['id' => 'fg', 'label' => 'FG available', 'href' => '/ppic/fg-availability?view=available',
+                    'quantities' => [['value' => max(array_sum(array_column($fg, 'value')) - $allocated, 0), 'uom' => 'pcs']]],
+                ['id' => 'shipped', 'label' => 'Shipped · this week', 'href' => '/delivery/shipments', 'quantities' => [['value' => $shipped, 'uom' => 'pcs']]],
+            ],
+        ];
+    }
+
+    /**
+     * Per part with a delivery at risk (else the open lines), up to three parts: outstanding due per day for the next
+     * ten days against the projected supply of that day (fg + qc + released WO output due by then − earlier demand).
+     *
+     * @param  list<array<string, mixed>>  $risk
+     * @param  list<array<string, mixed>>  $wos
+     * @return list<array{part: string, points: list<array{date: string, due: float, projected: float}>}>
+     */
+    private static function dueVsSupply(array $risk, array $wos, string $today): array
+    {
+        $parts = [];
+        foreach ($risk as $r) {
+            $parts[$r['part']] = ($parts[$r['part']] ?? 0) + ($r['atRisk'] ? 1_000_000 : 0) + $r['outstanding'];
+        }
+        arsort($parts);
+        $out = [];
+        foreach (array_slice(array_keys($parts), 0, 3) as $part) {
+            $lines = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part));
+            $base = $lines[0]['fgAvailable'] + $lines[0]['qcReleased'];
+            $points = [];
+            for ($i = 1; $i <= 10; $i++) {
+                $date = self::plus($today, $i);
+                $due = $earlier = $planned = 0.0;
+                foreach ($lines as $l) {
+                    $due += $l['dueDate'] === $date ? $l['outstanding'] : 0;
+                    $earlier += $l['dueDate'] < $date ? $l['outstanding'] : 0;
+                }
+                foreach ($wos as $w) {
+                    if ($w['part'] === $part && in_array($w['status'], ['RELEASED', 'IN_PROGRESS'], true) && $w['dueDate'] <= $date) {
+                        $planned += max($w['plannedQty'] - $w['good'], 0);
+                    }
+                }
+                $points[] = ['date' => $date, 'due' => $due, 'projected' => $base + $planned - $earlier];
+            }
+            $out[] = ['part' => (string) $part, 'points' => $points];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array{value: float|int, uom: string}|null  $secondary
+     * @return array<string, mixed>
+     */
+    private static function kpi(string $id, string $label, bool $locked, int $value, string $uom, ?array $secondary, string $definition, string $source,
+        string $basis, string $meaning, string $href, string $tone): array
+    {
+        return ['id' => $id, 'label' => $label, 'locked' => $locked, 'value' => $locked ? 0 : $value, 'uom' => $uom,
+            'secondary' => $locked ? null : $secondary, 'definition' => $definition, 'sourceDomain' => $source, 'basis' => $basis, 'meaning' => $meaning,
+            'href' => $href, 'tone' => ! $locked && $value > 0 ? $tone : 'neutral'];
+    }
+
+    private static function plus(string $day, int $days): string
+    {
+        return date('Y-m-d', (int) strtotime("{$day} +{$days} days"));
+    }
+
+    private static function fmt(float|int $v): string
+    {
+        return rtrim(rtrim(number_format((float) $v, 3, '.', ','), '0'), '.');
+    }
+
+    private function db(): EoraPostgresConnection
+    {
+        $db = DB::connection();
+
+        return $db instanceof EoraPostgresConnection ? $db : throw new LogicException('The Control Tower requires the EORA PostgreSQL connection.');
+    }
+}

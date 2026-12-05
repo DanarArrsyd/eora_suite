@@ -14,18 +14,18 @@ export type Uom = MaterialUom | 'pcs';
 export const CT_RESOURCES = {
   overview: 'ct.overview',
   demandLines: 'ct.demand-lines',
-  weeklyDemand: 'ct.weekly-demand',
+  weeklyDemand: 'ct.weekly_demand',
   blanketOrders: 'ct.blanket-orders',
   dailyDelivery: 'ct.daily-delivery',
-  deliveryRisk: 'ct.delivery-risk',
+  deliveryRisk: 'ct.delivery_risk',
   rmLots: 'ct.rm-lots',
   conversion: 'ct.conversion',
   materialAtProduction: 'ct.material-at-production',
-  woProgress: 'ct.wo-progress',
+  woProgress: 'ct.wo_progress',
   dailyProduction: 'ct.daily-production',
   pendingQc: 'ct.pending-qc',
   dailyFgReceipt: 'ct.daily-fg-receipt',
-  fgAvailability: 'ct.fg-availability',
+  fgAvailability: 'ct.fg_availability',
   materialVariance: 'ct.material-variance',
 } as const;
 
@@ -75,6 +75,12 @@ export type WeeklyDemandRow = {
   netForecast: number;
   outstandingDemand: number;
   matchStatus: 'MATCHED' | 'NO_FORECAST' | 'FORECAST_ONLY' | 'NEEDS_REVIEW';
+  /** Live rows (D-146) carry names; codes stay in `customer` / `part`. */
+  customerName?: string;
+  customerPart?: string;
+  partName?: string;
+  itemId?: string;
+  customerId?: string;
 };
 
 /** Grain: blanket SO line (BR-DEM-14, D-039). */
@@ -132,6 +138,10 @@ export type DeliveryRiskRow = {
   gap: number; // max(0, outstanding − projected)
   atRisk: boolean;
   reasons: RiskReason[];
+  customerName?: string;
+  partName?: string;
+  itemId?: string;
+  customerId?: string;
 };
 
 /* ------------------------------------------------------------------ material (CT-1, conversion, CT-2) ------------------------------------------------------------------ */
@@ -228,7 +238,9 @@ export type WoProgressRow = {
   id: string;
   wo: string;
   part: string;
-  status: 'RELEASED' | 'IN_PROGRESS' | 'CLOSED';
+  status: 'RELEASED' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED';
+  partName?: string;
+  itemId?: string;
   plannedQty: number;
   good: number;
   ngRework: number;
@@ -306,6 +318,8 @@ export type FgAvailabilityRow = {
   blocked: number;
   incomingFromQc: number; // QC_RELEASED not yet received — not available
   atRiskDemand: boolean; // part has CT-8 risk lines (server flag)
+  partName?: string;
+  itemId?: string;
 };
 
 /* ------------------------------------------------------------------ reconciliation (CT-6) ------------------------------------------------------------------ */
@@ -358,7 +372,9 @@ export type KpiDefinition = {
   value: number;
   uom: Uom | 'lines' | 'lots' | 'cases' | 'WOs';
   /** Secondary quantity with its own UOM (never summed with `value`). */
-  secondary?: { value: number; uom: Uom };
+  secondary?: { value: number; uom: Uom } | null;
+  /** The reader lacks the module view permission behind this card: show it locked, never as zero (doc 19 §2, D-146 D-6). */
+  locked?: boolean;
   definition: string;
   sourceDomain: string;
   basis: string;
@@ -387,7 +403,8 @@ export type DueVsSupplyPoint = { date: string; due: number; projected: number };
 export type OverviewResult = {
   businessDate: string;
   kpis: KpiDefinition[];
-  flow: { material: FlowStage[]; output: FlowStage[] };
+  /** Null when the reader cannot see stock (locked, never zero). */
+  flow: { material: FlowStage[]; output: FlowStage[] } | null;
   exceptions: ExceptionRow[];
   dueVsSupply: { part: string; points: DueVsSupplyPoint[] }[];
   meta: { asOf: string; timezone: string };
