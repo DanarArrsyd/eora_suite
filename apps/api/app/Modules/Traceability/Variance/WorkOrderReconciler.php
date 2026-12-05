@@ -94,10 +94,14 @@ final class WorkOrderReconciler
             $notFinal[] = 'work order not closed';
         }
         $pendingQc = (string) $db->selectOne(
-            "select coalesce(trim_scale(sum(b.qty)), 0)::text as q from stock_balances b
-              where b.stock_status = 'PENDING_QC' and b.qty > 0 and b.lot_id in (
+            // the output lots and every lot split off them (a split keeps the stock status, Codex on #109)
+            "with recursive out_lots(id) as (
                 select m.lot_id from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
-                 where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is not null)",
+                 where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is not null
+                union
+                select l.id from lots l join out_lots o on l.parent_lot_id = o.id)
+             select coalesce(trim_scale(sum(b.qty)), 0)::text as q from stock_balances b
+              where b.stock_status = 'PENDING_QC' and b.qty > 0 and b.lot_id in (select id from out_lots)",
             [$workOrder],
         )->q;
         if (bccomp(self::n($pendingQc), '0', 6) > 0) {
@@ -235,6 +239,9 @@ final class WorkOrderReconciler
         if ($r === null || ! in_array($r->doc_type, ['PRODUCTION_POSTING', 'QC_DISPOSITION'], true)) {
             return [];
         }
+        if ($r->doc_type === 'PRODUCTION_POSTING') {
+            $this->recalculateRun($db, (string) $r->original);
+        }
         $affected = $r->doc_type === 'PRODUCTION_POSTING'
             ? $db->select('select pr.work_order_id as id from inventory_documents d join production_runs pr on pr.id = d.source_id where d.id = ?', [$r->original])
             : $db->select(
@@ -262,6 +269,26 @@ final class WorkOrderReconciler
         }
 
         return $reopened;
+    }
+
+    /**
+     * A reversed posting of a run may have carried the run's setup allowance (per run, FormulaCatalog): every other POSTED
+     * posting of that run gets a new result version on today's rules, keeping its "No scrap" and over-report reason; the
+     * earlier versions stay (Codex on #109).
+     */
+    private function recalculateRun(EoraPostgresConnection $db, string $reversedPosting): void
+    {
+        foreach ($db->select(
+            "select d.id, (select v.inputs->>'noScrap' from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING' order by v.version_no desc limit 1) as no_scrap,
+                    (select v.over_report_reason from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING' order by v.version_no desc limit 1) as reason
+               from inventory_documents d
+              where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and d.id <> ?
+                and d.source_id = (select x.source_id from inventory_documents x where x.id = ?)
+              order by d.posted_at",
+            [$reversedPosting, $reversedPosting],
+        ) as $p) {
+            $this->postings->recordPosting($db, (string) $p->id, $p->no_scrap === 'true', $p->reason === null ? null : (string) $p->reason);
+        }
     }
 
     /**

@@ -185,3 +185,26 @@ it('stays provisional while a reversal of one of its postings waits for its deci
         ->and($row['notFinalBecause'])->toBe("reversal requested for {$posted['docNo']}, not decided yet");
     spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(0, 'data');
 })->group('integration', 'production', 'recon');
+
+it('finds Pending QC output in lots split off the output lot (a split keeps the status)', function () {
+    $f = prFixture($this, $this->t);
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true where id = ?', [$f['item']['id']]));
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    $posted = prPost($this, $f, $run['id'], ['scrap' => [], 'consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
+    ]])->assertCreated()->json('data');
+    $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
+    // the whole 90 Pending QC is split into two child lots before inspection: the output lot itself is empty
+    spa($this)->postJson('/api/v1/inventory/lot-splits', [
+        'plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'lotId' => $posted['lotId'], 'stockStatus' => 'PENDING_QC', 'locationId' => $f['qc'],
+        'children' => [['qty' => '60'], ['qty' => '30']],
+    ], ['Idempotency-Key' => 'wr-split-0001'])->assertCreated();
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
+    $row = spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
+    expect($row['notFinalBecause'])->toBe('90 pcs still Pending QC');
+})->group('integration', 'production', 'recon');
