@@ -231,3 +231,12 @@ Login sebagai PRL di plant uji, WO released dengan coil di work center.
 2. Kosongkan *Reason* lalu **Post production**. Harapan: ditolak "say why it was not measured". Isi alasan (mis. timbangan rusak), isi Good, post.
 3. Harapan: posting tercatat; di daftar posting ada badge **Provisional · RC-<plant>-<tahun>-0001**; sisa coil itu di work center jadi 0.
 4. Login INV → `GET /api/v1/query/recon.cases` (atau layar Reconciliation Cases saat langkah 9 jadi). Harapan: satu case *Unmeasured consumption*, status *Reconciliation required*, ringkasan menyebut coil, qty dan alasan. OPR tidak bisa membaca case.
+
+## Indikator dan over-report — D-144 (M5 langkah 8)
+
+Siapkan conversion profile yang *Validated* untuk part ← coil, berat bersih part, dan standard yield routing. Login PRL.
+
+1. Posting run dengan sisa coil ditimbang, good + NG, scrap ditimbang. Harapan: di daftar posting kolom **Theoretical** = T dari conversion profile; **GYV** = T − (good + NG) dengan % dan *provisional*; **UMV** kg dengan %.
+2. Posting lain tanpa scrap dan tanpa centang **No scrap**. Harapan: UMV *Not calculable* — "Missing: weighed scrap or "No scrap"". Dengan centang: UMV terhitung.
+3. Isi good lebih besar dari T. Harapan: ditolak dengan pesan "… pcs reported, but the consumed material allows … pcs"; muncul kolom alasan. Isi alasan, post lagi. Harapan: posting masuk dengan badge **Over-reported**; `recon.cases` punya case *Over-reported output*.
+4. Part tanpa conversion profile. Harapan: posting tetap masuk; Theoretical "—" dengan "Missing: validated conversion profile of …".

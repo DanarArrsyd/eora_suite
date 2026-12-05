@@ -30869,6 +30869,10 @@ export interface operations {
                     /** Format: uuid */
                     correctsPostingId?: string | null;
                     note?: string | null;
+                    /** @description BR-OUT-07 (D-144 B-2): why more pieces were reported than the consumed material allows */
+                    overReportReason?: string | null;
+                    /** @description D-144 B-5: the leader confirms that the run made no process scrap */
+                    noScrap?: boolean | null;
                 };
             };
         };

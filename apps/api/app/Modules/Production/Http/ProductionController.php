@@ -14,6 +14,8 @@ use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Traceability\Application\ReconCases;
+use App\Modules\Traceability\Variance\VarianceCalculator;
+use App\Modules\Traceability\Variance\VarianceFormulas;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Audit\AuditRecorder;
@@ -70,6 +72,7 @@ final class ProductionController
         private readonly InventoryPostingService $postings,
         private readonly LotNumbers $lots,
         private readonly ReconCases $cases,
+        private readonly VarianceCalculator $variance,
     ) {}
 
     /** Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing. */
@@ -195,6 +198,10 @@ final class ProductionController
             'scrapLocationId' => ['nullable', 'uuid'],
             'correctsPostingId' => ['nullable', 'uuid'],
             'note' => ['nullable', 'string', 'max:500'],
+            // BR-OUT-07 (D-144 B-2): why more pieces were reported than the consumed material allows
+            'overReportReason' => ['nullable', 'string', 'max:500'],
+            // D-144 B-5: the leader confirms that the run made no process scrap
+            'noScrap' => ['nullable', 'boolean'],
         ]);
         $key = (string) $request->header('Idempotency-Key', '');
         if (preg_match('/^[A-Za-z0-9._:-]{8,200}$/', $key) !== 1) {
@@ -253,6 +260,10 @@ final class ProductionController
             throw ValidationException::withMessages(['pairedGoodQty' => 'This work order has only one output item.']);
         }
         $scrap = array_values($data['scrap'] ?? []);
+        $noScrap = (bool) ($data['noScrap'] ?? false);
+        if ($noScrap && $scrap !== []) {
+            throw ValidationException::withMessages(['noScrap' => 'Remove the scrap lines, or leave "No scrap" unticked.']);
+        }
         $scrapYard = $scrap !== [] ? $place($data['scrapLocationId'] ?? null, 'SCRAP_YARD', 'scrapLocationId') : null;
         $legs = [];
         $owner = MaterialOwnership::forProduction($db, (string) $r->work_order_id, (string) $r->map_id, (string) $r->company_id, $data['consumptions']);
@@ -331,6 +342,7 @@ final class ProductionController
         ksort($lines);
         $genealogy = [];
         $unmeasured = false;
+        $usedByItem = [];
         foreach ($lines as $line) {
             $i = $line['i'];
             $mu = $db->selectOne('select i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']])
@@ -369,6 +381,7 @@ final class ProductionController
             $legs[] = new PostingLeg('CONSUME', (string) $r->map_id, $line['item'], $line['lot'], 'UNRESTRICTED', '-'.$this->plain($used), woId: (string) $r->work_order_id,
                 measurementMethod: $line['method'], measuredQty: $measured === null ? null : $this->plain($measured), measurementEvidence: $evidence);
             $unmeasured = $unmeasured || $byDifference;
+            $usedByItem[$line['item']] = bcadd($usedByItem[$line['item']] ?? '0', $used, 6);
             $legs[] = new PostingLeg('CONSUME', $consumed, $line['item'], $line['lot'], 'UNRESTRICTED', $this->plain($used));
             if ($line['lot'] !== null) {
                 foreach ($lots as $lot) {
@@ -397,6 +410,25 @@ final class ProductionController
             $legs[] = new PostingLeg('OUTPUT_SCRAP', (string) $scrapYard, (string) $item->id, $scrapLot, 'UNRESTRICTED', $s['qty'], reasonCode: $s['reasonCode'], reasonNote: $note);
         }
 
+        // BR-OUT-07 (D-144 B-2): more pieces than the consumed material allows need a reason; the posting then goes through
+        $reported = '0';
+        foreach ($legs as $leg) {
+            if (in_array($leg->movementCode, ['OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT'], true) && ! str_starts_with($leg->qty, '-')) {
+                $reported = bcadd($reported, self::num($leg->qty), 6);
+            }
+        }
+        $day = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
+        $theory = $this->variance->theoretical($db, (string) $r->work_order_id, $day,
+            array_map(static fn (string $item, string $qty) => ['item' => $item, 'qty' => $qty], array_keys($usedByItem), array_values($usedByItem)), (string) $r->id);
+        $overReason = null;
+        $t = $theory['t'];
+        if ($t !== null && VarianceFormulas::overReported($t, $reported)) {
+            $overReason = self::optionalText($data['overReportReason'] ?? null);
+            if ($overReason === null || mb_strlen($overReason) < 3) {
+                throw ValidationException::withMessages(['overReportReason' => "{$this->plain($reported)} pcs reported, but the consumed material allows {$t} pcs. Say why, or correct the quantities."]);
+            }
+        }
+
         // D-144 B-1: a posting that consumed by difference opens its case before the ledger checks the posting at commit
         $openCase = $unmeasured
             ? function (string $document) use ($db, $plant, $r): void {
@@ -405,6 +437,13 @@ final class ProductionController
         : null;
         $result = $this->postings->post($db, new PostingCommand('PRODUCTION_POSTING', $plant, $key, $legs, $genealogy, note: self::optionalText($data['note'] ?? null),
             sourceType: 'production_run', sourceId: (string) $r->id, requestHash: $hash, correctsDocumentId: $corrects), $openCase);
+        // M5 step 8: T and the indicators of this posting (PROVISIONAL or NOT_CALCULABLE; never refuses the posting)
+        if (! $result->replayed) {
+            $this->variance->recordPosting($db, $result->documentId, $noScrap, $overReason);
+            if ($overReason !== null) {
+                $this->cases->openOverReport($db, $plant, (string) $r->work_order_id, (string) $r->id, $result->documentId, (string) $t, $this->plain($reported), $overReason);
+            }
+        }
         $this->outbox->publish($db, 'production.output_posted', 'inventory_document', $result->documentId,
             ['plantId' => $plant, 'runId' => $r->id, 'workOrderId' => $r->work_order_id, 'pendingQc' => $pendingQc]);
 

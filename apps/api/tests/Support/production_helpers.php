@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Security\SecurityHasher;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\AccessFixtures;
 
 /* Production tests (M4): a released WO with issued material, QC/NG/scrap areas, runs and postings through the API. */
@@ -59,4 +61,22 @@ function prStock(array $t, string $item): array
         "select l.code || ' / ' || b.stock_status as k, trim_scale(b.qty)::text as q from stock_balances b join locations l on l.id = b.location_id where b.item_id = ? and b.qty <> 0 order by 1",
         [$item],
     ), 'q', 'k'));
+}
+
+/**
+ * Many sign-ins in one test: start a fresh login window for this client and the given users (as the MPS fixture does
+ * for invitations).
+ *
+ * @param  array{email: string}  ...$users
+ */
+function viFreshLogins(array ...$users): void
+{
+    $hasher = app(SecurityHasher::class);
+    foreach ($users as $u) {
+        RateLimiter::clear(md5('login'.'login:account:'.$hasher->hash(mb_strtolower(trim($u['email'])))));
+    }
+    $ip = $hasher->hash('127.0.0.1');
+    RateLimiter::clear(md5('login'.'login:ip:'.$ip));
+    // each role switch accepts an invitation for a new user
+    RateLimiter::clear(md5('invitation-accept'.'invite:ip:'.$ip));
 }

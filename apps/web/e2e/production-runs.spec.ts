@@ -192,6 +192,109 @@ test('production runs: material not measured is consumed in full with a reason; 
   expect((writes[0] as { consumptions: Record<string, unknown>[] }).consumptions[0]).not.toHaveProperty('qty');
 });
 
+test('production runs: more pieces than the material allows ask for a reason; indicators show per posting', async ({ page }) => {
+  const writes: Record<string, unknown>[] = [];
+  await mockApi(page, '/auth/me', ME(PRL));
+  await mockApi(
+    page,
+    '/query/production.postings?*',
+    page1([
+      {
+        id: ID(60),
+        code: 'PRD-P1-2026-0004',
+        version: 1,
+        status: 'POSTED',
+        plantCode: 'P1',
+        runId: ID(1),
+        runCode: RUN.code,
+        workOrderCode: RUN.workOrderCode,
+        itemCode: RUN.itemCode,
+        uomCode: 'PCS',
+        workCenterCode: 'PRS-200',
+        productionDate: '2026-11-13',
+        shiftCode: null,
+        goodQty: '1620',
+        ngReworkQty: '12',
+        ngRejectQty: '9',
+        scrapSummary: '128.9 KG',
+        outputLotNo: 'L2611-0004',
+        provisional: false,
+        reconCaseCode: null,
+        theoreticalQty: '1688',
+        gyv: '47',
+        gyvPct: '2.78',
+        gyvStatus: 'PROVISIONAL',
+        pvs: '-17',
+        pvsStatus: 'PROVISIONAL',
+        umvKg: null,
+        umvPct: null,
+        umvStatus: 'NOT_CALCULABLE',
+        varianceMissing: 'net weight of BRK-A100',
+        overReported: false,
+        correctsCode: null,
+        postedByName: 'Production lead',
+        postedAt: '2026-11-13T08:00:00Z',
+      },
+    ]),
+  );
+  await mockApi(page, '/query/core.items?*', page1([]));
+  await page.route('**/api/v1/production/runs/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: RUN }) }),
+  );
+  await page.route('**/api/v1/production/postings', (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    if (!body.overReportReason) {
+      return route.fulfill({
+        status: 422,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          type: 'https://errors.eora.app/VALIDATION_FAILED',
+          title: 'Validation failed',
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: { overReportReason: ['2000 pcs reported, but the consumed material allows 1688 pcs. Say why, or correct the quantities.'] },
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: { documentId: ID(50), docNo: 'PRD-P1-2026-0005', productionDate: '2026-11-13', replayed: false, lotId: ID(51), lotNo: 'L2611-0005' },
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/production/runs?run=${ID(1)}`);
+  const table = page.getByRole('table', { name: `Postings of ${RUN.code}` });
+  await expect(table).toContainText('1,688 PCS');
+  await expect(table).toContainText('+47 PCS');
+  await expect(table).toContainText('2.78% · provisional');
+  await expect(table).toContainText('Not calculable');
+  await expect(table).toContainText('Missing: net weight of BRK-A100');
+
+  await page.getByRole('button', { name: 'Add consumed material' }).click();
+  await choose(page, page.getByRole('combobox', { name: 'Material and lot 1' }), 'COIL-SPCC-12 · L2611-0001 · 335.500 KG here');
+  await choose(page, page.getByRole('combobox', { name: 'How measured 1' }), 'Weighed what is left');
+  await page.getByRole('textbox', { name: 'Left 1 (KG)' }).fill('0');
+  await page.getByRole('textbox', { name: 'Evidence 1' }).fill('Scale S-01');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('2000');
+  await page.getByRole('checkbox', { name: /No scrap from this run/ }).check();
+  await page.getByRole('button', { name: 'Post production', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await expect(page.getByText('2000 pcs reported, but the consumed material allows 1688 pcs.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Why more pieces than the material allows' }).fill('Counter reset mid-shift');
+  await axe(page);
+  await page.getByRole('button', { name: 'Post production', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await expect(page.getByText('PRD-P1-2026-0005 posted, output lot L2611-0005')).toBeVisible();
+  expect(writes[0]).toMatchObject({ noScrap: true });
+  expect(writes[0]).not.toHaveProperty('overReportReason');
+  expect(writes[1]).toMatchObject({ noScrap: true, overReportReason: 'Counter reset mid-shift', goodQty: '2000' });
+});
+
 for (const paired of [false, true]) {
   test(`semi-finished production records ${paired ? 'separate paired lots' : 'the output lot'} at a selected materials location`, async ({ page }) => {
     const writes: unknown[] = [];

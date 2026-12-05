@@ -10,13 +10,14 @@ use App\Platform\Query\QueryDefinition;
 
 /**
  * `recon.cases` — reconciliation cases (doc 02, doc 16 §7, D-144): one row per case with its type, state, work order,
- * run and posting. Read with `recon.case.view` inside the plants of its scopes. M5 step 7 opens UNMEASURED_CONSUMPTION.
+ * run and posting. Read with `recon.case.view` inside the plants of its scopes. Opened: UNMEASURED_CONSUMPTION (step 7),
+ * OVER_REPORT (step 8).
  */
 final class ReconCasesQuery extends QueryDefinition
 {
-    public const array TYPES = ['UNMEASURED_CONSUMPTION'];
+    public const array TYPES = ['UNMEASURED_CONSUMPTION', 'OVER_REPORT'];
 
-    public const array TYPE_LABELS = ['UNMEASURED_CONSUMPTION' => 'Unmeasured consumption'];
+    public const array TYPE_LABELS = ['UNMEASURED_CONSUMPTION' => 'Unmeasured consumption', 'OVER_REPORT' => 'Over-reported output'];
 
     public const array STATUSES = ['REQUIRED', 'INVESTIGATION_OPEN', 'EVIDENCE_COLLECTED', 'REVIEWED', 'APPROVED_RESOLUTION', 'CLOSED'];
 

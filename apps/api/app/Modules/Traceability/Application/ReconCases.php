@@ -12,8 +12,9 @@ use DateTimeImmutable;
 
 /**
  * Reconciliation cases (doc 02 investigation workflow, doc 16 §7, `recon_cases`): opened by the service that finds the
- * reason, inside its transaction, as REQUIRED. M5 step 7 opens `UNMEASURED_CONSUMPTION` for a production posting that
- * consumed by difference (ADR-0003 §3, D-144 B-1); explaining and resolving arrive with step 9.
+ * reason, inside its transaction, as REQUIRED: `UNMEASURED_CONSUMPTION` for a production posting that consumed by
+ * difference (step 7, ADR-0003 §3, D-144 B-1), `OVER_REPORT` for one that reported more than T (step 8, BR-OUT-07,
+ * D-144 B-2); explaining and resolving arrive with step 9.
  */
 final class ReconCases
 {
@@ -35,6 +36,13 @@ final class ReconCases
         )->s;
 
         return $this->open($db, $plant, 'UNMEASURED_CONSUMPTION', $workOrder, $run, $document, mb_substr($summary, 0, 1000));
+    }
+
+    /** BR-OUT-07 (D-144 B-2): reported pieces above the theoretical output of the consumed material, with the poster's reason. */
+    public function openOverReport(EoraPostgresConnection $db, string $plant, string $workOrder, string $run, string $document, string $t, string $reported, string $reason): string
+    {
+        return $this->open($db, $plant, 'OVER_REPORT', $workOrder, $run, $document,
+            mb_substr("Reported {$reported} pcs, the consumed material allows {$t} pcs (theoretical output). Reason: {$reason}", 0, 1000));
     }
 
     private function open(EoraPostgresConnection $db, string $plant, string $type, string $workOrder, ?string $run, ?string $document, string $summary): string

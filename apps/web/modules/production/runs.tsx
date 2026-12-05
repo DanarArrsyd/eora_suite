@@ -10,6 +10,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   CardContent,
   CardHeader,
   CardTitle,
@@ -110,10 +111,37 @@ type PostingRow = {
   /** D-144 B-1: consumed by difference; its reconciliation case. */
   provisional: boolean;
   reconCaseCode: string | null;
+  /** M5 step 8 (doc 02, ADR-0005): theoretical output and indicators; NOT_CALCULABLE names what is missing. */
+  theoreticalQty: string | null;
+  gyv: string | null;
+  gyvPct: string | null;
+  gyvStatus: Indicator | null;
+  pvs: string | null;
+  pvsStatus: Indicator | null;
+  umvKg: string | null;
+  umvPct: string | null;
+  umvStatus: Indicator | null;
+  varianceMissing: string | null;
+  overReported: boolean;
   correctsCode: string | null;
   postedByName: string | null;
   postedAt: string;
 };
+
+type Indicator = 'NOT_CALCULABLE' | 'PROVISIONAL' | 'FINAL';
+
+/** One indicator in a cell: the value (signed) with its %, or "Not calculable"; provisional until the WO closes (ADR-0005). */
+function indicator(value: string | null, pct: string | null, status: Indicator | null, unit: string): React.ReactNode {
+  if (!status) return '—';
+  if (status === 'NOT_CALCULABLE' || value === null) return <Badge tone="neutral">Not calculable</Badge>;
+  const signed = Number(value) > 0 ? `+${formatQty(value, unit)}` : formatQty(value, unit);
+  return (
+    <span className="inline-flex flex-col items-end">
+      <span className="tabular-nums">{signed}</span>
+      <span className="text-xs text-ink-2">{`${pct === null ? '—' : `${pct}%`}${status === 'PROVISIONAL' ? ' · provisional' : ''}`}</span>
+    </span>
+  );
+}
 
 /** ADR-0003 methods; by difference (D-144 B-1) consumes all of the lot here and opens a reconciliation case. */
 const BY_DIFFERENCE = 'UNMEASURED_BY_DIFFERENCE' as const;
@@ -377,6 +405,11 @@ function RunPage({ id }: { id: string }) {
   const [pairedNgRework, setPairedNgRework] = React.useState('');
   const [pairedNgReject, setPairedNgReject] = React.useState('');
   const [scrap, setScrap] = React.useState<Scrap[]>([]);
+  // D-144 B-5: the leader confirms no process scrap (makes UMV calculable without a scrap line)
+  const [noScrap, setNoScrap] = React.useState(false);
+  // BR-OUT-07 (D-144 B-2): asked when the server finds more pieces than the consumed material allows
+  const [overAsked, setOverAsked] = React.useState(false);
+  const [overReason, setOverReason] = React.useState('');
   const [corrects, setCorrects] = React.useState('');
   const [note, setNote] = React.useState('');
   // one key per posting attempt: a retried post replays instead of posting twice (ADR-0014)
@@ -530,6 +563,8 @@ function RunPage({ id }: { id: string }) {
           scrap: scrap.map((s) => ({ itemId: s.itemId, qty: s.qty, reasonCode: s.reasonCode as 'SKELETON', note: s.note.trim() || null })),
           correctsPostingId: corrects || null,
           note: note.trim() || null,
+          ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
+          ...(overAsked && overReason.trim() ? { overReportReason: overReason.trim() } : {}),
         },
       }),
     )) as { data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[] } };
@@ -542,6 +577,9 @@ function RunPage({ id }: { id: string }) {
     setPairedNgRework('');
     setPairedNgReject('');
     setScrap([]);
+    setNoScrap(false);
+    setOverAsked(false);
+    setOverReason('');
     setCorrects('');
     setNote('');
     const pairedLots = r.pairedOutput ? posted.data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
@@ -580,12 +618,26 @@ function RunPage({ id }: { id: string }) {
     { id: 'scrapSummary', header: 'Scrap', numeric: true, cell: (p) => p.scrapSummary ?? '—' },
     { id: 'outputLotNo', header: 'Output lot', cell: (p) => p.outputLotNo ?? '—' },
     {
+      id: 'theoreticalQty',
+      header: 'Theoretical',
+      numeric: true,
+      cell: (p) => (
+        <span className="inline-flex flex-col items-end">
+          {p.theoreticalQty === null ? '—' : <Quantity value={p.theoreticalQty} uom={p.uomCode} />}
+          {p.varianceMissing ? <span className="max-w-56 text-right text-xs text-ink-2">{`Missing: ${p.varianceMissing}`}</span> : null}
+        </span>
+      ),
+    },
+    { id: 'gyv', header: 'GYV', numeric: true, cell: (p) => indicator(p.gyv, p.gyvPct, p.gyvStatus, p.uomCode) },
+    { id: 'umvKg', header: 'UMV', numeric: true, cell: (p) => indicator(p.umvKg, p.umvPct, p.umvStatus, 'KG') },
+    {
       id: 'status',
       header: 'Status',
       cell: (p) => (
         <span className="inline-flex flex-wrap items-center gap-1">
           <DomainStatusBadge domain="document" status={p.status} />
           {p.provisional ? <Badge tone="warning">{`Provisional${p.reconCaseCode ? ` · ${p.reconCaseCode}` : ''}`}</Badge> : null}
+          {p.overReported ? <Badge tone="warning">Over-reported</Badge> : null}
         </span>
       ),
     },
@@ -841,6 +893,23 @@ function RunPage({ id }: { id: string }) {
                   <Plus aria-hidden="true" className="size-4" />
                   Add scrap
                 </Button>
+                {scrap.length === 0 ? (
+                  <label className="mt-3 flex items-center gap-2 text-[13.5px] text-ink">
+                    <Checkbox checked={noScrap} onChange={(e) => setNoScrap(e.target.checked)} />
+                    No scrap from this run (confirmed by the production leader)
+                  </label>
+                ) : null}
+                {overAsked ? (
+                  <div className="mt-4">
+                    <Field
+                      label="Why more pieces than the material allows"
+                      required
+                      hint="The posting is marked over-reported and opens a reconciliation case."
+                    >
+                      {(control) => <Input {...control} maxLength={500} value={overReason} onChange={(e) => setOverReason(e.target.value)} />}
+                    </Field>
+                  </div>
+                ) : null}
 
                 <div className="mt-5 grid grid-cols-2 gap-3 max-md:grid-cols-1">
                   {reversed.length > 0 ? (
@@ -923,6 +992,9 @@ function RunPage({ id }: { id: string }) {
           try {
             await post();
           } catch (e) {
+            // BR-OUT-07: the server compared the pieces with T; ask the reason and let the leader post again
+            const errors = e instanceof ApiError ? (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors : undefined;
+            if (errors?.overReportReason) setOverAsked(true);
             setProblem(refusal(e, 'The production could not be posted.'));
           }
           setAsk(null);

@@ -139,8 +139,26 @@ it('plans whole sheets once and traces separately counted Plate Grip sides into 
         'runId' => $run['id'], 'goodQty' => '350', 'pairedGoodQty' => '340', 'pairedNgRejectQty' => '10', 'semiFinishedLocationId' => $f['rack2'],
         'consumptions' => [['itemId' => $items['SHEET']['id'], 'lotId' => $rawLot, 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Sheets counted']],
     ];
+    // M5 step 8 (Codex on #108): the plate grip profile, 18 blanks per sheet, validated after the WO was released
+    viFreshLogins();
+    rtSwitch($this, $tenant, 'SUP');
+    spa($this)->putJson('/api/v1/core/items/'.$items['SHEET']['id'].'/material-spec', ['grade' => 'SPHC', 'thicknessMm' => 3.2, 'widthMm' => 455, 'densityGCm3' => 7.85])->assertSuccessful();
+    $cv = spa($this)->postJson('/api/v1/planning/conversion-profile-versions', ['itemId' => $items['BLANK-RH']['id'], 'inputItemId' => $items['SHEET']['id'], 'effectiveFrom' => $f['today']])->assertCreated()->json('data');
+    $cv = patchWith($this, '/api/v1/planning/conversion-profile-versions/'.$cv['id'], ['inputs' => [
+        'thickness_mm' => ['value' => '3.2', 'unit' => 'mm'], 'width_mm' => ['value' => '455', 'unit' => 'mm'], 'length_mm' => ['value' => '1219', 'unit' => 'mm'],
+        'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'], 'blanks_per_sheet' => ['value' => '18', 'unit' => 'blank/sheet'],
+        'parts_per_blank' => ['value' => '1', 'unit' => 'pc/blank'], 'setup_sheets' => ['value' => '0', 'unit' => 'sheet'],
+    ]], $cv['version'])->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/planning/conversion-profile-versions/{$cv['id']}/actions/submit")->assertOk();
+    rtSwitch($this, $tenant, 'QCS');
+    spa($this)->postJson("/api/v1/planning/conversion-profile-versions/{$cv['id']}/actions/validate")->assertOk();
+    viFreshLogins($f['prl'], $f['mat']);
+    $use($f['prl']);
     $result = spa($this)->postJson('/api/v1/production/postings', $post, ['Idempotency-Key' => 'paired-blanking'])->assertCreated()->json('data');
     spa($this)->postJson('/api/v1/production/postings', $post, ['Idempotency-Key' => 'paired-blanking'])->assertOk()->assertJsonPath('data.outputLots', $result['outputLots']);
+    // each stroke makes one blank of each side: 20 sheets × 18 = 360 per side, T = 720 for 700 reported — not over-reported
+    spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()
+        ->assertJsonPath('data.0.theoreticalQty', '720')->assertJsonPath('data.0.gyv', '20')->assertJsonPath('data.0.overReported', false);
     $lots = array_column($result['outputLots'], 'id', 'itemCode');
     expect($lots)->toHaveCount(2)->and(prStock($tenant, $items['BLANK-RH']['id']))->toMatchArray(['RM-02 / UNRESTRICTED' => '350'])
         ->and(prStock($tenant, $items['BLANK-LH']['id']))->toMatchArray(['RM-02 / UNRESTRICTED' => '340', 'NG-01 / REJECTED' => '10']);
