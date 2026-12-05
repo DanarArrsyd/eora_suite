@@ -32,8 +32,10 @@ final class WorkOrderReconciler
     public function reconcile(EoraPostgresConnection $db, string $workOrder, ?string $reopenedBy = null): string
     {
         $wo = $db->selectOne(
+            // the work order is locked first, as by its close and the manual reconcile: versions of one WO are written one
+            // at a time, whichever path writes them (a reversal too)
             'select w.id, w.plant_id, w.status, w.item_id, w.wo_no, rv.standard_yield from work_orders w
-               left join routing_versions rv on rv.id = w.routing_version_id where w.id = ?',
+               left join routing_versions rv on rv.id = w.routing_version_id where w.id = ? for update of w',
             [$workOrder],
         ) ?? throw new LogicException('Unknown work order.');
         // every POSTED posting counts: one without a result yet (posted before the indicators existed) is calculated now,
@@ -133,7 +135,8 @@ final class WorkOrderReconciler
                  or (o.doc_type = 'QC_DISPOSITION' and exists (
                       select 1 from inventory_movements q join inventory_movements m on m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
                          and m.item_id = q.item_id and (m.lot_id = q.lot_id or (q.lot_id is null and m.lot_id is null))
-                        join inventory_documents d on d.id = m.document_id and d.status = 'POSTED' join production_runs r on r.id = d.source_id
+                        join inventory_documents d on d.id = m.document_id and d.status = 'POSTED' and d.plant_id = o.plant_id
+                        join production_runs r on r.id = d.source_id
                        where q.document_id = o.id and r.work_order_id = ?)))",
             [$workOrder, $workOrder],
         )->docs;
@@ -245,6 +248,8 @@ final class WorkOrderReconciler
             );
         $reopened = [];
         foreach ($affected as $wo) {
+            // locked before the latest result is read (Codex on #109)
+            $db->selectOne('select id from work_orders where id = ? for update', [$wo->id]);
             $latest = $db->selectOne(
                 "select gyv_status, pvs_status, umv_status from variance_results where work_order_id = ? and scope_type = 'WORK_ORDER'
                   order by version_no desc limit 1",
