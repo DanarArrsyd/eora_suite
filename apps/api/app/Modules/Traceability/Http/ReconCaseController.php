@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Traceability\Http;
 
 use App\Modules\Traceability\Queries\ReconCasesQuery;
+use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
@@ -48,6 +49,7 @@ final class ReconCaseController
         private readonly AuditRecorder $audit,
         private readonly QueryRunner $rows,
         private readonly OutboxPublisher $outbox,
+        private readonly WorkOrderReconciler $reconciler,
     ) {}
 
     /** REQUIRED → EXPLAINED: why the variance happened, with evidence, by the production leader or planner. */
@@ -116,6 +118,12 @@ final class ReconCaseController
             if ($final === null) {
                 throw new DomainProblem(409, 'RECON_NOT_FINAL', 'Not final yet',
                     'The work order result is not FINAL: close the case once it is, or have it explained as an approved exception (BR-REC-04).');
+            }
+            // a reversal requested since the result was written is not in its status yet (ADR-0005, Codex on #110)
+            $pending = $this->reconciler->pendingReversals($db, (string) $c->work_order_id);
+            if ($pending !== null) {
+                throw new DomainProblem(409, 'RECON_NOT_FINAL', 'Not final yet',
+                    "A reversal is requested for {$pending} and not decided yet: close the case once it is, or have it explained as an approved exception (BR-REC-04).");
             }
         }
         $this->updateRow($db, 'recon_cases', 'recon_case', (string) $c->id, $expected,

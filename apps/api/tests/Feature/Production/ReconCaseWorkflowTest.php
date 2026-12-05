@@ -48,10 +48,10 @@ it('runs the sheet 25 pcs scenario: a FINAL breach opens a case, explained, sent
         ->assertCreated();
     signIn($this, $f['prl'], $this->t);
     $run = prOpen($this, $f)->assertCreated()->json('data');
-    prPost($this, $f, $run['id'], ['goodQty' => '760', 'ngReworkQty' => '5', 'ngRejectQty' => '0', 'consumptions' => [
+    $posted = prPost($this, $f, $run['id'], ['goodQty' => '760', 'ngReworkQty' => '5', 'ngRejectQty' => '0', 'consumptions' => [
         ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
         ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => '79 sheets used, none left'],
-    ]])->assertCreated();
+    ]])->assertCreated()->json('data');
     $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
     spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
     viFreshLogins($f['prl'], $f['mat']);
@@ -110,6 +110,12 @@ it('runs the sheet 25 pcs scenario: a FINAL breach opens a case, explained, sent
     $again = $act('explain', ['resolutionType' => 'PROCESS_LOSS_EXPLAINED', 'explanation' => '25 pieces with edge cracks, scrapped at the press',
         'evidence' => 'Count sheet 7: 25 pcs'], $back['version'])->assertOk()->json('data');
     viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    // a reversal requested since the FINAL result is not in its status yet: no closing until it is decided (Codex on #110)
+    $pending = rvRequest($this, $posted['documentId'], 'rc-posting-reverse-0001')->assertCreated()->json('data.documentId');
+    $act('approve', [], $again['version'])->assertStatus(409)->assertJsonPath('code', 'RECON_NOT_FINAL');
+    rtSwitch($this, $this->t, 'CSA');
+    spa($this)->postJson("/api/v1/inventory/reversals/{$pending}/reject", ['reason' => 'The posting stands'])->assertNoContent();
     rtSwitch($this, $this->t, 'INV');
     $act('approve', [], $again['version'])->assertOk()->assertJsonPath('data.status', 'CLOSED')->assertJsonPath('data.resolutionType', 'PROCESS_LOSS_EXPLAINED');
     // closed is final: no further step
