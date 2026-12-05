@@ -20,16 +20,33 @@ use LogicException;
  */
 final class WorkOrderReconciler
 {
-    public function __construct(private readonly ReconCases $cases) {}
+    public function __construct(
+        private readonly ReconCases $cases,
+        private readonly VarianceCalculator $postings,
+    ) {}
 
-    /** Write the next WO result; returns its id. */
-    public function reconcile(EoraPostgresConnection $db, string $workOrder): string
+    /**
+     * Write the next WO result; returns its id. `$reopenedBy` (BR-REC-05): a reversal touched what the result stood on,
+     * so this version stays PROVISIONAL with that reason whatever the rest says; a later reconciliation recalculates.
+     */
+    public function reconcile(EoraPostgresConnection $db, string $workOrder, ?string $reopenedBy = null): string
     {
         $wo = $db->selectOne(
             'select w.id, w.plant_id, w.status, w.item_id, w.wo_no, rv.standard_yield from work_orders w
                left join routing_versions rv on rv.id = w.routing_version_id where w.id = ?',
             [$workOrder],
         ) ?? throw new LogicException('Unknown work order.');
+        // every POSTED posting counts: one without a result yet (posted before the indicators existed) is calculated now,
+        // never left out of the total (Codex on #109)
+        foreach ($db->select(
+            "select d.id from inventory_documents d join production_runs r on r.id = d.source_id
+              where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and r.work_order_id = ?
+                and not exists (select 1 from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING')
+              order by d.posted_at",
+            [$workOrder],
+        ) as $missingResult) {
+            $this->postings->recordPosting($db, (string) $missingResult->id, false, null);
+        }
         $postings = $db->select(
             "select distinct on (v.document_id) v.*, v.missing::text as missing_text, v.inputs->>'piecesKg' as pieces_kg
                from variance_results v join inventory_documents d on d.id = v.document_id
@@ -106,6 +123,9 @@ final class WorkOrderReconciler
         if ($byDifference !== null) {
             $notFinal[] = "consumption by difference ({$byDifference})";
         }
+        if ($reopenedBy !== null) {
+            $notFinal[] = $reopenedBy;
+        }
         $final = $notFinal === [];
 
         $r = ['t' => null, 'tRaw' => null, 'gyv' => null, 'gyvPct' => null, 'eRaw' => null, 'e' => null, 'pvs' => null, 'pvsPct' => null, 'umv' => null, 'umvPct' => null];
@@ -176,6 +196,50 @@ final class WorkOrderReconciler
         }
 
         return $id;
+    }
+
+    /**
+     * BR-REC-05: after a reversal is posted, every work order whose latest result is FINAL and stood on what it undid —
+     * a production posting of the WO, or Pending QC stock it moved back (by lot; an item without lots by plant) — gets a
+     * new PROVISIONAL version naming the reversal. The FINAL one stays as history.
+     *
+     * @return list<string> the work orders reopened
+     */
+    public function reopenAfterReversal(EoraPostgresConnection $db, string $reversal): array
+    {
+        $r = $db->selectOne(
+            'select r.doc_no, r.plant_id, o.id as original, o.doc_type, o.doc_no as original_no from inventory_documents r
+               join inventory_documents o on o.id = r.reverses_document_id where r.id = ?',
+            [$reversal],
+        );
+        if ($r === null || ! in_array($r->doc_type, ['PRODUCTION_POSTING', 'QC_DISPOSITION'], true)) {
+            return [];
+        }
+        $affected = $r->doc_type === 'PRODUCTION_POSTING'
+            ? $db->select('select pr.work_order_id as id from inventory_documents d join production_runs pr on pr.id = d.source_id where d.id = ?', [$r->original])
+            : $db->select(
+                "select distinct pr.work_order_id as id from inventory_movements q
+                   join inventory_movements m on m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0 and m.item_id = q.item_id
+                    and (m.lot_id = q.lot_id or (q.lot_id is null and m.lot_id is null))
+                   join inventory_documents d on d.id = m.document_id and d.status = 'POSTED' and d.plant_id = ?
+                   join production_runs pr on pr.id = d.source_id
+                  where q.document_id = ?",
+                [$r->plant_id, $r->original],
+            );
+        $reopened = [];
+        foreach ($affected as $wo) {
+            $latest = $db->selectOne(
+                "select gyv_status, pvs_status, umv_status from variance_results where work_order_id = ? and scope_type = 'WORK_ORDER'
+                  order by version_no desc limit 1",
+                [$wo->id],
+            );
+            if ($latest !== null && in_array('FINAL', [$latest->gyv_status, $latest->pvs_status, $latest->umv_status], true)) {
+                $this->reconcile($db, (string) $wo->id, "reversal {$r->doc_no} of {$r->original_no}");
+                $reopened[] = (string) $wo->id;
+            }
+        }
+
+        return $reopened;
     }
 
     /**

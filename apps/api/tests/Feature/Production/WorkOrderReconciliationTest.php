@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Contracts\PostingCommand;
+use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Platform\Database\EoraPostgresConnection;
 use Illuminate\Database\QueryException;
 use Tests\Support\AccessFixtures;
@@ -100,4 +103,62 @@ it('keeps a closed work order provisional while its output is Pending QC or was 
     expect($row['notFinalBecause'])->toContain('90 pcs of')->toContain('(not lot-tracked) still Pending QC at the plant')->toContain('consumption by difference (RC-P1-');
     expect([$row['gyvStatus'], $row['gyvBreach']])->toBe(['NOT_CALCULABLE', null]);
     spa($this)->getJson('/api/v1/query/recon.cases?filter[caseType]=VARIANCE_BREACH')->assertOk()->assertJsonCount(0, 'data');
+})->group('integration', 'production', 'recon');
+
+it('reopens a FINAL result to PROVISIONAL when the QC release it stood on is reversed, keeping the FINAL one as history (BR-REC-05)', function () {
+    $f = prFixture($this, $this->t);
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true where id = ?', [$f['item']['id']]));
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    prPost($this, $f, $run['id'], ['scrap' => [], 'consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
+    ]])->assertCreated();
+    $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
+    // quality releases the 90 good: nothing is Pending QC any more
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'QCI');
+    $pending = (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "select id from stock_balances where item_id = ? and stock_status = 'PENDING_QC' and qty > 0", [$f['item']['id']])->id);
+    $disposition = qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '90']], 'wr-qc-0001')->assertCreated()->json('data');
+    rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
+    $results = fn () => spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data');
+    expect($results()[0])->toMatchArray(['versionNo' => 1, 'notFinalBecause' => null, 'gyvStatus' => 'FINAL']);
+
+    // the release is reversed: the 90 are Pending QC again → a new PROVISIONAL version names the reversal
+    viFreshLogins();
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $disposition['documentId'], 'wr-reverse-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'QCS');
+    $approved = rvApprove($this, $rv, 'wr-reverse-approve-0001')->assertCreated()->json('data');
+    rtSwitch($this, $this->t, 'PPC');
+    [$latest, $before] = $results();
+    expect([$latest['versionNo'], $latest['gyvStatus'], $before['versionNo'], $before['gyvStatus']])->toBe([2, 'PROVISIONAL', 1, 'FINAL'])
+        ->and($latest['notFinalBecause'])->toContain('90 pcs still Pending QC')->toContain("reversal {$approved['docNo']} of {$disposition['docNo']}");
+})->group('integration', 'production', 'recon');
+
+it('calculates a posting that has no result yet (posted before the indicators) instead of leaving it out of the total', function () {
+    $f = prFixture($this, $this->t);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    $ids = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => [
+        'consumed' => (string) $db->selectOne("select id from locations where plant_id = ? and location_type = 'V_CONSUMED'", [$f['plant']])->id,
+        'produced' => (string) $db->selectOne("select id from locations where plant_id = ? and location_type = 'V_PRODUCED'", [$f['plant']])->id,
+    ]);
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set lot_controlled = false where id = ?', [$f['item']['id']]));
+    // straight through the posting service, as postings before migration 005800 were: no variance result
+    $doc = asApp($this->t, (string) $f['prl']['id'], fn (EoraPostgresConnection $db) => app(InventoryPostingService::class)->post($db, new PostingCommand('PRODUCTION_POSTING', $f['plant'], 'wr-legacy-0001', [
+        new PostingLeg('CONSUME', $f['map'], $f['coil']['id'], $f['lot'], 'UNRESTRICTED', '-10', woId: $f['wo']['id'], measurementMethod: 'WEIGHED_CONSUMED', measuredQty: '10', measurementEvidence: 'S-01'),
+        new PostingLeg('CONSUME', $ids['consumed'], $f['coil']['id'], $f['lot'], 'UNRESTRICTED', '10'),
+        new PostingLeg('OUTPUT_GOOD', $ids['produced'], $f['item']['id'], null, 'QC_RELEASED', '-20'),
+        new PostingLeg('OUTPUT_GOOD', $f['qc'], $f['item']['id'], null, 'QC_RELEASED', '20'),
+    ], sourceType: 'production_run', sourceId: $run['id']))->documentId);
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->postJson("/api/v1/traceability/work-orders/{$f['wo']['id']}/actions/reconcile")->assertCreated()
+        ->assertJsonPath('data.postings', 1)->assertJsonPath('data.accountedQty', '20');
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne(
+        "select count(*) as n from variance_results where document_id = ? and scope_type = 'POSTING'", [$doc])->n))->toBe(1);
 })->group('integration', 'production', 'recon');
