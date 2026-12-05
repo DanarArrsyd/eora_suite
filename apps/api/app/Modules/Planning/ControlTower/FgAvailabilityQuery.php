@@ -30,10 +30,10 @@ final class FgAvailabilityQuery extends QueryDefinition
         return 'planning.control_tower.view';
     }
 
-    /** The module behind the rows (stock): a reader without it sees the overview card locked and this list refused (D-146 D-6). */
+    /** The modules behind the columns (stock, and the demand behind the at-risk flag): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
     public function alsoRequires(): array
     {
-        return ['inventory.stock.view'];
+        return ['inventory.stock.view', 'demand.sales_order.view'];
     }
 
     public function from(): string

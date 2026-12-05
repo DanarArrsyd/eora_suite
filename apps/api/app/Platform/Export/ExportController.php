@@ -108,7 +108,12 @@ final class ExportController
     private function stillAllowed(EoraPostgresConnection $db, string $id): void
     {
         $job = $db->selectOne('select resource, scopes from export_jobs where id = ?', [$id]);
-        $current = $this->authorizer->requireAnyOf($db, $this->exports->definition((string) $job->resource)->permissions());
+        $definition = $this->exports->definition((string) $job->resource);
+        $current = $this->authorizer->requireAnyOf($db, $definition->permissions());
+        // a list that also needs module permissions (QueryDefinition::alsoRequires) needs them still held to hand out its file
+        foreach ($definition->alsoRequires() as $permission) {
+            $this->authorizer->requireAnyOf($db, [$permission]);
+        }
         /** @var list<array{type: string, companyId: string|null, plantId: string|null}> $written */
         $written = $job->scopes === null ? [] : json_decode((string) $job->scopes, true, flags: JSON_THROW_ON_ERROR);
         if (! Exports::covered($written, $current)) {

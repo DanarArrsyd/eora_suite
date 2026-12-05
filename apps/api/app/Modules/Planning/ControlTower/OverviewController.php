@@ -45,18 +45,35 @@ final class OverviewController
         $can = fn (string $permission): bool => $this->authorizer->scopes($db, $permission) !== [];
         $today = (string) $db->selectOne('select '.CtSql::TODAY.'::text as d')->d;
         [$where, $bindings] = (new CtPlants)->scopePredicate($scopes);
-        $plants = '{'.implode(',', array_map(static fn (stdClass $p) => (string) $p->id, $db->select(
-            "select p.id from plants p where {$where}".(isset($filter['plantId']) ? ' and p.id = ?::uuid' : ''),
-            [...$bindings, ...(isset($filter['plantId']) ? [$filter['plantId']] : [])],
-        ))).'}';
+        // a widget read straight from the ledger sees the plants of the Control Tower scope AND of its module permission;
+        // none in common = the widget is locked (null), never zero
+        $plantsFor = function (string $permission) use ($db, $where, $bindings, $filter): ?string {
+            $module = $this->authorizer->scopes($db, $permission);
+            if ($module === []) {
+                return null;
+            }
+            [$also, $alsoBindings] = (new CtPlants)->scopePredicate($module);
+            $ids = array_map(static fn (stdClass $p) => (string) $p->id, $db->select(
+                "select p.id from plants p where {$where} and {$also}".(isset($filter['plantId']) ? ' and p.id = ?::uuid' : ''),
+                [...$bindings, ...$alsoBindings, ...(isset($filter['plantId']) ? [$filter['plantId']] : [])],
+            ));
+
+            return $ids === [] ? null : '{'.implode(',', $ids).'}';
+        };
         $item = $filter['itemId'] ?? null;
 
-        $risk = $can('demand.sales_order.view') ? $this->rows($db, new DeliveryRiskQuery, $filter) : null;
-        $wos = $can('planning.wo.view')
+        // a list-fed widget needs every module its list needs (the list would refuse the reader otherwise)
+        $canList = fn (QueryDefinition $d): bool => array_reduce($d->alsoRequires(), fn (bool $ok, string $p) => $ok && $can($p), true);
+        $risk = $canList(new DeliveryRiskQuery) ? $this->rows($db, new DeliveryRiskQuery, $filter) : null;
+        $wos = $canList(new WoProgressQuery)
             ? $this->rows($db, new WoProgressQuery, array_intersect_key($filter, ['plantId' => 1, 'itemId' => 1]) + ['open' => 'true'])
             : null;
-        $qc = $can('quality.inspection.view') && ! isset($filter['customerId']) ? $this->pendingQc($db, $plants, $item) : null;
-        $cases = $can('recon.case.view') && ! isset($filter['customerId']) ? $this->openCases($db, $plants, $item) : null;
+        // Pending QC and cases belong to no customer: a customer filter leaves them at the part (and plant) scope
+        $qcPlants = $plantsFor('quality.inspection.view');
+        $qc = $qcPlants === null ? null : $this->pendingQc($db, $qcPlants, $item);
+        $casePlants = $plantsFor('recon.case.view');
+        $cases = $casePlants === null ? null : $this->openCases($db, $casePlants, $item);
+        $stockPlants = $plantsFor('inventory.stock.view');
 
         $risk7 = $risk === null ? [] : array_values(array_filter($risk, static fn (array $r) => $r['atRisk'] && $r['dueDate'] <= self::plus($today, 7)));
         $short = $wos === null ? [] : array_values(array_filter($wos, static fn (array $w) => $w['materialShort']));
@@ -117,7 +134,7 @@ final class OverviewController
         return response()->json(['data' => [
             'businessDate' => $today,
             'kpis' => $kpis,
-            'flow' => $can('inventory.stock.view') ? $this->flow($db, $plants, $item, $today) : null,
+            'flow' => $stockPlants === null ? null : $this->flow($db, $stockPlants, $item, $today),
             'exceptions' => $exceptions,
             'dueVsSupply' => $risk === null || $wos === null ? [] : self::dueVsSupply($risk, $wos, $today),
         ], 'meta' => [

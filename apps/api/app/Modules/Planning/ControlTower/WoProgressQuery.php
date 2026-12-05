@@ -41,10 +41,10 @@ final class WoProgressQuery extends QueryDefinition
         return 'planning.control_tower.view';
     }
 
-    /** The module behind the rows (work orders): a reader without it sees the overview card locked and this list refused (D-146 D-6). */
+    /** The modules behind the columns (work orders and their postings): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
     public function alsoRequires(): array
     {
-        return ['planning.wo.view'];
+        return ['planning.wo.view', 'production.posting.view'];
     }
 
     public function from(): string

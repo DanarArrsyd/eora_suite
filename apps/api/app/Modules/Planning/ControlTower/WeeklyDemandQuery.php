@@ -31,10 +31,10 @@ final class WeeklyDemandQuery extends QueryDefinition
         return 'planning.control_tower.view';
     }
 
-    /** The module behind the rows (demand): a reader without it sees the overview card locked and this list refused (D-146 D-6). */
+    /** The modules behind the columns (firm demand and forecast): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
     public function alsoRequires(): array
     {
-        return ['demand.sales_order.view'];
+        return ['demand.sales_order.view', 'demand.forecast.view'];
     }
 
     public function from(): string
