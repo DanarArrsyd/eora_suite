@@ -189,6 +189,7 @@ it('stays provisional while a reversal of one of its postings waits for its deci
 it('finds Pending QC output in lots split off the output lot (a split keeps the status)', function () {
     $f = prFixture($this, $this->t);
     AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true where id = ?', [$f['item']['id']]));
+    viEngineering($this, $this->t, $f);
     $run = prOpen($this, $f)->assertCreated()->json('data');
     $posted = prPost($this, $f, $run['id'], ['scrap' => [], 'consumptions' => [
         ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
@@ -205,6 +206,24 @@ it('finds Pending QC output in lots split off the output lot (a split keeps the 
     rtSwitch($this, $this->t, 'PPC');
     $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
     woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
-    $row = spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
-    expect($row['notFinalBecause'])->toBe('90 pcs still Pending QC');
+    $latest = fn () => spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}&sort=-versionNo")->assertOk()->json('data.0');
+    expect($latest()['notFinalBecause'])->toBe('90 pcs still Pending QC');
+
+    // Quality releases both children; a reconcile is FINAL; reversing a child's release reopens it (Codex on #109)
+    rtSwitch($this, $this->t, 'QCI');
+    $lines = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => array_column($db->select(
+        "select b.id, trim_scale(b.qty)::text as q from stock_balances b where b.item_id = ? and b.stock_status = 'PENDING_QC' and b.qty > 0 order by b.qty desc",
+        [$f['item']['id']]), 'q', 'id'));
+    $released = [];
+    foreach ($lines as $line => $qty) {
+        $released[] = qcDispose($this, $line, [['outcome' => 'RELEASE', 'qty' => $qty]], "wr-split-qc-{$qty}")->assertCreated()->json('data');
+    }
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->postJson("/api/v1/traceability/work-orders/{$f['wo']['id']}/actions/reconcile")->assertCreated()->assertJsonPath('data.notFinalBecause', null);
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $released[0]['documentId'], 'wr-split-rv-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'QCS');
+    rvApprove($this, $rv, 'wr-split-rv-approve-0001')->assertCreated();
+    rtSwitch($this, $this->t, 'PPC');
+    expect($latest()['notFinalBecause'])->toContain('60 pcs still Pending QC');
 })->group('integration', 'production', 'recon');
