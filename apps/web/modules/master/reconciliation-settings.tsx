@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
 import { EnterprisePage } from '@eora/features/patterns';
-import { Button, Card, CardContent, Field, InlineAlert, Input, LoadingState, PermissionDeniedState } from '@eora/ui';
+import { Button, Card, CardContent, ErrorState, Field, InlineAlert, Input, LoadingState, PermissionDeniedState } from '@eora/ui';
 
 type Settings = { gyvAbsPcs: string | null; gyvPct: string | null; umvAbsKg: string | null; umvPct: string | null; scaleResolutionKg: string; version: number };
 type Form = { gyvAbsPcs: string; gyvPct: string; umvAbsKg: string; umvPct: string; scaleResolutionKg: string };
@@ -24,6 +24,8 @@ export function ReconciliationSettingsScreen() {
     queryKey: ['recon-settings'],
     queryFn: async () => ((await call(() => api.GET('/traceability/recon-settings'))) as { data: Settings }).data,
     enabled: can,
+    // a failure is shown with Try again at once, not hidden behind retries
+    retry: false,
   });
   const [edited, setForm] = React.useState<Form | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -37,7 +39,18 @@ export function ReconciliationSettingsScreen() {
       ? { gyvAbsPcs: s.gyvAbsPcs ?? '', gyvPct: s.gyvPct ?? '', umvAbsKg: s.umvAbsKg ?? '', umvPct: s.umvPct ?? '', scaleResolutionKg: s.scaleResolutionKg }
       : null);
 
-  if (me.isPending || (can && (settings.isPending || form === null))) return <LoadingState title="Loading reconciliation settings" />;
+  if (me.isPending || (can && settings.isPending)) return <LoadingState title="Loading reconciliation settings" />;
+  if (can && settings.isError) {
+    return (
+      <div className="p-6 max-md:p-4">
+        <ErrorState
+          title="The reconciliation settings could not be loaded"
+          description={failureMessage(settings.error, 'Try again in a moment.')}
+          action={<Button onClick={() => void settings.refetch()}>Try again</Button>}
+        />
+      </div>
+    );
+  }
   if (!can || !form || !s) {
     return (
       <div className="p-6 max-md:p-4">

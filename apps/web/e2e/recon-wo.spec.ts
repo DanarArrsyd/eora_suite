@@ -161,3 +161,23 @@ test('reconciliation settings: the controller keeps the tenant tolerance; half a
   await expect(page.getByText('Saved. Work orders reconciled from now on use these values.')).toBeVisible();
   expect(saved[0]).toEqual({ body: { gyvAbsPcs: 5, gyvPct: '5', umvAbsKg: null, umvPct: null, scaleResolutionKg: '0.1' }, ifMatch: '"0"' });
 });
+
+test('reconciliation settings: a failed load says so and retries', async ({ page }) => {
+  let calls = 0;
+  await mockApi(page, '/auth/me', ME(['recon.settings.create']));
+  await page.route('**/api/v1/traceability/recon-settings', (route) => {
+    calls += 1;
+    return calls === 1
+      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ title: 'Unavailable', status: 503, code: 'UNAVAILABLE' }) })
+      : route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: { ETag: '"0"' },
+          body: JSON.stringify({ data: { gyvAbsPcs: null, gyvPct: null, umvAbsKg: null, umvPct: null, scaleResolutionKg: '0.1', version: 0 } }),
+        });
+  });
+  await page.goto('/master/reconciliation-settings');
+  await expect(page.getByText('The reconciliation settings could not be loaded')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('textbox', { name: 'Scale resolution (kg)' })).toHaveValue('0.1');
+});
