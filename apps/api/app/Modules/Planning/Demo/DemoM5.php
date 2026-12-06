@@ -156,11 +156,12 @@ final class DemoM5
                join sales_order_headers h on h.id = ol.sales_order_id where h.id = ? order by ol.line_no, s.schedule_no limit 1', [(string) $so->id]));
         $progress("{$line->so_no}  OEM-A 300 PCS due {$due}, confirmed (consumes 300 of the forecast)");
 
-        // the planned work order: from the WO made for this plan, else MPS (ppc prepares, csa approves) → MRP → release
+        // the planned work order of this scenario: a WO from an MRP run of plant P1 marked with the demo note when it was
+        // released to a Draft (Codex on #112); else MPS (ppc prepares, csa approves) → MRP → release
         $wo = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-            "select w.id, w.wo_no, w.status, w.version, trim_scale(w.qty)::text as qty from work_orders w
-               join mrp_orders o on o.id = w.mrp_order_id join mrp_runs r on r.id = o.mrp_run_id
-              where w.item_id = ? and w.status <> 'CANCELLED' and r.created_at::date >= ?::date - 30 order by w.created_at desc limit 1", [$m['item'], $day(0)]));
+            "select id, wo_no, status, version from work_orders
+              where note = ? and plant_id = ? and item_id = ? and mrp_order_id is not null and status <> 'CANCELLED' order by created_at desc limit 1",
+            [self::NOTE, $m['plant'], $m['item']]));
         if ($wo === null) {
             $mps = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
                 "select id, status, version from mps_versions where plant_id = ? and status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by created_at desc limit 1", [$m['plant']]));
@@ -185,7 +186,10 @@ final class DemoM5
             $this->call($tenant, $u['ppc'], MrpController::class, 'release', ['orderIds' => [(string) $order['id']]], [(string) $run['id']]);
             $progress("{$run['code']}  MRP run; planned WO of BRK-A100 released to a WO Draft");
             $wo = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-                'select id, wo_no, status, version, trim_scale(qty)::text as qty from work_orders where mrp_order_id = ?', [(string) $order['id']]));
+                'select id, wo_no, status, version from work_orders where mrp_order_id = ?', [(string) $order['id']]));
+            // marked as this scenario's, so a later run finds this one and no other WO of the part
+            $wo = (object) ($this->call($tenant, $u['ppc'], WorkOrderController::class, 'updateDraft', ['note' => self::NOTE], [(string) $wo->id],
+                ['If-Match' => '"'.$wo->version.'"']) + ['status' => 'DRAFT']);
         }
         $woId = (string) $wo->id;
         if ($wo->status === 'DRAFT') {
