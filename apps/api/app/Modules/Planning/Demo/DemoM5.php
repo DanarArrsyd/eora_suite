@@ -22,6 +22,7 @@ use App\Modules\Warehouse\Http\FgReceiptController;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Demo\DemoSpec;
 use App\Platform\Demo\RunsAsDemoRoles;
+use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Security\SecurityHasher;
 use App\Platform\Tenancy\TenantTransaction;
 use Closure;
@@ -195,10 +196,19 @@ final class DemoM5
             if ($mps === null || ($mps->status === 'APPROVED' && ! $mps->today)) {
                 $mps = (object) ($this->call($tenant, $u['ppc'], MpsController::class, 'store', ['plantId' => $m['plant']]) + ['status' => 'DRAFT']);
             }
-            if ($mps->status === 'DRAFT') {
-                $mps = (object) ($this->call($tenant, $u['ppc'], MpsController::class, 'submit', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']) + ['status' => 'SUBMITTED']);
-            }
+            // an open plan made before this scenario's demand is stale (Codex on #112): a submitted one goes back to Draft,
+            // and a Draft is calculated again on today's inputs before it is submitted
             if ($mps->status === 'SUBMITTED') {
+                try {
+                    $mps = (object) $this->call($tenant, $u['csa'], MpsController::class, 'approve', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
+                } catch (DomainProblem) {
+                    $mps = (object) ($this->call($tenant, $u['csa'], MpsController::class, 'returnToDraft', ['reason' => 'Demo M5: demand changed since it was calculated'],
+                        [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']) + ['status' => 'DRAFT']);
+                }
+            }
+            if ($mps->status === 'DRAFT') {
+                $mps = (object) $this->call($tenant, $u['ppc'], MpsController::class, 'recalculate', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
+                $mps = (object) $this->call($tenant, $u['ppc'], MpsController::class, 'submit', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
                 $mps = (object) $this->call($tenant, $u['csa'], MpsController::class, 'approve', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
             }
             $progress("{$mps->code}  MPS prepared by ppc, approved by csa");

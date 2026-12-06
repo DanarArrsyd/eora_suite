@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Modules\Inventory\Application\BalanceVerification;
+use App\Modules\Planning\Http\MpsController;
+use App\Platform\Tenancy\TenantContext;
+use App\Platform\Tenancy\TenantTransaction;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -40,6 +44,22 @@ it('runs forecast → MPS → MRP → planned WO → ship and the sheet 25 pcs c
                 (select (c.explained_by <> c.decided_by)::text from recon_cases c where c.case_type = 'VARIANCE_BREACH') as two_people");
     expect($state)->orders->toBe(1)->mps->toBe(1)->planned->toBe(1)->cases->toBe('CLOSED PROCESS_LOSS_EXPLAINED')->gyv->toBe('FINAL 25')->two_people->toBe('true');
     expect(app(BalanceVerification::class)->verify($tenant))->toBe([]);
+})->group('integration', 'demo', 'planning');
+
+it('carries on from an MPS draft calculated before the scenario added its demand (Codex on #112)', function () {
+    $code = demoCode();
+    $this->artisan('eora:demo:seed', ['--code' => $code, '--password' => DEMO_PASSWORD])->assertSuccessful();
+    $tenant = demoState($code)['tenant'];
+    $this->artisan('eora:demo:master', ['--code' => $code])->assertSuccessful();
+    $this->artisan('eora:demo:stock', ['--code' => $code])->assertSuccessful();
+    $this->artisan('eora:demo:uat-account', ['--code' => $code, '--password' => DEMO_PASSWORD])->assertSuccessful();
+    // the planner left a draft of P1 before any forecast or order existed
+    $ids = demoStockRead($tenant, "select (select id from plants where code = 'P1') as plant, (select u.id from users u where u.email_display = 'ppc@{$code}.test') as ppc");
+    app(TenantTransaction::class)->run(TenantContext::forTenant($tenant, (string) $ids->ppc),
+        fn () => app(MpsController::class)->store(Request::create('/demo', 'POST', ['plantId' => (string) $ids->plant])), null, 3);
+
+    $this->artisan('eora:demo:m5', ['--code' => $code])->expectsOutputToContain('MPS prepared by ppc, approved by csa')->expectsOutputToContain('M5 demo done')->assertSuccessful();
+    expect(demoStockRead($tenant, "select count(*) as n from mps_versions where status = 'APPROVED'")->n)->toBe(1);
 })->group('integration', 'demo', 'planning');
 
 it('refuses a tenant that was not seeded and any run in production', function () {
