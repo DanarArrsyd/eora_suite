@@ -176,5 +176,5 @@ it('keeps FG allocated to a line for that line: an earlier line never counts it,
     mpsAs($this, $this->t, $f['ppc']);
     $risk = collect(ctList($this, 'ct.delivery_risk')['data'])->keyBy('outstanding');
     expect([$risk[150]['fgAvailable'], $risk[150]['reserved'], $risk[150]['projected'], $risk[150]['gap']])->toBe([80, 0, 80, 70])
-        ->and([$risk[100]['fgAvailable'], $risk[100]['reserved'], $risk[100]['earlierDemand'], $risk[100]['projected'], $risk[100]['gap']])->toBe([180, 100, 150, 100, 0]);
+        ->and([$risk[100]['fgAvailable'], $risk[100]['reserved'], $risk[100]['earlierDemand'], $risk[100]['projected'], $risk[100]['gap']])->toBe([180, 100, 80, 100, 0]); // the earlier 150 takes the 80 unheld pieces, never the 100 held
 })->group('integration', 'planning');

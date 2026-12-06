@@ -250,7 +250,7 @@ final class OverviewController
     }
 
     /**
-     * Per part with a delivery at risk (else the open lines), up to three parts: outstanding due per day for the next
+     * Per part and plant with a delivery at risk (else the open lines), up to three series: outstanding due per day for the next
      * ten days against the projected supply of that day (Codex on #111): what is held for the lines due that day, plus
      * the company pool (unheld FG, QC released, WOs for stock due by then) left after every customer's earlier unheld
      * demand that its own pool did not cover, plus the shown customers' own pools left after their earlier demand.
@@ -267,11 +267,20 @@ final class OverviewController
         }
         arsort($parts);
         $out = [];
-        foreach (array_slice(array_keys($parts), 0, 3) as $part) {
-            $shown = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part));
-            $lines = array_values(array_filter($all, static fn (array $r) => $r['part'] === $part));
+        // one series per part and plant: a plant's surplus never covers another plant's dues (Codex on #111)
+        $series = [];
+        foreach (array_keys($parts) as $part) {
+            $plantsOfPart = array_values(array_unique(array_map(static fn (array $r) => (string) $r['plantId'],
+                array_filter($risk, static fn (array $r) => $r['part'] === $part))));
+            foreach ($plantsOfPart as $plantId) {
+                $series[] = [$part, $plantId, count($plantsOfPart) > 1];
+            }
+        }
+        foreach (array_slice($series, 0, 3) as [$part, $plantId, $labelPlant]) {
+            $shown = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part && $r['plantId'] === $plantId));
+            $lines = array_values(array_filter($all, static fn (array $r) => $r['part'] === $part && $r['plantId'] === $plantId));
             $item = (string) $shown[0]['itemId'];
-            $plants = '{'.implode(',', array_unique(array_map(static fn (array $l) => (string) $l['plantId'], $lines))).'}';
+            $plants = '{'.$plantId.'}';
             // a pool counts when it is company stock or belongs to a customer with a line of this part in that plant
             $mine = [];
             foreach ($lines as $l) {
@@ -333,7 +342,7 @@ final class OverviewController
                 }
                 $points[] = ['date' => $date, 'due' => $due, 'projected' => $held + max($companyPool, 0) + $leftover];
             }
-            $out[] = ['part' => (string) $part, 'points' => $points];
+            $out[] = ['part' => $labelPlant ? $part.' · '.$shown[0]['plant'] : (string) $part, 'points' => $points];
         }
 
         return $out;
