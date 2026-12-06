@@ -188,12 +188,15 @@ final class DemoM5
                 ['If-Match' => '"'.$wo->version.'"']) + ['status' => 'DRAFT']);
         }
         if ($wo === null) {
-            // a run stopped half-way resumes its plan (Codex on #112): today's approved MPS of the plant and its latest MRP
-            // run are used again; an MPS still open is finished; otherwise a new one is prepared
+            // a run stopped half-way resumes its plan (Codex on #112): the plant's MPS approved after this scenario's order
+            // and its latest MRP run are used again; an MPS still open is brought up to date; otherwise a new one is prepared
             $mps = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-                "select id, mps_no as code, status, version, (approved_at at time zone (select t.timezone from tenants t where t.id = mps_versions.tenant_id))::date = ?::date as today from mps_versions
-                  where plant_id = ? and status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by created_at desc limit 1", [$day(0), $m['plant']]));
-            if ($mps === null || ($mps->status === 'APPROVED' && ! $mps->today)) {
+                "select v.id, v.mps_no as code, v.status, v.version,
+                        v.approved_at >= (select h.confirmed_at from sales_order_headers h where h.id = ?) as includes_scenario
+                   from mps_versions v where v.plant_id = ? and v.status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by v.created_at desc limit 1",
+                [(string) $so->id, $m['plant']]));
+            // an approved plan is resumed only when it was approved after this scenario's order, so its snapshot holds it
+            if ($mps === null || ($mps->status === 'APPROVED' && ! $mps->includes_scenario)) {
                 $mps = (object) ($this->call($tenant, $u['ppc'], MpsController::class, 'store', ['plantId' => $m['plant']]) + ['status' => 'DRAFT']);
             }
             // an open plan made before this scenario's demand is stale (Codex on #112): a submitted one goes back to Draft,
