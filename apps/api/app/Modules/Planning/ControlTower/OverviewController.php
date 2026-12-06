@@ -227,7 +227,8 @@ final class OverviewController
         $shipped = (float) $db->selectOne(
             "select coalesce(sum(m.qty_signed), 0) as q from inventory_movements m
                join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'V_CUSTOMER'
-              where m.plant_id = any(?::uuid[]) and (?::uuid is null or m.item_id = ?::uuid) and m.created_at >= date_trunc('week', ?::date)",
+              where m.plant_id = any(?::uuid[]) and (?::uuid is null or m.item_id = ?::uuid) and m.created_at >= (date_trunc('week', ?::date)::timestamp at time zone
+                                       (select t.timezone from tenants t where t.id = (select c.tenant from ctx_api.context() c)))",
             [$plants, $item, $item, $today],
         )->q;
 
