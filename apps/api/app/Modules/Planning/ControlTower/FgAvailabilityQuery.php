@@ -30,10 +30,10 @@ final class FgAvailabilityQuery extends QueryDefinition
         return 'planning.control_tower.view';
     }
 
-    /** The modules behind the columns (stock, and the demand behind the at-risk flag): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
+    /** The modules behind the columns (stock, and the demand and work-order supply behind the at-risk flag): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
     public function alsoRequires(): array
     {
-        return ['inventory.stock.view', 'demand.sales_order.view'];
+        return ['inventory.stock.view', 'demand.sales_order.view', 'planning.wo.view'];
     }
 
     public function from(): string
@@ -84,11 +84,11 @@ final class FgAvailabilityQuery extends QueryDefinition
             new Field('partName', 'i.name'),
             new Field('location', 'l.code', sortable: true),
             new Field('lot', "coalesce(lt.lot_no, '')", sortable: true),
-            new Field('onHand', 'trim_scale(f.on_hand)::text', sortable: true),
-            new Field('allocated', 'trim_scale(f.allocated)::text'),
-            new Field('available', 'trim_scale(f.on_hand - f.allocated)::text', sortable: true),
-            new Field('blocked', 'trim_scale(f.blocked)::text'),
-            new Field('incomingFromQc', 'trim_scale(qc.qty)::text'),
+            new Field('onHand', 'trim_scale(f.on_hand)', sortable: true),
+            new Field('allocated', 'trim_scale(f.allocated)'),
+            new Field('available', 'trim_scale(f.on_hand - f.allocated)', sortable: true),
+            new Field('blocked', 'trim_scale(f.blocked)'),
+            new Field('incomingFromQc', 'trim_scale(qc.qty)'),
             new Field('hasAvailable', '(f.on_hand - f.allocated > 0)', Field::BOOLEAN, filterable: true),
             new Field('hasAllocated', '(f.allocated > 0)', Field::BOOLEAN, filterable: true),
             new Field('hasBlocked', '(f.blocked > 0)', Field::BOOLEAN, filterable: true),

@@ -45,27 +45,48 @@ final class CtSql
     public const string SUPPLY_WO_STATUSES = "('RELEASED', 'IN_PROGRESS')";
 
     /**
-     * Material shortage per released work order and component (D-146 D-4): still needed = required − net issued to the
-     * WO (issues less returns at the work center); the plant's UNRESTRICTED stock of that material in RM warehouses is
-     * given to work orders in due-date order, so two WOs never count the same coil. Material UOM only.
-     * Columns: tenant_id, plant_id, wo_id, wo_no, due_date, component_item_id, still_needed, available, short_qty.
+     * Material shortage per released work order and component (D-146 D-4), owner-aware (Codex on #111): still needed =
+     * required − net issued to the WO (issues less returns at the work center). RM warehouse UNRESTRICTED stock is held
+     * in pools: company stock, shared by every work order, and each customer's own lots, serving only work orders made
+     * for that customer (MaterialCapacity). Work orders draw in due-date order: their own customer's pool first, then the
+     * company pool. Material UOM only.
+     * Columns: tenant_id, plant_id, wo_id, wo_no, due_date, component_item_id, still_needed, short_qty.
      */
-    public const string SHORTAGE = "(select x.*, greatest(least(x.still_needed, x.cum_need - x.available), 0) as short_qty
-       from (select w.tenant_id, w.plant_id, w.id as wo_id, w.wo_no, w.due_date, wm.component_item_id,
-                    greatest(wm.required_qty - iss.net, 0) as still_needed, coalesce(av.qty, 0) as available,
-                    sum(greatest(wm.required_qty - iss.net, 0)) over (partition by w.tenant_id, w.plant_id, wm.component_item_id
-                                                                       order by w.due_date, w.wo_no, w.id, wm.line_no) as cum_need
-               from work_orders w
-               join work_order_materials wm on wm.tenant_id = w.tenant_id and wm.work_order_id = w.id
-               cross join lateral (select coalesce(sum(m.qty_signed), 0) as net from inventory_movements m
-                                     join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'MAT_AT_PROD'
-                                    where m.tenant_id = w.tenant_id and m.wo_id = w.id and m.item_id = wm.component_item_id
-                                      and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')) iss
-               cross join lateral (select sum(b.qty) as qty from stock_balances b
-                                     join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type = 'RM_WAREHOUSE'
-                                    where b.tenant_id = w.tenant_id and b.plant_id = w.plant_id and b.item_id = wm.component_item_id
-                                      and b.stock_status = 'UNRESTRICTED' and b.qty > 0) av
-              where w.status in ".self::SUPPLY_WO_STATUSES.') x)';
+    public const string SHORTAGE = "(with x as (
+         select w.tenant_id, w.plant_id, w.id as wo_id, w.wo_no, w.due_date, wm.component_item_id, wm.line_no, c.customer_id,
+                greatest(wm.required_qty - iss.net, 0) as still_needed,
+                coalesce(case when c.customer_id is null then 0 else (select sum(b.qty) from stock_balances b
+                     join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type = 'RM_WAREHOUSE'
+                     join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id and lt.owner_customer_id = c.customer_id
+                    where b.tenant_id = w.tenant_id and b.plant_id = w.plant_id and b.item_id = wm.component_item_id
+                      and b.stock_status = 'UNRESTRICTED' and b.qty > 0) end, 0) as own,
+                coalesce((select sum(b.qty) from stock_balances b
+                     join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type = 'RM_WAREHOUSE'
+                     left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
+                    where b.tenant_id = w.tenant_id and b.plant_id = w.plant_id and b.item_id = wm.component_item_id
+                      and b.stock_status = 'UNRESTRICTED' and b.qty > 0 and lt.owner_customer_id is null), 0) as company
+           from work_orders w
+           join work_order_materials wm on wm.tenant_id = w.tenant_id and wm.work_order_id = w.id
+           cross join lateral (select ".self::WO_CUSTOMER." as customer_id) c
+           cross join lateral (select coalesce(sum(m.qty_signed), 0) as net from inventory_movements m
+                                 join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'MAT_AT_PROD'
+                                where m.tenant_id = w.tenant_id and m.wo_id = w.id and m.item_id = wm.component_item_id
+                                  and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')) iss
+          where w.status in ".self::SUPPLY_WO_STATUSES.')
+       select x.tenant_id, x.plant_id, x.wo_id, x.wo_no, x.due_date, x.component_item_id, x.still_needed,
+              greatest(x.still_needed - greatest(x.own - same.need, 0) - greatest(x.company - used.qty, 0), 0) as short_qty
+         from x
+         -- earlier work orders of the same customer (or of stock) draw on this pool first
+         cross join lateral (select coalesce(sum(e.still_needed), 0) as need from x e
+                              where e.tenant_id = x.tenant_id and e.plant_id = x.plant_id and e.component_item_id = x.component_item_id
+                                and e.customer_id is not distinct from x.customer_id
+                                and (e.due_date, e.wo_no, e.wo_id, e.line_no) < (x.due_date, x.wo_no, x.wo_id, x.line_no)) same
+         -- what earlier work orders took from the company pool: whatever their own pool did not cover
+         cross join lateral (select coalesce(sum(greatest(g.need - g.own, 0)), 0) as qty
+                               from (select e.customer_id, sum(e.still_needed) as need, max(e.own) as own from x e
+                                      where e.tenant_id = x.tenant_id and e.plant_id = x.plant_id and e.component_item_id = x.component_item_id
+                                        and (e.due_date, e.wo_no, e.wo_id, e.line_no) < (x.due_date, x.wo_no, x.wo_id, x.line_no)
+                                      group by e.customer_id) g) used)';
 
     /**
      * Stock of item `$item` in plant `$plant` for supply: FG / staging UNRESTRICTED (class A), QC released, Pending QC,

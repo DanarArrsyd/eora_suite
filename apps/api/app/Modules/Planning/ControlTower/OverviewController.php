@@ -136,7 +136,7 @@ final class OverviewController
             'kpis' => $kpis,
             'flow' => $stockPlants === null ? null : $this->flow($db, $stockPlants, $item, $today),
             'exceptions' => $exceptions,
-            'dueVsSupply' => $risk === null || $wos === null ? [] : self::dueVsSupply($risk, $wos, $today),
+            'dueVsSupply' => $risk === null || $wos === null ? [] : $this->dueVsSupply($db, $risk, $today),
         ], 'meta' => [
             'asOf' => Date::now()->utc()->format('Y-m-d\TH:i:s\Z'),
             'timezone' => (string) ($db->selectOne('select t.timezone from tenants t where t.id = (select c.tenant from ctx_api.context() c)')->timezone ?? 'Asia/Jakarta'),
@@ -247,13 +247,14 @@ final class OverviewController
 
     /**
      * Per part with a delivery at risk (else the open lines), up to three parts: outstanding due per day for the next
-     * ten days against the projected supply of that day (fg + qc + released WO output due by then − earlier demand).
+     * ten days against the projected supply of that day. Supply is every pool those lines may draw on, summed once
+     * (Codex on #111): per plant the company stock and released WOs for stock, plus the own lots and WOs of each
+     * customer with a line there (FG / staging UNRESTRICTED and QC released; WO output due by that day) − earlier demand.
      *
      * @param  list<array<string, mixed>>  $risk
-     * @param  list<array<string, mixed>>  $wos
      * @return list<array{part: string, points: list<array{date: string, due: float, projected: float}>}>
      */
-    private static function dueVsSupply(array $risk, array $wos, string $today): array
+    private function dueVsSupply(EoraPostgresConnection $db, array $risk, string $today): array
     {
         $parts = [];
         foreach ($risk as $r) {
@@ -263,7 +264,31 @@ final class OverviewController
         $out = [];
         foreach (array_slice(array_keys($parts), 0, 3) as $part) {
             $lines = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part));
-            $base = $lines[0]['fgAvailable'] + $lines[0]['qcReleased'];
+            $item = (string) $lines[0]['itemId'];
+            $plants = '{'.implode(',', array_unique(array_map(static fn (array $l) => (string) $l['plantId'], $lines))).'}';
+            // a pool counts when it is company stock or belongs to a customer with a line of this part in that plant
+            $mine = [];
+            foreach ($lines as $l) {
+                $mine[$l['plantId'].'|'.$l['customerId']] = true;
+            }
+            $eligible = static fn (stdClass $p): bool => $p->owner === null || isset($mine[$p->plant_id.'|'.$p->owner]);
+            $base = 0.0;
+            foreach ($db->select(
+                "select b.plant_id, lt.owner_customer_id as owner, sum(b.qty) as qty from stock_balances b
+                   join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
+                   left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
+                  where b.item_id = ? and b.plant_id = any(?::uuid[]) and b.qty > 0
+                    and ((b.stock_status = 'UNRESTRICTED' and l.location_type in ('FG_WAREHOUSE', 'STAGING')) or b.stock_status = 'QC_RELEASED')
+                  group by 1, 2",
+                [$item, $plants],
+            ) as $pool) {
+                $base += $eligible($pool) ? (float) $pool->qty : 0;
+            }
+            $wos = array_values(array_filter($db->select(
+                'select w.plant_id, '.CtSql::WO_CUSTOMER.' as owner, w.due_date::text as due, greatest(w.qty - '.CtSql::GOOD.', 0) as qty
+                   from work_orders w where w.item_id = ? and w.plant_id = any(?::uuid[]) and w.status in '.CtSql::SUPPLY_WO_STATUSES,
+                [$item, $plants],
+            ), $eligible));
             $points = [];
             for ($i = 1; $i <= 10; $i++) {
                 $date = self::plus($today, $i);
@@ -273,9 +298,7 @@ final class OverviewController
                     $earlier += $l['dueDate'] < $date ? $l['outstanding'] : 0;
                 }
                 foreach ($wos as $w) {
-                    if ($w['part'] === $part && in_array($w['status'], ['RELEASED', 'IN_PROGRESS'], true) && $w['dueDate'] <= $date) {
-                        $planned += max($w['plannedQty'] - $w['good'], 0);
-                    }
+                    $planned += $w->due <= $date ? (float) $w->qty : 0;
                 }
                 $points[] = ['date' => $date, 'due' => $due, 'projected' => $base + $planned - $earlier];
             }

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Security\SecurityHasher;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -76,8 +78,8 @@ it('nets weekly demand, projects delivery risk per due date with supply classes,
 
 it('flags material shortage in due-date order and locks a widget whose module the reader cannot see', function () {
     $s = woFixture($this, $this->t);
-    $release = function (int $days) use ($s) {
-        $wo = woCreate($this, $s, ['dueDate' => rtDayFrom($s['today'], $days)])->assertCreated()->json('data');
+    $release = function (int $days, ?string $customer = null) use ($s) {
+        $wo = woCreate($this, $s, ['dueDate' => rtDayFrom($s['today'], $days), 'productionCustomerId' => $customer])->assertCreated()->json('data');
         $sent = woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
         rtSwitch($this, $this->t, 'CSA');
         woAct($this, $wo['id'], 'release', $sent['version'])->assertOk();
@@ -106,6 +108,16 @@ it('flags material shortage in due-date order and locks a widget whose module th
     $wo = collect(ctList($this, 'ct.wo_progress')['data'])->keyBy('id');
     expect([$wo[$first]['materialShort'], $wo[$second]['materialShort']])->toBe([false, true])
         ->and(ctList($this, 'ct.wo_progress', 'filter[short]=true')['meta']['total'])->toBe(1);
+
+    // a WO made for OEM-W, due first, draws on OEM-W's own 50 KG of coil and leaves the company pool to the others
+    // (customer material serves only its customer, Codex on #111); this test signs in more users than the invitation limit
+    RateLimiter::clear(md5('invitation-accept'.'invite:ip:'.app(SecurityHasher::class)->hash('127.0.0.1')));
+    rtSwitch($this, $this->t, 'MAT');
+    rcReceive($this, $f + ['coil' => $s['coil']['id']], ['qty' => '50', 'ownerCustomerId' => $s['customer'], 'supplierLotNo' => 'OEM-COIL'], 'ct-receipt-coil-oem')->assertCreated();
+    rtSwitch($this, $this->t, 'PPC');
+    $third = $release(3, $s['customer']);
+    $wo = collect(ctList($this, 'ct.wo_progress')['data'])->keyBy('id');
+    expect([$wo[$third]['materialShort'], $wo[$first]['materialShort'], $wo[$second]['materialShort']])->toBe([false, false, true]);
     $o = spa($this)->getJson('/api/v1/planning/control-tower/overview')->assertOk()->json('data');
     expect(collect($o['kpis'])->firstWhere('id', 'material-short')['value'])->toBe(1)
         ->and(collect($o['exceptions'])->firstWhere('type', 'MATERIAL_SHORTAGE')['dueDate'])->toBe(rtDayFrom($s['today'], 7));
