@@ -11,7 +11,7 @@ use stdClass;
 
 /**
  * `ct.fg_availability` — CT-7 FG Available / Reserved (doc 19 §3, D-043, D-146): one row per part × FG warehouse or
- * staging location × lot. On hand = UNRESTRICTED (class A); allocated = active allocations to delivery lines on it;
+ * staging location × lot. On hand = UNRESTRICTED (class A); allocated = active allocations to delivery lines on it, and all of a staging location (picked for a line);
  * available = on hand − allocated; blocked = HOLD / BLOCKED there. Incoming from QC = the part's QC released stock in the
  * plant (class B, not yet received, never available) — a part with only that has one row without a location; at-risk
  * demand = the part has CT-8 lines at risk.
@@ -41,7 +41,8 @@ final class FgAvailabilityQuery extends QueryDefinition
     {
         return "(select b.tenant_id, b.plant_id, b.item_id, b.location_id, b.lot_id,
                         coalesce(sum(b.qty) filter (where b.stock_status = 'UNRESTRICTED'), 0) as on_hand,
-                        coalesce(sum(al.qty) filter (where b.stock_status = 'UNRESTRICTED'), 0) as allocated,
+                        -- held: active allocations, and everything in staging (picked for a line, its allocation consumed; Codex on #111)
+                        coalesce(sum(case when l.location_type = 'STAGING' then b.qty else al.qty end) filter (where b.stock_status = 'UNRESTRICTED'), 0) as allocated,
                         coalesce(sum(b.qty) filter (where b.stock_status in ('HOLD', 'BLOCKED')), 0) as blocked,
                         md5(concat_ws('|', b.plant_id, b.item_id, b.location_id, b.lot_id))::uuid as id
                    from stock_balances b

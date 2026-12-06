@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { DataTable, DomainStatusBadge, type EoraColumn, type FilterField } from '@eora/features/patterns';
+import { DataTable, DomainStatusBadge, Pagination, type EoraColumn, type FilterField } from '@eora/features/patterns';
 import type { ListQuery } from '@eora/features/data';
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@eora/ui';
 import type { BlanketOrderRow, ControlTowerSources, DailyDeliveryRow, DeliveryRiskRow, DemandLineRow, WeeklyDemandRow } from '../contracts';
@@ -51,9 +51,12 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
     view: 'all',
   });
   // live (D-146): the plants of the reader's scopes; the sample filters of the mock list below do not narrow it
+  // server-paged: every bucket stays reachable however many weeks, parts and customers there are (Codex on #111)
+  const [weekPage, setWeekPage] = React.useState(1);
+  const [weekSize, setWeekSize] = React.useState(25);
   const weekly = useQuery({
-    queryKey: [sources.weeklyDemand.resource],
-    queryFn: ({ signal }) => sources.weeklyDemand.list({ ...listQuery('bucketStart'), filters: {} }, signal),
+    queryKey: [sources.weeklyDemand.resource, weekPage, weekSize],
+    queryFn: ({ signal }) => sources.weeklyDemand.list({ ...listQuery('bucketStart'), filters: {}, page: weekPage, pageSize: weekSize }, signal),
     placeholderData: keepPreviousData,
   });
   const blanket = useQuery({
@@ -147,6 +150,19 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
           density="compact"
           skeletonRows={4}
         />
+        {weekly.data && weekly.data.meta.total > 0 ? (
+          <Pagination
+            page={weekPage}
+            pageSize={weekSize}
+            total={weekly.data.meta.total}
+            itemLabel="weekly buckets"
+            onPageChange={setWeekPage}
+            onPageSizeChange={(size) => {
+              setWeekSize(size);
+              setWeekPage(1);
+            }}
+          />
+        ) : null}
         <CardContent className="pt-3 text-xs text-ink-2">
           Outstanding demand = firm outstanding + net forecast; net forecast = max(0, forecast − firm required) within the bucket. Unscheduled blanket balance
           is never in a bucket. Net production requirement (BR-PLN-05) is still proposed and not shown.

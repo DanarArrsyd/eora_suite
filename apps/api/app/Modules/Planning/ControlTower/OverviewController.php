@@ -215,10 +215,12 @@ final class OverviewController
             return array_map(static fn (string $uom, float $v) => ['value' => $v, 'uom' => $uom], array_keys($out), array_values($out));
         };
         $pcs = static fn (array $q) => [['value' => array_sum(array_column($q, 'value')), 'uom' => 'pcs']];
+        // held FG: active allocations in the FG warehouse and everything in staging (picked for a line)
         $allocated = (float) $db->selectOne(
-            "select coalesce(sum(a.qty), 0) as q from stock_allocations a join stock_balances b on b.tenant_id = a.tenant_id and b.id = a.balance_id
-               join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type in ('FG_WAREHOUSE', 'STAGING')
-              where a.status = 'ACTIVE' and b.stock_status = 'UNRESTRICTED' and b.plant_id = any(?::uuid[]) and (?::uuid is null or b.item_id = ?::uuid)",
+            "select coalesce(sum(case when l.location_type = 'STAGING' then b.qty
+                                      else coalesce((select sum(a.qty) from stock_allocations a where a.tenant_id = b.tenant_id and a.balance_id = b.id and a.status = 'ACTIVE'), 0) end), 0) as q
+               from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type in ('FG_WAREHOUSE', 'STAGING')
+              where b.stock_status = 'UNRESTRICTED' and b.qty > 0 and b.plant_id = any(?::uuid[]) and (?::uuid is null or b.item_id = ?::uuid)",
             [$plants, $item, $item],
         )->q;
         $fg = $sum(static fn ($r) => $r->stock_status === 'UNRESTRICTED' && in_array($r->location_type, ['FG_WAREHOUSE', 'STAGING'], true));
@@ -249,10 +251,9 @@ final class OverviewController
 
     /**
      * Per part with a delivery at risk (else the open lines), up to three parts: outstanding due per day for the next
-     * ten days against the projected supply of that day. Supply is every pool those lines may draw on, summed once
-     * (Codex on #111): per plant the company stock and released WOs for stock, plus the own lots and WOs of each
-     * customer with a line there (unheld FG and QC released; WO output due by that day), plus what is held for the lines
-     * due that day, − the unheld earlier demand of every customer.
+     * ten days against the projected supply of that day (Codex on #111): what is held for the lines due that day, plus
+     * the company pool (unheld FG, QC released, WOs for stock due by then) left after every customer's earlier unheld
+     * demand that its own pool did not cover, plus the shown customers' own pools left after their earlier demand.
      *
      * @param  list<array<string, mixed>>  $risk  the lines shown (the page's filters)
      * @param  list<array<string, mixed>>  $all  every customer's lines of those plants and parts (the competing demand)
@@ -277,7 +278,9 @@ final class OverviewController
                 $mine[$l['plantId'].'|'.$l['customerId']] = true;
             }
             $eligible = static fn (stdClass $p): bool => $p->owner === null || isset($mine[$p->plant_id.'|'.$p->owner]);
-            $base = 0.0;
+            // pools by owner: company stock (null) serves everyone, a customer's own lots and WOs only that customer
+            $company = 0.0;
+            $own = [];
             foreach ($db->select(
                 "select b.plant_id, lt.owner_customer_id as owner, sum(case when b.stock_status = 'QC_RELEASED' then b.qty else ".CtSql::FREE." end) as qty from stock_balances b
                    join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
@@ -287,29 +290,48 @@ final class OverviewController
                   group by 1, 2",
                 [$item, $plants],
             ) as $pool) {
-                $base += $eligible($pool) ? (float) $pool->qty : 0;
+                if ($pool->owner === null) {
+                    $company += (float) $pool->qty;
+                } elseif ($eligible($pool)) {
+                    $own[(string) $pool->owner] = ($own[(string) $pool->owner] ?? 0) + (float) $pool->qty;
+                }
             }
             $wos = array_values(array_filter($db->select(
                 'select w.plant_id, '.CtSql::WO_CUSTOMER.' as owner, w.due_date::text as due, greatest(w.qty - '.CtSql::GOOD.', 0) as qty
                    from work_orders w where w.item_id = ? and w.plant_id = any(?::uuid[]) and w.status in '.CtSql::SUPPLY_WO_STATUSES,
                 [$item, $plants],
             ), $eligible));
+            $shownCustomers = array_fill_keys(array_map(static fn (array $l) => (string) $l['customerId'], $shown), true);
+            $customers = array_unique(array_map(static fn (array $l) => (string) $l['customerId'], $lines));
             $points = [];
             for ($i = 1; $i <= 10; $i++) {
                 $date = self::plus($today, $i);
-                $due = $earlier = $planned = $held = 0.0;
+                $due = $held = 0.0;
                 foreach ($shown as $l) {
                     $due += $l['dueDate'] === $date ? $l['outstanding'] : 0;
                     // what is allocated or staged for a line due that day is its own supply (the pools exclude it)
                     $held += $l['dueDate'] === $date ? $l['reserved'] : 0;
                 }
-                foreach ($lines as $l) {
-                    $earlier += $l['dueDate'] < $date ? max($l['outstanding'] - $l['reserved'], 0) : 0;
-                }
+                // each customer's earlier unheld demand draws on its own pool first, then on the company pool; only the
+                // shown customers' own leftovers are supply for the shown dues (Codex on #111)
+                $companyPool = $company;
                 foreach ($wos as $w) {
-                    $planned += $w->due <= $date ? (float) $w->qty : 0;
+                    $companyPool += $w->owner === null && $w->due <= $date ? (float) $w->qty : 0;
                 }
-                $points[] = ['date' => $date, 'due' => $due, 'projected' => $held + max($base + $planned - $earlier, 0)];
+                $leftover = 0.0;
+                foreach ($customers as $c) {
+                    $ownPool = $own[$c] ?? 0.0;
+                    foreach ($wos as $w) {
+                        $ownPool += $w->owner === $c && $w->due <= $date ? (float) $w->qty : 0;
+                    }
+                    $need = 0.0;
+                    foreach ($lines as $l) {
+                        $need += (string) $l['customerId'] === $c && $l['dueDate'] < $date ? max($l['outstanding'] - $l['reserved'], 0) : 0;
+                    }
+                    $companyPool -= max($need - $ownPool, 0);
+                    $leftover += isset($shownCustomers[$c]) ? max($ownPool - $need, 0) : 0;
+                }
+                $points[] = ['date' => $date, 'due' => $due, 'projected' => $held + max($companyPool, 0) + $leftover];
             }
             $out[] = ['part' => (string) $part, 'points' => $points];
         }
