@@ -136,7 +136,6 @@ final class OverviewController
             'kpis' => $kpis,
             'flow' => $stockPlants === null ? null : $this->flow($db, $stockPlants, $item, $today),
             'exceptions' => $exceptions,
-            // the chart weighs every customer's earlier demand on the shared pool, even with a customer filter (Codex on #111)
             'dueVsSupply' => $risk === null || $wos === null ? [] : $this->dueVsSupply($db, $risk,
                 isset($filter['customerId']) ? $this->rows($db, new DeliveryRiskQuery, array_diff_key($filter, ['customerId' => 1])) : $risk, $today),
         ], 'meta' => [
