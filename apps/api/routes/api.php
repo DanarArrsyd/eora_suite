@@ -17,6 +17,7 @@ use App\Modules\Inventory\Http\PeriodController;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Modules\Inventory\Http\ReversalController;
 use App\Modules\Inventory\Http\TransferController;
+use App\Modules\Planning\ControlTower\OverviewController;
 use App\Modules\Planning\Http\BomController;
 use App\Modules\Planning\Http\BomRoutingMapController;
 use App\Modules\Planning\Http\ConversionProfileController;
@@ -145,6 +146,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('plan-parameters', [PlanParameterController::class, 'store'])->name('plan-parameters.store');
         Route::patch('plan-parameters/{parameter}', [PlanParameterController::class, 'update'])->name('plan-parameters.update');
         // D-123: master production schedule per plant
+        // D-146: Control Tower overview (CT-0), read live
+        Route::get('control-tower/overview', [OverviewController::class, 'show'])->name('control-tower.overview');
         Route::get('daily-recovery', [DailyRecoveryController::class, 'index'])->name('daily-recovery.index');
         Route::put('daily-recovery', [DailyRecoveryController::class, 'save'])->name('daily-recovery.save');
         Route::post('daily-recovery/{plan}/actions/create-work-order', [DailyRecoveryController::class, 'createWorkOrder'])->name('daily-recovery.create-work-order');

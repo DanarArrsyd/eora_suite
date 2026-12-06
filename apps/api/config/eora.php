@@ -50,6 +50,10 @@ use App\Modules\Inventory\Queries\PeriodsQuery;
 use App\Modules\Inventory\Queries\ReceiptsQuery;
 use App\Modules\Inventory\Queries\ReversalsQuery;
 use App\Modules\Inventory\Queries\StockQuery;
+use App\Modules\Planning\ControlTower\DeliveryRiskQuery;
+use App\Modules\Planning\ControlTower\FgAvailabilityQuery;
+use App\Modules\Planning\ControlTower\WeeklyDemandQuery;
+use App\Modules\Planning\ControlTower\WoProgressQuery;
 use App\Modules\Planning\Import\BomRoutingMapsTemplate;
 use App\Modules\Planning\Import\BomsTemplate;
 use App\Modules\Planning\Import\ProcessTypesTemplate;
@@ -170,6 +174,11 @@ return [
         'delivery.schedule_lines' => OpenDemandQuery::class,
         'delivery.picks' => PicksQuery::class,
         'delivery.shipments' => ShipmentsQuery::class,
+        // M5 step 10 (D-146): the live Control Tower lists
+        'ct.weekly_demand' => WeeklyDemandQuery::class,
+        'ct.delivery_risk' => DeliveryRiskQuery::class,
+        'ct.fg_availability' => FgAvailabilityQuery::class,
+        'ct.wo_progress' => WoProgressQuery::class,
         'planning.wo_close_exceptions' => WoCloseExceptionsQuery::class,
         'planning.plan_parameters' => PlanParametersQuery::class,
         'planning.mps_versions' => MpsVersionsQuery::class,

@@ -32,6 +32,18 @@ abstract class QueryDefinition
         return [$this->permission()];
     }
 
+    /**
+     * Permissions the reader must also hold, each limiting the rows to its own scopes (an AND with permissions()): e.g.
+     * a Control Tower list of demand also needs the demand view permission, so the list, its export and the overview
+     * card it feeds follow the same policy (D-146 D-6).
+     *
+     * @return list<string>
+     */
+    public function alsoRequires(): array
+    {
+        return [];
+    }
+
     /** FROM clause (with joins) in trusted SQL; every table is tenant-owned and under forced RLS. */
     abstract public function from(): string;
 

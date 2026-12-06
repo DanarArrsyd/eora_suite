@@ -49713,6 +49713,875 @@
                 }
             }
         },
+        "/planning/control-tower/overview": {
+            "get": {
+                "operationId": "v1.planning.control-tower.overview",
+                "summary": "The overview of the plants the reader sees",
+                "tags": [
+                    "Overview"
+                ],
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "businessDate": {
+                                                    "type": "string"
+                                                },
+                                                "kpis": {
+                                                    "type": "array",
+                                                    "prefixItems": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "const": "delivery-risk"
+                                                                },
+                                                                "label": {
+                                                                    "type": "string",
+                                                                    "const": "Demand lines at delivery risk \u00b7 next 7 days"
+                                                                },
+                                                                "locked": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "value": {
+                                                                    "type": "integer"
+                                                                },
+                                                                "uom": {
+                                                                    "type": "string",
+                                                                    "const": "lines"
+                                                                },
+                                                                "secondary": {
+                                                                    "type": [
+                                                                        "object",
+                                                                        "null"
+                                                                    ],
+                                                                    "properties": {
+                                                                        "value": {
+                                                                            "type": "number"
+                                                                        },
+                                                                        "uom": {
+                                                                            "type": "string",
+                                                                            "const": "pcs"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "value",
+                                                                        "uom"
+                                                                    ]
+                                                                },
+                                                                "definition": {
+                                                                    "type": "string",
+                                                                    "const": "Schedule lines due within 7 days whose projected FG supply is below the outstanding quantity."
+                                                                },
+                                                                "sourceDomain": {
+                                                                    "type": "string",
+                                                                    "const": "Demand \u00b7 Inventory \u00b7 Planning (CT-8)"
+                                                                },
+                                                                "basis": {
+                                                                    "type": "string",
+                                                                    "const": "Projected = FG available + QC released + planned output of released WOs before due \u2212 earlier demand. Pending QC is not projected."
+                                                                },
+                                                                "meaning": {
+                                                                    "type": "string",
+                                                                    "const": "Pieces still uncovered (gap). Not a material shortage and not a delivery failure yet."
+                                                                },
+                                                                "href": {
+                                                                    "type": "string",
+                                                                    "const": "/ppic/shortage?view=next7"
+                                                                },
+                                                                "tone": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "danger",
+                                                                        "neutral"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "id",
+                                                                "label",
+                                                                "locked",
+                                                                "value",
+                                                                "uom",
+                                                                "secondary",
+                                                                "definition",
+                                                                "sourceDomain",
+                                                                "basis",
+                                                                "meaning",
+                                                                "href",
+                                                                "tone"
+                                                            ]
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "const": "material-short"
+                                                                },
+                                                                "label": {
+                                                                    "type": "string",
+                                                                    "const": "Released WOs short of material"
+                                                                },
+                                                                "locked": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "value": {
+                                                                    "type": "integer"
+                                                                },
+                                                                "uom": {
+                                                                    "type": "string",
+                                                                    "const": "WOs"
+                                                                },
+                                                                "secondary": {
+                                                                    "type": "null"
+                                                                },
+                                                                "definition": {
+                                                                    "type": "string",
+                                                                    "const": "Released or in-progress work orders whose still-needed material exceeds the plant stock left for them in due-date order."
+                                                                },
+                                                                "sourceDomain": {
+                                                                    "type": "string",
+                                                                    "const": "Planning \u00b7 Materials (CT-10)"
+                                                                },
+                                                                "basis": {
+                                                                    "type": "string",
+                                                                    "const": "Compared in the material unit (kg or sheet), never in estimated pieces."
+                                                                },
+                                                                "meaning": {
+                                                                    "type": "string",
+                                                                    "const": "Material must be received or substituted before the WO can finish."
+                                                                },
+                                                                "href": {
+                                                                    "type": "string",
+                                                                    "const": "/ppic/wo-progress?view=materialShort"
+                                                                },
+                                                                "tone": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "warning",
+                                                                        "neutral"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "id",
+                                                                "label",
+                                                                "locked",
+                                                                "value",
+                                                                "uom",
+                                                                "secondary",
+                                                                "definition",
+                                                                "sourceDomain",
+                                                                "basis",
+                                                                "meaning",
+                                                                "href",
+                                                                "tone"
+                                                            ]
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "const": "qc-aging"
+                                                                },
+                                                                "label": {
+                                                                    "type": "string",
+                                                                    "const": "Pending QC over 24 h SLA"
+                                                                },
+                                                                "locked": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "value": {
+                                                                    "type": "integer"
+                                                                },
+                                                                "uom": {
+                                                                    "type": "string",
+                                                                    "const": "lots"
+                                                                },
+                                                                "secondary": {
+                                                                    "type": [
+                                                                        "object",
+                                                                        "null"
+                                                                    ],
+                                                                    "properties": {
+                                                                        "value": {
+                                                                            "type": "number"
+                                                                        },
+                                                                        "uom": {
+                                                                            "type": "string",
+                                                                            "const": "pcs"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "value",
+                                                                        "uom"
+                                                                    ]
+                                                                },
+                                                                "definition": {
+                                                                    "type": "string",
+                                                                    "const": "Output still PENDING_QC more than 24 hours after it was posted."
+                                                                },
+                                                                "sourceDomain": {
+                                                                    "type": "string",
+                                                                    "const": "Quality"
+                                                                },
+                                                                "basis": {
+                                                                    "type": "string",
+                                                                    "const": "Age from the output lot to now."
+                                                                },
+                                                                "meaning": {
+                                                                    "type": "string",
+                                                                    "const": "Output that exists but is not FG available until QC releases it and FG receipt is posted."
+                                                                },
+                                                                "href": {
+                                                                    "type": "string",
+                                                                    "const": "/quality/pending-qc"
+                                                                },
+                                                                "tone": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "warning",
+                                                                        "neutral"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "id",
+                                                                "label",
+                                                                "locked",
+                                                                "value",
+                                                                "uom",
+                                                                "secondary",
+                                                                "definition",
+                                                                "sourceDomain",
+                                                                "basis",
+                                                                "meaning",
+                                                                "href",
+                                                                "tone"
+                                                            ]
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "const": "variance-cases"
+                                                                },
+                                                                "label": {
+                                                                    "type": "string",
+                                                                    "const": "Open material variance cases"
+                                                                },
+                                                                "locked": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "value": {
+                                                                    "type": "integer"
+                                                                },
+                                                                "uom": {
+                                                                    "type": "string",
+                                                                    "const": "cases"
+                                                                },
+                                                                "secondary": {
+                                                                    "type": "null"
+                                                                },
+                                                                "definition": {
+                                                                    "anyOf": [
+                                                                        {
+                                                                            "type": "string"
+                                                                        },
+                                                                        {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "Reconciliation cases not closed."
+                                                                            ]
+                                                                        }
+                                                                    ]
+                                                                },
+                                                                "sourceDomain": {
+                                                                    "type": "string",
+                                                                    "const": "Reconciliation"
+                                                                },
+                                                                "basis": {
+                                                                    "type": "string",
+                                                                    "const": "Opened per ADR-0005 tolerance on FINAL results, or unmeasured consumption and over-reports."
+                                                                },
+                                                                "meaning": {
+                                                                    "type": "string",
+                                                                    "const": "Unexplained variance under investigation \u2014 not confirmed material loss."
+                                                                },
+                                                                "href": {
+                                                                    "type": "string",
+                                                                    "const": "/traceability/reconciliation-cases"
+                                                                },
+                                                                "tone": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "warning",
+                                                                        "neutral"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "id",
+                                                                "label",
+                                                                "locked",
+                                                                "value",
+                                                                "uom",
+                                                                "secondary",
+                                                                "definition",
+                                                                "sourceDomain",
+                                                                "basis",
+                                                                "meaning",
+                                                                "href",
+                                                                "tone"
+                                                            ]
+                                                        }
+                                                    ],
+                                                    "minItems": 4,
+                                                    "maxItems": 4
+                                                },
+                                                "flow": {
+                                                    "type": [
+                                                        "object",
+                                                        "null"
+                                                    ],
+                                                    "properties": {
+                                                        "material": {
+                                                            "type": "array",
+                                                            "prefixItems": [
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "rm"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "RM unrestricted"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/inventory/raw-material"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "items": {}
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities"
+                                                                    ]
+                                                                },
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "atprod"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "Material at Production"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/materials/material-at-production"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "items": {}
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities"
+                                                                    ]
+                                                                }
+                                                            ],
+                                                            "minItems": 2,
+                                                            "maxItems": 2
+                                                        },
+                                                        "output": {
+                                                            "type": "array",
+                                                            "prefixItems": [
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "pending"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "Pending QC"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/quality/pending-qc"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "prefixItems": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "value": {
+                                                                                            "type": "number"
+                                                                                        },
+                                                                                        "uom": {
+                                                                                            "type": "string",
+                                                                                            "const": "pcs"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "value",
+                                                                                        "uom"
+                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                                            "minItems": 1,
+                                                                            "maxItems": 1
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities"
+                                                                    ]
+                                                                },
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "released"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "QC released \u00b7 not received"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/warehouse/fg-receipt"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "prefixItems": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "value": {
+                                                                                            "type": "number"
+                                                                                        },
+                                                                                        "uom": {
+                                                                                            "type": "string",
+                                                                                            "const": "pcs"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "value",
+                                                                                        "uom"
+                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                                            "minItems": 1,
+                                                                            "maxItems": 1
+                                                                        },
+                                                                        "note": {
+                                                                            "type": "string",
+                                                                            "const": "Not FG available until FG receipt"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities",
+                                                                        "note"
+                                                                    ]
+                                                                },
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "fg"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "FG available"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/ppic/fg-availability?view=available"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "prefixItems": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "value": {},
+                                                                                        "uom": {
+                                                                                            "type": "string",
+                                                                                            "const": "pcs"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "value",
+                                                                                        "uom"
+                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                                            "minItems": 1,
+                                                                            "maxItems": 1
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities"
+                                                                    ]
+                                                                },
+                                                                {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "const": "shipped"
+                                                                        },
+                                                                        "label": {
+                                                                            "type": "string",
+                                                                            "const": "Shipped \u00b7 this week"
+                                                                        },
+                                                                        "href": {
+                                                                            "type": "string",
+                                                                            "const": "/delivery/shipments"
+                                                                        },
+                                                                        "quantities": {
+                                                                            "type": "array",
+                                                                            "prefixItems": [
+                                                                                {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "value": {
+                                                                                            "type": "number"
+                                                                                        },
+                                                                                        "uom": {
+                                                                                            "type": "string",
+                                                                                            "const": "pcs"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "value",
+                                                                                        "uom"
+                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                                            "minItems": 1,
+                                                                            "maxItems": 1
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "id",
+                                                                        "label",
+                                                                        "href",
+                                                                        "quantities"
+                                                                    ]
+                                                                }
+                                                            ],
+                                                            "minItems": 4,
+                                                            "maxItems": 4
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "material",
+                                                        "output"
+                                                    ]
+                                                },
+                                                "exceptions": {
+                                                    "type": "string"
+                                                },
+                                                "dueVsSupply": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "part": {
+                                                                "type": "string"
+                                                            },
+                                                            "points": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "date": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "due": {
+                                                                            "type": "number"
+                                                                        },
+                                                                        "projected": {
+                                                                            "type": "number"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "date",
+                                                                        "due",
+                                                                        "projected"
+                                                                    ]
+                                                                }
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "part",
+                                                            "points"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "businessDate",
+                                                "kpis",
+                                                "flow",
+                                                "exceptions",
+                                                "dueVsSupply"
+                                            ]
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "asOf": {
+                                                    "type": "string"
+                                                },
+                                                "timezone": {
+                                                    "type": "string"
+                                                },
+                                                "freshness": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "source": {
+                                                            "type": "string",
+                                                            "const": "live"
+                                                        },
+                                                        "lagSeconds": {
+                                                            "type": "integer"
+                                                        },
+                                                        "stale": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "thresholdSeconds": {
+                                                            "type": "integer",
+                                                            "const": 600
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "source",
+                                                        "lagSeconds",
+                                                        "stale",
+                                                        "thresholdSeconds"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "asOf",
+                                                "timezone",
+                                                "freshness"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                422
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "VALIDATION_FAILED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/core/uoms": {
             "post": {
                 "operationId": "v1.core.uoms.store",
@@ -63232,13 +64101,40 @@
                                                 },
                                                 "timezone": {
                                                     "type": "string"
+                                                },
+                                                "freshness": {
+                                                    "type": "object",
+                                                    "description": "every list reads the ledger tables at request time (D-146 D-1); a projection would report its lag here (ADR-0016)",
+                                                    "properties": {
+                                                        "source": {
+                                                            "type": "string",
+                                                            "const": "live"
+                                                        },
+                                                        "lagSeconds": {
+                                                            "type": "integer"
+                                                        },
+                                                        "stale": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "thresholdSeconds": {
+                                                            "type": "integer",
+                                                            "const": 600
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "source",
+                                                        "lagSeconds",
+                                                        "stale",
+                                                        "thresholdSeconds"
+                                                    ]
                                                 }
                                             },
                                             "required": [
                                                 "total",
                                                 "page",
                                                 "asOf",
-                                                "timezone"
+                                                "timezone",
+                                                "freshness"
                                             ]
                                         }
                                     },

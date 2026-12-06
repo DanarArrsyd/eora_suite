@@ -2300,6 +2300,23 @@ export interface paths {
         patch: operations["v1.core.locations.update"];
         trace?: never;
     };
+    "/planning/control-tower/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The overview of the plants the reader sees */
+        get: operations["v1.planning.control-tower.overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/uoms": {
         parameters: {
             query?: never;
@@ -26176,6 +26193,308 @@ export interface operations {
             };
         };
     };
+    "v1.planning.control-tower.overview": {
+        parameters: {
+            query?: {
+                filter?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            businessDate: string;
+                            kpis: [
+                                {
+                                    /** @constant */
+                                    id: "delivery-risk";
+                                    /** @constant */
+                                    label: "Demand lines at delivery risk · next 7 days";
+                                    locked: boolean;
+                                    value: number;
+                                    /** @constant */
+                                    uom: "lines";
+                                    secondary: {
+                                        value: number;
+                                        /** @constant */
+                                        uom: "pcs";
+                                    } | null;
+                                    /** @constant */
+                                    definition: "Schedule lines due within 7 days whose projected FG supply is below the outstanding quantity.";
+                                    /** @constant */
+                                    sourceDomain: "Demand · Inventory · Planning (CT-8)";
+                                    /** @constant */
+                                    basis: "Projected = FG available + QC released + planned output of released WOs before due − earlier demand. Pending QC is not projected.";
+                                    /** @constant */
+                                    meaning: "Pieces still uncovered (gap). Not a material shortage and not a delivery failure yet.";
+                                    /** @constant */
+                                    href: "/ppic/shortage?view=next7";
+                                    /** @enum {string} */
+                                    tone: "danger" | "neutral";
+                                },
+                                {
+                                    /** @constant */
+                                    id: "material-short";
+                                    /** @constant */
+                                    label: "Released WOs short of material";
+                                    locked: boolean;
+                                    value: number;
+                                    /** @constant */
+                                    uom: "WOs";
+                                    secondary: null;
+                                    /** @constant */
+                                    definition: "Released or in-progress work orders whose still-needed material exceeds the plant stock left for them in due-date order.";
+                                    /** @constant */
+                                    sourceDomain: "Planning · Materials (CT-10)";
+                                    /** @constant */
+                                    basis: "Compared in the material unit (kg or sheet), never in estimated pieces.";
+                                    /** @constant */
+                                    meaning: "Material must be received or substituted before the WO can finish.";
+                                    /** @constant */
+                                    href: "/ppic/wo-progress?view=materialShort";
+                                    /** @enum {string} */
+                                    tone: "warning" | "neutral";
+                                },
+                                {
+                                    /** @constant */
+                                    id: "qc-aging";
+                                    /** @constant */
+                                    label: "Pending QC over 24 h SLA";
+                                    locked: boolean;
+                                    value: number;
+                                    /** @constant */
+                                    uom: "lots";
+                                    secondary: {
+                                        value: number;
+                                        /** @constant */
+                                        uom: "pcs";
+                                    } | null;
+                                    /** @constant */
+                                    definition: "Output still PENDING_QC more than 24 hours after it was posted.";
+                                    /** @constant */
+                                    sourceDomain: "Quality";
+                                    /** @constant */
+                                    basis: "Age from the output lot to now.";
+                                    /** @constant */
+                                    meaning: "Output that exists but is not FG available until QC releases it and FG receipt is posted.";
+                                    /** @constant */
+                                    href: "/quality/pending-qc";
+                                    /** @enum {string} */
+                                    tone: "warning" | "neutral";
+                                },
+                                {
+                                    /** @constant */
+                                    id: "variance-cases";
+                                    /** @constant */
+                                    label: "Open material variance cases";
+                                    locked: boolean;
+                                    value: number;
+                                    /** @constant */
+                                    uom: "cases";
+                                    secondary: null;
+                                    definition: string | "Reconciliation cases not closed.";
+                                    /** @constant */
+                                    sourceDomain: "Reconciliation";
+                                    /** @constant */
+                                    basis: "Opened per ADR-0005 tolerance on FINAL results, or unmeasured consumption and over-reports.";
+                                    /** @constant */
+                                    meaning: "Unexplained variance under investigation — not confirmed material loss.";
+                                    /** @constant */
+                                    href: "/traceability/reconciliation-cases";
+                                    /** @enum {string} */
+                                    tone: "warning" | "neutral";
+                                }
+                            ];
+                            flow: {
+                                material: [
+                                    {
+                                        /** @constant */
+                                        id: "rm";
+                                        /** @constant */
+                                        label: "RM unrestricted";
+                                        /** @constant */
+                                        href: "/inventory/raw-material";
+                                        quantities: unknown[];
+                                    },
+                                    {
+                                        /** @constant */
+                                        id: "atprod";
+                                        /** @constant */
+                                        label: "Material at Production";
+                                        /** @constant */
+                                        href: "/materials/material-at-production";
+                                        quantities: unknown[];
+                                    }
+                                ];
+                                output: [
+                                    {
+                                        /** @constant */
+                                        id: "pending";
+                                        /** @constant */
+                                        label: "Pending QC";
+                                        /** @constant */
+                                        href: "/quality/pending-qc";
+                                        quantities: [
+                                            {
+                                                value: number;
+                                                /** @constant */
+                                                uom: "pcs";
+                                            }
+                                        ];
+                                    },
+                                    {
+                                        /** @constant */
+                                        id: "released";
+                                        /** @constant */
+                                        label: "QC released · not received";
+                                        /** @constant */
+                                        href: "/warehouse/fg-receipt";
+                                        quantities: [
+                                            {
+                                                value: number;
+                                                /** @constant */
+                                                uom: "pcs";
+                                            }
+                                        ];
+                                        /** @constant */
+                                        note: "Not FG available until FG receipt";
+                                    },
+                                    {
+                                        /** @constant */
+                                        id: "fg";
+                                        /** @constant */
+                                        label: "FG available";
+                                        /** @constant */
+                                        href: "/ppic/fg-availability?view=available";
+                                        quantities: [
+                                            {
+                                                value: unknown;
+                                                /** @constant */
+                                                uom: "pcs";
+                                            }
+                                        ];
+                                    },
+                                    {
+                                        /** @constant */
+                                        id: "shipped";
+                                        /** @constant */
+                                        label: "Shipped · this week";
+                                        /** @constant */
+                                        href: "/delivery/shipments";
+                                        quantities: [
+                                            {
+                                                value: number;
+                                                /** @constant */
+                                                uom: "pcs";
+                                            }
+                                        ];
+                                    }
+                                ];
+                            } | null;
+                            exceptions: string;
+                            dueVsSupply: {
+                                part: string;
+                                points: {
+                                    date: string;
+                                    due: number;
+                                    projected: number;
+                                }[];
+                            }[];
+                        };
+                        meta: {
+                            asOf: string;
+                            timezone: string;
+                            freshness: {
+                                /** @constant */
+                                source: "live";
+                                lagSeconds: number;
+                                stale: boolean;
+                                /** @constant */
+                                thresholdSeconds: 600;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                    };
+                };
+            };
+        };
+    };
     "v1.core.uoms.store": {
         parameters: {
             query?: never;
@@ -32196,6 +32515,15 @@ export interface operations {
                             };
                             asOf: string;
                             timezone: string;
+                            /** @description every list reads the ledger tables at request time (D-146 D-1); a projection would report its lag here (ADR-0016) */
+                            freshness: {
+                                /** @constant */
+                                source: "live";
+                                lagSeconds: number;
+                                stale: boolean;
+                                /** @constant */
+                                thresholdSeconds: 600;
+                            };
                         };
                     };
                 };

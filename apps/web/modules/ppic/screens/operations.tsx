@@ -17,7 +17,7 @@ import type {
 import { CtScreen, type CtScreenConfig } from '../components/ct-screen';
 import { IndicatorCell, MethodLabel } from '../components/badges';
 import { fmtDate, fmtDateTime, fmtDay, fmtQty, fmtSigned } from '../components/format';
-import { HREF, PART_FIELD, PLANT_FIELD, SHIFT_FIELD, partLabel, q } from './common';
+import { HREF, LIVE_PART_FIELD, LIVE_PLANT_FIELD, PART_FIELD, PLANT_FIELD, SHIFT_FIELD, partLabel, q } from './common';
 
 const DATE_FIELD: FilterField = { key: 'date', type: 'daterange', label: 'Production date' };
 
@@ -30,7 +30,7 @@ const WO: CtScreenConfig<WoProgressRow> = {
   description: 'Work order progress.',
   source: (s) => s.woProgress,
   itemLabel: 'work orders',
-  fields: [PLANT_FIELD, PART_FIELD],
+  fields: [LIVE_PLANT_FIELD, LIVE_PART_FIELD],
   views: [
     { value: 'all', label: 'All' },
     { value: 'active', label: 'Active' },
@@ -46,13 +46,25 @@ const WO: CtScreenConfig<WoProgressRow> = {
     { id: 'mat', label: 'Material' },
   ],
   columns: [
-    { id: 'wo', header: 'Work order', lead: true, sortable: true, cell: (r) => <span className="font-medium">{r.wo}</span>, sub: (r) => partLabel(r.part) },
+    {
+      id: 'wo',
+      header: 'Work order',
+      lead: true,
+      sortable: true,
+      cell: (r) => <span className="font-medium">{r.wo}</span>,
+      sub: (r) => partLabel(r.part, r.partName),
+    },
     { id: 'dueDate', header: 'Due', sortable: true, cell: (r) => fmtDay(r.dueDate) },
     {
       id: 'status',
       header: 'Status',
       critical: true,
-      cell: (r) => <DomainStatusBadge domain="document" status={r.status === 'IN_PROGRESS' ? 'RELEASED' : r.status} />,
+      cell: (r) =>
+        r.status === 'ON_HOLD' ? (
+          <Badge tone="warning">On hold</Badge>
+        ) : (
+          <DomainStatusBadge domain="document" status={r.status === 'IN_PROGRESS' ? 'RELEASED' : r.status} />
+        ),
     },
     {
       id: 'progress',
@@ -64,7 +76,7 @@ const WO: CtScreenConfig<WoProgressRow> = {
             {fmtQty(r.good, 'pcs')} / {fmtQty(r.plannedQty, 'pcs')}
           </span>
           <span aria-hidden="true" className="h-1.5 w-16 overflow-hidden rounded-full bg-hover">
-            <span className="block h-full bg-accent" style={{ width: `${Math.min(100, (r.good / r.plannedQty) * 100)}%` }} />
+            <span className="block h-full bg-accent" style={{ width: `${r.plannedQty > 0 ? Math.min(100, (r.good / r.plannedQty) * 100) : 0}%` }} />
           </span>
         </span>
       ),
@@ -95,7 +107,7 @@ const WO: CtScreenConfig<WoProgressRow> = {
     },
   ],
   detail: (r) => ({
-    title: `${r.wo} · ${partLabel(r.part)}`,
+    title: `${r.wo} · ${partLabel(r.part, r.partName)}`,
     subtitle: `Due ${fmtDay(r.dueDate)} · status ${r.status.replace('_', ' ').toLowerCase()}`,
     sections: [
       {
@@ -119,7 +131,7 @@ const WO: CtScreenConfig<WoProgressRow> = {
     sources: [
       { label: 'Work order', ref: r.wo, href: HREF.workOrders },
       { label: 'Production postings', ref: r.wo, href: HREF.postings },
-      { label: 'Variance by run', ref: r.wo, href: `/ppic/material-variance?q=${r.wo}` },
+      { label: 'Reconciliation cases', ref: r.wo, href: `${HREF.cases}?q=${r.wo}` },
     ],
   }),
   footnote: 'Good output is not FG: it becomes FG available only after QC release and FG receipt.',
@@ -360,7 +372,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
   description: 'Finished goods availability.',
   source: (s) => s.fgAvailability,
   itemLabel: 'FG stock rows',
-  fields: [PLANT_FIELD, PART_FIELD],
+  fields: [LIVE_PLANT_FIELD, LIVE_PART_FIELD],
   views: [
     { value: 'all', label: 'All' },
     { value: 'available', label: 'Available' },
@@ -370,7 +382,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
   ],
   defaultSort: [{ id: 'part', desc: false }],
   searchPlaceholder: 'Search part, lot, location…',
-  rowLabel: (r) => `${r.part} lot ${r.lot}`,
+  rowLabel: (r) => (r.location ? `${r.part} lot ${r.lot || 'none'} at ${r.location}` : `${r.part} incoming from QC`),
   groups: [{ id: 'stock', label: 'FG stock (pcs)', title: 'On hand = allocated + available' }],
   columns: [
     {
@@ -379,9 +391,9 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
       lead: true,
       sortable: true,
       cell: (r) => <span className="font-medium">{r.part}</span>,
-      sub: (r) => partLabel(r.part).split(' · ')[1],
+      sub: (r) => r.partName ?? partLabel(r.part).split(' · ')[1],
     },
-    { id: 'location', header: 'Location · lot', cell: (r) => r.location, sub: (r) => r.lot },
+    { id: 'location', header: 'Location · lot', cell: (r) => r.location || 'Not in FG yet', sub: (r) => (r.location ? r.lot || 'No lot' : undefined) },
     { id: 'onHand', header: 'On hand (unrestricted)', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.onHand, 'pcs') },
     { id: 'allocated', header: 'Allocated', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.allocated, 'pcs') },
     {
@@ -398,8 +410,8 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
     { id: 'risk', header: 'Demand', cell: (r) => (r.atRiskDemand ? <Badge tone="danger">Delivery risk</Badge> : <span className="text-ink-2">Covered</span>) },
   ],
   detail: (r) => ({
-    title: `${partLabel(r.part)}`,
-    subtitle: `${r.location} · lot ${r.lot}`,
+    title: `${partLabel(r.part, r.partName)}`,
+    subtitle: `${r.location} · ${r.lot ? `lot ${r.lot}` : 'no lot'}`,
     sections: [
       {
         title: 'FG stock (pcs)',
@@ -419,7 +431,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
     sources: [
       { label: 'FG stock', ref: r.lot, href: HREF.finishedGoods },
       { label: 'Allocations', ref: r.part, href: HREF.allocations },
-      { label: 'Delivery risk for the part', ref: r.part, href: `/ppic/shortage?f.part=${r.part}` },
+      { label: 'Delivery risk for the part', ref: r.part, href: r.itemId ? `/ppic/shortage?f.itemId=${r.itemId}` : '/ppic/shortage' },
     ],
   }),
   footnote: 'FG shortage per demand line is in CT-8 (Shortage & Delivery Risk). Estimated pieces from raw material never appear here.',

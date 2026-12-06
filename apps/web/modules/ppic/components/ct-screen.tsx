@@ -32,17 +32,27 @@ import {
   type FilterField,
   type ListUrlConfig,
 } from '@eora/features/patterns';
+import { useMe } from '@eora/features/auth';
 import { useShellSession } from '@eora/features/shell';
 import { Button, EmptyState, InlineAlert } from '@eora/ui';
 import type { ControlTowerSources } from '../contracts';
 import { BUSINESS_DATE } from '../mock/world';
 import { mockExportSource } from '@/lib/samples/import-export.mock';
+import { exportSource } from '@/modules/master/source';
+import { isLiveListSource } from '../live';
 import { CtDetailDrawer, type CtDetail } from './detail-drawer';
 import { FreshnessBadge } from './badges';
 import { fmtDay } from './format';
 import { useCtSources } from './use-ct-sources';
 
 export type CtRow = { id: string };
+
+const EXCEL_ONLY = ['xlsx'] as const;
+
+/** The business date of a live list: today in the tenant time zone the server reports (D-044). */
+function todayIn(timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
 
 export type CtScreenConfig<T extends CtRow> = {
   code: string;
@@ -84,6 +94,7 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
   const { sources, mode } = useCtSources();
   const source = config.source(sources);
   const { workspace } = useShellSession();
+  const me = useMe();
   const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const cfg = React.useMemo<ListUrlConfig>(
@@ -92,9 +103,10 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
       defaultSort: config.defaultSort,
       defaultView: 'all',
       defaultPageSize: Number(prefSize),
-      lockedFilters: { plant: 'PA' },
+      // the mock world has one sample plant; a live list is scoped by the server (plants of the reader's scopes)
+      lockedFilters: source.isMock ? { plant: 'PA' } : {},
     }),
-    [config.fields, config.defaultSort, prefSize],
+    [config.fields, config.defaultSort, prefSize, source.isMock],
   );
   const list = useListUrlState(cfg);
   const { query } = list;
@@ -123,7 +135,7 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
           {config.title}
         </>
       }
-      mock
+      mock={source.isMock}
       description={config.description}
       meta={
         <>
@@ -131,7 +143,13 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
             <span className="font-medium text-ink">{config.code}</span> · PPIC Control Tower
           </span>
           <span>Scope: {workspace.plant}</span>
-          <span>Business date {fmtDay(BUSINESS_DATE)} 2026 · Asia/Jakarta</span>
+          {source.isMock ? (
+            <span>Business date {fmtDay(BUSINESS_DATE)} 2026 · Asia/Jakarta</span>
+          ) : meta ? (
+            <span>
+              Business date {fmtDay(todayIn(meta.timezone))} {todayIn(meta.timezone).slice(0, 4)} · {meta.timezone}
+            </span>
+          ) : null}
           {meta ? <FreshnessBadge asOf={meta.asOf} receivedAt={rows.dataUpdatedAt} /> : null}
         </>
       }
@@ -175,7 +193,18 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <ExportMenu resource={config.title} source={mockExportSource} filtersApplied={filtersApplied} />
+              {source.isMock ? (
+                <ExportMenu resource={config.title} source={mockExportSource} filtersApplied={filtersApplied} />
+              ) : (
+                <ExportMenu
+                  resource={source.resource}
+                  source={exportSource}
+                  filtersApplied={filtersApplied}
+                  query={{ filters: isLiveListSource(source) ? source.filtersFor(query) : query.filters, search: query.search, sort: query.sort }}
+                  formats={EXCEL_ONLY}
+                  disabledReason={(me.data?.permissions ?? []).includes('exchange.export.export') ? undefined : 'Your roles do not allow exports.'}
+                />
+              )}
               <span aria-hidden="true" className="h-6 w-px bg-line max-md:hidden" />
               <DensityToggle value={density} onChange={setDensity} />
               <ColumnSettings columns={config.columns} value={visibility} onChange={setVisibility} />

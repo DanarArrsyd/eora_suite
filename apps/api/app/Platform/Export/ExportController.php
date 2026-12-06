@@ -108,10 +108,21 @@ final class ExportController
     private function stillAllowed(EoraPostgresConnection $db, string $id): void
     {
         $job = $db->selectOne('select resource, scopes from export_jobs where id = ?', [$id]);
-        $current = $this->authorizer->requireAnyOf($db, $this->exports->definition((string) $job->resource)->permissions());
+        $definition = $this->exports->definition((string) $job->resource);
+        $current = $this->authorizer->requireAnyOf($db, $definition->permissions());
+        /** @var array<mixed> $kept */
+        $kept = $job->scopes === null ? [] : json_decode((string) $job->scopes, true, flags: JSON_THROW_ON_ERROR);
         /** @var list<array{type: string, companyId: string|null, plantId: string|null}> $written */
-        $written = $job->scopes === null ? [] : json_decode((string) $job->scopes, true, flags: JSON_THROW_ON_ERROR);
-        if (! Exports::covered($written, $current)) {
+        $written = array_is_list($kept) ? $kept : ($kept['view'] ?? []);
+        $covered = Exports::covered($written, $current);
+        // a list that also needs module permissions (QueryDefinition::alsoRequires): each still held, still covering
+        // the scopes the file was written with (Codex on #111)
+        foreach ($definition->alsoRequires() as $permission) {
+            /** @var list<array{type: string, companyId: string|null, plantId: string|null}> $alsoWritten */
+            $alsoWritten = array_is_list($kept) ? [] : ($kept['also'][$permission] ?? []);
+            $covered = $covered && Exports::covered($alsoWritten, $this->authorizer->requireAnyOf($db, [$permission]));
+        }
+        if (! $covered) {
             throw new DomainProblem(403, 'FORBIDDEN', 'Forbidden', 'Your roles no longer cover the data in this export.');
         }
     }

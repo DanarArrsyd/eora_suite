@@ -17,6 +17,7 @@ final readonly class BuiltQuery
     /**
      * @param  list<mixed>  $bindings  values of `filtered`, in order
      * @param  list<Scope>  $scopes  the caller's scopes of the view permission the rows are limited to
+     * @param  array<string, list<Scope>>  $alsoScopes  per QueryDefinition::alsoRequires() permission, the caller's scopes of it
      */
     public function __construct(
         public string $select,
@@ -30,6 +31,7 @@ final readonly class BuiltQuery
         public int $pageNumber,
         public int $pageSize,
         public array $scopes = [],
+        public array $alsoScopes = [],
     ) {}
 
     public function countSql(): string
