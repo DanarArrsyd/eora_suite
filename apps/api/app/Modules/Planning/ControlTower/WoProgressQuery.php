@@ -49,10 +49,10 @@ final class WoProgressQuery extends QueryDefinition
         return 'planning.control_tower.view';
     }
 
-    /** The modules behind the columns (work orders and their postings): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
+    /** The modules behind the columns (work orders, their postings, and the stock behind the material-short flag): a reader without one sees the overview card locked and this list refused (D-146 D-6). */
     public function alsoRequires(): array
     {
-        return ['planning.wo.view', 'production.posting.view'];
+        return ['planning.wo.view', 'production.posting.view', 'inventory.stock.view'];
     }
 
     public function from(): string
@@ -60,7 +60,10 @@ final class WoProgressQuery extends QueryDefinition
         return 'work_orders w
                  join plants p on p.tenant_id = w.tenant_id and p.id = w.plant_id and w.status in (\'RELEASED\', \'IN_PROGRESS\', \'ON_HOLD\', \'CLOSED\')
                  join items i on i.tenant_id = w.tenant_id and i.id = w.item_id
-                 left join lateral (select wm.component_item_id, u.code as uom from work_order_materials wm join uoms u on u.tenant_id = wm.tenant_id and u.id = wm.uom_id
+                 -- the unit consumption is posted in: the base unit of the component, whatever unit the BOM line uses (Codex on #111)
+                 left join lateral (select wm.component_item_id, u.code as uom from work_order_materials wm
+                                      join items ci on ci.tenant_id = wm.tenant_id and ci.id = wm.component_item_id
+                                      join uoms u on u.tenant_id = ci.tenant_id and u.id = ci.base_uom_id
                                      where wm.tenant_id = w.tenant_id and wm.work_order_id = w.id order by wm.line_no limit 1) mat on true
                  cross join lateral (select coalesce(-sum(m.qty_signed) filter (where m.item_id = mat.component_item_id), 0) as consumed,
                                             bool_or(m.measurement_method = \'UNMEASURED_BY_DIFFERENCE\') as by_difference
