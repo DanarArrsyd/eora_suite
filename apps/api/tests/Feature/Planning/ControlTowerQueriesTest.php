@@ -117,3 +117,32 @@ it('flags material shortage in due-date order and locks a widget whose module th
     // and the list behind that card follows the same policy
     spa($this)->getJson('/api/v1/query/ct.delivery_risk')->assertForbidden();
 })->group('integration', 'planning');
+
+it('projects only the supply a customer may receive: a work order made for another customer never covers the line (Codex on #111)', function () {
+    $f = mpsFixture($this, $this->t);
+    mpsAs($this, $this->t, $f['dlv']);
+    $so = spa($this)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $f['customer']])->assertCreated()->json('data');
+    $so = spa($this)->json('PUT', "/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [[
+        'customerItemId' => $f['part'], 'customerPoNo' => 'PO-3', 'customerPoLine' => '10',
+        'schedules' => [['requirementDate' => rtDayFrom($f['today'], 5), 'qty' => '500']],
+    ]]], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    spa($this)->json('POST', "/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk();
+    mpsAs($this, $this->t, $f['ppc']);
+    $other = (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "insert into customers (tenant_id, code, name) values (?, 'OEM-B', 'Customer OEM-B') returning id", [$this->t['tenant']])->id);
+    $release = function (?string $customer) use ($f) {
+        $wo = woCreate($this, $f, ['qty' => '300', 'dueDate' => rtDayFrom($f['today'], 4), 'productionCustomerId' => $customer])->assertCreated()->json('data');
+        $sent = woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
+        rtSwitch($this, $this->t, 'CSA');
+        woAct($this, $wo['id'], 'release', $sent['version'])->assertOk();
+        rtSwitch($this, $this->t, 'PPC');
+    };
+    $line = fn () => collect(ctList($this, 'ct.delivery_risk', 'filter[atRisk]=true')['data'])->firstWhere('outstanding', 500);
+
+    // 300 made for OEM-B: not OEM-A's supply
+    $release($other);
+    expect([$line()['plannedOutput'], $line()['gap']])->toBe([0, 420]);
+    // 300 made for stock: shared by every customer of the part
+    $release(null);
+    expect([$line()['plannedOutput'], $line()['gap']])->toBe([300, 120]);
+})->group('integration', 'planning');

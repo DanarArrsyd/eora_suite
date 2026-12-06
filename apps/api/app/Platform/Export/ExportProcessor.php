@@ -214,7 +214,7 @@ final class ExportProcessor
         $db->update(
             "update export_jobs set status = 'DONE', row_count = ?, scopes = ?::jsonb, file_key = ?, file_name = ?, file_size = ?, finished_at = now(),
                     lease_until = null, expires_at = now() + make_interval(hours => ?) where id = ?",
-            [$count, json_encode(Exports::scopes($plan['query']->scopes), JSON_THROW_ON_ERROR), $key, $plan['name'], $size, Exports::fileHours(), $jobId],
+            [$count, json_encode(Exports::written($plan['query']->scopes, $plan['query']->alsoScopes), JSON_THROW_ON_ERROR), $key, $plan['name'], $size, Exports::fileHours(), $jobId],
         );
         $event = $this->audit->record($db, 'export_job.completed', 'export_job', $jobId, null, null, ['resource' => $plan['job']->resource, 'rows' => $count]);
         $this->notify($db, $event, $plan['job'], 'exchange.export_ready', 'INFO', 'Export ready', sprintf(

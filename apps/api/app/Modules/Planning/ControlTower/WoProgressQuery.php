@@ -22,13 +22,21 @@ final class WoProgressQuery extends QueryDefinition
 
     public const array NUMBERS = ['plannedQty', 'good', 'ngRework', 'ngRejected', 'scrapKg', 'consumed'];
 
-    /** A posted output quantity of work order `w` by movement code (the leg into stock). */
+    /**
+     * A posted output quantity of work order `w` by movement code (the leg into stock). Pieces count the WO's own item
+     * only (a paired-output WO also posts its paired item); scrap counts the movements kept in KG only, never other
+     * units summed as kilograms (Codex on #111).
+     */
     private static function output(string $code): string
     {
+        $which = $code === 'OUTPUT_SCRAP'
+            ? "exists (select 1 from uoms su where su.tenant_id = m.tenant_id and su.id = m.uom_id and su.code = 'KG')"
+            : 'm.item_id = w.item_id';
+
         return "coalesce((select sum(m.qty_signed) from inventory_movements m
                             join inventory_documents d on d.tenant_id = m.tenant_id and d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                             join production_runs r on r.tenant_id = d.tenant_id and r.id = d.source_id
-                           where r.tenant_id = w.tenant_id and r.work_order_id = w.id and m.movement_code = '{$code}' and m.qty_signed > 0), 0)";
+                           where r.tenant_id = w.tenant_id and r.work_order_id = w.id and m.movement_code = '{$code}' and m.qty_signed > 0 and {$which}), 0)";
     }
 
     public function resource(): string

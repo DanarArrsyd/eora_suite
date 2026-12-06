@@ -65,8 +65,10 @@ final class QueryRunner
 
         [$where, $bindings] = $definition->scopePredicate($scopes);
         $clauses = [$where];
+        $alsoScopes = [];
         foreach ($definition->alsoRequires() as $permission) {
-            [$also, $alsoBindings] = $definition->scopePredicate($this->authorizer->requireAnyOf($db, [$permission]));
+            $alsoScopes[$permission] = $this->authorizer->requireAnyOf($db, [$permission]);
+            [$also, $alsoBindings] = $definition->scopePredicate($alsoScopes[$permission]);
             $clauses[] = $also;
             array_push($bindings, ...$alsoBindings);
         }
@@ -99,6 +101,7 @@ final class QueryRunner
             pageNumber: $number,
             pageSize: $size,
             scopes: $scopes,
+            alsoScopes: $alsoScopes,
         );
     }
 

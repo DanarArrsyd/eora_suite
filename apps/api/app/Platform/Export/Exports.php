@@ -57,6 +57,21 @@ final class Exports
     }
 
     /**
+     * The scopes kept with a written file: the view permission's as a list (the original shape), or — for a list that
+     * also needs module permissions — `{view: [...], also: {permission: [...]}}`, each checked again before the file is
+     * handed out (Codex on #111).
+     *
+     * @param  list<Scope>  $view
+     * @param  array<string, list<Scope>>  $also
+     * @return array<mixed>
+     */
+    public static function written(array $view, array $also): array
+    {
+        return $also === [] ? self::scopes($view)
+            : ['view' => self::scopes($view), 'also' => array_map(static fn (array $s) => self::scopes($s), $also)];
+    }
+
+    /**
      * Whether $current still covers every scope a file was written with (a narrowed or lost scope refuses the file).
      *
      * @param  list<array{type: string, companyId: string|null, plantId: string|null}>  $written
