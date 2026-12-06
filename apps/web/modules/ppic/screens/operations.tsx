@@ -382,7 +382,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
   ],
   defaultSort: [{ id: 'part', desc: false }],
   searchPlaceholder: 'Search part, lot, location…',
-  rowLabel: (r) => `${r.part} lot ${r.lot || 'none'} at ${r.location}`,
+  rowLabel: (r) => (r.location ? `${r.part} lot ${r.lot || 'none'} at ${r.location}` : `${r.part} incoming from QC`),
   groups: [{ id: 'stock', label: 'FG stock (pcs)', title: 'On hand = allocated + available' }],
   columns: [
     {
@@ -393,7 +393,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
       cell: (r) => <span className="font-medium">{r.part}</span>,
       sub: (r) => r.partName ?? partLabel(r.part).split(' · ')[1],
     },
-    { id: 'location', header: 'Location · lot', cell: (r) => r.location, sub: (r) => r.lot || 'No lot' },
+    { id: 'location', header: 'Location · lot', cell: (r) => r.location || 'Not in FG yet', sub: (r) => (r.location ? r.lot || 'No lot' : undefined) },
     { id: 'onHand', header: 'On hand (unrestricted)', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.onHand, 'pcs') },
     { id: 'allocated', header: 'Allocated', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.allocated, 'pcs') },
     {

@@ -18,7 +18,7 @@ use stdClass;
  */
 final class DeliveryRiskQuery extends QueryDefinition
 {
-    public const array NUMBERS = ['outstanding', 'fgAvailable', 'qcReleased', 'pendingQc', 'plannedOutput', 'earlierDemand', 'projected', 'gap'];
+    public const array NUMBERS = ['outstanding', 'fgAvailable', 'reserved', 'qcReleased', 'pendingQc', 'plannedOutput', 'earlierDemand', 'projected', 'gap'];
 
     public function resource(): string
     {
@@ -78,6 +78,8 @@ final class DeliveryRiskQuery extends QueryDefinition
             new Field('soLine', 'r.so_line_no', Field::INTEGER),
             new Field('outstanding', 'trim_scale(r.outstanding)', sortable: true),
             new Field('fgAvailable', 'trim_scale(r.fg)'),
+            // FG already allocated or staged for this line (part of fgAvailable; held for no other line)
+            new Field('reserved', 'trim_scale(r.reserved)'),
             new Field('qcReleased', 'trim_scale(r.qc)'),
             new Field('pendingQc', 'trim_scale(r.pending)'),
             new Field('plannedOutput', 'trim_scale(r.planned)'),

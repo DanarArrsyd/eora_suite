@@ -158,3 +158,23 @@ it('projects only the supply a customer may receive: a work order made for anoth
     $release(null);
     expect([$line()['plannedOutput'], $line()['gap']])->toBe([300, 120]);
 })->group('integration', 'planning');
+
+it('keeps FG allocated to a line for that line: an earlier line never counts it, the held line stays covered (Codex on #111)', function () {
+    $f = mpsFixture($this, $this->t);
+    mpsAs($this, $this->t, $f['dlv']);
+    $balance = fn (string $loc) => (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        'select b.id from stock_balances b join locations l on l.id = b.location_id where b.item_id = ? and l.code = ?', [$f['item']['id'], $loc])->id);
+    // the 100 due in three days holds 100 of the 180 pieces
+    dlAllocate($this, $f, [['stockLineId' => $balance('FG-01'), 'qty' => '90'], ['stockLineId' => $balance('FG-02'), 'qty' => '10']])->assertCreated();
+    // a new order of 150 due tomorrow sees only the 80 nobody holds
+    $so = spa($this)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $f['customer']])->assertCreated()->json('data');
+    $so = spa($this)->json('PUT', "/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [[
+        'customerItemId' => $f['part'], 'customerPoNo' => 'PO-4', 'customerPoLine' => '10',
+        'schedules' => [['requirementDate' => rtDayFrom($f['today'], 1), 'qty' => '150']],
+    ]]], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    spa($this)->json('POST', "/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk();
+    mpsAs($this, $this->t, $f['ppc']);
+    $risk = collect(ctList($this, 'ct.delivery_risk')['data'])->keyBy('outstanding');
+    expect([$risk[150]['fgAvailable'], $risk[150]['reserved'], $risk[150]['projected'], $risk[150]['gap']])->toBe([80, 0, 80, 70])
+        ->and([$risk[100]['fgAvailable'], $risk[100]['reserved'], $risk[100]['earlierDemand'], $risk[100]['projected'], $risk[100]['gap']])->toBe([180, 100, 150, 100, 0]);
+})->group('integration', 'planning');

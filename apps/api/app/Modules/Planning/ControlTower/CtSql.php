@@ -89,13 +89,31 @@ final class CtSql
                                       group by e.customer_id) g) used)';
 
     /**
-     * Stock of item `$item` in plant `$plant` for supply: FG / staging UNRESTRICTED (class A), QC released, Pending QC,
+     * What is held for schedule line `$line` (alias): its ACTIVE allocations plus what was picked to staging for it (a pick
+     * consumes the allocation, so the two never overlap). Delivery serves the line from it only (Codex on #111).
+     */
+    public static function reserved(string $line): string
+    {
+        return "(coalesce((select sum(a.qty) from stock_allocations a where a.tenant_id = {$line}.tenant_id and a.demand_type = 'SCHEDULE_LINE'
+                             and a.demand_id = {$line}.id and a.status = 'ACTIVE'), 0)
+               + coalesce((select sum(m.qty_signed) from inventory_movements m
+                             join locations ml on ml.tenant_id = m.tenant_id and ml.id = m.location_id and ml.location_type = 'STAGING'
+                            where m.tenant_id = {$line}.tenant_id and m.schedule_line_id = {$line}.id), 0))";
+    }
+
+    /** Unheld FG of balance `b` at location `l`: staging holds picked goods only; a warehouse balance less its ACTIVE allocations. */
+    public const string FREE = "case when l.location_type = 'STAGING' then 0
+                                      else b.qty - coalesce((select sum(a.qty) from stock_allocations a
+                                                              where a.tenant_id = b.tenant_id and a.balance_id = b.id and a.status = 'ACTIVE'), 0) end";
+
+    /**
+     * Stock of item `$item` in plant `$plant` for supply: unheld FG (class A, FREE), QC released, Pending QC,
      * limited by `$ownerPredicate` on `lt.owner_customer_id` — a lot owned by a customer serves only that customer (as
      * delivery allocates it).
      */
     private static function stock(string $plant, string $item, string $ownerPredicate): string
     {
-        return "(select coalesce(sum(b.qty) filter (where b.stock_status = 'UNRESTRICTED' and l.location_type in ('FG_WAREHOUSE', 'STAGING')), 0) as fg,
+        return '(select coalesce(sum('.self::FREE.") filter (where b.stock_status = 'UNRESTRICTED' and l.location_type in ('FG_WAREHOUSE', 'STAGING')), 0) as fg,
                         coalesce(sum(b.qty) filter (where b.stock_status = 'QC_RELEASED'), 0) as qc,
                         coalesce(sum(b.qty) filter (where b.stock_status = 'PENDING_QC'), 0) as pending
                    from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
@@ -105,10 +123,12 @@ final class CtSql
 
     /**
      * Open schedule lines with their projection (doc 19 CT-8, D-043, D-146 D-3), owner-aware (Codex on #111): a line of
-     * customer c sees company stock and c's own lots, the remaining output of released WOs made for c or for stock, due
-     * by its date. Earlier demand (plant, due date, id order) is c's own earlier lines plus, of each other customer, what
-     * its own stock and WOs do not cover (that part draws on the shared company pool). Per line:
-     * projected = fg + qc + planned − earlier, gap = max(0, outstanding − projected); Pending QC is shown, never projected.
+     * customer c sees what is held for it (allocated or staged) plus the unheld company stock and c's own unheld lots,
+     * the remaining output of released WOs made for c or for stock, due by its date. Stock held for another line is
+     * never this line's supply. Earlier demand (plant, due date, id order) is the unheld outstanding of c's own earlier
+     * lines plus, of each other customer, what its own unheld stock and WOs do not cover. Per line (fg includes what is
+     * held for it): projected = held + max(0, fg − held + qc + planned − earlier), gap = max(0, outstanding − projected);
+     * Pending QC is shown, never projected.
      */
     public static function risk(): string
     {
@@ -117,7 +137,8 @@ final class CtSql
         $remaining = 'greatest(w.qty - '.self::GOOD.', 0)';
         $delivered2 = str_replace(['s.tenant_id', 's.id'], ['s2.tenant_id', 's2.id'], self::DELIVERED);
         // what customer e.customer_id's own lots and WOs supply by this line's due date
-        $own = "(select coalesce((select sum(b.qty) from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
+        $own = "(select coalesce((select sum(case when b.stock_status = 'QC_RELEASED' then b.qty else ".self::FREE." end)
+                                   from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
                                    join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
                                   where b.tenant_id = s.tenant_id and b.plant_id = s.plant_id and b.item_id = ol.item_id and b.qty > 0
                                     and lt.owner_customer_id = e.customer_id
@@ -126,17 +147,19 @@ final class CtSql
                                   where w.tenant_id = s.tenant_id and w.plant_id = s.plant_id and w.item_id = ol.item_id and w.status in ".self::SUPPLY_WO_STATUSES.'
                                     and w.due_date <= s.requirement_date and '.self::WO_CUSTOMER.' = e.customer_id), 0))';
 
-        return '(select r.*, r.fg + r.qc + r.planned - r.earlier as projected,
-                        greatest(r.outstanding - (r.fg + r.qc + r.planned - r.earlier), 0) as gap
+        // what is held for the line is its own; earlier demand draws only on the rest of the pools
+        return '(select r.*, r.reserved + greatest(r.fg - r.reserved + r.qc + r.planned - r.earlier, 0) as projected,
+                        greatest(r.outstanding - r.reserved - greatest(r.fg - r.reserved + r.qc + r.planned - r.earlier, 0), 0) as gap
                    from (select s.tenant_id, s.plant_id, s.id, s.schedule_no, s.revision, s.requirement_date, s.so_line_id, ol.customer_id, ol.item_id, h.so_no, ol.line_no as so_line_no,
                                 s.required_qty - dl.qty as outstanding, ea.qty as earlier,
-                                st.fg, st.qc, st.pending, coalesce(pl.qty, 0) as planned, pl.n as open_wos, ms.short as material_short
+                                st.fg + least('.self::reserved('s').', s.required_qty - dl.qty) as fg, least('.self::reserved('s').', s.required_qty - dl.qty) as reserved,
+                                st.qc, st.pending, coalesce(pl.qty, 0) as planned, pl.n as open_wos, ms.short as material_short
                            from delivery_schedule_lines s
                            join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
                            join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id
                            cross join lateral (select '.self::DELIVERED.' as qty) dl
                            cross join lateral (select coalesce(sum(case when e.customer_id = ol.customer_id then e.qty else greatest(e.qty - '.$own.', 0) end), 0) as qty
-                                                 from (select ol2.customer_id, sum(s2.required_qty - d2.qty) as qty from delivery_schedule_lines s2
+                                                 from (select ol2.customer_id, sum(greatest(s2.required_qty - d2.qty - '.self::reserved('s2').', 0)) as qty from delivery_schedule_lines s2
                                                          join sales_order_lines ol2 on ol2.tenant_id = s2.tenant_id and ol2.id = s2.so_line_id
                                                          cross join lateral (select '.$delivered2.' as qty) d2
                                                         where s2.tenant_id = s.tenant_id and s2.plant_id = s.plant_id and ol2.item_id = ol.item_id

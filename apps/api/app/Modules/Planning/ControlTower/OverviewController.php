@@ -136,7 +136,9 @@ final class OverviewController
             'kpis' => $kpis,
             'flow' => $stockPlants === null ? null : $this->flow($db, $stockPlants, $item, $today),
             'exceptions' => $exceptions,
-            'dueVsSupply' => $risk === null || $wos === null ? [] : $this->dueVsSupply($db, $risk, $today),
+            // the chart weighs every customer's earlier demand on the shared pool, even with a customer filter (Codex on #111)
+            'dueVsSupply' => $risk === null || $wos === null ? [] : $this->dueVsSupply($db, $risk,
+                isset($filter['customerId']) ? $this->rows($db, new DeliveryRiskQuery, array_diff_key($filter, ['customerId' => 1])) : $risk, $today),
         ], 'meta' => [
             'asOf' => Date::now()->utc()->format('Y-m-d\TH:i:s\Z'),
             'timezone' => (string) ($db->selectOne('select t.timezone from tenants t where t.id = (select c.tenant from ctx_api.context() c)')->timezone ?? 'Asia/Jakarta'),
@@ -249,12 +251,14 @@ final class OverviewController
      * Per part with a delivery at risk (else the open lines), up to three parts: outstanding due per day for the next
      * ten days against the projected supply of that day. Supply is every pool those lines may draw on, summed once
      * (Codex on #111): per plant the company stock and released WOs for stock, plus the own lots and WOs of each
-     * customer with a line there (FG / staging UNRESTRICTED and QC released; WO output due by that day) − earlier demand.
+     * customer with a line there (unheld FG and QC released; WO output due by that day), plus what is held for the lines
+     * due that day, − the unheld earlier demand of every customer.
      *
-     * @param  list<array<string, mixed>>  $risk
+     * @param  list<array<string, mixed>>  $risk  the lines shown (the page's filters)
+     * @param  list<array<string, mixed>>  $all  every customer's lines of those plants and parts (the competing demand)
      * @return list<array{part: string, points: list<array{date: string, due: float, projected: float}>}>
      */
-    private function dueVsSupply(EoraPostgresConnection $db, array $risk, string $today): array
+    private function dueVsSupply(EoraPostgresConnection $db, array $risk, array $all, string $today): array
     {
         $parts = [];
         foreach ($risk as $r) {
@@ -263,8 +267,9 @@ final class OverviewController
         arsort($parts);
         $out = [];
         foreach (array_slice(array_keys($parts), 0, 3) as $part) {
-            $lines = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part));
-            $item = (string) $lines[0]['itemId'];
+            $shown = array_values(array_filter($risk, static fn (array $r) => $r['part'] === $part));
+            $lines = array_values(array_filter($all, static fn (array $r) => $r['part'] === $part));
+            $item = (string) $shown[0]['itemId'];
             $plants = '{'.implode(',', array_unique(array_map(static fn (array $l) => (string) $l['plantId'], $lines))).'}';
             // a pool counts when it is company stock or belongs to a customer with a line of this part in that plant
             $mine = [];
@@ -274,7 +279,7 @@ final class OverviewController
             $eligible = static fn (stdClass $p): bool => $p->owner === null || isset($mine[$p->plant_id.'|'.$p->owner]);
             $base = 0.0;
             foreach ($db->select(
-                "select b.plant_id, lt.owner_customer_id as owner, sum(b.qty) as qty from stock_balances b
+                "select b.plant_id, lt.owner_customer_id as owner, sum(case when b.stock_status = 'QC_RELEASED' then b.qty else ".CtSql::FREE." end) as qty from stock_balances b
                    join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
                    left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
                   where b.item_id = ? and b.plant_id = any(?::uuid[]) and b.qty > 0
@@ -292,15 +297,19 @@ final class OverviewController
             $points = [];
             for ($i = 1; $i <= 10; $i++) {
                 $date = self::plus($today, $i);
-                $due = $earlier = $planned = 0.0;
-                foreach ($lines as $l) {
+                $due = $earlier = $planned = $held = 0.0;
+                foreach ($shown as $l) {
                     $due += $l['dueDate'] === $date ? $l['outstanding'] : 0;
-                    $earlier += $l['dueDate'] < $date ? $l['outstanding'] : 0;
+                    // what is allocated or staged for a line due that day is its own supply (the pools exclude it)
+                    $held += $l['dueDate'] === $date ? $l['reserved'] : 0;
+                }
+                foreach ($lines as $l) {
+                    $earlier += $l['dueDate'] < $date ? max($l['outstanding'] - $l['reserved'], 0) : 0;
                 }
                 foreach ($wos as $w) {
                     $planned += $w->due <= $date ? (float) $w->qty : 0;
                 }
-                $points[] = ['date' => $date, 'due' => $due, 'projected' => $base + $planned - $earlier];
+                $points[] = ['date' => $date, 'due' => $due, 'projected' => $held + max($base + $planned - $earlier, 0)];
             }
             $out[] = ['part' => (string) $part, 'points' => $points];
         }

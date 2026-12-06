@@ -129,6 +129,8 @@ export type DeliveryRiskRow = {
   scheduleRef: string;
   outstanding: number;
   fgAvailable: number;
+  /** Part of fgAvailable already allocated or staged for this line (live rows, D-146). */
+  reserved?: number;
   qcReleased: number;
   /** Shown separately; not in the projection until an expected-acceptance policy is approved. */
   pendingQc: number;

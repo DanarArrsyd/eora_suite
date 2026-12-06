@@ -13,7 +13,8 @@ use stdClass;
  * `ct.fg_availability` — CT-7 FG Available / Reserved (doc 19 §3, D-043, D-146): one row per part × FG warehouse or
  * staging location × lot. On hand = UNRESTRICTED (class A); allocated = active allocations to delivery lines on it;
  * available = on hand − allocated; blocked = HOLD / BLOCKED there. Incoming from QC = the part's QC released stock in the
- * plant (class B, not yet received, never available); at-risk demand = the part has CT-8 lines at risk.
+ * plant (class B, not yet received, never available) — a part with only that has one row without a location; at-risk
+ * demand = the part has CT-8 lines at risk.
  * Read with `planning.control_tower.view`.
  */
 final class FgAvailabilityQuery extends QueryDefinition
@@ -48,10 +49,19 @@ final class FgAvailabilityQuery extends QueryDefinition
                    cross join lateral (select coalesce(sum(a.qty), 0) as qty from stock_allocations a
                                         where a.tenant_id = b.tenant_id and a.balance_id = b.id and a.status = 'ACTIVE') al
                   where b.qty > 0
-                  group by b.tenant_id, b.plant_id, b.item_id, b.location_id, b.lot_id) f
+                  group by b.tenant_id, b.plant_id, b.item_id, b.location_id, b.lot_id
+                 -- a part with QC released stock but nothing in FG yet: one row of its own, nothing available (Codex on #111)
+                 union all
+                 select q.tenant_id, q.plant_id, q.item_id, null, null, 0, 0, 0, md5(concat_ws('|', q.plant_id, q.item_id, 'incoming'))::uuid
+                   from stock_balances q
+                  where q.stock_status = 'QC_RELEASED' and q.qty > 0
+                    and not exists (select 1 from stock_balances b2 join locations l2 on l2.tenant_id = b2.tenant_id and l2.id = b2.location_id
+                                     where b2.tenant_id = q.tenant_id and b2.plant_id = q.plant_id and b2.item_id = q.item_id and b2.qty > 0
+                                       and l2.location_type in ('FG_WAREHOUSE', 'STAGING'))
+                  group by q.tenant_id, q.plant_id, q.item_id) f
                  join plants p on p.tenant_id = f.tenant_id and p.id = f.plant_id
                  join items i on i.tenant_id = f.tenant_id and i.id = f.item_id
-                 join locations l on l.tenant_id = f.tenant_id and l.id = f.location_id
+                 left join locations l on l.tenant_id = f.tenant_id and l.id = f.location_id
                  left join lots lt on lt.tenant_id = f.tenant_id and lt.id = f.lot_id
                  cross join lateral (select coalesce(sum(q.qty), 0) as qty from stock_balances q
                                       where q.tenant_id = f.tenant_id and q.plant_id = f.plant_id and q.item_id = f.item_id
@@ -82,7 +92,7 @@ final class FgAvailabilityQuery extends QueryDefinition
             new Field('itemId', 'f.item_id', Field::UUID, filterable: true),
             new Field('part', 'i.code', sortable: true, search: 'prefix', searchSql: self::itemMatch('f.item_id', 'code')),
             new Field('partName', 'i.name'),
-            new Field('location', 'l.code', sortable: true),
+            new Field('location', "coalesce(l.code, '')", sortable: true),
             new Field('lot', "coalesce(lt.lot_no, '')", sortable: true),
             new Field('onHand', 'trim_scale(f.on_hand)', sortable: true),
             new Field('allocated', 'trim_scale(f.allocated)'),

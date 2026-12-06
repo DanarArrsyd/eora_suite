@@ -463,6 +463,7 @@ const RISK: CtScreenConfig<DeliveryRiskRow> = {
         title: 'Projection (pcs)',
         rows: [
           ['FG available', fmtQty(r.fgAvailable, 'pcs')],
+          ['  of which held for this line (allocated / staged)', fmtQty(r.reserved ?? 0, 'pcs')],
           ['+ QC released (not yet received)', fmtQty(r.qcReleased, 'pcs')],
           ['+ Planned output before due', fmtQty(r.plannedOutput, 'pcs')],
           ['− Earlier demand', fmtQty(r.earlierDemand, 'pcs')],
