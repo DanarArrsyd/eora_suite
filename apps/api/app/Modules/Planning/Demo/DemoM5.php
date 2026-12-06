@@ -187,26 +187,30 @@ final class DemoM5
                 ['If-Match' => '"'.$wo->version.'"']) + ['status' => 'DRAFT']);
         }
         if ($wo === null) {
+            // a run stopped half-way resumes its plan (Codex on #112): today's approved MPS of the plant and its latest MRP
+            // run are used again; an MPS still open is finished; otherwise a new one is prepared
             $mps = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-                "select id, status, version from mps_versions where plant_id = ? and status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by created_at desc limit 1", [$m['plant']]));
-            if ($mps === null || $mps->status === 'APPROVED') {
-                $mps = (object) $this->call($tenant, $u['ppc'], MpsController::class, 'store', ['plantId' => $m['plant']]);
-                $mps->status = 'DRAFT';
+                "select id, mps_no as code, status, version, approved_at::date = ?::date as today from mps_versions
+                  where plant_id = ? and status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by created_at desc limit 1", [$day(0), $m['plant']]));
+            if ($mps === null || ($mps->status === 'APPROVED' && ! $mps->today)) {
+                $mps = (object) ($this->call($tenant, $u['ppc'], MpsController::class, 'store', ['plantId' => $m['plant']]) + ['status' => 'DRAFT']);
             }
             if ($mps->status === 'DRAFT') {
-                $mps = (object) $this->call($tenant, $u['ppc'], MpsController::class, 'submit', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
-                $mps->status = 'SUBMITTED';
+                $mps = (object) ($this->call($tenant, $u['ppc'], MpsController::class, 'submit', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']) + ['status' => 'SUBMITTED']);
             }
-            $mps = (object) $this->call($tenant, $u['csa'], MpsController::class, 'approve', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
+            if ($mps->status === 'SUBMITTED') {
+                $mps = (object) $this->call($tenant, $u['csa'], MpsController::class, 'approve', [], [(string) $mps->id], ['If-Match' => '"'.$mps->version.'"']);
+            }
             $progress("{$mps->code}  MPS prepared by ppc, approved by csa");
-            $run = $this->call($tenant, $u['ppc'], MrpController::class, 'store', ['mpsVersionId' => (string) $mps->id]);
-            $order = null;
-            foreach ($run['items'] ?? [] as $item) {
-                if (($item['itemCode'] ?? null) === 'BRK-A100') {
-                    $order = $item['orders'][0] ?? null;
-                }
-            }
+            $run = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+                'select id, run_no as code from mrp_runs where mps_version_id = ? order by created_at desc limit 1', [(string) $mps->id]));
+            $run = $run === null ? $this->call($tenant, $u['ppc'], MrpController::class, 'store', ['mpsVersionId' => (string) $mps->id])
+                : ['id' => (string) $run->id, 'code' => (string) $run->code];
+            $order = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+                "select o.id from mrp_orders o join mrp_items i on i.id = o.mrp_item_id
+                  where o.mrp_run_id = ? and i.item_id = ? and o.kind = 'MAKE' order by o.due_date limit 1", [(string) $run['id'], $m['item']]));
             $order ?? throw new RuntimeException("MRP run {$run['code']} plans no BRK-A100 work order (stock already covers the demand). Use a fresh demo tenant.");
+            $order = ['id' => (string) $order->id];
             $this->call($tenant, $u['ppc'], MrpController::class, 'release', ['orderIds' => [(string) $order['id']]], [(string) $run['id']]);
             $progress("{$run['code']}  MRP run; planned WO of BRK-A100 released to a WO Draft");
             $wo = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
