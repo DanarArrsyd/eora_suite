@@ -100,9 +100,11 @@ final class DemoM5
             'select (now() at time zone t.timezone)::date::text as d from tenants t where t.id = ?', [$tenant])->d);
         $day = static fn (int $days) => (new DateTimeImmutable($today))->modify("+{$days} days")->format('Y-m-d');
 
-        foreach (['BRK-A100', 'PLT-C300'] as $code) {
-            $this->approveMaster($tenant, $spec, $code, $sup, $today, $progress);
-        }
+        $this->approveMaster($tenant, $spec, 'BRK-A100', $sup, $today, $progress);
+        // the plate's BOM names its sheet profile before approval, so the WO freezes that version at release (BR-PLN-01):
+        // the theoretical output then never depends on whether the production day has begun yet
+        $this->sheetProfile($tenant, $m, $today, ['sup' => $sup, 'qcs' => $who('qcs')], $progress);
+        $this->approveMaster($tenant, $spec, 'PLT-C300', $sup, $today, $progress);
 
         $a = $this->planToShip($tenant, $m, $day, compact('ppc', 'csa', 'mat', 'prl', 'qci', 'fgw', 'dlv'), $progress);
         $b = $this->sheetCase($tenant, $m, $today, $day, compact('ppc', 'csa', 'mat', 'prl', 'qci', 'qcs', 'inv', 'sup'), $progress);
@@ -124,19 +126,29 @@ final class DemoM5
         // the week two weeks out: forecast 600, a firm order of 300 on its Wednesday (the firm order consumes the forecast)
         $week = (new DateTimeImmutable($day(14)))->modify('monday this week')->format('Y-m-d');
         $due = (new DateTimeImmutable($week))->modify('+2 days')->format('Y-m-d');
+        // a forecast of this scenario (its note): 600 of A-77101-BK in that week, nothing else (Codex on #112)
         $forecast = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-            "select f.id, f.status, f.version from forecast_versions f where f.customer_id = ? and f.plant_id = ? and f.status in ('DRAFT', 'ACTIVE')
-                and exists (select 1 from forecast_lines l where l.forecast_version_id = f.id and l.week_start = ?::date)
-              order by f.status = 'ACTIVE' desc limit 1", [$m['customer'], $m['plant'], $week]));
-        if ($forecast === null) {
-            $forecast = (object) $this->call($tenant, $u['dlv'], ForecastController::class, 'store', ['plantId' => $m['plant'], 'customerId' => $m['customer']]);
+            "select f.id, f.status, f.version from forecast_versions f where f.note = ? and f.customer_id = ? and f.plant_id = ? and f.status in ('DRAFT', 'ACTIVE')
+              order by f.status = 'ACTIVE' desc, f.created_at desc limit 1", [self::NOTE, $m['customer'], $m['plant']]));
+        // a rerun on a later day keeps the week the scenario was made for
+        $made = $forecast === null ? null : $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            'select min(week_start)::text as week from forecast_lines where forecast_version_id = ?', [(string) $forecast->id]))?->week;
+        if ($made !== null) {
+            $week = $made;
+            $due = (new DateTimeImmutable($week))->modify('+2 days')->format('Y-m-d');
+        }
+        $forecast ??= (object) ($this->call($tenant, $u['dlv'], ForecastController::class, 'store',
+            ['plantId' => $m['plant'], 'customerId' => $m['customer'], 'note' => self::NOTE]) + ['status' => 'DRAFT']);
+        if ($forecast->status === 'DRAFT') {
             $forecast = (object) $this->call($tenant, $u['dlv'], ForecastController::class, 'putLines', ['lines' => [
                 ['customerItemId' => $m['part'], 'weekStart' => $week, 'qty' => '600'],
             ]], [(string) $forecast->id], ['If-Match' => '"'.$forecast->version.'"']);
-            $forecast->status = 'DRAFT';
-        }
-        if ($forecast->status === 'DRAFT') {
             $this->call($tenant, $u['dlv'], ForecastController::class, 'activate', [], [(string) $forecast->id], ['If-Match' => '"'.$forecast->version.'"']);
+        }
+        $lines = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->select(
+            'select customer_item_id, week_start::text as week, trim_scale(qty)::text as qty from forecast_lines where forecast_version_id = ?', [(string) $forecast->id]));
+        if (count($lines) !== 1 || (string) $lines[0]->customer_item_id !== $m['part'] || $lines[0]->week !== $week || $lines[0]->qty !== '600') {
+            throw new RuntimeException("The demo forecast is not 600 of A-77101-BK in the week of {$week} (it was changed). Use a fresh demo tenant.");
         }
         $progress("Forecast OEM-A A-77101-BK  600 PCS in week of {$week}, active");
 
@@ -283,30 +295,6 @@ final class DemoM5
      */
     private function sheetCase(string $tenant, array $m, string $today, Closure $day, array $u, Closure $progress): array
     {
-        // 10 plates a sheet, validated by quality (sup prepares, qcs validates)
-        $profile = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-            "select v.id, v.status, v.version from conversion_profile_versions v join conversion_profiles p on p.id = v.profile_id
-              where p.item_id = ? and p.input_item_id = ? and v.status in ('DRAFT', 'SUBMITTED', 'VALIDATED') order by v.status = 'VALIDATED' desc, v.version_no desc limit 1",
-            [$m['plate'], $m['sheet']]));
-        if ($profile === null) {
-            $profile = (object) $this->call($tenant, $u['sup'], ConversionProfileController::class, 'storeVersion',
-                ['itemId' => $m['plate'], 'inputItemId' => $m['sheet'], 'effectiveFrom' => $today]);
-            $profile->status = 'DRAFT';
-        }
-        if ($profile->status === 'DRAFT') {
-            $this->call($tenant, $u['sup'], ConversionProfileController::class, 'updateVersion', ['inputs' => [
-                'thickness_mm' => ['value' => '1.6', 'unit' => 'mm'], 'width_mm' => ['value' => '1219', 'unit' => 'mm'], 'length_mm' => ['value' => '2438', 'unit' => 'mm'],
-                'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'], 'blanks_per_sheet' => ['value' => '10', 'unit' => 'blank/sheet'],
-                'parts_per_blank' => ['value' => '1', 'unit' => 'pc/blank'], 'setup_sheets' => ['value' => '0', 'unit' => 'sheet'],
-            ]], [(string) $profile->id], ['If-Match' => '"'.$profile->version.'"']);
-            $this->act($tenant, $u['sup'], ConversionProfileController::class, 'submit', (string) $profile->id);
-            $profile->status = 'SUBMITTED';
-        }
-        if ($profile->status === 'SUBMITTED') {
-            $this->act($tenant, $u['qcs'], ConversionProfileController::class, 'validate', (string) $profile->id);
-            $progress('Conversion profile PLT-C300 ← SHEET-SPCC-16, 10 plates a sheet, validated');
-        }
-
         // the sheets of the opening stock pass incoming inspection (qci)
         $blocked = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
             "select b.lot_id, trim_scale(b.qty)::text as qty from stock_balances b where b.item_id = ? and b.location_id = ? and b.stock_status = 'BLOCKED' and b.qty > 0
@@ -396,6 +384,65 @@ final class DemoM5
         }
 
         return ['sheetWo' => (string) $flow->wo_no, 'case' => (string) ($case->code ?? $case->case_no)];
+    }
+
+    /**
+     * The sheet profile of PLT-C300 (10 plates a sheet; sup prepares, qcs validates), linked to the line of the plate's
+     * BOM while that BOM is still a Draft.
+     *
+     * @param  array<string, string>  $m
+     * @param  array<string, string>  $u
+     * @param  Closure(string): void  $progress
+     */
+    private function sheetProfile(string $tenant, array $m, string $today, array $u, Closure $progress): void
+    {
+        // 10 plates a sheet, validated by quality (sup prepares, qcs validates)
+        $profile = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            "select v.id, v.profile_id, v.status, v.version from conversion_profile_versions v join conversion_profiles p on p.id = v.profile_id
+              where p.item_id = ? and p.input_item_id = ? and v.status in ('DRAFT', 'SUBMITTED', 'VALIDATED') order by v.status = 'VALIDATED' desc, v.version_no desc limit 1",
+            [$m['plate'], $m['sheet']]));
+        if ($profile === null) {
+            $profile = (object) $this->call($tenant, $u['sup'], ConversionProfileController::class, 'storeVersion',
+                ['itemId' => $m['plate'], 'inputItemId' => $m['sheet'], 'effectiveFrom' => $today]);
+            $profile->status = 'DRAFT';
+        }
+        $profileId = (string) ($profile->profile_id ?? $profile->profileId);
+        if ($profile->status === 'DRAFT') {
+            $this->call($tenant, $u['sup'], ConversionProfileController::class, 'updateVersion', ['inputs' => [
+                'thickness_mm' => ['value' => '1.6', 'unit' => 'mm'], 'width_mm' => ['value' => '1219', 'unit' => 'mm'], 'length_mm' => ['value' => '2438', 'unit' => 'mm'],
+                'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'], 'blanks_per_sheet' => ['value' => '10', 'unit' => 'blank/sheet'],
+                'parts_per_blank' => ['value' => '1', 'unit' => 'pc/blank'], 'setup_sheets' => ['value' => '0', 'unit' => 'sheet'],
+            ]], [(string) $profile->id], ['If-Match' => '"'.$profile->version.'"']);
+            $this->act($tenant, $u['sup'], ConversionProfileController::class, 'submit', (string) $profile->id);
+            $profile->status = 'SUBMITTED';
+        }
+        if ($profile->status === 'SUBMITTED') {
+            $this->act($tenant, $u['qcs'], ConversionProfileController::class, 'validate', (string) $profile->id);
+            $progress('Conversion profile PLT-C300 ← SHEET-SPCC-16, 10 plates a sheet, validated');
+        }
+
+        // a Draft (or a submitted, withdrawn first) BOM of the plate gets the profile on its sheet line
+        $bom = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            "select v.id, v.status, v.version from bom_versions v where v.item_id = ? and v.status in ('DRAFT', 'SUBMITTED')
+                and not exists (select 1 from bom_versions a where a.item_id = v.item_id and a.status = 'APPROVED')
+              order by v.version_no desc limit 1", [$m['plate']]));
+        if ($bom !== null) {
+            if ($bom->status === 'SUBMITTED') {
+                $this->act($tenant, $u['sup'], BomController::class, 'withdraw', (string) $bom->id);
+            }
+            $lines = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->select(
+                'select line_no, component_item_id, trim_scale(gross_qty_per)::text as gross, uom_id, trim_scale(scrap_allowance)::text as scrap, line_purpose, conversion_profile_id
+                   from bom_lines where bom_version_id = ? order by line_no', [(string) $bom->id]));
+            if (array_filter($lines, static fn (stdClass $l) => $l->component_item_id === $m['sheet'] && $l->conversion_profile_id === null) !== []) {
+                $version = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne('select version from bom_versions where id = ?', [(string) $bom->id]))->version;
+                $this->call($tenant, $u['sup'], BomController::class, 'putLines', ['lines' => array_map(static fn (stdClass $l) => array_filter([
+                    'lineNo' => (int) $l->line_no, 'componentItemId' => (string) $l->component_item_id, 'grossQtyPer' => (string) $l->gross, 'uomId' => (string) $l->uom_id,
+                    'scrapAllowance' => $l->scrap, 'linePurpose' => $l->line_purpose,
+                    'conversionProfileId' => $l->component_item_id === $m['sheet'] ? $profileId : $l->conversion_profile_id,
+                ], static fn ($v) => $v !== null), $lines)], [(string) $bom->id], ['If-Match' => '"'.$version.'"']);
+                $progress('BOM of PLT-C300 names the sheet profile');
+            }
+        }
     }
 
     /** The approved BOM and primary routing of $code: the Supervisor asks (D-128), someone who did not edit it decides (D-060). */

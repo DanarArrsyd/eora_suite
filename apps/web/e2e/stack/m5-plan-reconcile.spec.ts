@@ -22,11 +22,17 @@ const PASSWORD = `stack e2e m5 ${run} passphrase`;
 
 function artisan(...args: string[]): string {
   const [bin, ...prefix] = COMPOSE;
-  return execFileSync(bin!, [...prefix, 'run', '--rm', '-T', ...RUN_ARGS, '--entrypoint', 'php', 'db-migrate', 'artisan', ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 300_000,
-  });
+  try {
+    return execFileSync(bin!, [...prefix, 'run', '--rm', '-T', ...RUN_ARGS, '--entrypoint', 'php', 'db-migrate', 'artisan', ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 300_000,
+    });
+  } catch (e) {
+    // the command's own lines say which step refused: show them, not only the container start-up
+    const out = (e as { stdout?: string }).stdout ?? '';
+    throw new Error(`artisan ${args[0]} failed:\n${out}`, { cause: e });
+  }
 }
 
 /** A signed-in page of its own (own cookies) for one demo account. */
