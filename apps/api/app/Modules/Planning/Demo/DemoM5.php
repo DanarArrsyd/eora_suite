@@ -162,6 +162,18 @@ final class DemoM5
             "select id, wo_no, status, version from work_orders
               where note = ? and plant_id = ? and item_id = ? and mrp_order_id is not null and status <> 'CANCELLED' order by created_at desc limit 1",
             [self::NOTE, $m['plant'], $m['item']]));
+        // a run stopped between the release and its marker: the untagged Draft released from the plant's latest MPS is
+        // this scenario's (Codex on #112) — marked now, so the plan is not run again against its own supply
+        $wo ??= $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            "select w.id, w.wo_no, w.status, w.version from work_orders w
+               join mrp_orders o on o.id = w.mrp_order_id join mrp_runs r on r.id = o.mrp_run_id
+              where w.plant_id = ? and w.item_id = ? and w.status = 'DRAFT' and w.note is null
+                and r.mps_version_id = (select v.id from mps_versions v where v.plant_id = ? order by v.created_at desc limit 1)
+              order by w.created_at desc limit 1", [$m['plant'], $m['item'], $m['plant']]));
+        if ($wo !== null && $wo->status === 'DRAFT') {
+            $wo = (object) ($this->call($tenant, $u['ppc'], WorkOrderController::class, 'updateDraft', ['note' => self::NOTE], [(string) $wo->id],
+                ['If-Match' => '"'.$wo->version.'"']) + ['status' => 'DRAFT']);
+        }
         if ($wo === null) {
             $mps = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
                 "select id, status, version from mps_versions where plant_id = ? and status in ('DRAFT', 'SUBMITTED', 'APPROVED') order by created_at desc limit 1", [$m['plant']]));
