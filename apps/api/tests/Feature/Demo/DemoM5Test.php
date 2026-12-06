@@ -41,8 +41,12 @@ it('runs forecast → MPS → MRP → planned WO → ship and the sheet 25 pcs c
                 (select count(*) from work_orders where mrp_order_id is not null) as planned,
                 (select string_agg(c.status || ' ' || c.resolution_type, ', ') from recon_cases c where c.case_type = 'VARIANCE_BREACH') as cases,
                 (select v.gyv_status || ' ' || trim_scale(v.gyv)::text from variance_results v join recon_cases c on c.variance_result_id = v.id) as gyv,
-                (select (c.explained_by <> c.decided_by)::text from recon_cases c where c.case_type = 'VARIANCE_BREACH') as two_people");
-    expect($state)->orders->toBe(1)->mps->toBe(1)->planned->toBe(1)->cases->toBe('CLOSED PROCESS_LOSS_EXPLAINED')->gyv->toBe('FINAL 25')->two_people->toBe('true');
+                (select (c.explained_by <> c.decided_by)::text from recon_cases c where c.case_type = 'VARIANCE_BREACH') as two_people,
+                (select trim_scale(m.required_qty)::text from work_order_materials m join work_orders w on w.id = m.work_order_id
+                  where w.note = 'Demo M5 sheet 25 pcs') as sheets");
+    expect($state)->orders->toBe(1)->mps->toBe(1)->planned->toBe(1)->cases->toBe('CLOSED PROCESS_LOSS_EXPLAINED')->gyv->toBe('FINAL 25')->two_people->toBe('true')
+        // 800 plates at 10 a sheet: the WO needs the 80 sheets it was issued
+        ->sheets->toBe('80');
     expect(app(BalanceVerification::class)->verify($tenant))->toBe([]);
 })->group('integration', 'demo', 'planning');
 

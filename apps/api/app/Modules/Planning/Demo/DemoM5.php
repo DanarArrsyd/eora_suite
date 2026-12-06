@@ -175,14 +175,15 @@ final class DemoM5
             "select id, wo_no, status, version from work_orders
               where note = ? and plant_id = ? and item_id = ? and mrp_order_id is not null and status <> 'CANCELLED' order by created_at desc limit 1",
             [self::NOTE, $m['plant'], $m['item']]));
-        // a run stopped between the release and its marker: the untagged Draft released from the plant's latest MPS is
-        // this scenario's (Codex on #112) — marked now, so the plan is not run again against its own supply
+        // a run stopped between the release and its marker: the untagged Draft released from the plant's latest MPS,
+        // approved after this scenario's order, is this scenario's (Codex on #112) — marked now, so the plan is not run again against its own supply
         $wo ??= $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
             "select w.id, w.wo_no, w.status, w.version from work_orders w
                join mrp_orders o on o.id = w.mrp_order_id join mrp_runs r on r.id = o.mrp_run_id
               where w.plant_id = ? and w.item_id = ? and w.status = 'DRAFT' and w.note is null
                 and r.mps_version_id = (select v.id from mps_versions v where v.plant_id = ? order by v.created_at desc limit 1)
-              order by w.created_at desc limit 1", [$m['plant'], $m['item'], $m['plant']]));
+                and (select v.approved_at from mps_versions v where v.id = r.mps_version_id) >= (select h.confirmed_at from sales_order_headers h where h.id = ?)
+              order by w.created_at desc limit 1", [$m['plant'], $m['item'], $m['plant'], (string) $so->id]));
         if ($wo !== null && $wo->status === 'DRAFT') {
             $wo = (object) ($this->call($tenant, $u['ppc'], WorkOrderController::class, 'updateDraft', ['note' => self::NOTE], [(string) $wo->id],
                 ['If-Match' => '"'.$wo->version.'"']) + ['status' => 'DRAFT']);
@@ -433,6 +434,13 @@ final class DemoM5
             $this->act($tenant, $u['sup'], ConversionProfileController::class, 'submit', (string) $profile->id);
             $profile->status = 'SUBMITTED';
         }
+        // a profile made before (or changed) with other values would change the 79 × 10 = 790 scenario (Codex on #112)
+        $inputs = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            "select inputs->'blanks_per_sheet'->>'value' as blanks, inputs->'parts_per_blank'->>'value' as parts, inputs->'setup_sheets'->>'value' as setup
+               from conversion_profile_versions where id = ?", [(string) $profile->id]));
+        if (($inputs === null || (float) $inputs->blanks !== 10.0 || (float) $inputs->parts !== 1.0 || (float) ($inputs->setup ?? 0) !== 0.0)) {
+            throw new RuntimeException('The PLT-C300 sheet profile is not 10 plates a sheet with no setup sheets (it was changed). Use a fresh demo tenant.');
+        }
         if ($profile->status === 'SUBMITTED') {
             $this->act($tenant, $u['qcs'], ConversionProfileController::class, 'validate', (string) $profile->id);
             $progress('Conversion profile PLT-C300 ← SHEET-SPCC-16, 10 plates a sheet, validated');
@@ -450,10 +458,12 @@ final class DemoM5
             $lines = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->select(
                 'select line_no, component_item_id, trim_scale(gross_qty_per)::text as gross, uom_id, trim_scale(scrap_allowance)::text as scrap, line_purpose, conversion_profile_id
                    from bom_lines where bom_version_id = ? order by line_no', [(string) $bom->id]));
-            if (array_filter($lines, static fn (stdClass $l) => $l->component_item_id === $m['sheet'] && $l->conversion_profile_id === null) !== []) {
+            if (array_filter($lines, static fn (stdClass $l) => $l->component_item_id === $m['sheet'] && ($l->conversion_profile_id === null || $l->gross !== '0.1')) !== []) {
                 $version = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne('select version from bom_versions where id = ?', [(string) $bom->id]))->version;
                 $this->call($tenant, $u['sup'], BomController::class, 'putLines', ['lines' => array_map(static fn (stdClass $l) => array_filter([
-                    'lineNo' => (int) $l->line_no, 'componentItemId' => (string) $l->component_item_id, 'grossQtyPer' => (string) $l->gross, 'uomId' => (string) $l->uom_id,
+                    // 10 plates a sheet: 0.1 sheet a plate, the rate the profile states (Codex on #112)
+                    'lineNo' => (int) $l->line_no, 'componentItemId' => (string) $l->component_item_id,
+                    'grossQtyPer' => $l->component_item_id === $m['sheet'] ? '0.1' : (string) $l->gross, 'uomId' => (string) $l->uom_id,
                     'scrapAllowance' => $l->scrap, 'linePurpose' => $l->line_purpose,
                     'conversionProfileId' => $l->component_item_id === $m['sheet'] ? $profileId : $l->conversion_profile_id,
                 ], static fn ($v) => $v !== null), $lines)], [(string) $bom->id], ['If-Match' => '"'.$version.'"']);
