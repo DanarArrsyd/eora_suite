@@ -1,6 +1,6 @@
 # 38 — SPK per Line (daily production dispatch) — scope for approval
 
-**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slices 3–4 start on the owner's go. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
+**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); slice 4 waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
 
 **Basis:** D-109 (WO release), D-130 (Standard Good Output = good pcs per running hour), D-134 (Daily Recovery), D-135 (material owner), D-136 (UI English, guides Indonesian), D-049 (numbering), ADR-0014 (idempotency), doc 16 (state machines), doc 18 (RBAC), doc 22 (frontend gates).
 
@@ -108,7 +108,7 @@ Starting a run from an SPK line still needs `production.run.create` (PRL).
 
 1. **SPK document + planner screen + production menu (read):** tables, guards, numbering, RLS, draft/release/revise/close, load per machine, Production → SPK Line read view, inbox notice. *(PR #97)*
 2. **Generate SPK (§12, D-139):** *Generate SPK* for a date from the Daily Recovery shortfall + safety stock, work orders found or created, operations spread over preferred then alternative machines and shifts, OT proposal per machine, release of the SPK releases its generated work orders.
-3. **Execution link:** Start run from an SPK line, plan vs actual from postings, carry-over to the next day.
+3. **Execution link (§13):** Start run from an SPK line, plan vs actual from postings, carry-over to the next day.
 4. **Print and export:** PDF in the Excel layout (needs O-010 branding decision), Excel export.
 5. **Later:** manpower per shift, OT approval and actual OT, SPK Welding / Repair / Spot.
 
@@ -164,3 +164,25 @@ A full optimising scheduler (APS: sequence by die family, minimum-cost search) b
 2. Re-running Generate for the same date adds only needs not yet planned (idempotent per item and date), never double-counts a WO already on an SPK (D-034).
 3. The planner's edits after generate are kept; a generated WO the planner removes from every SPK is cancelled while nothing was issued or run; a manual WO is never released or cancelled by Generate.
 4. RLS, plant scope and every rule also through direct SQL as the runtime role; audit per generated and per released WO.
+
+## 13. Execution link (slice 3) — implemented 2026-12-07
+
+**What it does.** Production starts a run from a line of a released SPK; the run takes the line's work order, the SPK's line and the line's machine, and remembers the line (`production_runs.spk_line_id`). What its postings make is the line's actual; the SPK still posts nothing (single ledger). A closed SPK's remaining is carried to a draft SPK of the same line on a later day by the planner.
+
+**Data.** `spk_lines.line_key` keeps one planned line through its revisions (a revision copies it; a draft save sends it back as `lineKey`), so actuals posted on revision 1 still count on revision 2. `spk_lines.carried_from_key` names the line of the closed SPK a carried line came from. Database guards (also for SQL as the runtime role): a run starts only from a line of a released SPK and runs exactly its work order, line and machine; a line key continues only a line of the SPK it revises; a started line keeps its work order, operation and machine and never plans below its posted good + NG; a revision is released only with every started line whose work order still runs and whose machine is still on the line; a carried line comes from a closed SPK of the same line on an earlier day.
+
+**API.** `POST /production/runs` takes `spkLineId` (instead of work order / work center / machine). `GET /production/spk/{id}` returns per line `lineKey`, `carriedFromSpk` and `progress` (good, NG rework, NG reject, scrap kg, made = good + NG, remaining, runs, open run). `PUT /production/spk/{id}` takes `lines.*.lineKey`. `POST /production/spk/{id}/actions/carry-over` (If-Match, `productionDate`) — an action on the closed SPK instead of `POST /production/spk` with `fromSpk` (§6 sketch): the source is what is locked and checked.
+
+**Rules chosen for this slice (implementation of §3 / §10; owner to confirm in UAT).**
+
+| ID | Rule | Why |
+|---|---|---|
+| X-1 | Remaining = planned − (good + NG rework + NG reject), never below 0; scrap is not subtracted. | Scrap is weighed in KG on a scrap item, never pieces of the part; §10 #4 already counts good + NG. |
+| X-2 | Actuals count only runs started from the line (by line key), and the WO's own item (not a paired item). | A run opened without an SPK line belongs to no line; no guessing. |
+| X-3 | Carry over only from a **closed** SPK, to the same line, a later day (≥ today); refused while a run started from a carried line is open; each line carried once; lines whose WO no longer runs or whose machine left the line are listed, not carried. | What is left is known only once the day is closed and its runs are closed; prevents double planning. |
+| X-4 | Carry over adds to that day's draft SPK, or creates one; a day with only a released SPK is refused — revise it first. | A released plan changes only through a revision (S-4). |
+| X-5 | A started line's work order, operation and machine are fixed; its quantity, priority, shift and note may change. | §3 States. |
+
+**Not in this slice.** Automatic close 24 h after the SPK's date (S-6) — needs a system actor for the close guard, its own small slice; actual run hours (runs have open/close times, not machine time); print/PDF and Excel export (slice 4, O-010).
+
+**Tests.** `SpkExecutionTest` (start run, plan vs actual, revisions and SQL guards, carry-over), `SpkTest`, `SpkGenerateTest`; e2e `spk-line.spec.ts` (Start run, Open run, made / remaining, carry-over page, axe). UAT: `docs/uat/M5-UAT.md` → *SPK per Line — execution link*.

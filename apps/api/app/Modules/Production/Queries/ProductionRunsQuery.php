@@ -42,6 +42,8 @@ final class ProductionRunsQuery extends QueryDefinition
                  join uoms u on u.tenant_id = i.tenant_id and u.id = i.base_uom_id
                  join work_centers wc on wc.tenant_id = r.tenant_id and wc.id = r.work_center_id
                  left join machines mc on mc.tenant_id = r.tenant_id and mc.id = r.machine_id
+                 left join spk_lines sl on sl.tenant_id = r.tenant_id and sl.id = r.spk_line_id
+                 left join spk_headers sh on sh.tenant_id = sl.tenant_id and sh.id = sl.spk_id
                  left join users uo on uo.id = r.opened_by
                  left join users ux on ux.id = coalesce(r.closed_by, r.cancelled_by)';
     }
@@ -92,6 +94,11 @@ final class ProductionRunsQuery extends QueryDefinition
             new Field('workCenterId', 'r.work_center_id', Field::UUID, filterable: true),
             new Field('workCenterCode', 'wc.code', sortable: true),
             new Field('machineCode', 'mc.code'),
+            // the SPK line the run was started from (doc 38 slice 3), if any
+            new Field('spkLineId', 'r.spk_line_id', Field::UUID, filterable: true),
+            new Field('spkId', 'sl.spk_id', Field::UUID),
+            new Field('spkCode', 'sh.spk_no'),
+            new Field('spkRevision', 'sh.revision', Field::INTEGER),
             new Field('goodQty', 'trim_scale('.sprintf(self::OUTPUT, 'OUTPUT_GOOD').')::text'),
             new Field('ngReworkQty', 'trim_scale('.sprintf(self::OUTPUT, 'OUTPUT_NG_REWORK').')::text'),
             new Field('ngRejectQty', 'trim_scale('.sprintf(self::OUTPUT, 'OUTPUT_NG_REJECT').')::text'),

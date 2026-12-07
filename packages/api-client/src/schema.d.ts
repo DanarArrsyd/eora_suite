@@ -2710,7 +2710,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing */
+        /**
+         * Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing — or from a line of
+         *     a released SPK (doc 38 §3 step 4, slice 3): its work order, the SPK's line and the line's machine, and the run
+         *     remembers the line so its postings count as the line's actuals
+         */
         post: operations["v1.production.runs.store"];
         delete?: never;
         options?: never;
@@ -3720,6 +3724,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/production/spk/{spk}/actions/carry-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Carry over (doc 38 §3 step 6, slice 3): the remaining quantity of each line of a CLOSED SPK — planned − (good + NG)
+         *     posted on it — onto the same line's draft SPK of a later day (created when the day has none). The planner reviews
+         *     and releases it; nothing is moved automatically. A line is carried once; a line whose work order no longer runs, or
+         *     whose machine left the line, is listed instead. Refused while a run started from a carried line is still open
+         */
+        post: operations["v1.production.spk.carry-over"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/inventory/transfers": {
         parameters: {
             query?: never;
@@ -3998,7 +4024,24 @@ export interface components {
             permissions: string[];
         };
     };
-    responses: never;
+    responses: {
+        /** @description Validation error */
+        ValidationException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Errors overview. */
+                    message: string;
+                    /** @description A detailed description of each field that failed validation. */
+                    errors: {
+                        [key: string]: string[];
+                    };
+                };
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -30533,13 +30576,18 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description started from an SPK line, the run takes the line's work order, line and machine: none of them is named with it
+                     */
+                    spkLineId?: string | null;
                     /** Format: uuid */
-                    workOrderId: string;
+                    workOrderId?: string;
                     /** Format: uuid */
-                    workCenterId: string;
+                    workCenterId?: string;
                     /** Format: uuid */
                     machineId?: string | null;
                     note?: string | null;
@@ -41000,6 +41048,11 @@ export interface operations {
                         setupMinutes?: number | null;
                         qcSampleMinutes?: number | null;
                         note?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description the line it continues (slice 3): a line of this draft or of the SPK it revises; omitted for a new line
+                         */
+                        lineKey?: string | null;
                     }[];
                 };
             };
@@ -42232,6 +42285,35 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    "v1.production.spk.carry-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spk: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    productionDate: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            422: components["responses"]["ValidationException"];
         };
     };
     "v1.inventory.transfers.store": {

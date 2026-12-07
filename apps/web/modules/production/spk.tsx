@@ -43,9 +43,10 @@ import { queryOptions } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 
 /*
- * SPK per Line (doc 38, D-138), slice 1. PPIC → SPK Line: the planner drafts one SPK per line and production day, plans
+ * SPK per Line (doc 38, D-138), slices 1–3. PPIC → SPK Line: the planner drafts one SPK per line and production day, plans
  * released work-order operations on the line's machines, watches the load per machine against the line's hours per shift,
- * and releases it; a released SPK changes through a revision. Production → SPK Line: production reads the released SPKs.
+ * and releases it; a released SPK changes through a revision; a closed SPK's remaining is carried to a later day. Production
+ * → SPK Line: production reads the released SPKs and starts a run from a line; what the run posts is the line's actual.
  * The SPK never posts stock.
  */
 
@@ -105,6 +106,24 @@ type SpkLine = {
   note: string | null;
   sph: string | null;
   hours: string | null;
+  /** The line through its revisions: a revision keeps it, so what production posted stays on the line. */
+  lineKey: string;
+  carriedFromSpk: string | null;
+  progress: LineProgress;
+};
+/** Plan vs actual of a line (slice 3): what the runs started from it posted. Remaining = planned − (good + NG). */
+type LineProgress = {
+  goodQty: string;
+  ngReworkQty: string;
+  ngRejectQty: string;
+  scrapKg: string;
+  doneQty: string;
+  remainingQty: string;
+  runs: number;
+  openRuns: number;
+  openRunId: string | null;
+  openRunCode: string | null;
+  started: boolean;
 };
 type MachineLoad = {
   machineId: string;
@@ -141,6 +160,11 @@ type Operation = {
 type Options = { operations: Operation[]; machines: { id: string; code: string; name: string }[]; shifts: { id: string; code: string; name: string }[] };
 type Draft = {
   key: string;
+  /** Set for a saved line (kept through save and revision); absent for a new one. */
+  lineKey?: string;
+  /** Production started this line: its work order, operation and machine stay, and it plans at least `doneQty`. */
+  started: boolean;
+  doneQty: string;
   operation: string;
   machineId: string;
   shiftId: string;
@@ -236,6 +260,8 @@ export function SpkLineScreen({ mode }: { mode: Mode }) {
   if (spk) return <SpkPage key={spk} id={spk} mode={mode} />;
   if (mode === 'plan' && params?.get('new')) return <NewSpk />;
   if (mode === 'plan' && params?.get('generate')) return <GenerateSpk />;
+  const carry = params?.get('carry');
+  if (mode === 'plan' && carry) return <CarryOverSpk key={carry} id={carry} />;
   return <MasterScreen config={listConfig(mode)} />;
 }
 
@@ -620,7 +646,9 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
   const [ask, setAsk] = React.useState<'release' | 'cancel' | 'revise' | 'close' | null>(null);
   // unsaved line edits: releasing would send the saved plan, not the one on screen (Codex on #97)
   const [dirty, setDirty] = React.useState(false);
-  const [notice, setNotice] = React.useState<string | null>(null);
+  const params = useSearchParams();
+  const carried = params?.get('carried');
+  const [notice, setNotice] = React.useState<string | null>(carried ? `Remaining carried over from ${carried}. Review the lines and release the SPK.` : null);
   const [problem, setProblem] = React.useState<string | null>(null);
 
   if (me.isPending || detail.isPending) return <LoadingState title="Loading SPK" />;
@@ -671,6 +699,9 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       {s.status === 'DRAFT' && may('production.spk.create') ? <Button onClick={() => setAsk('cancel')}>Cancel SPK</Button> : null}
       {s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
       {s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
+      {s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
+        <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
+      ) : null}
     </div>
   );
   return (
@@ -726,7 +757,7 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
           onDirtyChange={setDirty}
         />
       ) : (
-        <LinesTable spk={s} />
+        <LinesTable spk={s} mode={mode} canStartRun={may('production.run.post')} />
       )}
       <ConfirmDialog
         open={ask === 'release'}
@@ -770,7 +801,7 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
         title="Close this SPK"
-        description="The day's plan is finished. A closed SPK cannot be revised."
+        description="The day's plan is finished. A closed SPK cannot be revised; its remaining quantity can be carried over to a later day."
         confirmLabel="Close SPK"
         onConfirm={async () => {
           await act('close');
@@ -856,18 +887,38 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
     header: 'Work order',
     lead: true,
     cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
-    sub: (l) => `${l.itemCode} · ${l.itemName}`,
+    sub: (l) => `${l.itemCode} · ${l.itemName}${l.carriedFromSpk ? ` · carried over from ${l.carriedFromSpk}` : ''}`,
   },
   { id: 'processName', header: 'Process', cell: (l) => l.processName, sub: (l) => `Op ${l.opSeq} · ${l.opCount} operations in the routing` },
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => l.machineName },
   { id: 'shiftCode', header: 'Shift', cell: (l) => l.shiftCode ?? '—' },
   { id: 'plannedQty', header: 'Planned', numeric: true, critical: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
+  {
+    id: 'doneQty',
+    header: 'Made',
+    numeric: true,
+    critical: true,
+    cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} />,
+    // NG = rework + reject; scrap is weighed, so it never counts as pieces
+    sub: (l) =>
+      l.progress.runs
+        ? `Good ${formatNumber(l.progress.goodQty, l.uomCode)} · NG ${formatNumber(Number(l.progress.ngReworkQty) + Number(l.progress.ngRejectQty), l.uomCode)}${
+            Number(l.progress.scrapKg) ? ` · scrap ${formatNumber(l.progress.scrapKg, 'KG')} kg` : ''
+          }`
+        : 'No run yet',
+  },
+  {
+    id: 'remainingQty',
+    header: 'Remaining',
+    numeric: true,
+    critical: true,
+    cell: (l) => (Number(l.progress.remainingQty) > 0 ? <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> : <Badge tone="success">Done</Badge>),
+  },
   { id: 'sph', header: 'SPH', numeric: true, cell: (l) => l.sph ?? 'Not calculable' },
   {
     id: 'hours',
     header: 'Hours',
     numeric: true,
-    critical: true,
     cell: (l) => (l.hours ? `${l.hours} h` : 'Not calculable'),
     sub: (l) => `Setup ${l.setupMinutes} min · QC ${l.qcSampleMinutes} min`,
   },
@@ -875,16 +926,61 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
   { id: 'note', header: 'Note', cell: (l) => l.note ?? '—', minWidth: 160 },
 ];
 
-function LinesTable({ spk }: { spk: SpkDetail }) {
+/**
+ * The SPK's lines with plan vs actual. On a released SPK, production starts a run from a line (or goes back to the run
+ * already open on it): the run takes the line's work order, line and machine, and its postings count on the line.
+ */
+function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; canStartRun: boolean }) {
+  const router = useRouter();
+  const [starting, setStarting] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const startRun = async (line: SpkLine) => {
+    setStarting(line.id);
+    setProblem(null);
+    try {
+      const res = (await call(() => api.POST('/production/runs', { body: { spkLineId: line.id } }))) as unknown as { data: { id: string } };
+      router.push(`/production/runs?run=${res.data.id}`);
+    } catch (error) {
+      setProblem(failureMessage(error));
+      setStarting(null);
+    }
+  };
+  const runColumn: EoraColumn<SpkLine> = {
+    id: 'run',
+    header: 'Run',
+    minWidth: 150,
+    cell: (l) =>
+      l.progress.openRunId ? (
+        <Button size="sm" onClick={() => router.push(`/production/runs?run=${l.progress.openRunId}`)}>
+          Open {l.progress.openRunCode}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={starting !== null}
+          aria-label={`Start run for ${l.workOrderCode} on ${l.machineCode}`}
+          onClick={() => void startRun(l)}
+        >
+          {starting === l.id ? 'Starting…' : 'Start run'}
+        </Button>
+      ),
+  };
+  const columns = mode === 'production' && spk.status === 'RELEASED' && canStartRun ? [LINE_COLUMNS[0]!, runColumn, ...LINE_COLUMNS.slice(1)] : LINE_COLUMNS;
   return (
     <Card>
       <CardHeader>
         <CardTitle>Lines ({spk.lines.length})</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
+        {problem ? (
+          <InlineAlert tone="danger" title="Run not started">
+            {problem}
+          </InlineAlert>
+        ) : null}
         <DataTable
           label={`Lines of ${spk.code ?? 'the draft SPK'}`}
-          columns={LINE_COLUMNS}
+          columns={columns}
           rows={spk.lines}
           getRowId={(l) => l.id}
           rowLabel={(l) => `${l.workOrderCode} ${l.processName} ${l.machineCode}`}
@@ -914,6 +1010,8 @@ function LinesEditor({
 }) {
   const blank = (): Draft => ({
     key: crypto.randomUUID(),
+    started: false,
+    doneQty: '0',
     operation: '',
     machineId: '',
     shiftId: '',
@@ -927,6 +1025,9 @@ function LinesEditor({
     spk.lines.length
       ? spk.lines.map((l) => ({
           key: l.id,
+          lineKey: l.lineKey,
+          started: l.progress.started,
+          doneQty: l.progress.doneQty,
           operation: opKey(l.workOrderId, l.routingOperationId),
           machineId: l.machineId,
           shiftId: l.shiftId ?? '',
@@ -969,6 +1070,7 @@ function LinesEditor({
               .map((r) => {
                 const [workOrderId, routingOperationId] = r.operation.split('|') as [string, string];
                 return {
+                  lineKey: r.lineKey ?? null,
                   workOrderId,
                   routingOperationId,
                   machineId: r.machineId,
@@ -1016,6 +1118,7 @@ function LinesEditor({
                         {(c) => (
                           <Select
                             {...c}
+                            disabled={r.started}
                             value={r.operation}
                             onValueChange={(v) => {
                               const o = operations.find((x) => opKey(x.workOrderId, x.operationId) === v);
@@ -1029,7 +1132,14 @@ function LinesEditor({
                     </div>
                     <Field label="Machine" required>
                       {(c) => (
-                        <Select {...c} value={r.machineId} onValueChange={(v) => set(i, { machineId: v })} options={machineOptions} placeholder="Choose" />
+                        <Select
+                          {...c}
+                          disabled={r.started}
+                          value={r.machineId}
+                          onValueChange={(v) => set(i, { machineId: v })}
+                          options={machineOptions}
+                          placeholder="Choose"
+                        />
                       )}
                     </Field>
                     <Field label="Shift">
@@ -1060,11 +1170,22 @@ function LinesEditor({
                       <Field label="Note">{(c) => <Input {...c} value={r.note} maxLength={300} onChange={(e) => set(i, { note: e.target.value })} />}</Field>
                     </div>
                     <div className="flex items-end">
-                      <IconButton aria-label={`Remove line ${i + 1}`} onClick={() => edit((all) => all.filter((_, j) => j !== i))}>
+                      <IconButton
+                        aria-label={`Remove line ${i + 1}`}
+                        disabled={r.started}
+                        title={r.started ? 'Production started this line: it stays on the SPK' : undefined}
+                        onClick={() => edit((all) => all.filter((_, j) => j !== i))}
+                      >
                         <Trash2 aria-hidden="true" />
                       </IconButton>
                     </div>
                   </fieldset>
+                  {r.started ? (
+                    <p className="m-0 mt-2 text-xs text-ink-2">
+                      Production started this line and made {formatNumber(r.doneQty, op?.uomCode ?? 'PCS')} {op?.uomCode ?? 'PCS'}: its work order, operation
+                      and machine stay, and it plans at least that many.
+                    </p>
+                  ) : null}
                   {op ? (
                     <p className="m-0 mt-2 text-xs text-ink-2">
                       {op.itemName} · WO {op.qty} {op.uomCode} due {formatDay(op.dueDate)} · {op.sph ? `${op.sph} pcs/h` : 'no SPH: hours not calculable'}
@@ -1092,5 +1213,131 @@ function LinesEditor({
         <p className="m-0 text-xs text-ink-2">Save to see the hours and the machine load. Hours = planned qty ÷ SPH + setup + QC sample.</p>
       </CardContent>
     </Card>
+  );
+}
+
+/** The ISO day after `day` (calendar arithmetic in UTC, no time zone shift). */
+const nextDay = (day: string) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
+  {
+    id: 'workOrderCode',
+    header: 'Work order',
+    lead: true,
+    cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
+    sub: (l) => `${l.itemCode} · ${l.itemName}`,
+  },
+  { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => `Op ${l.opSeq} · ${l.processName}` },
+  { id: 'plannedQty', header: 'Planned', numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
+  { id: 'doneQty', header: 'Made', numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },
+  { id: 'remainingQty', header: 'Carried over', numeric: true, critical: true, cell: (l) => <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> },
+];
+
+/**
+ * Carry over (D-140 form page, doc 38 §3 step 6): the remaining quantity of a closed SPK's lines onto the same line's
+ * draft SPK of a later day. The planner reviews and releases that draft; nothing moves to production by itself.
+ */
+function CarryOverSpk({ id }: { id: string }) {
+  const { me, today, permissions } = usePlanContext();
+  const router = useRouter();
+  const detail = useQuery({
+    queryKey: ['spk', id],
+    queryFn: async ({ signal }) =>
+      (await call(() => api.GET('/production/spk/{spk}', { params: { path: { spk: id } }, signal }))) as unknown as { data: SpkDetail },
+    retry: false,
+  });
+  const s = detail.data?.data;
+  const earliest = s ? (nextDay(s.productionDate) > today ? nextDay(s.productionDate) : today) : today;
+  const [date, setDate] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const back = { label: 'Back to the SPK', href: `${BASE.plan}?spk=${id}` };
+
+  if (me.isPending || detail.isPending) return <LoadingState title="Loading SPK" />;
+  if (!permissions.includes('production.spk.create')) {
+    return (
+      <div className="p-6 max-md:p-4">
+        <PermissionDeniedState title="Carrying over an SPK is not available for your roles" description="Ask a tenant administrator for the planner role." />
+      </div>
+    );
+  }
+  if (detail.isError || !s) {
+    return (
+      <div className="p-6 max-md:p-4">
+        <ErrorState title="SPK not found" description={failureMessage(detail.error)} />
+      </div>
+    );
+  }
+  const left = s.lines.filter((l) => Number(l.progress.remainingQty) > 0);
+  const day = date ?? earliest;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    try {
+      const res = (await call(() =>
+        api.POST('/production/spk/{spk}/actions/carry-over', {
+          params: { path: { spk: id } },
+          headers: { 'If-Match': `"${s.version}"` },
+          body: { productionDate: day },
+        }),
+      )) as unknown as { data: SpkRow };
+      router.replace(`${BASE.plan}?spk=${res.data.id}&carried=${encodeURIComponent(s.code ?? '')}`);
+    } catch (error) {
+      setProblem(failureMessage(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <FormPage
+      title={`Carry over ${s.code ?? 'SPK'}`}
+      description={`What ${s.workCenterCode} did not make on ${formatDay(s.productionDate)} goes to a draft SPK of a later day. You review and release it there.`}
+      back={back}
+    >
+      <form onSubmit={submit} aria-label="Carry over remaining" className="flex flex-col gap-4">
+        {s.status !== 'CLOSED' ? (
+          <InlineAlert tone="info" title="Close the SPK first">
+            Only a closed SPK carries over: what is left is known once the day&apos;s plan is closed.
+          </InlineAlert>
+        ) : null}
+        {problem ? (
+          <InlineAlert tone="danger" title="Nothing carried over">
+            {problem}
+          </InlineAlert>
+        ) : null}
+        <FormGrid>
+          <Field label="Production date" required hint="The draft SPK of this line on that day gets the lines; one is created when the day has none.">
+            {(c) => <DatePicker {...c} value={day as IsoDate} min={earliest as IsoDate} label="Production date" onChange={(v) => v && setDate(v)} />}
+          </Field>
+        </FormGrid>
+        <DataTable
+          label="Lines to carry over"
+          columns={CARRY_COLUMNS}
+          rows={left}
+          getRowId={(l) => l.id}
+          rowLabel={(l) => `${l.workOrderCode} ${l.machineCode}`}
+          status="ready"
+          sort={[]}
+          onSortChange={() => undefined}
+          density="comfortable"
+          empty={<EmptyState title="Nothing left" description="Every line of this SPK made its planned quantity." />}
+        />
+        <p className="m-0 text-xs text-ink-2">
+          Remaining = planned − (good + NG) posted on the line. A line whose work order no longer runs, or that was carried over before, stays behind.
+        </p>
+        <FormActions>
+          <Button type="button" onClick={() => router.push(back.href)}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={busy || !left.length || s.status !== 'CLOSED'}>
+            {busy ? 'Carrying over…' : 'Carry over'}
+          </Button>
+        </FormActions>
+      </form>
+    </FormPage>
   );
 }

@@ -75,20 +75,42 @@ final class ProductionController
         private readonly VarianceCalculator $variance,
     ) {}
 
-    /** Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing. */
+    /**
+     * Open a run `RUN-<plant>-<year>-NNNN` for a released work order at a work center of its routing — or from a line of
+     * a released SPK (doc 38 §3 step 4, slice 3): its work order, the SPK's line and the line's machine, and the run
+     * remembers the line so its postings count as the line's actuals.
+     */
     public function open(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'workOrderId' => ['required', 'uuid'],
-            'workCenterId' => ['required', 'uuid'],
+            // started from an SPK line, the run takes the line's work order, line and machine: none of them is named with it
+            'spkLineId' => ['nullable', 'uuid', 'prohibits:workOrderId,workCenterId,machineId'],
+            'workOrderId' => ['required_without:spkLineId', 'uuid'],
+            'workCenterId' => ['required_without:spkLineId', 'uuid'],
             'machineId' => ['nullable', 'uuid'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
         $db = $this->db();
+        $spkLine = null;
+        if (isset($data['spkLineId'])) {
+            // held until the run commits: a revision of the SPK is never released past a run being started from it
+            $spkLine = $db->selectOne(
+                'select l.id, l.work_order_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
+                  where l.id = ? for share of h',
+                [strtolower($data['spkLineId'])],
+            ) ?? throw ValidationException::withMessages(['spkLineId' => 'Unknown SPK line.']);
+            $data['workOrderId'] = (string) $spkLine->work_order_id;
+            $data['workCenterId'] = (string) $spkLine->work_center_id;
+            $data['machineId'] = (string) $spkLine->machine_id;
+        }
         $wo = $db->selectOne('select w.id, w.plant_id, w.wo_no, w.status, w.version, w.routing_version_id, p.code as plant_code, p.company_id
                                 from work_orders w join plants p on p.id = w.plant_id where w.id = ? for update of w', [strtolower($data['workOrderId'])])
             ?? throw ValidationException::withMessages(['workOrderId' => 'Unknown work order.']);
         $this->authorizer->authorize($db, self::RUN, Scope::plant((string) $wo->plant_id, (string) $wo->company_id));
+        if ($spkLine !== null && $spkLine->status !== 'RELEASED') {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'SPK not released',
+                'A run starts from a line of the released SPK; '.($spkLine->spk_no ?? 'this SPK').' is '.strtolower((string) $spkLine->status).'. Open the SPK in force for the day.');
+        }
         if (! in_array($wo->status, ['RELEASED', 'IN_PROGRESS'], true)) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not released', "A run is opened for a released work order; {$wo->wo_no} is ".strtolower((string) $wo->status).'.');
         }
@@ -107,9 +129,9 @@ final class ProductionController
             [$wo->plant_id, $year],
         )->last_no;
         $id = (string) $db->selectOne(
-            'insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, note)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?) returning id',
-            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, self::optionalText($data['note'] ?? null)],
+            'insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, note, spk_line_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, ?) returning id',
+            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine?->id],
         )->id;
         $this->audit->record($db, 'production_run.opened', 'production_run', $id, null, $this->state($db, 'production_runs', $id), [], (string) $wo->plant_id);
         // D-111: the first run puts the work order into production

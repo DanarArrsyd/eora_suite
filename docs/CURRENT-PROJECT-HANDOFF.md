@@ -1,5 +1,7 @@
 # Current project handoff — 2026-11-19 (updated after D-136 slice)
 
+> **Update 2026-12-07 (Claude Code):** M5 merged to `main` (`6c8709b`, D-147); exit items 1–7 green, item 8 waits for the owner's UAT (`docs/uat/M5-UAT.md`), then D-148 "M5 closed". Branch `feat/spk-execution-link`: SPK slice 3 (doc 38 §13 — Start run from an SPK line, plan vs actual, carry-over), migration `2026_12_07_006100_add_spk_execution_link` (not applied to the operational database). Next: PR + CI + Codex, owner UAT of the slice; SPK auto-close (S-6) and slice 4 (O-010) open; M6 needs its own scope approval.
+
 Read this before resuming implementation. This is a dated handoff, not a replacement for the decision register, scope approvals or live Git/runtime checks.
 
 ## Current state and authorization
