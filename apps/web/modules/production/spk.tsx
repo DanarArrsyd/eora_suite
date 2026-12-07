@@ -1257,6 +1257,8 @@ const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
  * Carry over (D-140 form page, doc 38 §3 step 6): the remaining quantity of a closed SPK's lines onto the same line's
  * draft SPK of a later day. The planner reviews and releases that draft; nothing moves to production by itself.
  */
+type CarrySkipped = { lineNo: number; workOrderCode: string; remainingQty: string; reason: string };
+
 function CarryOverSpk({ id }: { id: string }) {
   const { me, today, permissions } = usePlanContext();
   const router = useRouter();
@@ -1271,6 +1273,8 @@ function CarryOverSpk({ id }: { id: string }) {
   const [date, setDate] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // lines the server could not carry: shown before leaving, so the planner never releases the draft unaware (Codex on #114)
+  const [done, setDone] = React.useState<{ targetId: string; carried: number; day: string; skipped: CarrySkipped[] } | null>(null);
   const back = { label: 'Back to the SPK', href: `${BASE.plan}?spk=${id}` };
 
   if (me.isPending || detail.isPending) return <LoadingState title="Loading SPK" />;
@@ -1301,13 +1305,49 @@ function CarryOverSpk({ id }: { id: string }) {
           headers: { 'If-Match': `"${s.version}"` },
           body: { productionDate: day },
         }),
-      )) as unknown as { data: SpkRow };
-      router.replace(`${BASE.plan}?spk=${res.data.id}&carried=${encodeURIComponent(s.code ?? '')}`);
+      )) as unknown as { data: SpkRow; meta?: { carried: number; skipped: CarrySkipped[] } };
+      const target = `${BASE.plan}?spk=${res.data.id}&carried=${encodeURIComponent(s.code ?? '')}`;
+      if (res.meta?.skipped.length) {
+        setDone({ targetId: target, carried: res.meta.carried, day, skipped: res.meta.skipped });
+        setBusy(false);
+        return;
+      }
+      router.replace(target);
     } catch (error) {
       setProblem(failureMessage(error));
       setBusy(false);
     }
   };
+  if (done) {
+    return (
+      <FormPage
+        title={`Carry over ${s.code ?? 'SPK'}`}
+        description="Part of the remaining was carried over. Check what stayed behind before you release the draft."
+        back={back}
+      >
+        <div className="flex flex-col gap-4">
+          <InlineAlert tone="success" title={`${done.carried} line${done.carried === 1 ? '' : 's'} carried over to the draft SPK of ${formatDay(done.day)}`} />
+          <InlineAlert tone="warning" title={`${done.skipped.length} line${done.skipped.length === 1 ? ' was' : 's were'} not carried over`}>
+            <ul className="m-0 mt-1 flex list-disc flex-col gap-1 pl-5" aria-label="Lines not carried over">
+              {done.skipped.map((k) => (
+                <li key={k.lineNo}>
+                  Line {k.lineNo} · {k.workOrderCode} · {formatNumber(k.remainingQty, 'PCS')} left: {k.reason}
+                </li>
+              ))}
+            </ul>
+          </InlineAlert>
+          <FormActions>
+            <Button type="button" onClick={() => router.push(back.href)}>
+              Back to the SPK
+            </Button>
+            <Button type="button" variant="primary" onClick={() => router.replace(done.targetId)}>
+              Open the draft SPK
+            </Button>
+          </FormActions>
+        </div>
+      </FormPage>
+    );
+  }
   return (
     <FormPage
       title={`Carry over ${s.code ?? 'SPK'}`}

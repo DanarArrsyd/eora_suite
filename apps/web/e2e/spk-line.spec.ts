@@ -349,6 +349,27 @@ test('spk line: the planner carries what a closed SPK did not make to a draft SP
   expect(carried[0]!.body).toMatchObject({ productionDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
   // the carried line names where it came from on the draft the planner reviews
   await expect(page.getByText(/carried over from SPK-STP-191126-0001/).first()).toBeVisible();
+  // a line the server could not carry is shown before leaving the page (Codex on #114)
+  await page.goto(`/ppic/spk-line?carry=${SPK.id}`);
+  await page.route(`**/api/v1/production/spk/${SPK.id}/actions/carry-over`, (route) =>
+    route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: target,
+        meta: {
+          carriedFrom: closed.code,
+          carried: 1,
+          skipped: [{ lineNo: 3, workOrderCode: 'WO-P1-2026-0009', remainingQty: '40', reason: 'work order is closed' }],
+        },
+      }),
+    }),
+  );
+  await page.getByRole('button', { name: 'Carry over', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Lines not carried over' })).toContainText('Line 3 · WO-P1-2026-0009 · 40 left: work order is closed');
+  await axe(page);
+  await page.getByRole('button', { name: 'Open the draft SPK' }).click();
+  await expect(page.getByText('Remaining carried over from SPK-STP-191126-0001. Review the lines and release the SPK.')).toBeVisible();
 });
 
 test('spk line: the planner generates the day from Daily Recovery and sees what it planned, proposed and could not plan', async ({ page }) => {
