@@ -531,8 +531,21 @@ final class SpkController
     /** Before release: no line plans less than was posted on it, and a revision keeps every line production started (doc 38 §3). */
     private function checkProgress(EoraPostgresConnection $db, stdClass $h): void
     {
-        $lines = $db->select('select line_no, line_key, trim_scale(planned_qty)::text as planned_qty from spk_lines where spk_id = ? order by line_no', [$h->id]);
+        $lines = $db->select('select line_no, line_key, trim_scale(planned_qty)::text as planned_qty, work_order_id, routing_operation_id, machine_id, setup_minutes, qc_sample_minutes
+                                from spk_lines where spk_id = ? order by line_no', [$h->id]);
         $progress = SpkProgress::of($db, SpkProgress::keys($lines));
+        // a run may have started on the released SPK after this draft was saved: each line still runs what it started
+        $changed = array_values(array_filter($lines, static function (stdClass $l) use ($progress): bool {
+            $s = $progress[(string) $l->line_key]->started;
+
+            return $s !== null && ([$s['workOrderId'], $s['routingOperationId'], $s['machineId']] !== [(string) $l->work_order_id, (string) $l->routing_operation_id, (string) $l->machine_id]
+                || bccomp(SpkHours::num($s['setupMinutes']), SpkHours::num((string) $l->setup_minutes), 2) !== 0
+                || bccomp(SpkHours::num($s['qcSampleMinutes']), SpkHours::num((string) $l->qc_sample_minutes), 2) !== 0);
+        }));
+        if ($changed !== []) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Started line changed',
+                'Production started line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $changed)).' since this draft was saved. Keep its work order, operation, machine, setup and QC sample minutes, save and release again.');
+        }
         $short = array_values(array_filter($lines, static fn (stdClass $l) => bccomp(SpkHours::num($l->planned_qty), SpkHours::num($progress[(string) $l->line_key]->done()), 6) < 0));
         if ($short !== []) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Planned below posted',

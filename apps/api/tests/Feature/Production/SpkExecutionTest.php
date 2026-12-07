@@ -171,4 +171,35 @@ it('carries the remaining of a closed SPK to a later day once, never while its r
         'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, carried_from_key)
          values ((select c.tenant from ctx_api.context() c), ?, 9, ?, ?, ?, 1, ?)', [$next['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $next['lines'][0]['lineKey']])))
         ->toThrow(QueryException::class, 'carries over from a closed SPK');
+    // the database carries a source line once: a second draft line taking the same remaining is refused (Codex on #114)
+    $later = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
+        'productionDate' => (new DateTimeImmutable($f['today']))->modify('+2 day')->format('Y-m-d')])->assertCreated()->json('data');
+    expect(fn () => asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->insert(
+        'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, setup_minutes, carried_from_key)
+         values ((select c.tenant from ctx_api.context() c), ?, 1, ?, ?, ?, 52, (select std_setup_minutes from routing_operations where id = ?), ?)',
+        [$later['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $f['op10'], $f['spk']['lines'][0]['lineKey']])))
+        ->toThrow(QueryException::class, 'carried over once');
+})->group('integration', 'production');
+
+it('refuses to release a revision whose line was changed before production started it on the released SPK (Codex on #114)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = spkExecFixture($this, $t);
+    // the planner drafts a revision with other setup minutes while nothing has run yet: allowed then
+    $rev = spa($this)->postJson("/api/v1/production/spk/{$f['spk']['id']}/actions/revise", ['reason' => 'New die setup'], ['If-Match' => '"'.$f['spk']['version'].'"'])
+        ->assertCreated()->json('data');
+    $rev = spa($this)->putJson("/api/v1/production/spk/{$rev['id']}", ['lines' => [['lineKey' => $rev['lines'][0]['lineKey'], 'setupMinutes' => 45] + $f['line']]],
+        ['If-Match' => '"'.$rev['version'].'"'])->assertOk()->json('data');
+    // production starts the line on the SPK still in force
+    signIn($this, $f['prl'], $t);
+    spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $f['spk']['lines'][0]['id']])->assertCreated();
+
+    signIn($this, $f['ppc'], $t);
+    spa($this)->postJson("/api/v1/production/spk/{$rev['id']}/actions/release", [], ['If-Match' => '"'.$rev['version'].'"'])
+        ->assertStatus(409)->assertJsonPath('title', 'Started line changed');
+    expect(fn () => asApp($t, $f['ppc']['id'], function (EoraPostgresConnection $db) use ($f, $rev) {
+        $db->update("update spk_headers set status = 'SUPERSEDED' where id = ?", [$f['spk']['id']]);
+        $db->update("update spk_headers set status = 'RELEASED', spk_no = ?, released_by = (select c.actor from ctx_api.context() c), released_at = now() where id = ?",
+            [$f['spk']['code'], $rev['id']]);
+    }))->toThrow(QueryException::class, 'keeps its work order, operation, machine, setup and QC sample minutes');
 })->group('integration', 'production');

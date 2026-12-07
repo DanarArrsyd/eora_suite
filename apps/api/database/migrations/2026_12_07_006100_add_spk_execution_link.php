@@ -73,6 +73,15 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION eora_guard_spk_line_progress() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             DECLARE h record; ran record; src record;
             BEGIN
+              -- one carry-over per source line: serialised per source, so two drafts never both take the same remaining
+              IF NEW.carried_from_key IS NOT NULL THEN
+                PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('spk-carry:' || NEW.carried_from_key::text, 0));
+                IF EXISTS (SELECT 1 FROM public.spk_lines z JOIN public.spk_headers zh ON zh.tenant_id = z.tenant_id AND zh.id = z.spk_id
+                            WHERE z.tenant_id = NEW.tenant_id AND z.carried_from_key = NEW.carried_from_key
+                              AND z.line_key <> NEW.line_key AND zh.status <> 'CANCELLED') THEN
+                  RAISE EXCEPTION 'an SPK line is carried over once' USING ERRCODE = '23514';
+                END IF;
+              END IF;
               SELECT x.previous_id, x.plant_id, x.work_center_id, x.production_date INTO h
                 FROM public.spk_headers x WHERE x.tenant_id = NEW.tenant_id AND x.id = NEW.spk_id;
               IF EXISTS (SELECT 1 FROM public.spk_lines x WHERE x.tenant_id = NEW.tenant_id AND x.line_key = NEW.line_key AND x.spk_id <> NEW.spk_id)
@@ -116,6 +125,14 @@ return new class extends Migration
                                    WHERE x.tenant_id = p.tenant_id AND x.line_key = p.line_key AND r.status <> 'CANCELLED')
                       AND NOT EXISTS (SELECT 1 FROM public.spk_lines y WHERE y.tenant_id = NEW.tenant_id AND y.spk_id = NEW.id AND y.line_key = p.line_key)) THEN
                 RAISE EXCEPTION 'a revision keeps every SPK line production started' USING ERRCODE = '23514';
+              END IF;
+              -- a run may have started on the released SPK after this revision was saved: the line still runs what it started
+              IF EXISTS (SELECT 1 FROM public.spk_lines y WHERE y.tenant_id = NEW.tenant_id AND y.spk_id = NEW.id
+                           AND EXISTS (SELECT 1 FROM public.spk_lines x JOIN public.production_runs r ON r.tenant_id = x.tenant_id AND r.spk_line_id = x.id
+                                        WHERE x.tenant_id = y.tenant_id AND x.line_key = y.line_key AND r.status <> 'CANCELLED'
+                                          AND (x.work_order_id, x.routing_operation_id, x.machine_id, x.setup_minutes, x.qc_sample_minutes)
+                                              IS DISTINCT FROM (y.work_order_id, y.routing_operation_id, y.machine_id, y.setup_minutes, y.qc_sample_minutes))) THEN
+                RAISE EXCEPTION 'an SPK line with a production run keeps its work order, operation, machine, setup and QC sample minutes' USING ERRCODE = '23514';
               END IF;
               IF EXISTS (SELECT 1 FROM public.spk_lines y WHERE y.tenant_id = NEW.tenant_id AND y.spk_id = NEW.id
                            AND y.planned_qty < public.eora_spk_line_done(y.tenant_id, y.line_key)) THEN
