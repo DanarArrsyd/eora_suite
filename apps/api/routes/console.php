@@ -13,3 +13,6 @@ Schedule::command('eora:exports:expire')->hourly()->withoutOverlapping();
 
 // BR-INV-11: the balance projection is checked against the ledger every night (run by the `scheduler` service)
 Schedule::command('eora:inventory:verify-balances')->dailyAt('02:30')->withoutOverlapping();
+
+// doc 38 S-6: a released SPK the planner did not close is closed by the system 24 hours after its production day
+Schedule::command('eora:spk:auto-close')->hourly()->withoutOverlapping();

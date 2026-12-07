@@ -39,6 +39,7 @@ final class SpkQuery extends QueryDefinition
                  join plants p on p.tenant_id = h.tenant_id and p.id = h.plant_id
                  join work_centers wc on wc.tenant_id = h.tenant_id and wc.id = h.work_center_id
                  left join users ur on ur.id = h.released_by
+                 left join users uc on uc.id = h.closed_by
                  left join lateral (select count(*) as n from spk_lines l where l.tenant_id = h.tenant_id and l.spk_id = h.id) l on true';
     }
 
@@ -84,6 +85,10 @@ final class SpkQuery extends QueryDefinition
             new Field('lineCount', 'l.n', Field::INTEGER),
             new Field('releasedAt', 'h.released_at', Field::INSTANT, sortable: true),
             new Field('releasedByName', 'ur.display_name'),
+            new Field('closedAt', 'h.closed_at', Field::INSTANT),
+            // S-6: the system actor closes an SPK left open 24 h after its day
+            new Field('closedAutomatically', "coalesce(h.closed_by = '00000000-0000-0000-0000-000000000000'::uuid, false)", Field::BOOLEAN),
+            new Field('closedByName', 'uc.display_name'),
             new Field('createdAt', 'h.created_at', Field::INSTANT, sortable: true),
             new Field('version', 'h.version', Field::INTEGER),
         ];

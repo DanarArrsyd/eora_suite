@@ -80,6 +80,10 @@ type SpkRow = {
   lineCount: number;
   releasedAt: string | null;
   releasedByName: string | null;
+  closedAt?: string | null;
+  closedByName?: string | null;
+  /** S-6: closed by the system 24 h after the production day, not by a planner. */
+  closedAutomatically?: boolean;
 };
 type SpkLine = {
   id: string;
@@ -742,6 +746,12 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         {s.reference ? <Fact label="Factory reference" value={s.reference} /> : null}
         {s.releasedAt ? <Fact label="Released" value={`${formatMoment(s.releasedAt)}${s.releasedByName ? ` by ${s.releasedByName}` : ''}`} /> : null}
         {s.revisionReason ? <Fact label="Why revised" value={s.revisionReason} /> : null}
+        {s.closedAt ? (
+          <Fact
+            label="Closed"
+            value={`${formatMoment(s.closedAt)}${s.closedAutomatically ? ' automatically, 24 h after the production day' : s.closedByName ? ` by ${s.closedByName}` : ''}`}
+          />
+        ) : null}
       </dl>
       <MachineLoadPanel load={s.machineLoad} />
       {editable ? (

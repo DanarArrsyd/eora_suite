@@ -1,6 +1,6 @@
 # 38 — SPK per Line (daily production dispatch) — scope for approval
 
-**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); slice 4 waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
+**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
 
 **Basis:** D-109 (WO release), D-130 (Standard Good Output = good pcs per running hour), D-134 (Daily Recovery), D-135 (material owner), D-136 (UI English, guides Indonesian), D-049 (numbering), ADR-0014 (idempotency), doc 16 (state machines), doc 18 (RBAC), doc 22 (frontend gates).
 
@@ -183,6 +183,16 @@ A full optimising scheduler (APS: sequence by die family, minimum-cost search) b
 | X-4 | Carry over adds to that day's draft SPK, or creates one; a day with only a released SPK is refused — revise it first. | A released plan changes only through a revision (S-4). |
 | X-5 | A started line's work order, operation, machine, setup and QC sample minutes are fixed; its quantity, priority, shift and note may change. | §3 States. |
 
-**Not in this slice.** Automatic close 24 h after the SPK's date (S-6) — needs a system actor for the close guard, its own small slice; actual run hours (runs have open/close times, not machine time); print/PDF and Excel export (slice 4, O-010).
+**Not in this slice.** Automatic close 24 h after the SPK's date (S-6) — done as its own slice, §14; actual run hours (runs have open/close times, not machine time); print/PDF and Excel export (slice 4, O-010).
 
 **Tests.** `SpkExecutionTest` (start run, plan vs actual, revisions and SQL guards, carry-over), `SpkTest`, `SpkGenerateTest`; e2e `spk-line.spec.ts` (Start run, Open run, made / remaining, carry-over page, axe). UAT: `docs/uat/M5-UAT.md` → *SPK per Line — execution link*.
+
+## 14. Automatic close (S-6) — implemented 2026-12-07
+
+Owner 2026-12-07: an SPK left released is closed **by the system** (not a reminder).
+
+- `eora:spk:auto-close` runs hourly (scheduler). In every tenant it closes each RELEASED SPK whose plant's current production date (business calendar, day start and shifts included) is two or more days after the SPK's date — its day is over by at least 24 h.
+- The system actor (`TenantContext::SYSTEM_ACTOR`, set only by the server's signed context) is recorded as `closed_by`; the close is audited as `spk.auto_closed`. The SPK page shows *Closed … automatically, 24 h after the production day*; `production.spk` returns `closedAt`, `closedByName`, `closedAutomatically`.
+- Database guard (migration `2026_12_08_006200`, patching `eora_guard_spk_header` in place): without `production.spk.close` only the system actor may close, only a RELEASED SPK, only when its production date is at least two days before the plant's current production date (`eora_plant_production_date`: business calendar in force, its time zone and production-day start, as `BusinessCalendar` resolves it), so never today's or yesterday's plan; the job applies the same bound. A plant without a business calendar is never auto-closed.
+- An auto-closed SPK carries over as any closed one. A draft revision of it stays a draft and can no longer be released; the planner cancels it.
+- Tests: `SpkAutoCloseTest`. UAT: `docs/uat/M5-UAT.md` → *SPK per Line — execution link* step 5.
