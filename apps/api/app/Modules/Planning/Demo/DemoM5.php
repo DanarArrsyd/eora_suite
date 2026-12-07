@@ -137,6 +137,11 @@ final class DemoM5
         if ($made !== null) {
             $week = $made;
             $due = (new DateTimeImmutable($week))->modify('+2 days')->format('Y-m-d');
+            // the order of that week can no longer be entered once its day has passed (Codex on #112)
+            $confirmed = $this->byNote($tenant, "select id from sales_order_headers where note = ? and status <> 'DRAFT' limit 1", self::NOTE) !== null;
+            if (! $confirmed && $due < $day(0)) {
+                throw new RuntimeException("The demo scenario was started for the week of {$week} and its order date has passed. Use a fresh demo tenant.");
+            }
         }
         $forecast ??= (object) ($this->call($tenant, $u['dlv'], ForecastController::class, 'store',
             ['plantId' => $m['plant'], 'customerId' => $m['customer'], 'note' => self::NOTE]) + ['status' => 'DRAFT']);
