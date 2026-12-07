@@ -19,7 +19,7 @@ beforeEach(function () {
     AccessFixtures::roles($this->t);
 });
 
-it('names what is missing when there is no conversion profile, no net weight and no scrap confirmation (doc 14 #5; #21 as amended by D-147: UMV not FINAL)', function () {
+it('names what is missing when there is no conversion profile, no net weight and no scrap confirmation (doc 14 #5; #21 posting side)', function () {
     $f = prFixture($this, $this->t);
     $run = prOpen($this, $f)->assertCreated()->json('data');
     prPost($this, $f, $run['id'], ['scrap' => []])->assertCreated();
@@ -28,6 +28,29 @@ it('names what is missing when there is no conversion profile, no net weight and
         ->toBe([null, 'NOT_CALCULABLE', 'NOT_CALCULABLE', 'NOT_CALCULABLE', false]);
     expect($row['varianceMissing'])->toContain('validated conversion profile of')->toContain('COIL-9')
         ->toContain('net weight of')->toContain('weighed scrap or "No scrap"');
+})->group('integration', 'production', 'recon');
+
+it('closes the run and the work order without weighed scrap; UMV is never FINAL and names the scrap (doc 14 #21 as amended by D-147)', function () {
+    $f = prFixture($this, $this->t);
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    // all material used, scrap neither weighed nor confirmed as none
+    prPost($this, $f, $run['id'], ['goodQty' => '150', 'ngReworkQty' => '5', 'ngRejectQty' => '3', 'scrap' => [], 'consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
+    ]])->assertCreated();
+    // paperwork never stops the line: the run closes
+    $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk()
+        ->assertJsonPath('data.status', 'CLOSED');
+    // and so does the work order; its GYV is FINAL, its UMV is not and names the missing scrap
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk()->assertJsonPath('data.status', 'CLOSED');
+    $row = spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data.0');
+    expect($row['gyvStatus'])->toBe('FINAL')->and($row['umvStatus'])->not->toBe('FINAL')
+        ->and($row['umvBreach'])->toBeNull()->and($row['missing'])->toContain('weighed scrap or "No scrap"');
 })->group('integration', 'production', 'recon');
 
 it('stores T, GYV, PvS and UMV of a posting from the ledger and the engineering data in force', function () {
