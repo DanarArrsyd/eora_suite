@@ -12,7 +12,7 @@ Demand aggregation, daily/weekly horizon, FG availability, scheduled production 
 | Forecast | forecast versions | BR-DEM-08 — consumed within the bucket by customer + part + plant; uncertain matches stay unconsumed with an exception (D-040) |
 | FG availability | inventory ledger projection | **Firm Available Supply** (D-043 class A): FG_WAREHOUSE / UNRESTRICTED, not blocked |
 | Projected supply | QC released not received, released WOs, confirmed supply | D-043 class B, each dated with confidence class |
-| Pending QC | inventory ledger projection | D-043 class C: monitoring only, **never netted** |
+| Pending QC | inventory ledger projection | D-043 class C: never offered for delivery; **in a new MPS calculation provisional supply dated today, shown on its own** (D-134, D-147; was "never netted") |
 | Material availability | material balances in material UOM | BR-PLN-06 (PROPOSED); estimated pcs is never stock |
 
 ## 3. Buckets and calendar (D-041, BR-DEM-13)
@@ -63,12 +63,12 @@ Weekly netting can cover a week while a Tuesday due precedes a Thursday receipt.
 | Rule | Formula / behaviour | Inputs | Output | UOM | Exceptions |
 |---|---|---|---|---|---|
 | **BR-PLN-04** MPS versioning | MPS version per plant × horizon (default 12 ISO weeks); states DRAFT → SUBMITTED → APPROVED → SUPERSEDED; approving a new version supersedes the previous; only APPROVED lines feed planned-order release (manual WO path per O-027) | demand snapshot id, supply snapshot `as_of`, calendar version | `mps_versions`, `mps_lines`, `mps_requirement_pegs` | pcs | approval by PPIC lead ≠ preparer (SoD proposal); stale snapshot (> tenant threshold) blocks approval |
-| **BR-PLN-05** Net production requirement | time-phased PAB (§4 F-1/F-2), class A opening once, class B dated, class C excluded, `SS` default 0, lot-for-lot | `D(b)` (BR-DEM-07/08/13), `OH`, `AL_out`, `QR`, `WR`, `PO`, `SS` | `NR(b)`, `PAB(b)`, pegs to demand lines | pcs of FG item | uncertain forecast and Unscheduled Blanket Balance never in `D`; negative PAB carried as requirement, never as negative stock |
+| **BR-PLN-05** Net production requirement | time-phased PAB (§4 F-1/F-2), class A opening once, class B dated, class C (Pending QC) provisional supply dated today since D-134/D-147 (was excluded), `SS` default 0, lot-for-lot | `D(b)` (BR-DEM-07/08/13), `OH`, `AL_out`, `QR`, `WR`, `PO`, `SS` | `NR(b)`, `PAB(b)`, pegs to demand lines | pcs of FG item | uncertain forecast and Unscheduled Blanket Balance never in `D`; negative PAB carried as requirement, never as negative stock |
 | **BR-PLN-06** Basic MRP | `gross_req_m(b_rel) = Σ planned_qty × bom_gross_qty_per (O-026)` offset by routing lead time (days, default 0); `net_m = max(0, gross − (on-hand UNRESTRICTED material − material allocations to other WOs) − open material receipts)`; Material at Production allocated to the WO counts as supply for that WO only | planned orders, BOM version, material balances, allocations | `material_requirements` with shortage flag | material UOM (kg / sheet); never estimated pcs | material in HOLD/BLOCKED/PENDING not supply; substitutions only via approved substitution record |
 | **BR-PLN-07** Planned order → WO; capacity | explicit release action creates WO with BR-PLN-01 snapshot and links pegs; capacity load per work center and ISO week uses setup plus planned good PCS ÷ standard good PCS/hour (D-130), or setup plus standard cycle time × cycles on cycle-based operations (D-123); warning above available hours (D-142: per working day Σ shifts min(shift work hours that weekday, work center hours per shift)) | planned orders, routing ops, capacity calendar (O-028) | WO, warnings | pcs; hours | warns, never optimises or reschedules automatically |
 
 ## 6. Worked example (sample data of doc 14 / Control Tower mocks, PART-A, plant PA)
-Inputs: `D` W41 200 (150 firm + 50 net forecast), W42 1,200, W43 300, W44 250 · `OH` 240 (of which 120 allocated to DSL-2, a W42 line inside the horizon → `AL_out` = 0) · `WR`: WO-2214 qty 2,000 − good 1,620 = 380 due W42 · `QR` 0 · `PQ` 80 (shown, not netted) · `SS` 0.
+Inputs: `D` W41 200 (150 firm + 50 net forecast), W42 1,200, W43 300, W44 250 · `OH` 240 (of which 120 allocated to DSL-2, a W42 line inside the horizon → `AL_out` = 0) · `WR`: WO-2214 qty 2,000 − good 1,620 = 380 due W42 · `QR` 0 · `PQ` 80 (as approved in D-046: shown, not netted; see the D-134 note below the table) · `SS` 0.
 
 | Bucket | PAB start | + receipts | − demand | PAB end | NR |
 |---|---|---|---|---|---|
@@ -76,7 +76,8 @@ Inputs: `D` W41 200 (150 firm + 50 net forecast), W42 1,200, W43 300, W44 250 ·
 | W42 | 40 | 380 | 1,200 | −780 | **780** (PAB → 0) |
 | W43 | 0 | 0 | 300 | −300 | **300** |
 | W44 | 0 | 0 | 250 | −250 | **250** |
-Total NR 1,330 pcs. Wrong alternatives the rules prevent: per-bucket subtraction of FG (240 subtracted again in **every** week: W41 0, W42 1,200 − 240 − 380 = 580, W43 60, W44 10 → NR 650, understated by 680); available-only opening (120 instead of 240 while DSL-2 stays in demand → NR 80 + 820 + 300 + 250 = 1,450, overstated by 120); counting Pending QC 80 as supply (NR 0 + 700 + 300 + 250 = 1,250 — 80 pcs of unproven quantity treated as supply).
+Total NR 1,330 pcs. Wrong alternatives the rules prevent: per-bucket subtraction of FG (240 subtracted again in **every** week: W41 0, W42 1,200 − 240 − 380 = 580, W43 60, W44 10 → NR 650, understated by 680); available-only opening (120 instead of 240 while DSL-2 stays in demand → NR 80 + 820 + 300 + 250 = 1,450, overstated by 120); counting Pending QC 80 as supply (NR 0 + 700 + 300 + 250 = 1,250) was a wrong alternative under D-043.
+**Since D-134 (D-147):** a new MPS calculation counts the 80 Pending QC as provisional supply dated today, so W41 PAB end is 120, W42 NR 700, total NR **1,250**; the 80 stay shown on their own and are never offered for delivery. #65 (F-1 680 pcs) has no Pending QC and is unchanged.
 Daily protection (F-5): W42 demand includes DSL-2 due Tue 13 Oct; the 780 planned order due date = 13 Oct, not 18 Oct.
 
 ## 7. Acceptance scenarios (proposed; doc 14 numbering continues at #51)
@@ -101,7 +102,7 @@ Daily protection (F-5): W42 demand includes DSL-2 due Tue 13 Oct; the 780 planne
 |---|---|---|
 | G-MPS-1 (O-022) | Time-phased PAB with OH − AL_out opening | **APPROVED** (D-046); F-1 680 pcs unit test required |
 | G-MPS-2 (O-023) | Safety stock in R1 | **APPROVED WITH CONDITIONS**: default 0 shown as `NOT CONFIGURED`; per item + plant |
-| G-MPS-3 (O-024) | Pending QC display beside NR, never netted | **APPROVED** |
+| G-MPS-3 (O-024) | Pending QC display beside NR, never netted | **APPROVED**; netting part superseded by D-134 (D-147): provisional supply in new MPS calculations, display rule kept |
 | G-MPS-4 (O-025) | Lot-for-lot; earliest uncovered daily due | **APPROVED** + receipt after due never satisfies it; lead time considered |
 | G-MPS-5 (O-026) | BOM gross qty per piece in material UOM | **APPROVED WITH CONDITIONS**: BOM line fields, scrap/yield applied once, engineering approval |
 | G-MPS-6 (O-027) | Manual WO outside MPS | **APPROVED**: reason code, responsible user, approval, audit, planning-exception ref |

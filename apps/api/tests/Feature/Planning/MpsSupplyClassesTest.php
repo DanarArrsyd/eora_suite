@@ -19,7 +19,7 @@ it('#54 (D-134) Pending QC is provisional supply on today; #55 QC released is da
     $f = qcFixture($this, $this->t);
     qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '60']])->assertCreated();
     rtSwitch($this, $this->t, 'PPC');
-    // a safety stock puts the item in the plan without demand (G-MPS-2)
+    // a safety stock of 1000 is the requirement to net against (G-MPS-2): no customer demand is needed
     spa($this)->postJson('/api/v1/planning/plan-parameters', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'safetyStock' => '1000'])->assertCreated();
     $item = spa($this)->postJson('/api/v1/planning/mps-versions', ['plantId' => $f['plant']])->assertCreated()->json('data.items.0');
     $supply = collect($item['supplies'])->mapWithKeys(fn (array $s) => [$s['kind'] => [$s['qty'], $s['date']]])->all();
@@ -31,6 +31,11 @@ it('#54 (D-134) Pending QC is provisional supply on today; #55 QC released is da
         ->and($supply['QC_RELEASED'])->toBe(['60', $f['today']])
         // #56: the WO of 100 contributes its remainder 10; its 90 good sit only in their stage classes above
         ->and($supply['WORK_ORDER'][0])->toBe('10');
+
+    // and they are netted: the safety stock of 1000 is short from the first day (opening −1000); today's 30 Pending QC and
+    // 60 QC released cover 90 of it, so the planned order due today is 910 (940 if Pending QC were left out)
+    expect($item['buckets'][0]['opening'])->toBe('-1000')
+        ->and([$item['plannedOrders'][0]['qty'], $item['plannedOrders'][0]['dueDate']])->toBe(['910', $f['today']]);
 
     // #59: FG, QC stock and WOs of plant 1 are never supply of plant 2
     [, $plant2] = $this->t['plants'];
