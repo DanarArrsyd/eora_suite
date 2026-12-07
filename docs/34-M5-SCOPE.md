@@ -55,10 +55,10 @@ Dua fase berurutan dengan satu persetujuan scope ini; setelah fase A ada titik c
 5. SoD: MPS disiapkan ≠ disetujui; case dijelaskan ≠ diselesaikan; juga lewat SQL.
 6. Konkurensi + idempotency semua endpoint posting/aksi baru; isolasi tenant + scope plant; OpenAPI tanpa drift; migrate round-trip; saldo = ledger setelah skenario penuh.
 7. Gate frontend doc 22 §4 + stack e2e M5 (PO → SO → MPS → planned WO → WO → … → shipment → trace → case).
-8. Dokumen ter-update (docs 02, 04, 13, 15, 17, 18, 19, 23, 24) dan owner menjalankan `docs/uat/M5-UAT.md`.
+8. Dokumen ter-update (docs 02, 04, 13, 15, 17, 18, 19, 23, 24) dan owner menjalankan `docs/uat/M5-UAT.md` — *amandemen D-148 (2026-12-07): UAT di-waive owner untuk penutupan M5; skrip tetap dan menjadi syarat sebelum pilot / go-live M6.*
 
 ## 6. Checklist exit M5 (status 2026-12-07 — **M5 DITUTUP, D-148**)
-Status per butir §4. **Hijau** = ada bukti otomatis di CI; **OPEN** = belum terbukti; M5 ditutup setelah semua hijau dan owner menjalankan UAT.
+Status per butir §4. **Hijau** = ada bukti otomatis di CI; **OPEN** = belum terbukti; M5 ditutup setelah semua hijau dan owner menjalankan UAT (butir 8 di-waive owner, D-148).
 
 | §4 | Butir | Status | Bukti / yang kurang |
 |---|---|---|---|
