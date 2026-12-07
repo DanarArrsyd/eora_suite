@@ -32,9 +32,9 @@ final readonly class SpkAutoClose
         return $this->transaction->run(TenantContext::system($tenant), function (EoraPostgresConnection $db) use ($now): array {
             $closed = [];
             $today = [];
-            // the database guard's bound, in the time zone of the plant's business calendar in force: never today's or yesterday's plan there
+            // the database guard's bound: two or more days before the plant's current production date (calendar day start included)
             foreach ($db->select("select h.id, h.plant_id, h.production_date::text as production_date from spk_headers h
-                                   where h.status = 'RELEASED' and h.production_date <= (now() at time zone eora_plant_calendar_zone(h.tenant_id, h.plant_id))::date - 2
+                                   where h.status = 'RELEASED' and h.production_date <= eora_plant_production_date(h.tenant_id, h.plant_id) - 2
                                    order by h.production_date, h.id for update skip locked") as $h) {
                 $plant = (string) $h->plant_id;
                 $today[$plant] ??= $this->calendar->resolve($db, $plant, $now)->productionDate;
