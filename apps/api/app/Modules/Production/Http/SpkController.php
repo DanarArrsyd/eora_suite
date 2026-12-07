@@ -7,6 +7,7 @@ namespace App\Modules\Production\Http;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Application\SpkGenerator;
 use App\Modules\Production\Application\SpkHours;
+use App\Modules\Production\Application\SpkProgress;
 use App\Modules\Production\Queries\SpkQuery;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
@@ -180,13 +181,31 @@ final class SpkController
             'lines.*.setupMinutes' => ['nullable', 'numeric', 'min:0', 'max:1440'],
             'lines.*.qcSampleMinutes' => ['nullable', 'numeric', 'min:0', 'max:1440'],
             'lines.*.note' => ['nullable', 'string', 'max:300'],
+            // the line it continues (slice 3): a line of this draft or of the SPK it revises; omitted for a new line
+            'lines.*.lineKey' => ['nullable', 'uuid', 'distinct'],
         ]);
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
         $h = $this->writable($db, $spk, ['DRAFT'], self::CREATE);
+        $known = $this->knownKeys($db, $h);
+        $given = [];
+        foreach ($data['lines'] as $line) {
+            if (isset($line['lineKey'])) {
+                $given[] = strtolower((string) $line['lineKey']);
+            }
+        }
+        $progress = SpkProgress::of($db, $given);
         $checked = [];
         foreach ($data['lines'] as $i => $line) {
-            $checked[] = $this->checkedLine($db, $h, $line, $i);
+            $key = isset($line['lineKey']) ? strtolower((string) $line['lineKey']) : null;
+            if ($key !== null && ! array_key_exists($key, $known)) {
+                throw ValidationException::withMessages(["lines.{$i}.lineKey" => 'This line is not on this SPK or on the SPK it revises. Add it as a new line.']);
+            }
+            $row = $this->checkedLine($db, $h, $line, $i);
+            if ($key !== null) {
+                $this->keepsProgress($progress[$key], $row, $i);
+            }
+            $checked[] = $row + ['line_key' => $key, 'carried_from_key' => $key === null ? null : $known[$key]];
         }
         $generated = $this->generatedOn($db, (string) $h->id);
         $before = $this->state($db, 'spk_headers', (string) $h->id);
@@ -197,8 +216,8 @@ final class SpkController
         $db->delete('delete from spk_lines where spk_id = ?', [$h->id]);
         foreach ($checked as $n => $line) {
             $db->insert(
-                'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, shift_id, planned_qty, priority, setup_minutes, qc_sample_minutes, note)
-                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, shift_id, planned_qty, priority, setup_minutes, qc_sample_minutes, note, line_key, carried_from_key)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?::uuid, uuidv7()), ?)',
                 [$h->id, $n + 1, ...array_values($line)],
             );
         }
@@ -252,6 +271,7 @@ final class SpkController
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Shift calendar changed',
                 'Line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $stale)).' uses a shift that is no longer in the calendar for this day. Pick the shift again and save before releasing.');
         }
+        $this->checkProgress($db, $h);
         $number = $h->previous_id !== null
             ? (string) $db->selectOne('select spk_no from spk_headers where id = ?', [$h->previous_id])->spk_no
             : $this->nextNumber($db, $h);
@@ -296,11 +316,11 @@ final class SpkController
             [$h->plant_id, $h->work_center_id, $h->production_date, (int) $h->revision + 1, $h->id, $h->reference, $h->note, trim($data['reason'])],
         )->id;
         $db->insert(
-            'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, shift_id, planned_qty, priority, setup_minutes, qc_sample_minutes, note)
+            'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, shift_id, planned_qty, priority, setup_minutes, qc_sample_minutes, note, line_key, carried_from_key)
              select tenant_id, ?, line_no, work_order_id, routing_operation_id, machine_id,
                     -- a shift of a calendar no longer in force on the day is cleared: the planner picks the new one on the draft
                     case when exists (select 1 from shifts s where s.id = l.shift_id and s.shift_calendar_id = ?) then shift_id end,
-                    planned_qty, priority, setup_minutes, qc_sample_minutes, note
+                    planned_qty, priority, setup_minutes, qc_sample_minutes, note, line_key, carried_from_key
                from spk_lines l where l.spk_id = ? and exists (select 1 from work_orders w where w.id = l.work_order_id and w.status in (\'RELEASED\', \'IN_PROGRESS\'))
                 and exists (select 1 from machines m where m.id = l.machine_id and m.status = \'ACTIVE\' and m.work_center_id = ?)',
             [$id, $this->shiftCalendar($db, (string) $h->plant_id, (string) $h->production_date), $h->id, $h->work_center_id],
@@ -320,6 +340,106 @@ final class SpkController
     public function cancel(Request $request, string $spk): JsonResponse
     {
         return $this->move($request, $spk, 'DRAFT', 'CANCELLED', self::CREATE, 'spk.cancelled', '');
+    }
+
+    /**
+     * Carry over (doc 38 §3 step 6, slice 3): the remaining quantity of each line of a CLOSED SPK — planned − (good + NG)
+     * posted on it — onto the same line's draft SPK of a later day (created when the day has none). The planner reviews
+     * and releases it; nothing is moved automatically. A line is carried once; a line whose work order no longer runs, or
+     * whose machine left the line, is listed instead. Refused while a run started from a carried line is still open.
+     */
+    public function carryOver(Request $request, string $spk): JsonResponse
+    {
+        $data = $request->validate(['productionDate' => ['required', 'date_format:Y-m-d']]);
+        $expected = Concurrency::expectedVersion($request);
+        $db = $this->db();
+        $source = $this->writable($db, $spk, ['CLOSED'], self::CREATE);
+        if ((int) $source->version !== $expected) {
+            throw Concurrency::conflict();
+        }
+        $today = $this->today($db, (string) $source->plant_id);
+        $earliest = max($today, (new DateTimeImmutable((string) $source->production_date))->modify('+1 day')->format('Y-m-d'));
+        if ($data['productionDate'] < $earliest) {
+            throw ValidationException::withMessages(['productionDate' => "Choose {$earliest} or a later day."]);
+        }
+        $lines = $db->select(
+            "select l.line_key, l.line_no, l.work_order_id, w.wo_no, w.status as wo_status, wu.code as uom_code, l.routing_operation_id, l.machine_id, m.code as machine_code,
+                    (m.status = 'ACTIVE' and m.work_center_id = ?) as machine_ok, l.shift_id, trim_scale(l.planned_qty)::text as planned_qty,
+                    l.priority, l.setup_minutes, l.qc_sample_minutes, l.note,
+                    exists (select 1 from spk_lines c join spk_headers ch on ch.id = c.spk_id where c.carried_from_key = l.line_key and ch.status <> 'CANCELLED') as carried
+               from spk_lines l join work_orders w on w.id = l.work_order_id join uoms wu on wu.id = w.uom_id join machines m on m.id = l.machine_id
+              where l.spk_id = ? order by l.priority, l.line_no",
+            [$source->work_center_id, $source->id],
+        );
+        $progress = SpkProgress::of($db, SpkProgress::keys($lines));
+        $open = array_values(array_filter(array_map(static fn (SpkProgress $p) => $p->openRunCode, $progress)));
+        if ($open !== []) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Run still open',
+                implode(', ', $open).' is still open on this SPK. Close or cancel it before carrying the rest over.');
+        }
+        $dayShifts = array_column($this->shifts->shiftsOn($db, (string) $source->plant_id, $data['productionDate']), 'id');
+        $carry = [];
+        $skipped = [];
+        foreach ($lines as $l) {
+            $left = $progress[(string) $l->line_key]->remaining((string) $l->planned_qty);
+            $why = match (true) {
+                $left === '0' => null,
+                (bool) $l->carried => 'already carried over',
+                ! in_array($l->wo_status, ['RELEASED', 'IN_PROGRESS'], true) => 'work order is '.strtolower(str_replace('_', ' ', (string) $l->wo_status)),
+                ! $l->machine_ok => "machine {$l->machine_code} is no longer on this line",
+                default => '',
+            };
+            if ($why === '') {
+                $carry[] = [$l, $left];
+            } elseif ($why !== null) {
+                $skipped[] = ['lineNo' => (int) $l->line_no, 'workOrderCode' => (string) $l->wo_no, 'remainingQty' => $left, 'uomCode' => (string) $l->uom_code, 'reason' => $why];
+            }
+        }
+        if ($carry === []) {
+            throw new DomainProblem(409, 'NOTHING_TO_CARRY', 'Nothing to carry over', $skipped === []
+                ? 'Every line of this SPK is done: nothing is left to make.'
+                : 'No line can be carried over: '.implode('; ', array_map(static fn (array $s) => "line {$s['lineNo']} ({$s['workOrderCode']}) {$s['reason']}", $skipped)).'.');
+        }
+        $target = $db->selectOne("select id, status from spk_headers where plant_id = ? and work_center_id = ? and production_date = ? and status in ('DRAFT', 'RELEASED')
+                                   order by status = 'DRAFT' desc limit 1 for update", [$source->plant_id, $source->work_center_id, $data['productionDate']]);
+        if ($target !== null && $target->status === 'RELEASED') {
+            throw new DomainProblem(409, 'SPK_EXISTS', 'SPK already released for that day', 'This line already has a released SPK for that day. Revise it, then carry over into the revision.');
+        }
+        if ($target === null) {
+            $id = (string) $db->selectOne(
+                'insert into spk_headers (tenant_id, plant_id, work_center_id, production_date, note)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?) returning id',
+                [$source->plant_id, $source->work_center_id, $data['productionDate'], 'Carry-over from '.$source->spk_no],
+            )->id;
+            $this->audit->record($db, 'spk.created', 'spk', $id, null, $this->state($db, 'spk_headers', $id), [], (string) $source->plant_id);
+        } else {
+            $id = (string) $target->id;
+            // a planner's open editor on that draft gets a conflict instead of saving over the carried lines
+            $db->update('update spk_headers set note = note where id = ?', [$id]);
+        }
+        $before = $this->state($db, 'spk_headers', $id);
+        $next = (int) $db->selectOne('select coalesce(max(line_no), 0) as n from spk_lines where spk_id = ?', [$id])->n;
+        if ($next + count($carry) > 999) {
+            throw ValidationException::withMessages(['productionDate' => 'The SPK of that day has no room for more lines.']);
+        }
+        foreach ($carry as $n => [$l, $left]) {
+            $db->insert(
+                'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, shift_id, planned_qty, priority, setup_minutes, qc_sample_minutes, note, carried_from_key)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$id, $next + $n + 1, $l->work_order_id, $l->routing_operation_id, $l->machine_id,
+                    // a shift of the source day stays only when it also runs that day
+                    in_array($l->shift_id, $dayShifts, true) ? $l->shift_id : null,
+                    $left, $l->priority, $l->setup_minutes, $l->qc_sample_minutes, $l->note, $l->line_key],
+            );
+        }
+        $this->audit->record($db, 'spk.carried_over', 'spk', $id, $before, $this->state($db, 'spk_headers', $id),
+            ['from' => (string) $source->id, 'spkNo' => $source->spk_no, 'lines' => count($carry), 'skipped' => count($skipped)], (string) $source->plant_id);
+
+        $response = $this->respondSpk($db, $id, $target === null ? 201 : 200);
+        $body = $response->getData(true);
+        $body['meta'] = ['carriedFrom' => (string) $source->spk_no, 'carried' => count($carry), 'skipped' => $skipped];
+
+        return $response->setData($body);
     }
 
     private function move(Request $request, string $spk, string $from, string $to, string $permission, string $action, string $extra): JsonResponse
@@ -372,6 +492,79 @@ final class SpkController
             'qc_sample_minutes' => isset($line['qcSampleMinutes']) ? (string) $line['qcSampleMinutes'] : '5',
             'note' => self::optionalText($line['note'] ?? null),
         ];
+    }
+
+    /**
+     * Line keys this draft may continue, with the line each carries over from: its own lines and those of the SPK it revises.
+     *
+     * @return array<string, ?string>
+     */
+    private function knownKeys(EoraPostgresConnection $db, stdClass $h): array
+    {
+        $rows = $db->select('select line_key, carried_from_key from spk_lines where spk_id = ? or spk_id = ?::uuid', [$h->id, $h->previous_id]);
+
+        return array_column(array_map(static fn (stdClass $r) => ['k' => (string) $r->line_key, 'c' => $r->carried_from_key === null ? null : (string) $r->carried_from_key], $rows), 'c', 'k');
+    }
+
+    /**
+     * A line production started keeps its work order, operation, machine, setup and QC sample minutes (only quantity,
+     * priority, shift and note change); its quantity never goes below the good + NG posted on it (doc 38 §3, §10 #4).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function keepsProgress(SpkProgress $progress, array $row, int $i): void
+    {
+        $started = $progress->started;
+        if ($started !== null && [$started['workOrderId'], $started['routingOperationId'], $started['machineId']] !== [$row['work_order_id'], $row['routing_operation_id'], $row['machine_id']]) {
+            throw ValidationException::withMessages(["lines.{$i}.workOrderId" => 'Production started this line: keep its work order, operation and machine. Add a new line for other work.']);
+        }
+        if ($started !== null && (bccomp(SpkHours::num($row['setup_minutes']), SpkHours::num($started['setupMinutes']), 2) !== 0
+            || bccomp(SpkHours::num($row['qc_sample_minutes']), SpkHours::num($started['qcSampleMinutes']), 2) !== 0)) {
+            throw ValidationException::withMessages(["lines.{$i}.setupMinutes" => "Production started this line: keep its setup ({$started['setupMinutes']} min) and QC sample ({$started['qcSampleMinutes']} min) minutes."]);
+        }
+        $done = $progress->done();
+        if (bccomp(SpkHours::num($row['planned_qty']), SpkHours::num($done), 6) < 0) {
+            throw ValidationException::withMessages(["lines.{$i}.plannedQty" => "Production already posted {$done} good and NG pieces on this line: plan at least that many."]);
+        }
+    }
+
+    /** Before release: no line plans less than was posted on it, and a revision keeps every line production started (doc 38 §3). */
+    private function checkProgress(EoraPostgresConnection $db, stdClass $h): void
+    {
+        $lines = $db->select('select line_no, line_key, trim_scale(planned_qty)::text as planned_qty, work_order_id, routing_operation_id, machine_id, setup_minutes, qc_sample_minutes
+                                from spk_lines where spk_id = ? order by line_no', [$h->id]);
+        $progress = SpkProgress::of($db, SpkProgress::keys($lines));
+        // a run may have started on the released SPK after this draft was saved: each line still runs what it started
+        $changed = array_values(array_filter($lines, static function (stdClass $l) use ($progress): bool {
+            $s = $progress[(string) $l->line_key]->started;
+
+            return $s !== null && ([$s['workOrderId'], $s['routingOperationId'], $s['machineId']] !== [(string) $l->work_order_id, (string) $l->routing_operation_id, (string) $l->machine_id]
+                || bccomp(SpkHours::num($s['setupMinutes']), SpkHours::num((string) $l->setup_minutes), 2) !== 0
+                || bccomp(SpkHours::num($s['qcSampleMinutes']), SpkHours::num((string) $l->qc_sample_minutes), 2) !== 0);
+        }));
+        if ($changed !== []) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Started line changed',
+                'Production started line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $changed)).' since this draft was saved. Keep its work order, operation, machine, setup and QC sample minutes, save and release again.');
+        }
+        $short = array_values(array_filter($lines, static fn (stdClass $l) => bccomp(SpkHours::num($l->planned_qty), SpkHours::num($progress[(string) $l->line_key]->done()), 6) < 0));
+        if ($short !== []) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Planned below posted',
+                'Line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $short)).' plans fewer pieces than production already posted on it. Raise its quantity and save before releasing.');
+        }
+        if ($h->previous_id === null) {
+            return;
+        }
+        $previous = $db->select(
+            "select p.line_key, w.wo_no from spk_lines p join work_orders w on w.id = p.work_order_id join machines m on m.id = p.machine_id
+              where p.spk_id = ? and w.status in ('RELEASED', 'IN_PROGRESS') and m.status = 'ACTIVE' and m.work_center_id = ?
+                and not exists (select 1 from spk_lines y where y.spk_id = ? and y.line_key = p.line_key)",
+            [$h->previous_id, $h->work_center_id, $h->id],
+        );
+        $dropped = array_values(array_filter($previous, static fn (stdClass $p) => SpkProgress::of($db, [(string) $p->line_key])[(string) $p->line_key]->runs > 0));
+        if ($dropped !== []) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Started line removed',
+                'Production started '.implode(', ', array_unique(array_map(static fn (stdClass $p) => (string) $p->wo_no, $dropped))).' on the released SPK. Keep its line in the revision; you may lower its quantity down to what was posted.');
+        }
     }
 
     /** `SPK-<company code>-<DDMMYY>-<0001>` from the daily series of the company on the plant's release day (no gapless promise, D-049). */
@@ -474,7 +667,9 @@ final class SpkController
                     trim_scale(l.planned_qty)::text as planned_qty, l.priority, trim_scale(l.setup_minutes)::text as setup_minutes,
                     trim_scale(l.qc_sample_minutes)::text as qc_sample_minutes, l.note,
                     trim_scale(o.std_good_output_per_hour)::text as sph, trim_scale(o.std_cycle_seconds)::text as cycle_seconds, o.cycle_basis, o.parts_per_cycle,
-                    v.paired_item_id
+                    v.paired_item_id, l.line_key, l.carried_from_key,
+                    (select h2.spk_no from spk_lines c join spk_headers h2 on h2.id = c.spk_id
+                      where c.line_key = l.carried_from_key and h2.status = \'CLOSED\' limit 1) as carried_from_spk
                from spk_lines l join work_orders w on w.id = l.work_order_id join items i on i.id = w.item_id join uoms u on u.id = w.uom_id
                left join routing_versions v on v.id = w.routing_version_id
                join routing_operations o on o.id = l.routing_operation_id join process_types pt on pt.id = o.process_type_id
@@ -484,7 +679,8 @@ final class SpkController
         );
         /** @var array<string, array{machineId: string, machineCode: string, machineName: string, hours: string, notCalculable: int, shifts: array<string, array{shiftId: ?string, shiftCode: ?string, hours: string}>}> $load */
         $load = [];
-        $row['lines'] = array_map(static function (stdClass $l) use (&$load): array {
+        $progress = SpkProgress::of($db, SpkProgress::keys($lines));
+        $row['lines'] = array_map(static function (stdClass $l) use (&$load, $progress): array {
             $sph = SpkHours::sph($l);
             // a paired blanking WO plans pieces per side while SPH counts both sides' good output (D-130, as MPS capacity does)
             $runQty = $l->paired_item_id === null ? (string) $l->planned_qty : bcmul(SpkHours::num($l->planned_qty), '2', 6);
@@ -511,6 +707,9 @@ final class SpkController
                 'plannedQty' => (string) $l->planned_qty, 'priority' => (int) $l->priority, 'setupMinutes' => (string) $l->setup_minutes,
                 'qcSampleMinutes' => (string) $l->qc_sample_minutes, 'note' => $l->note, 'sph' => $sph,
                 'hours' => $hours === null ? null : SpkHours::round3($hours),
+                'lineKey' => (string) $l->line_key, 'carriedFromSpk' => $l->carried_from_spk,
+                // plan vs actual (slice 3): what the runs started from this line posted, and what is left
+                'progress' => $progress[(string) $l->line_key]->toArray((string) $l->planned_qty),
             ];
         }, $lines);
         $perShift = $db->selectOne('select trim_scale(available_hours_per_shift)::text as hours from work_centers where id = ?', [$row['workCenterId']])->hours;

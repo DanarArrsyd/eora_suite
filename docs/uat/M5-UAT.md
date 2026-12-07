@@ -178,7 +178,7 @@ Login sebagai planner (PPC) di plant uji; pastikan line (work center) punya **ho
 5. **Revisi:** sebagai PPC buka SPK yang sudah released, klik **Revise** dengan alasan. Harapan: draft revisi 2 dengan baris yang masih valid (WO Released, mesin aktif di line; shift dari kalender lama dikosongkan untuk dipilih ulang). SPK lama tetap berlaku sampai revisi di-release; setelah itu revisi memakai nomor yang sama dan SPK lama menjadi **Superseded**. Produksi mendapat notifikasi revisi.
 6. **Tutup / batal:** **Close SPK** pada SPK released (hanya PPC dengan hak close) dan **Cancel** pada draft. Teks SPK yang sudah released tidak bisa diubah tanpa revisi. Export list **SPK Line** mengikuti filter yang sama.
 
-SPK slice 1 tidak memposting stok; jumlah aktual tetap dari Production Run dan posting. Generate SPK otomatis, Start run dari SPK dan print PDF ada di slice berikutnya (doc 38 §9).
+SPK slice 1 tidak memposting stok; jumlah aktual tetap dari Production Run dan posting. Generate SPK ada di slice 2 dan Start run / plan vs actual / carry over di slice 3 (bagian di bawah); print PDF di slice 4 (doc 38 §9).
 
 ## Generate SPK — D-139 (slice 2)
 
@@ -191,6 +191,17 @@ Login sebagai planner (PPC) di plant uji tanpa stok milik customer. Siapkan part
 5. **Generate** lagi di tanggal yang sama. Harapan: tidak ada WO atau baris baru (*Nothing to plan*).
 6. Hapus baris WO hasil generate dari semua SPK lalu **Save SPK** (atau **Cancel** draft-nya). Harapan: WO itu menjadi Cancelled; WO manual tidak pernah dibatalkan atau dirilis oleh Generate.
 7. User tanpa hak membuat/mengajukan WO melihat keterangan bahwa Generate butuh role planner WO; plant dengan stok milik customer menolak Generate dengan pesan perencanaan per pemilik.
+
+## SPK per Line — execution link (doc 38 slice 3)
+
+Login sebagai PPC dan PRL di plant uji yang sama. Siapkan SPK released hari ini untuk satu line dengan satu baris (WO Released, mesin aktif, mis. planned 150 pcs) dan material WO itu sudah di-issue ke line tersebut.
+
+1. **Start run:** sebagai PRL buka **Production → SPK Line**, buka SPK, klik **Start run** pada baris. Harapan: halaman Production Run baru dengan WO, line dan mesin dari baris SPK. Di SPK, baris itu kini punya tombol **Open RUN-…** (bukan Start run lagi). SPK yang masih draft / sudah closed tidak menampilkan Start run.
+2. **Plan vs actual:** posting produksi di run itu (mis. good 90, NG rework 5, NG reject 3, scrap 6 kg). Harapan: kolom **Made** = 98 PCS (*Good 90 · NG 8 · scrap 6.000 kg*), **Remaining** = 52 PCS; scrap tidak pernah dihitung sebagai pcs. Baris yang sudah selesai tampil **Done**.
+3. **Revisi baris yang sudah jalan:** sebagai PPC **Revise** SPK. Harapan: baris yang sudah di-run tetap ada, hasil 98 tetap tampil; **Work order operation** dan **Machine** terkunci, tombol hapus nonaktif, dan qty di bawah 98 ditolak saat **Save SPK**. Release revisi yang tidak memuat baris itu ditolak (*Started line removed*), kecuali WO-nya sudah tidak berjalan.
+4. **Carry over:** tutup run (PRL), lalu **Close SPK** (PPC). Klik **Carry over remaining**, pilih tanggal (paling cepat besok), **Carry over**. Harapan: draft SPK line yang sama pada tanggal itu (dibuat bila belum ada) berisi baris 52 pcs dengan keterangan *carried over from SPK-…*; planner meninjau lalu release sendiri. Carry over kedua kali ditolak (*Nothing to carry over*). Carry over saat run baris itu masih open ditolak dengan nomor run-nya; bila tanggal itu sudah punya SPK released, revisi dulu lalu carry over ke revisinya.
+
+SPK tetap tidak memposting stok: angka aktual dibaca dari posting produksi. Auto-close SPK 24 jam setelah tanggalnya (S-6), jam run aktual, print PDF dan Excel export belum termasuk.
 
 ## Form halaman penuh — D-140
 

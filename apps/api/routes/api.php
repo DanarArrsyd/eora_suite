@@ -303,6 +303,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('spk/{spk}/actions/revise', [SpkController::class, 'revise'])->name('spk.revise');
         Route::post('spk/{spk}/actions/close', [SpkController::class, 'close'])->name('spk.close');
         Route::post('spk/{spk}/actions/cancel', [SpkController::class, 'cancel'])->name('spk.cancel');
+        Route::post('spk/{spk}/actions/carry-over', [SpkController::class, 'carryOver'])->name('spk.carry-over');
     });
 
     // Quality → disposition (doc 33 §1.5, D-113): one tenant transaction, retried on deadlock (postings are idempotent)

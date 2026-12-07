@@ -1,7 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { choose, expect, mockApi, SESSION, test, type Page } from './fixtures';
 
-/* SPK per Line (doc 38, D-138), slice 1: the planner plans and releases; production reads the released SPK. Mocked API. */
+/*
+ * SPK per Line (doc 38, D-138): the planner plans and releases; production reads the released SPK and starts a run from a
+ * line (slice 3); the planner carries a closed SPK's remaining to a later day (slice 3). Mocked API.
+ */
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const ID = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -34,6 +37,21 @@ const LINE = {
   note: null,
   sph: '900',
   hours: '0.417',
+  lineKey: ID(21),
+  carriedFromSpk: null as string | null,
+  progress: {
+    goodQty: '0',
+    ngReworkQty: '0',
+    ngRejectQty: '0',
+    scrapKg: '0',
+    doneQty: '0',
+    remainingQty: '300',
+    runs: 0,
+    openRuns: 0,
+    openRunId: null as string | null,
+    openRunCode: null as string | null,
+    started: false,
+  },
 };
 const SPK = {
   id: ID(10),
@@ -167,14 +185,38 @@ test('spk line: the planner plans a released WO operation on a machine, sees the
 });
 
 test('spk line: production reads the released SPKs of its plant, also on a phone, without plan actions', async ({ page }) => {
-  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['production.spk.view', 'production.run.view', 'production.run.create'] } });
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['production.spk.view', 'production.run.view', 'production.run.post'] } });
   const released = {
     ...SPK,
     status: 'RELEASED',
     code: 'SPK-STP-191126-0001',
     version: 3,
     lineCount: 1,
-    lines: [{ ...LINE, note: 'Use coil from rack 2' }],
+    lines: [
+      { ...LINE, note: 'Use coil from rack 2' },
+      // a second line production already runs: 120 good + 8 NG of 200, its run still open
+      {
+        ...LINE,
+        id: ID(22),
+        lineNo: 2,
+        lineKey: ID(23),
+        plannedQty: '200',
+        progress: {
+          ...LINE.progress,
+          goodQty: '120',
+          ngReworkQty: '5',
+          ngRejectQty: '3',
+          scrapKg: '4.5',
+          doneQty: '128',
+          remainingQty: '72',
+          runs: 1,
+          openRuns: 1,
+          openRunId: ID(90),
+          openRunCode: 'RUN-P1-2026-0007',
+          started: true,
+        },
+      },
+    ],
     // shift 1 over by 1 h while shift 2 has room: the day shows 5 h left and names the over-full shift (Codex on #97)
     machineLoad: [
       {
@@ -226,7 +268,108 @@ test('spk line: production reads the released SPKs of its plant, also on a phone
   await expect(page.getByRole('table', { name: 'Lines of SPK-STP-191126-0001' })).toContainText('Use coil from rack 2');
   await expect(page.getByRole('button', { name: 'Revise' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Close SPK' })).toHaveCount(0);
+  // plan vs actual per line (slice 3): made = good + NG, remaining = planned − made; scrap is weighed, never pieces
+  const table = page.getByRole('table', { name: 'Lines of SPK-STP-191126-0001' });
+  await expect(table).toContainText('Good 120 · NG 8 · scrap 4.500 kg');
+  await expect(table).toContainText('No run yet');
+  await expect(page.getByRole('button', { name: 'Open RUN-P1-2026-0007' })).toBeVisible();
   await axe(page);
+
+  // Start run takes the line: the run gets its work order, line and machine on the server
+  const runBodies: unknown[] = [];
+  await page.route('**/api/v1/production/runs', (route) => {
+    runBodies.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ data: { id: ID(91) } }) });
+  });
+  await page.getByRole('button', { name: 'Start run for WO-P1-2026-0003 on M-PRS200' }).click();
+  await page.waitForURL(`**/production/runs?run=${ID(91)}`);
+  expect(runBodies).toEqual([{ spkLineId: LINE.id }]);
+});
+
+test('spk line: the planner carries what a closed SPK did not make to a draft SPK of a later day', async ({ page }) => {
+  await mockApi(page, '/auth/me', {
+    status: 200,
+    json: { ...SESSION, permissions: [...SESSION.permissions, 'production.spk.create', 'production.spk.release', 'production.spk.close'] },
+  });
+  const closed = {
+    ...SPK,
+    status: 'CLOSED',
+    code: 'SPK-STP-191126-0001',
+    version: 4,
+    lineCount: 2,
+    lines: [
+      { ...LINE, progress: { ...LINE.progress, goodQty: '300', doneQty: '300', remainingQty: '0', runs: 1, started: true } },
+      {
+        ...LINE,
+        id: ID(22),
+        lineNo: 2,
+        lineKey: ID(23),
+        plannedQty: '200',
+        progress: { ...LINE.progress, goodQty: '120', ngRejectQty: '8', doneQty: '128', remainingQty: '72', runs: 1, started: true },
+      },
+    ],
+    machineLoad: LOAD,
+  };
+  const target = {
+    ...SPK,
+    id: ID(11),
+    productionDate: '2026-11-20',
+    note: 'Carry-over from SPK-STP-191126-0001',
+    lines: [
+      { ...LINE, id: ID(24), lineKey: ID(25), plannedQty: '72', carriedFromSpk: 'SPK-STP-191126-0001', progress: { ...LINE.progress, remainingQty: '72' } },
+    ],
+  };
+  await mockApi(page, `/production/spk/${SPK.id}`, { status: 200, json: { data: closed } });
+  await mockApi(page, `/production/spk/${ID(11)}`, { status: 200, json: { data: target } });
+  await mockApi(page, `/production/spk/${ID(11)}/options`, { status: 200, json: { data: OPTIONS } });
+  const carried: { body: unknown; ifMatch?: string }[] = [];
+  await page.route(`**/api/v1/production/spk/${SPK.id}/actions/carry-over`, (route) => {
+    carried.push({ body: route.request().postDataJSON(), ifMatch: route.request().headers()['if-match'] });
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: target, meta: { carriedFrom: closed.code, carried: 1, skipped: [] } }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/spk-line?spk=${SPK.id}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'SPK-STP-191126-0001' })).toBeVisible();
+  await page.getByRole('button', { name: 'Carry over remaining' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Carry over SPK-STP-191126-0001' })).toBeVisible();
+  // only the line with something left is carried: 200 − (120 + 8) = 72
+  const lines = page.getByRole('table', { name: 'Lines to carry over' });
+  await expect(lines.getByRole('row')).toHaveCount(2);
+  await expect(lines).toContainText('72');
+  await axe(page);
+  await page.getByRole('button', { name: 'Carry over', exact: true }).click();
+  await expect(page.getByText('Remaining carried over from SPK-STP-191126-0001. Review the lines and release the SPK.')).toBeVisible();
+  expect(carried).toHaveLength(1);
+  expect(carried[0]!.ifMatch).toBe('"4"');
+  expect(carried[0]!.body).toMatchObject({ productionDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  // the carried line names where it came from on the draft the planner reviews
+  await expect(page.getByText(/carried over from SPK-STP-191126-0001/).first()).toBeVisible();
+  // a line the server could not carry is shown before leaving the page (Codex on #114)
+  await page.goto(`/ppic/spk-line?carry=${SPK.id}`);
+  await page.route(`**/api/v1/production/spk/${SPK.id}/actions/carry-over`, (route) =>
+    route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: target,
+        meta: {
+          carriedFrom: closed.code,
+          carried: 1,
+          skipped: [{ lineNo: 3, workOrderCode: 'WO-P1-2026-0009', remainingQty: '40', uomCode: 'SET', reason: 'work order is closed' }],
+        },
+      }),
+    }),
+  );
+  await page.getByRole('button', { name: 'Carry over', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Lines not carried over' })).toContainText('Line 3 · WO-P1-2026-0009 · 40 SET left: work order is closed');
+  await axe(page);
+  await page.getByRole('button', { name: 'Open the draft SPK' }).click();
+  await expect(page.getByText('Remaining carried over from SPK-STP-191126-0001. Review the lines and release the SPK.')).toBeVisible();
 });
 
 test('spk line: the planner generates the day from Daily Recovery and sees what it planned, proposed and could not plan', async ({ page }) => {
