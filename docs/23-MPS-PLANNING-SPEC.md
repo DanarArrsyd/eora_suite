@@ -83,10 +83,10 @@ Daily protection (F-5): W42 demand includes DSL-2 due Tue 13 Oct; the 780 planne
 - **#51 Time-phased opening once:** given OH 240 and demands W41 200 / W42 300, then NR W41 0, W42 260 (not 300 − 240 = 60).
 - **#52 In-horizon allocation not double counted:** given OH 240 with 120 allocated to a W42 line inside the horizon, NR equals the case without allocation.
 - **#53 Out-of-scope allocation reduces supply:** given 100 allocated to a line beyond the horizon, opening PAB = 140.
-- **#54 Pending QC not netted:** given PQ 80, NR is unchanged and the MPS line shows "Pending QC (not netted) 80".
-- **#55 QC released is dated projected supply:** QR 300 with expected receipt W43 reduces NR from W43 on, never W41/W42.
+- **#54 Pending QC** *(as amended by D-134, D-147)*: given PQ 80, the MPS shows "Pending QC 80" on its own and counts it as provisional supply dated today (Before Check); delivery availability still follows QC release and FG receipt.
+- **#55 QC released is dated projected supply** *(D-123, D-147)*: QR 300 is supply from today, because no expected receipt date is kept; a stored expected receipt date (later scope) would move it to that date.
 - **#56 WO remaining:** WO 2,000 with good 1,620 contributes 380, and the 1,620 appear only in their stage class.
-- **#57 Uncertain forecast and unscheduled blanket excluded from D** (D-039, D-040).
+- **#57 Uncertain forecast and unscheduled blanket excluded from D** (D-039, D-040) — *not applicable in M5 (D-147)*: every forecast line names its customer part, and blanket orders come with M7.
 - **#58 Daily due-date protection:** planned order due date = earliest uncovered daily due date in the bucket.
 - **#59 Plant scope:** FG in plant B is not supply for plant A.
 - **#60 MRP in material UOM:** planned 1,000 pcs × BOM gross 0.318 kg/pc = 318.000 kg requirement compared with RM UNRESTRICTED − other allocations; estimated pcs never used.

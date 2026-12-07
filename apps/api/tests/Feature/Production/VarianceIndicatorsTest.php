@@ -19,7 +19,7 @@ beforeEach(function () {
     AccessFixtures::roles($this->t);
 });
 
-it('names what is missing when there is no conversion profile, no net weight and no scrap confirmation', function () {
+it('names what is missing when there is no conversion profile, no net weight and no scrap confirmation (doc 14 #5; #21 as amended by D-147: UMV not FINAL)', function () {
     $f = prFixture($this, $this->t);
     $run = prOpen($this, $f)->assertCreated()->json('data');
     prPost($this, $f, $run['id'], ['scrap' => []])->assertCreated();

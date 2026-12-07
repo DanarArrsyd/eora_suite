@@ -57,21 +57,21 @@ Dua fase berurutan dengan satu persetujuan scope ini; setelah fase A ada titik c
 7. Gate frontend doc 22 §4 + stack e2e M5 (PO → SO → MPS → planned WO → WO → … → shipment → trace → case).
 8. Dokumen ter-update (docs 02, 04, 13, 15, 17, 18, 19, 23, 24) dan owner menjalankan `docs/uat/M5-UAT.md`.
 
-## 6. Checklist exit M5 (status 2026-12-06, langkah 11 — **M5 belum ditutup**)
+## 6. Checklist exit M5 (status 2026-12-07 — **M5 belum ditutup: tinggal UAT owner**)
 Status per butir §4. **Hijau** = ada bukti otomatis di CI; **OPEN** = belum terbukti; M5 ditutup setelah semua hijau dan owner menjalankan UAT.
 
 | §4 | Butir | Status | Bukti / yang kurang |
 |---|---|---|---|
-| 1 | doc 23 #51–#68, termasuk #65 regresi F-1 | Sebagian | Berlabel di test: #51, #53, #58, #65 (1.330 pcs), #66, #67 `MpsEngineTest`; #52 `MpsTest`; #62, #68 ada label. Tanpa label eksplisit: #56 (sisa WO) di `MpsInputs` + `MpsTest`, #60 `MrpTest` (bahan dalam UOM bahan), #61 `MrpTest` (hanya dari MPS approved). **OPEN:** #54/#55 berubah oleh D-134 (Before Check / Pending QC jadi supply provisional di MPS, QC released bertanggal hari ini) — spec doc 23 perlu disesuaikan; #57, #59, #63, #64 belum punya test berlabel. |
-| 2 | doc 14 #2–#5, #21, #23, #24; sheet 25 pcs dua orang | Sebagian | #3 sheet 25 pcs: `ReconCaseWorkflowTest` + `eora:demo:m5` + stack e2e M5; #23 `VarianceFormulasTest`; #24 `UnmeasuredConsumptionTest`; #2/#4 ikut rumus yang sama (`VarianceIndicatorsTest`). **OPEN:** #5 (coil tanpa satuan → Not calculable) dan #21 (run tidak bisa close tanpa scrap ditimbang / "No scrap") belum dibuktikan dengan test berlabel. |
+| 1 | doc 23 #51–#68, termasuk #65 regresi F-1 | Hijau | #51, #53, #58, #65 (1.330 pcs), #66, #67 `MpsEngineTest`; #52 `MpsTest`; #54 (D-134), #55, #56, #59 `MpsSupplyClassesTest`; #60, #61 `MrpTest`; #62 `BusinessCalendarTest`; #63 `AllocationPickTest`; #64 `ControlTowerQueriesTest`; #68 berlabel. #57 tidak berlaku di M5 (D-147: forecast selalu per customer part, blanket → M7). Spec doc 23 #54/#55 disesuaikan ke D-134/D-123 (D-147). |
+| 2 | doc 14 #2–#5, #21, #23, #24; sheet 25 pcs dua orang | Hijau | #3 sheet 25 pcs: `ReconCaseWorkflowTest` + `DemoM5Test` + stack e2e M5; #2/#4 `VarianceIndicatorsTest` (rumus yang sama); #5 `ConversionDataTest` (pitch tanpa satuan ditolak) + `VarianceIndicatorsTest` (input yang kurang disebut); #21 diamandemen D-147 (run boleh close, UMV tidak FINAL) — `VarianceIndicatorsTest`; #23 `VarianceFormulasTest`; #24 `UnmeasuredConsumptionTest`. |
 | 3 | Forecast vs firm tidak dobel; revisi tidak memindah delivered; requirement turunan | Hijau | `ForecastLinesQuery::FIRM` dipakai MPS dan `ct.weekly_demand` (`ControlTowerQueriesTest`); revisi D-122 di test langkah 2; MRP requirement turunan (`MrpTest`). |
 | 4 | Pending QC tidak dinetting; safety stock `NOT CONFIGURED` | Hijau dengan catatan | Control Tower tidak pernah memproyeksikan Pending QC (`ControlTowerQueriesTest`); `NOT CONFIGURED` #67. Catatan: di MPS, Before Check / Pending QC adalah supply provisional sejak D-134 (keputusan owner). |
 | 5 | SoD MPS dan case, juga lewat SQL | Hijau | SoD-07 `MpsTest` (termasuk SQL); case dijelaskan ≠ ditutup `ReconCaseWorkflowTest` (API + guard DB). |
 | 6 | Konkurensi + idempotency; isolasi tenant + scope plant; OpenAPI; round-trip; saldo = ledger | Hijau | CI: cek drift OpenAPI, `SchemaGuard`, suite backend; idempotency key per endpoint posting/aksi di test tiap langkah; `eora:inventory:verify-balances` di stack e2e M5. |
-| 7 | Gate frontend + stack e2e M5 | Hijau setelah CI PR langkah 11 | lint, typecheck, unit, e2e + axe; stack e2e `m5-plan-reconcile.spec.ts` (seed → master → stok → `eora:demo:m5` → Control Tower live → case Closed → saldo = ledger). |
+| 7 | Gate frontend + stack e2e M5 | Hijau | CI #112 (stack-e2e lulus).  lint, typecheck, unit, e2e + axe; stack e2e `m5-plan-reconcile.spec.ts` (seed → master → stok → `eora:demo:m5` → Control Tower live → case Closed → saldo = ledger). |
 | 8 | Dokumen + UAT owner | **OPEN** | Dokumen 13, 19, 24, 34, 42 diperbarui per langkah. Owner menjalankan `docs/uat/M5-UAT.md` (termasuk bagian langkah 10 dan 11). |
 
-**Status exit M5:** belum ditutup — butir 1, 2 dan 8 OPEN. Usulan: label/test eksplisit untuk #54–#64 dan doc 14 #5, #21, penyesuaian doc 23 atas D-134, lalu UAT owner.
+**Status exit M5:** butir 1–7 hijau; butir 8 menunggu owner menjalankan `docs/uat/M5-UAT.md`. Setelah UAT, M5 ditutup dengan keputusan baru (D-148).
 
 ## 5. Cara kerja
 - Branch per langkah (`feat/m5-…`), PR berurutan mengikuti §1; CI hijau + review Codex bersih sebelum merge; tanpa auto-merge.
