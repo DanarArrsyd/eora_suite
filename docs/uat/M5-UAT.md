@@ -258,3 +258,45 @@ Siapkan part dengan conversion profile sheet 10 pcs/sheet. Issue 80 sheet ke WO,
 3. CSA: **Send back** tanpa alasan → ditolak; dengan alasan → kembali *Explanation required* dengan alasannya.
 4. PRL jelaskan lagi; INV **Close case**. Harapan: *Closed*, "Closed by" INV.
 5. Case konsumsi tidak terukur: hanya *Approved exception* yang bisa dipilih.
+
+## Control Tower data asli — D-146 (M5 langkah 10)
+
+Login `ppc` → **PPIC → Control Tower**. Layar live tidak berlabel *Mock data*; layar lain masih berlabel.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 1 | Buka **Overview**. | 4 kartu KPI dengan definisi; flow strip kg / sheet terpisah dari pcs; exception queue; grafik "Will FG supply cover customer dues each day?" satu garis per part per plant. Badge freshness "Updated … · 0 min". | |
+| 2 | Filter Part → pilih satu part. | URL berisi `f.itemId=…`; kartu, exception dan grafik ikut tersaring. | |
+| 3 | **Shortage & Delivery Risk** → tab *At risk*. | Hanya baris berisiko; kolom FG available, QC released, Planned output, Earlier demand, Projected, Gap; *Pending QC (not projected)* terpisah. Detail baris: "of which held for this line". | |
+| 4 | **FG Availability** → tab *Incoming from QC*. | Part yang baru QC released (belum FG receipt) tampil "Not in FG yet", Available 0. Barang di staging masuk *Allocated*, bukan *Available*. | |
+| 5 | **WO Progress** → tab *Material short*. | Hanya WO released yang kekurangan bahan (dibagi menurut due date; bahan milik customer hanya untuk WO customer itu). Konsumsi dalam satuan dasar bahan. | |
+| 6 | **Demand & Fulfillment** → panel *Weekly demand* (label **Live**). | Per minggu ISO: Firm required, Forecast, Net forecast = max(0, forecast − firm), Outstanding demand; ada paginasi. | |
+| 7 | Login `qci` → Overview. | Kartu *Demand lines at delivery risk* terkunci "Your roles cannot see this figure." (bukan 0); buka `/ppic/shortage` → ditolak. | |
+| 8 | Export XLSX di salah satu layar live. | File berisi baris yang sama dengan filter + tab yang aktif. | |
+
+## Demo M5 dan penutupan — M5 langkah 11
+
+Satu perintah menjalankan alur M5 lewat endpoint asli di tenant demo baru (data fiktif):
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:demo:seed --code=demo-m5 --password='<sandi demo lo>'
+```
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:demo:master --code=demo-m5
+```
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:demo:stock --code=demo-m5
+```
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:demo:uat-account --code=demo-m5 --password='<sandi demo lo>'
+```
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:demo:m5 --code=demo-m5
+```
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 1 | Jalankan perintah di atas. | Baris per langkah: forecast aktif, SO 300 PCS, MPS disiapkan ppc + disetujui csa, MRP run + planned WO dirilis, issue, posting 302 good, QC 300 (2 tetap Pending QC), FG 300, pick 300, kirim 200; profil sheet 10 pcs/sheet divalidasi, 80 sheet di-issue, 1 dikembalikan, 760 good + 5 NG (T = 790), WO close, case `RC-…` dijelaskan PRL dan ditutup INV. | |
+| 2 | Jalankan `eora:demo:m5` sekali lagi. | Tidak ada dokumen ganda; pesan akhir sama. | |
+| 3 | Login `ppc@demo-m5.test` → Control Tower. | Overview dan Shortage menampilkan SO demo (sisa 100 di staging); Weekly demand: forecast 600, firm 300, net forecast 300. | |
+| 4 | Login `inv@demo-m5.test` → Traceability → Reconciliation Cases. | Case sheet *Closed*, resolusi *Process loss explained*, ditutup INV (bukan penjelasnya). WO-nya: GYV 25 pcs, *Final*. | |
+| 5 | `docker compose run --rm --entrypoint php db-migrate artisan eora:inventory:verify-balances` | "0 with differences". | |
