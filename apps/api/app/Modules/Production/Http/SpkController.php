@@ -148,7 +148,8 @@ final class SpkController
         $company = $db->selectOne('select c.code, c.legal_name as name from plants p join companies c on c.id = p.company_id where p.id = ?', [$h->plant_id]);
         $me = $db->selectOne('select display_name from users where id = (select c.actor from ctx_api.context() c)');
         $zone = new DateTimeZone($this->calendar->resolve($db, (string) $h->plant_id, new DateTimeImmutable)->timezone);
-        $path = tempnam(sys_get_temp_dir(), 'spk-').'.xlsx';
+        // written into the temporary file itself (the download names it .xlsx), so the file deleted after sending is the only one
+        $path = tempnam(sys_get_temp_dir(), 'spk-') ?: throw new LogicException('No temporary file for the SPK export.');
         SpkWorkbook::write($path, $row, (string) ($company->name ?? ''), (string) ($me->display_name ?? ''), $zone);
         $name = ($row['code'] ?? 'SPK-draft-'.$row['workCenterCode'].'-'.$row['productionDate']).((int) $row['revision'] > 1 ? '-rev'.$row['revision'] : '');
 

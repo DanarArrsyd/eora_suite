@@ -14,7 +14,7 @@ it('writes typed numbers when exact and the exact decimal text otherwise', funct
         'setupMinutes' => '10', 'qcSampleMinutes' => '5', 'hours' => '2.536', 'note' => null, 'carriedFromSpk' => null, 'progress' => $progress];
     $spk = ['code' => 'SPK-X-071226-0001', 'revision' => 1, 'status' => 'RELEASED', 'productionDate' => '2026-12-07', 'workCenterCode' => 'A', 'workCenterName' => 'Line A',
         'releasedAt' => null, 'releasedByName' => null, 'reference' => null, 'hoursPerShift' => '7', 'lines' => [$line], 'machineLoad' => []];
-    $path = tempnam(sys_get_temp_dir(), 'spk-').'.xlsx';
+    $path = (string) tempnam(sys_get_temp_dir(), 'spk-');
     SpkWorkbook::write($path, $spk, 'PT X', 'Tester', new DateTimeZone('Asia/Jakarta'));
     $row = collect(iterator_to_array(XlsxFile::rows($path), false))->first(fn (array $r) => in_array('WO-1', $r[1], true))[1];
     unlink($path);
