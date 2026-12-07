@@ -23,6 +23,21 @@ final class SpkWorkbook
 
     private const array STATUS = ['DRAFT' => 'Draft', 'RELEASED' => 'Released', 'CLOSED' => 'Closed', 'CANCELLED' => 'Cancelled', 'SUPERSEDED' => 'Superseded'];
 
+    /**
+     * A typed number when a float holds the decimal exactly (what a spreadsheet stores), else the exact decimal as text:
+     * quantities are numeric(18,6), more digits than a float keeps (Codex on #116).
+     */
+    private static function number(mixed $value): float|string|null
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+        $exact = SpkHours::plain(bcadd((string) $value, '0', 6));
+        $float = (float) $exact;
+
+        return SpkHours::plain(bcadd(sprintf('%.6F', $float), '0', 6)) === $exact && strlen(str_replace(['-', '.'], '', $exact)) <= 15 ? $float : $exact;
+    }
+
     /** @param  array<string, mixed>  $spk  the SPK as the screen reads it (SpkController::detail) */
     public static function write(string $path, array $spk, string $company, string $exportedBy, DateTimeZone $zone): void
     {
@@ -36,7 +51,7 @@ final class SpkWorkbook
             $sheet->setColumnWidth((float) $width, $i + 1);
         }
         $text = static fn (mixed $v): ?string => $v === null || $v === '' ? null : XlsxFile::safe(is_scalar($v) ? (string) $v : '');
-        $num = static fn (mixed $v): ?float => is_numeric($v) ? (float) $v : null;
+        $num = static fn (mixed $v): float|string|null => self::number($v);
         $local = static fn (?string $instant): ?string => $instant === null ? null : (new DateTimeImmutable($instant))->setTimezone($zone)->format('Y-m-d H:i');
 
         $code = $spk['code'] === null ? 'Draft' : $spk['code'].((int) $spk['revision'] > 1 ? ' rev '.$spk['revision'] : '');
@@ -60,7 +75,7 @@ final class SpkWorkbook
                 (int) $l['priority'], $text($l['itemCode']), $text($l['itemName']), $text($l['workOrderCode']), $text($l['opSeq'].'/'.$l['opCount']),
                 $text($l['processName']), $text($l['machineCode']), $text($l['machineName']), $text($l['shiftCode']),
                 $num($l['sph']), $num($l['plannedQty']), $text($l['uomCode']), $num($l['setupMinutes']), $num($l['qcSampleMinutes']), $num($l['hours']),
-                $num($p['doneQty']), $num($p['goodQty']), (float) $p['ngReworkQty'] + (float) $p['ngRejectQty'], $num($p['remainingQty']),
+                $num($p['doneQty']), $num($p['goodQty']), $num(bcadd(SpkHours::num($p['ngReworkQty']), SpkHours::num($p['ngRejectQty']), 6)), $num($p['remainingQty']),
                 $text(trim(($l['note'] ?? '').($l['carriedFromSpk'] ? ' (carried over from '.$l['carriedFromSpk'].')' : ''))), null, null,
             ]));
         }
