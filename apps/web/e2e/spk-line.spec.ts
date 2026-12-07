@@ -360,13 +360,13 @@ test('spk line: the planner carries what a closed SPK did not make to a draft SP
         meta: {
           carriedFrom: closed.code,
           carried: 1,
-          skipped: [{ lineNo: 3, workOrderCode: 'WO-P1-2026-0009', remainingQty: '40', reason: 'work order is closed' }],
+          skipped: [{ lineNo: 3, workOrderCode: 'WO-P1-2026-0009', remainingQty: '40', uomCode: 'SET', reason: 'work order is closed' }],
         },
       }),
     }),
   );
   await page.getByRole('button', { name: 'Carry over', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Lines not carried over' })).toContainText('Line 3 · WO-P1-2026-0009 · 40 left: work order is closed');
+  await expect(page.getByRole('list', { name: 'Lines not carried over' })).toContainText('Line 3 · WO-P1-2026-0009 · 40 SET left: work order is closed');
   await axe(page);
   await page.getByRole('button', { name: 'Open the draft SPK' }).click();
   await expect(page.getByText('Remaining carried over from SPK-STP-191126-0001. Review the lines and release the SPK.')).toBeVisible();

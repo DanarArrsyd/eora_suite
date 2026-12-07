@@ -363,11 +363,11 @@ final class SpkController
             throw ValidationException::withMessages(['productionDate' => "Choose {$earliest} or a later day."]);
         }
         $lines = $db->select(
-            "select l.line_key, l.line_no, l.work_order_id, w.wo_no, w.status as wo_status, l.routing_operation_id, l.machine_id, m.code as machine_code,
+            "select l.line_key, l.line_no, l.work_order_id, w.wo_no, w.status as wo_status, wu.code as uom_code, l.routing_operation_id, l.machine_id, m.code as machine_code,
                     (m.status = 'ACTIVE' and m.work_center_id = ?) as machine_ok, l.shift_id, trim_scale(l.planned_qty)::text as planned_qty,
                     l.priority, l.setup_minutes, l.qc_sample_minutes, l.note,
                     exists (select 1 from spk_lines c join spk_headers ch on ch.id = c.spk_id where c.carried_from_key = l.line_key and ch.status <> 'CANCELLED') as carried
-               from spk_lines l join work_orders w on w.id = l.work_order_id join machines m on m.id = l.machine_id
+               from spk_lines l join work_orders w on w.id = l.work_order_id join uoms wu on wu.id = w.uom_id join machines m on m.id = l.machine_id
               where l.spk_id = ? order by l.priority, l.line_no",
             [$source->work_center_id, $source->id],
         );
@@ -392,7 +392,7 @@ final class SpkController
             if ($why === '') {
                 $carry[] = [$l, $left];
             } elseif ($why !== null) {
-                $skipped[] = ['lineNo' => (int) $l->line_no, 'workOrderCode' => (string) $l->wo_no, 'remainingQty' => $left, 'reason' => $why];
+                $skipped[] = ['lineNo' => (int) $l->line_no, 'workOrderCode' => (string) $l->wo_no, 'remainingQty' => $left, 'uomCode' => (string) $l->uom_code, 'reason' => $why];
             }
         }
         if ($carry === []) {

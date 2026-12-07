@@ -1257,7 +1257,7 @@ const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
  * Carry over (D-140 form page, doc 38 §3 step 6): the remaining quantity of a closed SPK's lines onto the same line's
  * draft SPK of a later day. The planner reviews and releases that draft; nothing moves to production by itself.
  */
-type CarrySkipped = { lineNo: number; workOrderCode: string; remainingQty: string; reason: string };
+type CarrySkipped = { lineNo: number; workOrderCode: string; remainingQty: string; uomCode: string; reason: string };
 
 function CarryOverSpk({ id }: { id: string }) {
   const { me, today, permissions } = usePlanContext();
@@ -1331,7 +1331,7 @@ function CarryOverSpk({ id }: { id: string }) {
             <ul className="m-0 mt-1 flex list-disc flex-col gap-1 pl-5" aria-label="Lines not carried over">
               {done.skipped.map((k) => (
                 <li key={k.lineNo}>
-                  Line {k.lineNo} · {k.workOrderCode} · {formatNumber(k.remainingQty, 'PCS')} left: {k.reason}
+                  Line {k.lineNo} · {k.workOrderCode} · {formatNumber(k.remainingQty, k.uomCode)} {k.uomCode} left: {k.reason}
                 </li>
               ))}
             </ul>
