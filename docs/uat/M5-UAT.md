@@ -201,7 +201,9 @@ Login sebagai PPC dan PRL di plant uji yang sama. Siapkan SPK released hari ini 
 3. **Revisi baris yang sudah jalan:** sebagai PPC **Revise** SPK. Harapan: baris yang sudah di-run tetap ada, hasil 98 tetap tampil; **Work order operation** dan **Machine** terkunci, tombol hapus nonaktif, dan qty di bawah 98 ditolak saat **Save SPK**. Release revisi yang tidak memuat baris itu ditolak (*Started line removed*), kecuali WO-nya sudah tidak berjalan.
 4. **Carry over:** tutup run (PRL), lalu **Close SPK** (PPC). Klik **Carry over remaining**, pilih tanggal (paling cepat besok), **Carry over**. Harapan: draft SPK line yang sama pada tanggal itu (dibuat bila belum ada) berisi baris 52 pcs dengan keterangan *carried over from SPK-…*; planner meninjau lalu release sendiri. Carry over kedua kali ditolak (*Nothing to carry over*). Carry over saat run baris itu masih open ditolak dengan nomor run-nya; bila tanggal itu sudah punya SPK released, revisi dulu lalu carry over ke revisinya.
 
-SPK tetap tidak memposting stok: angka aktual dibaca dari posting produksi. Auto-close SPK 24 jam setelah tanggalnya (S-6), jam run aktual, print PDF dan Excel export belum termasuk.
+5. **Auto-close (S-6):** biarkan satu SPK released tanpa di-close. Setelah hari produksinya lewat 24 jam (job tiap jam), SPK itu **Closed** dengan keterangan *Closed … automatically, 24 h after the production day*, dan bisa di-carry over seperti SPK closed biasa. SPK hari ini dan kemarin tidak pernah ditutup otomatis.
+
+SPK tetap tidak memposting stok: angka aktual dibaca dari posting produksi. Jam run aktual, print PDF dan Excel export belum termasuk.
 
 ## Form halaman penuh — D-140
 
