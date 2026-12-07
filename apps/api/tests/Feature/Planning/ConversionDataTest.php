@@ -90,7 +90,7 @@ it('versions net weights: counted made items only, no back-dating, maker ≠ che
         ->toThrow(QueryException::class);
 })->group('integration', 'master');
 
-it('drafts a coil profile with the material spec geometry and refuses inputs without their unit (doc 02)', function () {
+it('drafts a coil profile with the material spec geometry and refuses inputs without their unit (doc 02; doc 14 #5)', function () {
     orgUser($this, $this->t, 'SUP');
     $part = cvItem($this, $this->t, 'BRK-100', 'FINISHED');
     $coil = cvItem($this, $this->t, 'COIL-SPCC', 'RAW', 'KG');

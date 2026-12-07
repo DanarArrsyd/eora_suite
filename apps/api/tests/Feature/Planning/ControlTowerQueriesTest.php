@@ -24,7 +24,7 @@ function ctList(object $test, string $resource, string $query = ''): array
     return spa($test)->getJson("/api/v1/query/{$resource}".($query === '' ? '' : "?{$query}"))->assertOk()->json();
 }
 
-it('nets weekly demand, projects delivery risk per due date with supply classes, lists FG availability and WO progress', function () {
+it('nets weekly demand, projects delivery risk per due date with supply classes, lists FG availability and WO progress (doc 14 #64: projected supply never shown as stock)', function () {
     $f = mpsFixture($this, $this->t);
     $weekly = ctList($this, 'ct.weekly_demand');
     expect($weekly['meta']['freshness'])->toBe(['source' => 'live', 'lagSeconds' => 0, 'stale' => false, 'thresholdSeconds' => 600])

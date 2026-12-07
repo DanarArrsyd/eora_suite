@@ -35,7 +35,7 @@ function mrpItem(array $run, string $code): array
     return collect($run['items'])->firstWhere('itemCode', $code) ?? throw new LogicException("{$code} not in the run");
 }
 
-it('nets materials against stock minus released work orders plus inbound, with need and order-by dates (D-124)', function () {
+it('#60 nets materials in their own unit against stock minus released work orders plus inbound, with need and order-by dates (D-124)', function () {
     $f = mpsFixture($this, $this->t);
     // coil bought with 2 working days lead time; 1,000 nuts arriving the Saturday before week B
     spa($this)->postJson('/api/v1/planning/plan-parameters', ['plantId' => $f['plant'], 'itemId' => $f['coil']['id'], 'purchaseLeadTimeDays' => 2])->assertCreated();
@@ -125,7 +125,7 @@ it('plans a semi-finished component as a child work order after netting its stoc
     expect(array_column(mrpItem($run, 'NUT-9')['requirements'], 'qty'))->toBe(['540']);
 });
 
-it('runs only from the plant\'s approved MPS, by a planner; materials and others read it', function () {
+it('#61 runs only from the plant\'s approved MPS, by a planner; materials and others read it', function () {
     $f = mpsFixture($this, $this->t);
     $draft = spa($this)->postJson('/api/v1/planning/mps-versions', ['plantId' => $f['plant']])->assertCreated()->json('data');
     spa($this)->postJson('/api/v1/planning/mrp-runs', ['mpsVersionId' => $draft['id']])->assertStatus(409)->assertJsonPath('code', 'INVALID_STATE_TRANSITION');

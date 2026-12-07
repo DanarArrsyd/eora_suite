@@ -95,7 +95,7 @@ it('proposes FIFO, allocates, picks part of an allocation, keeps the rest alloca
         ->assertStatus(409)->assertJsonPath('code', 'SCHEDULE_LINE_ALLOCATED');
 })->group('integration', 'delivery');
 
-it('refuses allocations and picks outside the rules, in the database too (D-115, BR-FG-02)', function () {
+it('refuses allocations and picks outside the rules, in the database too (D-115, BR-FG-02; doc 14 #63: only firm FG backs a promise)', function () {
     $f = dlFixture($this, $this->t);
     [$a] = $f['lots'];
     $fg1 = ($f['line'])($a, 'UNRESTRICTED');
