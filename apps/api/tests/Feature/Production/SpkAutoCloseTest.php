@@ -75,4 +75,15 @@ it('lets only the system close without the planner close permission, and only an
     spkMoveDay($spk['id'], (new DateTimeImmutable($f['today']))->modify('-1 day')->format('Y-m-d'));
     expect(fn () => app(TenantTransaction::class)->run(TenantContext::system($t['tenant']), $close))
         ->toThrow(QueryException::class, 'needs its own planner permission');
+    // without a business calendar the plant's production date is unknown: the system closes nothing, even long after (Codex on #115)
+    spkMoveDay($spk['id'], (new DateTimeImmutable($f['today']))->modify('-10 day')->format('Y-m-d'));
+    DB::connection('pgsql_owner')->transaction(function ($db) use ($t) {
+        $db->statement('alter table business_calendars no force row level security');
+        $db->statement('alter table business_calendars disable trigger user');
+        expect($db->update('update business_calendars set effective_from = effective_from + 3650 where tenant_id = ?', [$t['tenant']]))->toBeGreaterThan(0);
+        $db->statement('alter table business_calendars enable trigger user');
+        $db->statement('alter table business_calendars force row level security');
+    });
+    expect(fn () => app(TenantTransaction::class)->run(TenantContext::system($t['tenant']), $close))
+        ->toThrow(QueryException::class, 'needs its own planner permission');
 })->group('integration', 'production');

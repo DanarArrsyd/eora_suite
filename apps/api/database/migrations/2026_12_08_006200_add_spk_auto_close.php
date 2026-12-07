@@ -22,10 +22,11 @@ return new class extends Migration
         ['eora_guard_spk_header()',
             "IF (NEW.status = 'CLOSED' AND NOT public.eora_actor_may('production.spk.close', NEW.plant_id))",
             "IF (NEW.status = 'CLOSED' AND NOT public.eora_actor_may('production.spk.close', NEW.plant_id)
-                       -- S-6: the system closes a released SPK by itself once its day is over (doc 38)
-                       AND NOT ((SELECT c.actor FROM ctx_api.context() c) = '00000000-0000-0000-0000-000000000000'::uuid
+                       -- S-6: the system closes a released SPK by itself once its day is over (doc 38); fails closed when
+                       -- the plant's production date is unknown (no business calendar)
+                       AND NOT COALESCE((SELECT c.actor FROM ctx_api.context() c) = '00000000-0000-0000-0000-000000000000'::uuid
                                 AND OLD.status = 'RELEASED'
-                                AND NEW.production_date <= public.eora_plant_production_date(NEW.tenant_id, NEW.plant_id) - 2))", ],
+                                AND NEW.production_date <= public.eora_plant_production_date(NEW.tenant_id, NEW.plant_id) - 2, false))", ],
     ];
 
     public function up(): void
