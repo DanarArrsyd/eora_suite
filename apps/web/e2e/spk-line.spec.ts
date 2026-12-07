@@ -275,6 +275,20 @@ test('spk line: production reads the released SPKs of its plant, also on a phone
   await expect(page.getByRole('button', { name: 'Open RUN-P1-2026-0007' })).toBeVisible();
   await axe(page);
 
+  // the SPK LINE form downloads as an Excel sheet to print (slice 4)
+  await page.route(`**/api/v1/production/spk/${SPK.id}/export`, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename=SPK-STP-191126-0001.xlsx',
+      },
+      body: 'xlsx',
+    }),
+  );
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Excel' }).click()]);
+  expect(file.suggestedFilename()).toBe('SPK-STP-191126-0001.xlsx');
+
   // Start run takes the line: the run gets its work order, line and machine on the server
   const runBodies: unknown[] = [];
   await page.route('**/api/v1/production/runs', (route) => {

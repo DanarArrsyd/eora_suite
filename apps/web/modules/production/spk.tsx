@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
 import {
   ConfirmDialog,
@@ -654,6 +654,7 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
   const carried = params?.get('carried');
   const [notice, setNotice] = React.useState<string | null>(carried ? `Remaining carried over from ${carried}. Review the lines and release the SPK.` : null);
   const [problem, setProblem] = React.useState<string | null>(null);
+  const [downloading, setDownloading] = React.useState(false);
 
   if (me.isPending || detail.isPending) return <LoadingState title="Loading SPK" />;
   if (detail.isError || !s) {
@@ -688,9 +689,33 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
     return res.data;
   };
   const title = s.code ? `${s.code}${s.revision > 1 ? ` rev ${s.revision}` : ''}` : `Draft SPK${s.revision > 1 ? ` rev ${s.revision}` : ''}`;
-  const actions = mode === 'plan' && (
+  // the SPK LINE form as an Excel sheet to print (slice 4); same reader and scope as this page
+  const download = async () => {
+    setProblem(null);
+    setDownloading(true);
+    try {
+      const res = await fetch(`/api/v1/production/spk/${id}/export`, { credentials: 'include' });
+      if (!res.ok) throw new Error(res.status === 404 ? 'This SPK is not available to you any more.' : `The download failed (${res.status}). Try again.`);
+      const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'SPK.xlsx';
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'The download failed. Try again.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+  const actions = (
     <div className="flex flex-wrap gap-2">
-      {s.status === 'DRAFT' && may('production.spk.release') ? (
+      <Button onClick={() => void download()} disabled={downloading || dirty} title={dirty ? 'Save the SPK before downloading it' : undefined}>
+        <Download aria-hidden="true" className="size-4" />
+        {downloading ? 'Preparing…' : 'Download Excel'}
+      </Button>
+      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.release') ? (
         <Button
           variant="primary"
           onClick={() => setAsk('release')}
@@ -700,16 +725,16 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
           Release to production
         </Button>
       ) : null}
-      {s.status === 'DRAFT' && may('production.spk.create') ? <Button onClick={() => setAsk('cancel')}>Cancel SPK</Button> : null}
-      {s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
-      {s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
-      {s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
+      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.create') ? <Button onClick={() => setAsk('cancel')}>Cancel SPK</Button> : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
+      {mode === 'plan' && s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
         <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
       ) : null}
     </div>
   );
   return (
-    <EnterprisePage title={title} description={`${s.workCenterCode} · ${s.workCenterName} · ${formatDay(s.productionDate)}`} actions={actions || undefined}>
+    <EnterprisePage title={title} description={`${s.workCenterCode} · ${s.workCenterName} · ${formatDay(s.productionDate)}`} actions={actions}>
       <div className="mb-4">
         <Button variant="ghost" size="sm" onClick={() => router.push(pathname ?? BASE[mode])}>
           <ArrowLeft aria-hidden="true" className="size-4" />

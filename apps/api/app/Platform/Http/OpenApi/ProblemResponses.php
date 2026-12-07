@@ -291,6 +291,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.spk.generate' => self::TENANT_WRITE + self::MASTER_403 + [422 => ['VALIDATION_FAILED']],
         'v1.production.spk.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.spk.options' => self::TENANT_READ + [404 => ['NOT_FOUND']],
+        'v1.production.spk.export' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.spk.update' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.spk.release' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_NUMBER_UNAVAILABLE']],
         'v1.production.spk.revise' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_EXISTS']],

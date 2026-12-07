@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Import\XlsxFile;
 use Illuminate\Database\QueryException;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
@@ -202,4 +203,30 @@ it('refuses to release a revision whose line was changed before production start
         $db->update("update spk_headers set status = 'RELEASED', spk_no = ?, released_by = (select c.actor from ctx_api.context() c), released_at = now() where id = ?",
             [$f['spk']['code'], $rev['id']]);
     }))->toThrow(QueryException::class, 'keeps its work order, operation, machine, setup and QC sample minutes');
+})->group('integration', 'production');
+
+it('exports one SPK as an Excel sheet in the SPK LINE form, with plan vs actual, inside the reader scope (doc 38 slice 4)', function () {
+    $t = TenantFixtures::provision();
+    $other = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = spkExecFixture($this, $t);
+    signIn($this, $f['prl'], $t);
+    $run = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $f['spk']['lines'][0]['id']])->assertCreated()->json('data');
+    prPost($this, $f, $run['id'])->assertCreated();
+
+    $res = spa($this)->get("/api/v1/production/spk/{$f['spk']['id']}/export")->assertOk()
+        ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect((string) $res->headers->get('Content-Disposition'))->toContain($f['spk']['code'].'.xlsx');
+    $file = $res->baseResponse->getFile()->getPathname();
+    $rows = array_map(static fn (array $r) => $r[1], iterator_to_array(XlsxFile::rows($file), false));
+    $flat = array_merge(...$rows);
+    expect($flat)->toContain($f['spk']['code'], 'Prepared by (PPIC)', 'Received by (Production)', 'Acknowledged by (HR)', $f['wo']['code'], 'M-200');
+    // the line: planned 150, made 98 (90 good + 8 NG), remaining 52
+    $line = collect($rows)->first(fn (array $r) => in_array($f['wo']['code'], $r, true));
+    expect([$line[10], $line[15], $line[16], $line[17], $line[18]])->toBe(['150', '98', '90', '8', '52']);
+
+    // another tenant's reader never gets it
+    AccessFixtures::roles($other);
+    orgUser($this, $other, 'PRL');
+    spa($this)->get("/api/v1/production/spk/{$f['spk']['id']}/export")->assertNotFound();
 })->group('integration', 'production');

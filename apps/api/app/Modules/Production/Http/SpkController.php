@@ -8,6 +8,7 @@ use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Application\SpkGenerator;
 use App\Modules\Production\Application\SpkHours;
 use App\Modules\Production\Application\SpkProgress;
+use App\Modules\Production\Application\SpkWorkbook;
 use App\Modules\Production\Queries\SpkQuery;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
@@ -21,11 +22,13 @@ use App\Platform\Http\MasterWrites;
 use App\Platform\Outbox\OutboxPublisher;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use stdClass;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -131,6 +134,28 @@ final class SpkController
         $db = $this->db();
 
         return $this->respondSpk($db, (string) $this->visible($db, $spk)->id);
+    }
+
+    /**
+     * The SPK as an Excel sheet in the shape of the factory's SPK LINE form (doc 38 §2, slice 4): header, lines with
+     * hours and plan vs actual, load per machine, signature boxes. Same reader and scope as the screen; a PDF follows O-010.
+     */
+    public function export(string $spk): BinaryFileResponse
+    {
+        $db = $this->db();
+        $h = $this->visible($db, $spk);
+        $row = $this->detail($db, (string) $h->id);
+        $company = $db->selectOne('select c.code, c.legal_name as name from plants p join companies c on c.id = p.company_id where p.id = ?', [$h->plant_id]);
+        $me = $db->selectOne('select display_name from users where id = (select c.actor from ctx_api.context() c)');
+        $zone = new DateTimeZone($this->calendar->resolve($db, (string) $h->plant_id, new DateTimeImmutable)->timezone);
+        $path = tempnam(sys_get_temp_dir(), 'spk-').'.xlsx';
+        SpkWorkbook::write($path, $row, (string) ($company->name ?? ''), (string) ($me->display_name ?? ''), $zone);
+        $name = ($row['code'] ?? 'SPK-draft-'.$row['workCenterCode'].'-'.$row['productionDate']).((int) $row['revision'] > 1 ? '-rev'.$row['revision'] : '');
+
+        return response()->download($path, preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $name).'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'no-store',
+        ])->deleteFileAfterSend();
     }
 
     /** What the planner can plan on this SPK's line: released WO operations on the line, its machines and the plant's shifts. */
@@ -658,6 +683,18 @@ final class SpkController
 
     private function respondSpk(EoraPostgresConnection $db, string $id, int $status = 200): JsonResponse
     {
+        $row = $this->detail($db, $id);
+
+        return Concurrency::withVersion(response()->json(['data' => $row], $status), (int) $row['version']);
+    }
+
+    /**
+     * One SPK as the screen reads it: header, lines with hours and plan vs actual, load per machine, revisions.
+     *
+     * @return array<string, mixed>
+     */
+    private function detail(EoraPostgresConnection $db, string $id): array
+    {
         $row = $this->rows->find($db, new SpkQuery, $id) ?? throw new LogicException('Written row not visible.');
         $lines = $db->select(
             'select l.id, l.line_no, l.work_order_id, w.wo_no, w.status as wo_status, i.code as item_code, i.name as item_name, trim_scale(w.qty)::text as wo_qty,
@@ -745,6 +782,6 @@ final class SpkController
                 [$row['plantId'], $row['workCenterId'], $row['productionDate']],
             ));
 
-        return Concurrency::withVersion(response()->json(['data' => $row], $status), (int) $row['version']);
+        return $row;
     }
 }
