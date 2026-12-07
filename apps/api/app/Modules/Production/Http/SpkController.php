@@ -507,8 +507,8 @@ final class SpkController
     }
 
     /**
-     * A line production started keeps its work order, operation and machine; its quantity never goes below the good + NG
-     * posted on it (doc 38 §3, §10 #4).
+     * A line production started keeps its work order, operation, machine, setup and QC sample minutes (only quantity,
+     * priority, shift and note change); its quantity never goes below the good + NG posted on it (doc 38 §3, §10 #4).
      *
      * @param  array<string, mixed>  $row
      */
@@ -517,6 +517,10 @@ final class SpkController
         $started = $progress->started;
         if ($started !== null && [$started['workOrderId'], $started['routingOperationId'], $started['machineId']] !== [$row['work_order_id'], $row['routing_operation_id'], $row['machine_id']]) {
             throw ValidationException::withMessages(["lines.{$i}.workOrderId" => 'Production started this line: keep its work order, operation and machine. Add a new line for other work.']);
+        }
+        if ($started !== null && (bccomp(SpkHours::num($row['setup_minutes']), SpkHours::num($started['setupMinutes']), 2) !== 0
+            || bccomp(SpkHours::num($row['qc_sample_minutes']), SpkHours::num($started['qcSampleMinutes']), 2) !== 0)) {
+            throw ValidationException::withMessages(["lines.{$i}.setupMinutes" => "Production started this line: keep its setup ({$started['setupMinutes']} min) and QC sample ({$started['qcSampleMinutes']} min) minutes."]);
         }
         $done = $progress->done();
         if (bccomp(SpkHours::num($row['planned_qty']), SpkHours::num($done), 6) < 0) {

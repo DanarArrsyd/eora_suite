@@ -1161,10 +1161,26 @@ function LinesEditor({
                       {(c) => <Input {...c} inputMode="numeric" value={r.priority} onChange={(e) => set(i, { priority: e.target.value })} />}
                     </Field>
                     <Field label="Setup (min)" hint="From the routing.">
-                      {(c) => <Input {...c} inputMode="decimal" value={r.setupMinutes} onChange={(e) => set(i, { setupMinutes: e.target.value })} />}
+                      {(c) => (
+                        <Input
+                          {...c}
+                          inputMode="decimal"
+                          disabled={r.started}
+                          value={r.setupMinutes}
+                          onChange={(e) => set(i, { setupMinutes: e.target.value })}
+                        />
+                      )}
                     </Field>
                     <Field label="QC sample (min)">
-                      {(c) => <Input {...c} inputMode="decimal" value={r.qcSampleMinutes} onChange={(e) => set(i, { qcSampleMinutes: e.target.value })} />}
+                      {(c) => (
+                        <Input
+                          {...c}
+                          inputMode="decimal"
+                          disabled={r.started}
+                          value={r.qcSampleMinutes}
+                          onChange={(e) => set(i, { qcSampleMinutes: e.target.value })}
+                        />
+                      )}
                     </Field>
                     <div className="col-span-2 max-sm:col-span-1">
                       <Field label="Note">{(c) => <Input {...c} value={r.note} maxLength={300} onChange={(e) => set(i, { note: e.target.value })} />}</Field>
@@ -1182,8 +1198,8 @@ function LinesEditor({
                   </fieldset>
                   {r.started ? (
                     <p className="m-0 mt-2 text-xs text-ink-2">
-                      Production started this line and made {formatNumber(r.doneQty, op?.uomCode ?? 'PCS')} {op?.uomCode ?? 'PCS'}: its work order, operation
-                      and machine stay, and it plans at least that many.
+                      Production started this line and made {formatNumber(r.doneQty, op?.uomCode ?? 'PCS')} {op?.uomCode ?? 'PCS'}: its work order, operation,
+                      machine, setup and QC sample stay, and it plans at least that many.
                     </p>
                   ) : null}
                   {op ? (

@@ -88,6 +88,9 @@ it('keeps a started line through revisions: same work order, operation and machi
     $save = fn (array $lines) => spa($this)->putJson("/api/v1/production/spk/{$rev['id']}", ['lines' => $lines],
         ['If-Match' => '"'.spa($this)->getJson("/api/v1/production/spk/{$rev['id']}")->json('data.version').'"']);
     $save([['lineKey' => $key, 'plannedQty' => '90'] + $f['line']])->assertStatus(422)->assertJsonValidationErrors('lines.0.plannedQty');
+    // setup and QC sample minutes stay too: only quantity, priority, shift and note change (Codex on #114)
+    $save([['lineKey' => $key, 'setupMinutes' => 45] + $f['line']])->assertStatus(422)->assertJsonValidationErrors('lines.0.setupMinutes');
+    $save([['lineKey' => $key, 'qcSampleMinutes' => 10] + $f['line']])->assertStatus(422)->assertJsonValidationErrors('lines.0.setupMinutes');
     // a key names a line of this SPK or of the one it revises only
     $save([['lineKey' => '01900000-0000-7000-8000-000000000001'] + $f['line']])->assertStatus(422)->assertJsonValidationErrors('lines.0.lineKey');
 
@@ -104,10 +107,16 @@ it('keeps a started line through revisions: same work order, operation and machi
     $rev3 = spa($this)->postJson("/api/v1/production/spk/{$rev['id']}/actions/revise", ['reason' => 'Check the guards'], ['If-Match' => '"'.$released['version'].'"'])
         ->assertCreated()->json('data');
     $line = fn (string $spk, ?string $k, string $qty) => fn (EoraPostgresConnection $db) => $db->insert(
-        'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, line_key)
-         values ((select c.tenant from ctx_api.context() c), ?, 7, ?, ?, ?, ?, coalesce(?::uuid, uuidv7()))', [$spk, $f['wo']['id'], $f['op10'], $f['m1']['id'], $qty, $k]);
+        'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, line_key, setup_minutes)
+         values ((select c.tenant from ctx_api.context() c), ?, 7, ?, ?, ?, ?, coalesce(?::uuid, uuidv7()), (select std_setup_minutes from routing_operations where id = ?))',
+        [$spk, $f['wo']['id'], $f['op10'], $f['m1']['id'], $qty, $k, $f['op10']]);
     asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->delete('delete from spk_lines where spk_id = ?', [$rev3['id']]));
     expect(fn () => asApp($t, $f['ppc']['id'], $line($rev3['id'], $key, '50')))->toThrow(QueryException::class, 'plans no less than the good and NG pieces');
+    // the started line's setup (the routing's, as saved) is kept by the database too: SQL inserting 0 setup is refused
+    expect(fn () => asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->insert(
+        'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, setup_minutes, line_key)
+         values ((select c.tenant from ctx_api.context() c), ?, 8, ?, ?, ?, 500, 0, ?)', [$rev3['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $key])))
+        ->toThrow(QueryException::class, 'keeps its work order, operation, machine, setup and QC sample minutes');
     // a key of another day's SPK is never borrowed to take over its actuals
     $other = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
         'productionDate' => (new DateTimeImmutable($f['today']))->modify('+2 day')->format('Y-m-d')])->assertCreated()->json('data');

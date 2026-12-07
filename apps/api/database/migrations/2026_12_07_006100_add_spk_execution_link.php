@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  *   carries over (never twice, never moved without the planner).
  * - `production_runs.spk_line_id`: a run started from a line of a released SPK; it runs that line's work order on the
  *   SPK's line (work center) and the line's machine.
- * - A line with a run keeps its work order, operation and machine; its planned quantity never goes below the good + NG
+ * - A line with a run keeps its work order, operation, machine, setup and QC sample minutes; its planned quantity never goes below the good + NG
  *   pieces posted on it; a revision keeps every line production started while its work order still runs and its
  *   machine is still on the line. The database repeats each rule.
  * - An SPK still posts nothing: actuals are read from production postings (single ledger).
@@ -87,11 +87,13 @@ return new class extends Migration
                   RAISE EXCEPTION 'a line carries over from a closed SPK of the same line on an earlier day' USING ERRCODE = '23514';
                 END IF;
               END IF;
-              SELECT x.work_order_id, x.routing_operation_id, x.machine_id INTO ran FROM public.spk_lines x
+              SELECT x.work_order_id, x.routing_operation_id, x.machine_id, x.setup_minutes, x.qc_sample_minutes INTO ran FROM public.spk_lines x
                 JOIN public.production_runs r ON r.tenant_id = x.tenant_id AND r.spk_line_id = x.id
-               WHERE x.tenant_id = NEW.tenant_id AND x.line_key = NEW.line_key AND r.status <> 'CANCELLED' LIMIT 1;
-              IF FOUND AND (ran.work_order_id, ran.routing_operation_id, ran.machine_id) IS DISTINCT FROM (NEW.work_order_id, NEW.routing_operation_id, NEW.machine_id) THEN
-                RAISE EXCEPTION 'an SPK line with a production run keeps its work order, operation and machine' USING ERRCODE = '23514';
+               WHERE x.tenant_id = NEW.tenant_id AND x.line_key = NEW.line_key AND r.status <> 'CANCELLED' ORDER BY r.opened_at DESC LIMIT 1;
+              -- only quantity, priority, shift and note change once production started (doc 38 §3)
+              IF FOUND AND (ran.work_order_id, ran.routing_operation_id, ran.machine_id, ran.setup_minutes, ran.qc_sample_minutes)
+                           IS DISTINCT FROM (NEW.work_order_id, NEW.routing_operation_id, NEW.machine_id, NEW.setup_minutes, NEW.qc_sample_minutes) THEN
+                RAISE EXCEPTION 'an SPK line with a production run keeps its work order, operation, machine, setup and QC sample minutes' USING ERRCODE = '23514';
               END IF;
               IF NEW.planned_qty < public.eora_spk_line_done(NEW.tenant_id, NEW.line_key) THEN
                 RAISE EXCEPTION 'an SPK line plans no less than the good and NG pieces posted on it' USING ERRCODE = '23514';

@@ -14,7 +14,7 @@ use stdClass;
  */
 final readonly class SpkProgress
 {
-    /** @param  ?array{workOrderId: string, routingOperationId: string, machineId: string}  $started  what the first run ran */
+    /** @param  ?array{workOrderId: string, routingOperationId: string, machineId: string, setupMinutes: string, qcSampleMinutes: string}  $started  the line as its latest run started it */
     public function __construct(
         public string $good = '0',
         public string $ngRework = '0',
@@ -40,7 +40,7 @@ final readonly class SpkProgress
         /** @var array<string, list<stdClass>> $runs */
         $runs = [];
         foreach ($db->select(
-            "select x.line_key, r.id, r.run_no, r.status, x.work_order_id, x.routing_operation_id, x.machine_id
+            "select x.line_key, r.id, r.run_no, r.status, x.work_order_id, x.routing_operation_id, x.machine_id, x.setup_minutes, x.qc_sample_minutes
                from spk_lines x join production_runs r on r.tenant_id = x.tenant_id and r.spk_line_id = x.id
               where x.line_key in ({$in}) and r.status <> 'CANCELLED' order by r.opened_at desc",
             $keys,
@@ -78,7 +78,8 @@ final readonly class SpkProgress
                 openRuns: count($open),
                 openRunId: $open === [] ? null : (string) $open[0]->id,
                 openRunCode: $open === [] ? null : (string) $open[0]->run_no,
-                started: $first === null ? null : ['workOrderId' => (string) $first->work_order_id, 'routingOperationId' => (string) $first->routing_operation_id, 'machineId' => (string) $first->machine_id],
+                started: $first === null ? null : ['workOrderId' => (string) $first->work_order_id, 'routingOperationId' => (string) $first->routing_operation_id, 'machineId' => (string) $first->machine_id,
+                    'setupMinutes' => (string) $first->setup_minutes, 'qcSampleMinutes' => (string) $first->qc_sample_minutes],
             );
         }
 
