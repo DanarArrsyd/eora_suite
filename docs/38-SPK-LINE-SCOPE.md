@@ -1,6 +1,6 @@
 # 38 — SPK per Line (daily production dispatch) — scope for approval
 
-**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
+**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 Excel part implemented 2026-12-07 (§15, owner: "Excel SPK"); its PDF waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
 
 **Basis:** D-109 (WO release), D-130 (Standard Good Output = good pcs per running hour), D-134 (Daily Recovery), D-135 (material owner), D-136 (UI English, guides Indonesian), D-049 (numbering), ADR-0014 (idempotency), doc 16 (state machines), doc 18 (RBAC), doc 22 (frontend gates).
 
@@ -109,7 +109,7 @@ Starting a run from an SPK line still needs `production.run.create` (PRL).
 1. **SPK document + planner screen + production menu (read):** tables, guards, numbering, RLS, draft/release/revise/close, load per machine, Production → SPK Line read view, inbox notice. *(PR #97)*
 2. **Generate SPK (§12, D-139):** *Generate SPK* for a date from the Daily Recovery shortfall + safety stock, work orders found or created, operations spread over preferred then alternative machines and shifts, OT proposal per machine, release of the SPK releases its generated work orders.
 3. **Execution link (§13):** Start run from an SPK line, plan vs actual from postings, carry-over to the next day.
-4. **Print and export:** PDF in the Excel layout (needs O-010 branding decision), Excel export.
+4. **Print and export:** Excel export of one SPK in the SPK LINE form (§15, done); PDF in the same layout (needs O-010 branding decision).
 5. **Later:** manpower per shift, OT approval and actual OT, SPK Welding / Repair / Spot.
 
 ## 10. Acceptance (slice 1–2)
@@ -196,3 +196,15 @@ Owner 2026-12-07: an SPK left released is closed **by the system** (not a remind
 - Database guard (migration `2026_12_08_006200`, patching `eora_guard_spk_header` in place): without `production.spk.close` only the system actor may close, only a RELEASED SPK, only when its production date is at least two days before the plant's current production date (`eora_plant_production_date`: business calendar in force, its time zone and production-day start, as `BusinessCalendar` resolves it), so never today's or yesterday's plan; the job applies the same bound. A plant without a business calendar is never auto-closed.
 - An auto-closed SPK carries over as any closed one. A draft revision of it stays a draft and can no longer be released; the planner cancels it.
 - Tests: `SpkAutoCloseTest`. UAT: `docs/uat/M5-UAT.md` → *SPK per Line — execution link* step 5.
+
+## 15. Excel SPK (slice 4, Excel part) — implemented 2026-12-07
+
+- `GET /production/spk/{id}/export` returns one SPK as an `.xlsx` sheet shaped like the factory's SPK LINE form. It is a synchronous download: one document, at most 999 lines, so no export job. It uses the same reader and plant scope as `GET /production/spk/{id}` (404 outside them).
+- The sheet:
+  - Header: company, production date, line, SPK number and revision, status, released at / by, reference, hours per shift.
+  - One row per line: priority, part, work order, op n/m, process, machine, shift, SPH, planned, unit, setup / QC minutes, hours, made (good + NG), good, NG, remaining, note (carried-over origin included). Blank *Actual time* and *Remark* columns are left for hand writing.
+  - Machine load per machine and shift (planned, capacity, balance, overloaded).
+  - Signature boxes: Prepared by (PPIC), Received by (Production), Acknowledged by (HR). The footer names who exported it and when, in the plant's time zone.
+- Text is escaped so nothing starts a formula, and numbers are typed. No logo or watermark until O-010.
+- Web: **Download Excel** on the SPK page (PPIC and Production). It is disabled while the planner has unsaved edits.
+- Tests: `SpkExecutionTest` (export content, made / remaining, tenant isolation) and e2e `spk-line.spec.ts` (download).

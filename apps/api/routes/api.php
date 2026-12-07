@@ -298,6 +298,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('spk/generate', [SpkController::class, 'generate'])->name('spk.generate');
         Route::get('spk/{spk}', [SpkController::class, 'show'])->name('spk.show');
         Route::get('spk/{spk}/options', [SpkController::class, 'options'])->name('spk.options');
+        Route::get('spk/{spk}/export', [SpkController::class, 'export'])->name('spk.export');
         Route::put('spk/{spk}', [SpkController::class, 'update'])->name('spk.update');
         Route::post('spk/{spk}/actions/release', [SpkController::class, 'release'])->name('spk.release');
         Route::post('spk/{spk}/actions/revise', [SpkController::class, 'revise'])->name('spk.revise');

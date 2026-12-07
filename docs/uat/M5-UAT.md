@@ -203,7 +203,9 @@ Login sebagai PPC dan PRL di plant uji yang sama. Siapkan SPK released hari ini 
 
 5. **Auto-close (S-6):** biarkan satu SPK released tanpa di-close. Setelah hari produksinya lewat 24 jam (job tiap jam), SPK itu **Closed** dengan keterangan *Closed … automatically, 24 h after the production day*, dan bisa di-carry over seperti SPK closed biasa. SPK hari ini dan kemarin tidak pernah ditutup otomatis.
 
-SPK tetap tidak memposting stok: angka aktual dibaca dari posting produksi. Jam run aktual, print PDF dan Excel export belum termasuk.
+6. **Excel SPK:** di halaman SPK (PPIC atau Production) klik **Download Excel**. Harapan: file `SPK-…xlsx` berisi header (perusahaan, tanggal, line, nomor SPK + revisi, status), satu baris per line SPK dengan planned / made / remaining, beban mesin per shift, kotak tanda tangan Prepared by (PPIC) / Received by (Production) / Acknowledged by (HR), dan footer siapa yang mengunduh. Siap dicetak; user plant / tenant lain tidak bisa mengunduhnya.
+
+SPK tetap tidak memposting stok: angka aktual dibaca dari posting produksi. Jam run aktual dan print PDF (menunggu O-010) belum termasuk.
 
 ## Form halaman penuh — D-140
 
