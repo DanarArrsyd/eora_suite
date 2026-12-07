@@ -57,7 +57,7 @@ Dua fase berurutan dengan satu persetujuan scope ini; setelah fase A ada titik c
 7. Gate frontend doc 22 §4 + stack e2e M5 (PO → SO → MPS → planned WO → WO → … → shipment → trace → case).
 8. Dokumen ter-update (docs 02, 04, 13, 15, 17, 18, 19, 23, 24) dan owner menjalankan `docs/uat/M5-UAT.md`.
 
-## 6. Checklist exit M5 (status 2026-12-07 — **M5 belum ditutup: tinggal UAT owner**)
+## 6. Checklist exit M5 (status 2026-12-07 — **M5 DITUTUP, D-148**)
 Status per butir §4. **Hijau** = ada bukti otomatis di CI; **OPEN** = belum terbukti; M5 ditutup setelah semua hijau dan owner menjalankan UAT.
 
 | §4 | Butir | Status | Bukti / yang kurang |
@@ -69,9 +69,9 @@ Status per butir §4. **Hijau** = ada bukti otomatis di CI; **OPEN** = belum ter
 | 5 | SoD MPS dan case, juga lewat SQL | Hijau | SoD-07 `MpsTest` (termasuk SQL); case dijelaskan ≠ ditutup `ReconCaseWorkflowTest` (API + guard DB). |
 | 6 | Konkurensi + idempotency; isolasi tenant + scope plant; OpenAPI; round-trip; saldo = ledger | Hijau | CI: cek drift OpenAPI, `SchemaGuard`, suite backend; idempotency key per endpoint posting/aksi di test tiap langkah; `eora:inventory:verify-balances` di stack e2e M5. |
 | 7 | Gate frontend + stack e2e M5 | Hijau | CI #112 (stack-e2e lulus).  lint, typecheck, unit, e2e + axe; stack e2e `m5-plan-reconcile.spec.ts` (seed → master → stok → `eora:demo:m5` → Control Tower live → case Closed → saldo = ledger). |
-| 8 | Dokumen + UAT owner | **OPEN** | Dokumen 13, 19, 24, 34, 42 diperbarui per langkah. Owner menjalankan `docs/uat/M5-UAT.md` (termasuk bagian langkah 10 dan 11). |
+| 8 | Dokumen + UAT owner | **Waived (D-148)** | Dokumen 13, 19, 24, 34, 42 diperbarui per langkah. UAT manual di-waive owner (2026-12-07); `docs/uat/M5-UAT.md` tetap dan menjadi syarat sebelum pilot / go-live M6 (minimal alur utama dijalankan owner sekali). |
 
-**Status exit M5:** butir 1–7 hijau; butir 8 menunggu owner menjalankan `docs/uat/M5-UAT.md`. Setelah UAT, M5 ditutup dengan keputusan baru (D-148).
+**Status exit M5:** butir 1–7 hijau; butir 8 di-waive owner. **M5 ditutup (D-148, 2026-12-07).** UAT M5 dipindah menjadi syarat sebelum pilot / go-live M6.
 
 ## 5. Cara kerja
 - Branch per langkah (`feat/m5-…`), PR berurutan mengikuti §1; CI hijau + review Codex bersih sebelum merge; tanpa auto-merge.
