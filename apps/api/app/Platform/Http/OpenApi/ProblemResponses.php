@@ -295,6 +295,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.spk.release' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_NUMBER_UNAVAILABLE']],
         'v1.production.spk.revise' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_EXISTS']],
         'v1.production.spk.close' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
+        'v1.production.spk.carry-over' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_EXISTS', 'NOTHING_TO_CARRY'], 422 => ['VALIDATION_FAILED']],
         'v1.production.spk.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.postings.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION']] + self::POSTING,
         // D-113: quality disposition (inspector, never the output reporter) and releases out of policy (second person)
