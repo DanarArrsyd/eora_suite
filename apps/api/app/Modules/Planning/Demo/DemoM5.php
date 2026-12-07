@@ -441,16 +441,29 @@ final class DemoM5
         }
         // a profile made before (or changed) with other values would change the 79 × 10 = 790 scenario (Codex on #112)
         $inputs = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
-            "select inputs->'blanks_per_sheet'->>'value' as blanks, inputs->'parts_per_blank'->>'value' as parts, inputs->'setup_sheets'->>'value' as setup
+            "select inputs->'blanks_per_sheet'->>'value' as blanks, inputs->'parts_per_blank'->>'value' as parts, inputs->'setup_sheets'->>'value' as setup,
+                    inputs->'thickness_mm'->>'value' as t, inputs->'width_mm'->>'value' as w, inputs->'length_mm'->>'value' as l, inputs->'density_g_cm3'->>'value' as d
                from conversion_profile_versions where id = ?", [(string) $profile->id]));
-        if (($inputs === null || (float) $inputs->blanks !== 10.0 || (float) $inputs->parts !== 1.0 || (float) ($inputs->setup ?? 0) !== 0.0)) {
-            throw new RuntimeException('The PLT-C300 sheet profile is not 10 plates a sheet with no setup sheets (it was changed). Use a fresh demo tenant.');
+        // counts drive T (GYV), geometry drives the sheet mass (UMV): both must be the scenario's (Codex on #112)
+        $expected = ['blanks' => 10.0, 'parts' => 1.0, 'setup' => 0.0, 't' => 1.6, 'w' => 1219.0, 'l' => 2438.0, 'd' => 7.85];
+        foreach ($expected as $key => $value) {
+            if ($inputs === null || abs((float) ($inputs->{$key} ?? ($key === 'setup' ? 0 : -1)) - $value) > 1e-9) {
+                throw new RuntimeException('The PLT-C300 sheet profile is not the scenario one (10 plates a sheet, no setup sheets, sheet 1.6 × 1219 × 2438 mm at 7.85 g/cm3); it was changed. Use a fresh demo tenant.');
+            }
         }
         if ($profile->status === 'SUBMITTED') {
             $this->act($tenant, $u['qcs'], ConversionProfileController::class, 'validate', (string) $profile->id);
             $progress('Conversion profile PLT-C300 ← SHEET-SPCC-16, 10 plates a sheet, validated');
         }
 
+        // an approved BOM made before the scenario keeps its own sheet rate: the WO would need other than the 80 sheets
+        // issued (Codex on #112)
+        $approved = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
+            "select trim_scale(l.gross_qty_per)::text as gross, l.conversion_profile_id from bom_versions v join bom_lines l on l.bom_version_id = v.id
+              where v.item_id = ? and v.status = 'APPROVED' and l.component_item_id = ? order by v.version_no desc limit 1", [$m['plate'], $m['sheet']]));
+        if ($approved !== null && ($approved->gross !== '0.1' || (string) $approved->conversion_profile_id !== $profileId)) {
+            throw new RuntimeException('The approved BOM of PLT-C300 is not 0.1 sheet a plate with the scenario profile (approved before this demo). Use a fresh demo tenant.');
+        }
         // a Draft (or a submitted, withdrawn first) BOM of the plate gets the profile on its sheet line
         $bom = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->selectOne(
             "select v.id, v.status, v.version from bom_versions v where v.item_id = ? and v.status in ('DRAFT', 'SUBMITTED')
