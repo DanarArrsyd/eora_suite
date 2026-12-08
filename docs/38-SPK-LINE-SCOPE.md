@@ -1,6 +1,6 @@
 # 38 — SPK per Line (daily production dispatch) — scope for approval
 
-**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 Excel part implemented 2026-12-07 (§15, owner: "Excel SPK"); its PDF waits for O-010. Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
+**Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 Excel part implemented 2026-12-07 (§15, owner: "Excel SPK"); its PDF implemented 2026-12-08 after O-010 was decided (D-150, §16). Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
 
 **Basis:** D-109 (WO release), D-130 (Standard Good Output = good pcs per running hour), D-134 (Daily Recovery), D-135 (material owner), D-136 (UI English, guides Indonesian), D-049 (numbering), ADR-0014 (idempotency), doc 16 (state machines), doc 18 (RBAC), doc 22 (frontend gates).
 
@@ -109,7 +109,7 @@ Starting a run from an SPK line still needs `production.run.create` (PRL).
 1. **SPK document + planner screen + production menu (read):** tables, guards, numbering, RLS, draft/release/revise/close, load per machine, Production → SPK Line read view, inbox notice. *(PR #97)*
 2. **Generate SPK (§12, D-139):** *Generate SPK* for a date from the Daily Recovery shortfall + safety stock, work orders found or created, operations spread over preferred then alternative machines and shifts, OT proposal per machine, release of the SPK releases its generated work orders.
 3. **Execution link (§13):** Start run from an SPK line, plan vs actual from postings, carry-over to the next day.
-4. **Print and export:** Excel export of one SPK in the SPK LINE form (§15, done); PDF in the same layout (needs O-010 branding decision).
+4. **Print and export:** Excel export of one SPK in the SPK LINE form (§15, done); PDF in the same layout with the company logo (§16, done, D-150).
 5. **Later:** manpower per shift, OT approval and actual OT, SPK Welding / Repair / Spot.
 
 ## 10. Acceptance (slice 1–2)
@@ -208,3 +208,24 @@ Owner 2026-12-07: an SPK left released is closed **by the system** (not a remind
 - Text is escaped so nothing starts a formula, and numbers are typed. No logo or watermark until O-010.
 - Web: **Download Excel** on the SPK page (PPIC and Production). It is disabled while the planner has unsaved edits.
 - Tests: `SpkExecutionTest` (export content, made / remaining, tenant isolation) and e2e `spk-line.spec.ts` (download).
+
+## 16. SPK PDF and company logo (slice 4, PDF part) — implemented 2026-12-08 (D-150)
+
+- **Company logo** (Administration → Organization → Company, `master.org.create`):
+  - `PUT /core/companies/{id}/logo` (multipart `logo`, If-Match) takes a PNG or JPEG of at most 2 MB, judged by its content.
+  - The server decodes the image, trims the corner-coloured margin, scales it to at most 900 × 300 px and writes a new PNG (no metadata). It is stored as `companies.logo_png` (bytea ≤ 512 KB, with `logo_updated_at`).
+  - `DELETE` removes it. `GET` serves it to readers whose scope covers the company (404 otherwise, and in another tenant).
+  - Audit rows record the change and the image size, never the bytes. The list returns `hasLogo` and `logoUpdatedAt`.
+- **SPK PDF** (`GET /production/spk/{id}/pdf`; same reader and scope as the page): A4 landscape, rendered with dompdf (no remote resources, PHP and JavaScript off, font subsetting).
+  - **Header:** the company logo, or its name when there is none, and the title.
+  - **Facts:** number and revision, line, status, production date, released at / by, reference, why revised.
+  - **Body:** the lines with SPH, planned, hours, made, remaining and note; blank *Actual time* and *Remark* columns; machine load per shift with over-capacity marked; signature boxes for PPIC, Production and HR.
+  - **Watermark:** *DRAFT*, *CANCELLED* or *SUPERSEDED* across the page when the SPK is not the plan in force.
+  - **Footer on every page:** *Printed on 8 Dec 2026, 21:30 (Asia/Jakarta) by <user> · Generated by EORA*, plus *Page n of m*.
+- The Excel SPK footer carries the same *Printed on …* line.
+- **Web:** *Download PDF* next to *Download Excel* on the SPK page (PPIC and Production). *Logo for documents* (upload, replace, remove) on the company page.
+- **Tests:**
+  - `CompanyLogoTest`: trim and scale; not-an-image, SVG and oversize refused; If-Match; permission; company scope; tenant isolation; audit without bytes.
+  - `SpkPdfTest` (unit): printed line, watermark.
+  - `SpkExecutionTest`: PDF download, embedded logo, no remote URL, DRAFT watermark, other tenant.
+  - e2e `master.spec.ts` (logo, axe) and `spk-line.spec.ts` (PDF download).
