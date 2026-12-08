@@ -51,6 +51,9 @@ docker run --rm -v "${project}_seaweeddata:/data" -v "$work:/backup:ro" alpine:3
 # starting the stack re-runs the role/schema bootstrap and the migrations: a backup older than this code is brought
 # up to the current schema the same way an update is
 docker compose up -d --wait
+# queued work lives in Redis, which a backup does not hold: exports still open in the restored database are queued
+# again (imports queue themselves again when their page is opened)
+docker compose exec -T scheduler php artisan eora:exports:resume --older-than=0
 # the ledger and the balances agree after the restore (BR-INV-11)
 docker compose exec -T scheduler php artisan eora:inventory:verify-balances
 echo "server-restore: done"

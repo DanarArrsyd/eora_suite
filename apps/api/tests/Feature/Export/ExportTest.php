@@ -7,6 +7,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Export\ExportColumn;
 use App\Platform\Export\ExportExpiry;
 use App\Platform\Export\ExportProcessor;
+use App\Platform\Export\ExportResume;
 use App\Platform\Export\ProcessExport;
 use App\Platform\Query\Field;
 use App\Platform\Query\QueryDefinition;
@@ -333,4 +334,31 @@ it('never deletes the file of the attempt that finished the job (Codex P2)', fun
     app(ExportProcessor::class)->fail($this->t['tenant'], $id, (string) $done->requested_by_user, 'EXPORT_FAILED', 'late', (int) $done->claim_generation);
     expect(expJob($this->t, $id)->status)->toBe('DONE');
     Storage::disk('exports')->assertExists((string) $done->file_key);
+})->group('integration', 'export');
+
+it('queues again an export whose queue message was lost: queued too long or running with its lease run out (doc 43, Codex on #119)', function () {
+    orgUser($this, $this->t, 'SUP');
+    $id = spa($this)->postJson('/api/v1/exchange/exports', ['resource' => 'core.plants'])->assertCreated()->json('data.id');
+    // messages for this job only (other tests' tenants may hold open jobs in the shared test database)
+    $pushed = fn () => Queue::pushed(ProcessExport::class, fn (ProcessExport $m) => $m->jobId === $id && $m->tenantId === $this->t['tenant'])->count();
+    expect($pushed())->toBe(1);
+    // a fresh QUEUED job is waiting for its worker: left alone
+    expect(app(ExportResume::class)->resume($this->t['tenant'], 120))->toBe(0);
+    expect($pushed())->toBe(1);
+    // after a restore every open job counts as lost
+    expect(app(ExportResume::class)->resume($this->t['tenant'], 0))->toBe(1)
+        ->and(Artisan::call('eora:exports:resume', ['--older-than' => 0]))->toBe(0);
+    expect($pushed())->toBe(2);
+    // a running attempt with a live lease is left alone; once the lease ran out the job is queued again
+    expAsSystem($this->t, fn (EoraPostgresConnection $db) => $db->update(
+        "update export_jobs set status = 'RUNNING', claim_generation = 1, lease_until = now() + interval '10 minutes' where id = ?", [$id]));
+    app(ExportResume::class)->resume($this->t['tenant'], 0);
+    expect($pushed())->toBe(2);
+    expAsSystem($this->t, fn (EoraPostgresConnection $db) => $db->update("update export_jobs set lease_until = now() - interval '1 second' where id = ?", [$id]));
+    app(ExportResume::class)->resume($this->t['tenant'], 0);
+    expect($pushed())->toBe(3);
+    // a finished job never runs again
+    expect(expRun($this->t, $id)->status)->toBe('DONE');
+    app(ExportResume::class)->resume($this->t['tenant'], 0);
+    expect($pushed())->toBe(3);
 })->group('integration', 'export');
