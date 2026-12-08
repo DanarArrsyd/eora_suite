@@ -135,7 +135,7 @@ final class OrgController
             ?? throw new NotFoundHttpException;
 
         return response((string) base64_decode((string) $row->png, true), 200, [
-            'Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

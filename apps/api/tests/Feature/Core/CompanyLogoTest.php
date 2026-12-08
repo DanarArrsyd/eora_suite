@@ -44,7 +44,10 @@ it('takes a real image, trims and scales it, serves it as PNG and keeps the byte
 
     $after = logoUpload($this, $company['id'], $company['version'], UploadedFile::fake()->createWithContent('logo.png', logoPng()))
         ->assertOk()->assertJsonPath('data.hasLogo', true)->json('data');
-    $png = spa($this)->get("/api/v1/core/companies/{$company['id']}/logo")->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+    $res = spa($this)->get("/api/v1/core/companies/{$company['id']}/logo")->assertOk()->assertHeader('Content-Type', 'image/png');
+    // scoped bytes: never kept by the browser, so the next reader's scope check always runs
+    expect((string) $res->headers->get('Cache-Control'))->toContain('no-store');
+    $png = $res->getContent();
     $size = getimagesizefromstring((string) $png);
     // the transparent margin is gone and the 2:1 box is scaled into 900 × 300
     expect([$size[0], $size[1], $size[2]])->toBe([600, 300, IMAGETYPE_PNG]);
