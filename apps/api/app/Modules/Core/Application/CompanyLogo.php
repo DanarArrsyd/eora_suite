@@ -22,6 +22,9 @@ final class CompanyLogo
 
     private const int MAX_HEIGHT = 300;
 
+    /** Stored size limit (companies.logo_png CHECK is 512 KiB): a busy image is scaled down until it fits. */
+    public const int MAX_STORED = 512 * 1024;
+
     /** @return array{png: string, width: int, height: int} */
     public static function fromUpload(string $bytes): array
     {
@@ -60,11 +63,37 @@ final class CompanyLogo
             imagecopyresampled($scaled, $image, 0, 0, 0, 0, $nw, $nh, $w, $h);
             $image = $scaled;
         }
-        ob_start();
-        imagepng($image, null, 9);
-        $png = (string) ob_get_clean();
+        $png = self::png($image);
+        // a high-entropy picture can still exceed the stored limit after scaling: shrink it in steps, never store it as is
+        for ($i = 0; strlen($png) > self::MAX_STORED && $i < 6; $i++) {
+            $image = self::scaled($image, 0.75);
+            $png = self::png($image);
+        }
+        if (strlen($png) > self::MAX_STORED) {
+            throw ValidationException::withMessages(['logo' => 'This image is too detailed to store as a logo. Use a simpler logo image (flat colours, few details).']);
+        }
 
         return ['png' => $png, 'width' => imagesx($image), 'height' => imagesy($image)];
+    }
+
+    private static function png(GdImage $image): string
+    {
+        ob_start();
+        imagepng($image, null, 9);
+
+        return (string) ob_get_clean();
+    }
+
+    private static function scaled(GdImage $image, float $factor): GdImage
+    {
+        $nw = max(1, (int) round(imagesx($image) * $factor));
+        $nh = max(1, (int) round(imagesy($image) * $factor));
+        $out = imagecreatetruecolor($nw, $nh);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagecopyresampled($out, $image, 0, 0, 0, 0, $nw, $nh, imagesx($image), imagesy($image));
+
+        return $out;
     }
 
     /**

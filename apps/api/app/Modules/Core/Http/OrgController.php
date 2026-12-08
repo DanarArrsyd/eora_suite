@@ -127,8 +127,8 @@ final class OrgController
         $db = $this->db();
         $scopes = $this->authorizer->requireAnyOf($db, ['master.org.view', self::CREATE]);
         $id = $this->existing($db, 'companies', $company);
-        // a plant- or company-scoped reader sees only the logo of a company its scope covers
-        if (! array_filter($scopes, static fn (Scope $s) => $s->covers(Scope::company($id)))) {
+        // as for the company list (CompaniesQuery): a company scope covers its company, a plant scope its parent company
+        if (! array_filter($scopes, static fn (Scope $s) => $s->covers(Scope::company($id)) || ($s->type === Scope::PLANT && $s->companyId === $id))) {
             throw new NotFoundHttpException;
         }
         $row = $db->selectOne("select encode(logo_png, 'base64') as png from companies where id = ? and logo_png is not null", [$id])

@@ -89,10 +89,30 @@ it('refuses what is not a PNG or JPEG image, a stale version, and users who do n
     spa($this)->get("/api/v1/core/companies/{$id}/logo")->assertNotFound();
     orgUser($this, $this->t, 'AUD', ['COMPANY', $this->t['company']]);
     spa($this)->get("/api/v1/core/companies/{$id}/logo")->assertOk();
+    // a plant-scoped reader reads the parent company as the company list shows it, logo included (Codex on #121)
+    orgUser($this, $this->t, 'AUD', ['PLANT', $this->t['plants'][0]]);
+    spa($this)->get("/api/v1/core/companies/{$id}/logo")->assertOk();
 
     // another tenant never sees the company or its logo
     $other = TenantFixtures::provision(1);
     AccessFixtures::roles($other);
     orgUser($this, $other, 'SUP');
     spa($this)->get("/api/v1/core/companies/{$id}/logo")->assertNotFound();
+})->group('integration', 'master');
+
+it('scales a detailed image down until it fits the stored limit instead of failing in the database (Codex on #121)', function () {
+    orgUser($this, $this->t, 'SUP');
+    $company = spa($this)->getJson("/api/v1/query/core.companies?filter[id]={$this->t['company']}")->assertOk()->json('data.0');
+    $img = imagecreatetruecolor(900, 300);
+    mt_srand(7);
+    for ($x = 0; $x < 900; $x++) {
+        for ($y = 0; $y < 300; $y++) {
+            imagesetpixel($img, $x, $y, mt_rand(0, 0xFFFFFF));
+        }
+    }
+    ob_start();
+    imagepng($img);
+    logoUpload($this, $company['id'], $company['version'], UploadedFile::fake()->createWithContent('busy.png', (string) ob_get_clean()))->assertOk();
+    $png = (string) spa($this)->get("/api/v1/core/companies/{$company['id']}/logo")->assertOk()->getContent();
+    expect(strlen($png))->toBeLessThanOrEqual(512 * 1024)->and(getimagesizefromstring($png)[0])->toBeLessThan(900);
 })->group('integration', 'master');
