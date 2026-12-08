@@ -73,11 +73,13 @@
 
 @php
   $mc = count($columns);
-  // fixed column widths (%) of the form; the machine columns share what is left
+  // column weights of the form (owner 2026-12-08: act time, act OT, cycle, need and problem left out of the PDF);
+  // a machine column is at most 3.6 %, the other columns share the rest in proportion
   $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
-            'qty' => 3.2, 'mat' => 4.6, 'pri' => 3.6, 'aqty' => 2.9, 'atime' => 2.9, 'pot' => 2.5, 'aot' => 2.5, 'sact' => 2.5,
-            'cycle' => 2.8, 'dies' => 2.6, 'qc' => 2.6, 'need' => 2.9, 'prob' => 3.6];
-  $machW = $mc > 0 ? max(1.8, (100 - array_sum($fixed)) / $mc) : 0;
+            'qty' => 3.2, 'mat' => 4.6, 'pri' => 3.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
+  $machW = $mc > 0 ? min(3.6, max(1.8, 40 / $mc)) : 0;
+  $widthScale = (100 - $mc * $machW) / array_sum($fixed);
+  $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
 @php
   // no wrapping: a long text shrinks its font to fit the cell (A4 landscape ≈ 785pt of table width, Helvetica ≈ 0.6em a character)
@@ -90,7 +92,7 @@
 
       return $size < 6.4 ? 'font-size: '.number_format(max(4.0, $size), 1).'pt;' : '';
   };
-  $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'pri', 'aqty', 'atime', 'pot', 'aot', 'sact', 'cycle', 'dies', 'qc', 'need'];
+  $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'pri', 'aqty', 'pot', 'sact', 'dies', 'qc'];
 @endphp
 <table class="grid b">
   <thead>
@@ -98,26 +100,22 @@
     <tr class="ruler">
       @foreach ($order as $k)<td style="width: {{ $fixed[$k] }}%;"></td>@endforeach
       @foreach ($columns as $c)<td style="width: {{ $machW }}%;"></td>@endforeach
-      <td style="width: {{ $fixed['prob'] }}%;"></td>
     </tr>
     <tr>
       <th colspan="9" class="grey"></th>
       <th class="orange">PLAN</th><th class="orange">MAT'L</th><th class="red">PRIORITY</th>
-      <th colspan="5" class="green">ACTUAL PRODUCTION</th>
-      <th class="grey"></th><th colspan="2" class="red">CHANGEOVER</th><th class="grey"></th>
+      <th colspan="3" class="green">ACTUAL PRODUCTION</th>
+      <th colspan="2" class="red">CHANGEOVER</th>
       @if ($mc)<th colspan="{{ $mc }}" class="yellow">PROCESS TIME + CHANGEOVER (h)</th>@endif
-      <th class="grey"></th>
     </tr>
     @php
       $heads = ['conv' => 'CONV PCS', 'id' => 'ID PART', 'name' => 'PART NAME', 'pno' => 'PART NO', 'op' => 'OP', 'proc' => 'PROCESS', 'mid' => 'MACH.',
                 'mname' => 'MACHINE NAME', 'sph' => 'SPH', 'qty' => 'QTY SPK', 'mat' => "MAT'L", 'pri' => 'PROCESS', 'aqty' => 'ACT QTY',
-                'atime' => 'ACT TIME', 'pot' => 'PLAN OT', 'aot' => 'ACT OT', 'sact' => 'SPH ACT', 'cycle' => 'CYCLE (s)', 'dies' => 'DIE SET',
-                'qc' => 'QC SMPL', 'need' => 'NEED (h)'];
+                'pot' => 'PLAN OT', 'sact' => 'SPH ACT', 'dies' => 'DIE SET', 'qc' => 'QC SMPL'];
     @endphp
     <tr class="blue">
       @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%;">{{ $label }}</th>@endforeach
       @foreach ($columns as $c)<th style="width: {{ $machW }}%;">{{ $c['code'] }}</th>@endforeach
-      <th style="width: {{ $fixed['prob'] }}%;">PROBLEM</th>
     </tr>
   </thead>
   <tbody>
@@ -136,23 +134,19 @@
       <td class="r" style="{{ $fit($l['material'] ?? null, 'mat') }}">{{ $l['material'] ?? '' }}</td>
       <td class="c">{{ $l['priority'] }}</td>
       <td class="r">{{ $l['progress']['doneQty'] === '0' ? '' : $l['progress']['doneQty'] }}</td>
-      <td class="hand"></td><td class="hand"></td><td class="hand"></td><td class="hand"></td>
-      <td class="r">{{ $l['cycle'] ?? '' }}</td>
+      <td class="hand"></td><td class="hand"></td>
       <td class="r">{{ $l['setupMinutes'] }}</td>
       <td class="r">{{ $l['qcSampleMinutes'] }}</td>
-      <td class="r bold">{{ $l['hours'] ?? 'n/c' }}</td>
       @foreach ($columns as $id => $c)
         <td class="mach {{ $id === (string) $l['machineId'] && $l['round'] !== null ? 'yellow' : '' }}">{{ $id === (string) $l['machineId'] ? ($l['round'] ?? 'n/c') : '' }}</td>
       @endforeach
-      <td class="hand"></td>
     </tr>
   @empty
-    <tr><td colspan="{{ 22 + $mc }}" class="c">No lines planned.</td></tr>
+    <tr><td colspan="{{ 17 + $mc }}" class="c">No lines planned.</td></tr>
   @endforelse
     <tr class="grey">
-      <td colspan="21" class="r bold">USED CAPACITY (h)</td>
+      <td colspan="17" class="r bold">USED CAPACITY (h)</td>
       @foreach ($columns as $id => $c)<td class="mach">{{ $capacity[$id]['used'] }}</td>@endforeach
-      <td></td>
     </tr>
   </tbody>
 </table>
