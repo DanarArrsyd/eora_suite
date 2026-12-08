@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Http;
 
+use App\Modules\Core\Application\CompanyLogo;
 use App\Modules\Core\Queries\CompaniesQuery;
 use App\Modules\Core\Queries\LocationsQuery;
 use App\Modules\Core\Queries\PlantsQuery;
@@ -18,8 +19,11 @@ use App\Platform\Query\QueryRunner;
 use DateTimeZone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Master Data → organisation (doc 29 §1.1, doc 26 §2.1): companies, plants, warehouses, locations. Runs inside the
@@ -71,6 +75,64 @@ final class OrgController
         $this->update($db, 'companies', 'company', $id, $version, ['legal_name' => $data['legalName']], 'company.updated');
 
         return $this->respond($db, new CompaniesQuery, $id);
+    }
+
+    /**
+     * The company's logo for documents (D-150): a PNG or JPEG of at most 2 MB, checked by its content and written again
+     * by the server as PNG (margin trimmed, scaled to 900 × 300 px at most, metadata dropped). If-Match on the company.
+     */
+    public function putCompanyLogo(Request $request, string $company): JsonResponse
+    {
+        $request->validate(['logo' => ['required', 'file', 'max:2048']]);
+        $version = Concurrency::expectedVersion($request);
+        $db = $this->db();
+        $this->authorizer->requireAnywhere($db, self::CREATE);
+        $id = $this->existing($db, 'companies', $company);
+        $this->authorizer->authorize($db, self::CREATE, Scope::company($id));
+        $file = $request->file('logo');
+        $logo = CompanyLogo::fromUpload($file instanceof UploadedFile ? (string) file_get_contents($file->getRealPath()) : '');
+
+        $before = $this->state($db, 'companies', $id);
+        // bytea travels as base64 text: a binary string is not valid text for the driver
+        if ($db->update("update companies set logo_png = decode(?, 'base64'), logo_updated_at = now() where id = ? and version = ?",
+            [base64_encode($logo['png']), $id, $version]) === 0) {
+            throw Concurrency::conflict();
+        }
+        $this->audit->record($db, 'company.logo_updated', 'company', $id, $before, $this->state($db, 'companies', $id),
+            ['width' => $logo['width'], 'height' => $logo['height'], 'bytes' => strlen($logo['png'])]);
+
+        return $this->respond($db, new CompaniesQuery, $id);
+    }
+
+    /** Removes the company's logo (If-Match): documents print without one. */
+    public function deleteCompanyLogo(Request $request, string $company): JsonResponse
+    {
+        $version = Concurrency::expectedVersion($request);
+        $db = $this->db();
+        $this->authorizer->requireAnywhere($db, self::CREATE);
+        $id = $this->existing($db, 'companies', $company);
+        $this->authorizer->authorize($db, self::CREATE, Scope::company($id));
+        $before = $this->state($db, 'companies', $id);
+        if ($db->update('update companies set logo_png = null, logo_updated_at = null where id = ? and version = ?', [$id, $version]) === 0) {
+            throw Concurrency::conflict();
+        }
+        $this->audit->record($db, 'company.logo_removed', 'company', $id, $before, $this->state($db, 'companies', $id));
+
+        return $this->respond($db, new CompaniesQuery, $id);
+    }
+
+    /** The logo as PNG, for whoever reads the organisation (404 when the company has none). */
+    public function showCompanyLogo(string $company): Response
+    {
+        $db = $this->db();
+        $this->authorizer->requireAnyOf($db, ['master.org.view', self::CREATE]);
+        $id = $this->existing($db, 'companies', $company);
+        $row = $db->selectOne("select encode(logo_png, 'base64') as png from companies where id = ? and logo_png is not null", [$id])
+            ?? throw new NotFoundHttpException;
+
+        return response((string) base64_decode((string) $row->png, true), 200, [
+            'Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /** Create a plant in a company (company scope); its virtual locations are created with it. */

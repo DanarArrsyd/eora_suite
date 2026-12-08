@@ -100,8 +100,9 @@ final class SpkWorkbook
         }
         $writer->addRow(Row::fromValues(['Name / date', null, null, 'Name / date', null, null, 'Name / date']));
         $writer->addRow(Row::fromValues([]));
-        $writer->addRow(Row::fromValues([$text(sprintf('Exported from EORA by %s on %s (%s). Made and remaining are read from production postings at that time; the SPK itself posts no stock.',
-            $exportedBy === '' ? 'a user' : $exportedBy, (new DateTimeImmutable('now', $zone))->format('Y-m-d H:i'), $zone->getName()))]));
+        // D-150: the same printed line as the PDF
+        $writer->addRow(Row::fromValues([$text(SpkPdf::printedLine($exportedBy, $zone))]));
+        $writer->addRow(Row::fromValues(['Made and remaining are read from production postings at that time; the SPK itself posts no stock.']));
         $writer->close();
     }
 }

@@ -43,6 +43,9 @@ final class CompaniesQuery extends QueryDefinition
             new Field('code', 'c.code', sortable: true, filterable: true, search: 'prefix'),
             new Field('legalName', 'c.legal_name', sortable: true, search: 'contains'),
             new Field('updatedAt', 'c.updated_at', Field::INSTANT, sortable: true),
+            // D-150: the logo itself is served by GET /core/companies/{id}/logo
+            new Field('hasLogo', 'c.logo_png is not null', Field::BOOLEAN),
+            new Field('logoUpdatedAt', 'c.logo_updated_at', Field::INSTANT),
             new Field('version', 'c.version', Field::INTEGER),
         ];
     }
