@@ -8,6 +8,7 @@ use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Application\SpkGenerator;
 use App\Modules\Production\Application\SpkHours;
 use App\Modules\Production\Application\SpkPdf;
+use App\Modules\Production\Application\SpkPrintData;
 use App\Modules\Production\Application\SpkProgress;
 use App\Modules\Production\Application\SpkWorkbook;
 use App\Modules\Production\Queries\SpkQuery;
@@ -174,7 +175,11 @@ final class SpkController
         $me = $db->selectOne('select display_name from users where id = (select c.actor from ctx_api.context() c)');
         $zone = new DateTimeZone($this->calendar->resolve($db, (string) $h->plant_id, new DateTimeImmutable)->timezone);
         $logo = $company?->logo === null ? null : (base64_decode((string) $company->logo, true) ?: null);
-        $bytes = SpkPdf::render(SpkPdf::viewData($row, (string) ($company->name ?? ''), $logo, (string) ($me->display_name ?? ''), $zone));
+        // every active machine of the line is a column of the form, with or without work that day
+        $machines = array_values(array_map(static fn (stdClass $m) => ['id' => (string) $m->id, 'code' => (string) $m->code, 'name' => (string) $m->name],
+            $db->select("select id, code, name from machines where work_center_id = ? and status = 'ACTIVE' order by code", [$h->work_center_id])));
+        $bytes = SpkPdf::render(SpkPdf::viewData($row, (string) ($company->name ?? ''), $logo, (string) ($me->display_name ?? ''), $zone,
+            extras: SpkPrintData::extras($db, $row['lines']), machines: $machines));
         $name = ($row['code'] ?? 'SPK-draft-'.$row['workCenterCode'].'-'.$row['productionDate']).((int) $row['revision'] > 1 ? '-rev'.$row['revision'] : '');
 
         return response($bytes, 200, [

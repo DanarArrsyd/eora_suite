@@ -1,35 +1,45 @@
-{{-- SPK per Line as a printed A4 landscape document (doc 38 slice 4, D-150). Rendered by dompdf: inline CSS, DejaVu Sans. --}}
+{{-- SPK per Line printed in the shape of the factory's SPK LINE form (doc 38 §16, D-150): A4 landscape, Helvetica,
+     every cell on one line (long text is cut, never wrapped). Rendered by dompdf: inline CSS only. --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{{ $code }}</title>
 <style>
-  @page { margin: 14mm 10mm 16mm 10mm; }
-  body { font-family: 'DejaVu Sans', sans-serif; font-size: 8.5pt; color: #111827; }
-  .head { width: 100%; border-bottom: 1.2pt solid #172554; padding-bottom: 6pt; margin-bottom: 8pt; }
-  .head td { vertical-align: middle; }
-  .logo { max-height: 42pt; max-width: 260pt; }
-  .company { font-size: 10pt; font-weight: bold; color: #172554; }
-  .title { font-size: 14pt; font-weight: bold; text-align: right; color: #172554; }
-  .sub { text-align: right; color: #374151; }
-  table.facts { width: 100%; margin-bottom: 8pt; }
-  table.facts th { text-align: left; font-weight: normal; color: #4b5563; width: 13%; padding: 1pt 4pt 1pt 0; }
-  table.facts td { font-weight: bold; width: 20%; padding: 1pt 8pt 1pt 0; }
-  table.grid { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
-  table.grid th { background: #e8eefc; color: #172554; font-weight: bold; text-align: left; border: 0.5pt solid #9ca3af; padding: 3pt; }
-  table.grid td { border: 0.5pt solid #9ca3af; padding: 3pt; vertical-align: top; }
-  table.grid td.n, table.grid th.n { text-align: right; }
-  .muted { color: #6b7280; font-size: 7.5pt; }
-  .over { color: #b91c1c; font-weight: bold; }
-  h2 { font-size: 9.5pt; color: #172554; margin: 6pt 0 3pt 0; }
-  table.sign { width: 100%; border-collapse: collapse; margin-top: 10pt; page-break-inside: avoid; }
-  table.sign td { border: 0.5pt solid #9ca3af; width: 33.3%; padding: 4pt; height: 52pt; vertical-align: top; }
-  table.sign .role { font-weight: bold; }
-  table.sign .name { margin-top: 34pt; color: #6b7280; font-size: 7.5pt; }
-  .footer { position: fixed; bottom: -11mm; left: 0; right: 0; font-size: 7pt; color: #4b5563; border-top: 0.5pt solid #d1d5db; padding-top: 2pt; }
-  .watermark { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 96pt; font-weight: bold;
-               color: #b91c1c; opacity: 0.12; transform: rotate(-24deg); }
+  @page { margin: 8mm 6mm 12mm 6mm; }
+  * { font-family: Helvetica, Arial, sans-serif; }
+  body { font-size: 6.4pt; color: #111; }
+  table { border-collapse: collapse; }
+  td, th { white-space: nowrap; overflow: hidden; padding: 1.6pt 2pt; }
+  .b td, .b th { border: 0.5pt solid #333; }
+  .c { text-align: center; } .r { text-align: right; } .l { text-align: left; }
+  .bold { font-weight: bold; }
+  .yellow { background: #fff200; } .orange { background: #ffc000; } .red { background: #ff3b30; color: #fff; }
+  .green { background: #c6efce; } .grey { background: #e7e6e6; } .blue { background: #dde6f6; }
+  .hand { background: #fff; }
+  /* header block */
+  table.title { width: 100%; margin-bottom: 4pt; }
+  table.title td { vertical-align: middle; }
+  .logo { max-height: 26pt; max-width: 150pt; }
+  table.form { width: 132mm; }
+  table.form td { font-size: 7pt; }
+  .formtitle { font-size: 8pt; font-weight: bold; text-align: center; }
+  .linebox { font-size: 10pt; font-weight: bold; text-align: center; }
+  /* main grid */
+  table.grid { width: 100%; table-layout: fixed; }
+  table.grid th { font-weight: bold; text-align: center; font-size: 5.6pt; white-space: normal; line-height: 1.05; }
+  table.grid td.mach { text-align: center; font-weight: bold; }
+  table.grid tr.ruler td { height: 0; padding: 0; border: none; font-size: 0; line-height: 0; }
+  /* bottom */
+  table.bottom { width: 100%; margin-top: 6pt; }
+  table.bottom > tr > td, table.bottom > tbody > tr > td { vertical-align: top; padding: 0 4pt 0 0; }
+  .note { border: 0.5pt solid #333; height: 70pt; width: 100%; white-space: normal; vertical-align: top; }
+  .chart { border: 0.5pt solid #333; padding: 3pt; }
+  .bar { position: relative; height: {{ 3 * 22 }}pt; }
+  .footer { position: fixed; bottom: -8mm; left: 0; right: 0; font-size: 6.5pt; color: #444; border-top: 0.5pt solid #bbb; padding-top: 2pt; }
+  .watermark { position: fixed; top: 34%; left: 0; right: 0; text-align: center; font-size: 110pt; font-weight: bold;
+               color: #c00000; opacity: 0.12; transform: rotate(-20deg); }
+  .sign td { border: 0.5pt solid #333; text-align: center; }
 </style>
 </head>
 <body>
@@ -38,82 +48,186 @@
 @endif
 <div class="footer">{{ $printed }}</div>
 
-<table class="head"><tr>
-  <td>
+{{-- header: logo, the form box (title, day/date, SPK number, LINE) --}}
+<table class="title"><tr>
+  <td style="width: 34%;">
     @if ($logo)
       <img class="logo" src="data:image/png;base64,{{ $logo }}" alt="">
     @else
-      <span class="company">{{ $company }}</span>
+      <span class="bold" style="font-size: 9pt;">{{ $company }}</span>
     @endif
   </td>
   <td>
-    <div class="title">SPK — production order per line</div>
-    <div class="sub">{{ $company }}</div>
+    <table class="form b">
+      <tr><td colspan="3" class="formtitle">PRODUCTION WORK ORDER (SPK) — STAMPING</td></tr>
+      <tr><td style="width: 30mm;">DAY / DATE</td><td style="width: 52mm;">{{ $day }}</td>
+          <td rowspan="2" class="linebox yellow">{{ strtoupper($spk['workCenterName'] ?: $spk['workCenterCode']) }}</td></tr>
+      <tr><td>SPK NO.</td><td>{{ $code }}@if ($spk['reference'] ?? null) &nbsp;·&nbsp; ref {{ $spk['reference'] }}@endif</td></tr>
+    </table>
+  </td>
+  <td class="r" style="width: 24%; font-size: 6.5pt; color: #333;">
+    {{ $company }}<br>
+    Status: <span class="bold">{{ $status }}</span>@if ($released !== '—') &nbsp;·&nbsp; released {{ $released }}@endif
   </td>
 </tr></table>
 
-<table class="facts">
-  <tr><th>SPK number</th><td>{{ $code }}</td><th>Line</th><td>{{ $spk['workCenterCode'] }} · {{ $spk['workCenterName'] }}</td><th>Status</th><td>{{ $status }}</td></tr>
-  <tr><th>Production date</th><td>{{ $productionDate }}</td><th>Released</th><td>{{ $released }}</td><th>Reference</th><td>{{ $spk['reference'] ?? '—' }}</td></tr>
-  @if ($spk['revisionReason'] ?? null)
-    <tr><th>Why revised</th><td colspan="5">{{ $spk['revisionReason'] }}</td></tr>
-  @endif
-</table>
+@php
+  $mc = count($columns);
+  // fixed column widths (%) of the form; the machine columns share what is left
+  $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
+            'qty' => 3.2, 'mat' => 4.6, 'pri' => 3.6, 'aqty' => 2.9, 'atime' => 2.9, 'pot' => 2.5, 'aot' => 2.5, 'sact' => 2.5,
+            'cycle' => 2.8, 'dies' => 2.6, 'qc' => 2.6, 'need' => 2.9, 'prob' => 3.6];
+  $machW = $mc > 0 ? max(1.8, (100 - array_sum($fixed)) / $mc) : 0;
+@endphp
+@php
+  // no wrapping: a long text shrinks its font to fit the cell (A4 landscape ≈ 785pt of table width, Helvetica ≈ 0.6em a character)
+  $fit = function (?string $text, string $key) use ($fixed): string {
+      $len = mb_strlen((string) $text);
+      if ($len === 0) {
+          return '';
+      }
+      $size = min(6.4, ($fixed[$key] / 100 * 785 - 4) / ($len * 0.6));
 
-<table class="grid">
-  <thead><tr>
-    <th>Pri.</th><th>Part</th><th>Work order</th><th>Op</th><th>Process</th><th>Machine</th><th>Shift</th>
-    <th class="n">SPH</th><th class="n">Planned</th><th class="n">Hours</th><th class="n">Made</th><th class="n">Remaining</th><th>Note</th><th>Actual time</th><th>Remark</th>
-  </tr></thead>
-  <tbody>
-  @forelse ($spk['lines'] as $l)
+      return $size < 6.4 ? 'font-size: '.number_format(max(4.0, $size), 1).'pt;' : '';
+  };
+  $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'pri', 'aqty', 'atime', 'pot', 'aot', 'sact', 'cycle', 'dies', 'qc', 'need'];
+@endphp
+<table class="grid b">
+  <thead>
+    {{-- a fixed-layout table takes its column widths from its first row: an invisible ruler row --}}
+    <tr class="ruler">
+      @foreach ($order as $k)<td style="width: {{ $fixed[$k] }}%;"></td>@endforeach
+      @foreach ($columns as $c)<td style="width: {{ $machW }}%;"></td>@endforeach
+      <td style="width: {{ $fixed['prob'] }}%;"></td>
+    </tr>
     <tr>
-      <td class="n">{{ $l['priority'] }}</td>
-      <td>{{ $l['itemCode'] }}<div class="muted">{{ $l['itemName'] }}</div></td>
-      <td>{{ $l['workOrderCode'] }}</td>
-      <td>{{ $l['opSeq'] }}<div class="muted">of {{ $l['opCount'] }}</div></td>
-      <td>{{ $l['processName'] }}</td>
-      <td>{{ $l['machineCode'] }}<div class="muted">{{ $l['machineName'] }}</div></td>
-      <td>{{ $l['shiftCode'] ?? '—' }}</td>
-      <td class="n">{{ $l['sph'] ?? 'n/c' }}</td>
-      <td class="n">{{ $l['plannedQty'] }} {{ $l['uomCode'] }}</td>
-      <td class="n">{{ $l['hours'] ?? 'n/c' }}</td>
-      <td class="n">{{ $l['progress']['doneQty'] }}</td>
-      <td class="n">{{ $l['progress']['remainingQty'] }}</td>
-      <td>{{ $l['note'] }}@if ($l['carriedFromSpk'])<div class="muted">carried over from {{ $l['carriedFromSpk'] }}</div>@endif</td>
-      <td></td><td></td>
+      <th colspan="9" class="grey"></th>
+      <th class="orange">PLAN</th><th class="orange">MAT'L</th><th class="red">PRIORITY</th>
+      <th colspan="5" class="green">ACTUAL PRODUCTION</th>
+      <th class="grey"></th><th colspan="2" class="red">CHANGEOVER</th><th class="grey"></th>
+      @if ($mc)<th colspan="{{ $mc }}" class="yellow">PROCESS TIME + CHANGEOVER (h)</th>@endif
+      <th class="grey"></th>
+    </tr>
+    @php
+      $heads = ['conv' => 'CONV PCS', 'id' => 'ID PART', 'name' => 'PART NAME', 'pno' => 'PART NO', 'op' => 'OP', 'proc' => 'PROCESS', 'mid' => 'MACH.',
+                'mname' => 'MACHINE NAME', 'sph' => 'SPH', 'qty' => 'QTY SPK', 'mat' => "MAT'L", 'pri' => 'PROCESS', 'aqty' => 'ACT QTY',
+                'atime' => 'ACT TIME', 'pot' => 'PLAN OT', 'aot' => 'ACT OT', 'sact' => 'SPH ACT', 'cycle' => 'CYCLE (s)', 'dies' => 'DIE SET',
+                'qc' => 'QC SMPL', 'need' => 'NEED (h)'];
+    @endphp
+    <tr class="blue">
+      @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%;">{{ $label }}</th>@endforeach
+      @foreach ($columns as $c)<th style="width: {{ $machW }}%;">{{ $c['code'] }}</th>@endforeach
+      <th style="width: {{ $fixed['prob'] }}%;">PROBLEM</th>
+    </tr>
+  </thead>
+  <tbody>
+  @forelse ($lines as $l)
+    <tr>
+      <td class="c" style="{{ $fit($l['conv'] ?? null, 'conv') }}">{{ $l['conv'] ?? '' }}</td>
+      <td style="{{ $fit($l['itemCode'], 'id') }}">{{ $l['itemCode'] }}</td>
+      <td style="{{ $fit($l['itemName'], 'name') }}">{{ $l['itemName'] }}</td>
+      <td style="{{ $fit($l['partNo'] ?? null, 'pno') }}">{{ $l['partNo'] ?? '' }}</td>
+      <td class="c">OP {{ $l['opSeq'] }}</td>
+      <td style="{{ $fit($l['processName'], 'proc') }}">{{ $l['processName'] }}</td>
+      <td class="c">{{ $l['machineCode'] }}</td>
+      <td style="{{ $fit($l['machineName'], 'mname') }}">{{ $l['machineName'] }}</td>
+      <td class="r">{{ $l['sph'] ?? 'n/c' }}</td>
+      <td class="r bold">{{ $l['plannedQty'] }}</td>
+      <td class="r" style="{{ $fit($l['material'] ?? null, 'mat') }}">{{ $l['material'] ?? '' }}</td>
+      <td class="c">{{ $l['priority'] }}</td>
+      <td class="r">{{ $l['progress']['doneQty'] === '0' ? '' : $l['progress']['doneQty'] }}</td>
+      <td class="hand"></td><td class="hand"></td><td class="hand"></td><td class="hand"></td>
+      <td class="r">{{ $l['cycle'] ?? '' }}</td>
+      <td class="r">{{ $l['setupMinutes'] }}</td>
+      <td class="r">{{ $l['qcSampleMinutes'] }}</td>
+      <td class="r bold">{{ $l['hours'] ?? 'n/c' }}</td>
+      @foreach ($columns as $id => $c)
+        <td class="mach {{ $id === (string) $l['machineId'] && $l['round'] !== null ? 'yellow' : '' }}">{{ $id === (string) $l['machineId'] ? ($l['round'] ?? 'n/c') : '' }}</td>
+      @endforeach
+      <td class="hand"></td>
     </tr>
   @empty
-    <tr><td colspan="15" class="muted">No lines planned.</td></tr>
+    <tr><td colspan="{{ 22 + $mc }}" class="c">No lines planned.</td></tr>
   @endforelse
+    <tr class="grey">
+      <td colspan="21" class="r bold">USED CAPACITY (h)</td>
+      @foreach ($columns as $id => $c)<td class="mach">{{ $capacity[$id]['used'] }}</td>@endforeach
+      <td></td>
+    </tr>
   </tbody>
 </table>
 
-@if (count($spk['machineLoad']))
-  <h2>Machine load</h2>
-  <table class="grid">
-    <thead><tr><th>Machine</th><th>Shift</th><th class="n">Planned (h)</th><th class="n">Capacity (h)</th><th class="n">Balance (h)</th><th></th></tr></thead>
-    <tbody>
-    @foreach ($spk['machineLoad'] as $m)
-      @foreach ($m['shifts'] as $s)
-        <tr>
-          <td>{{ $m['machineCode'] }} · {{ $m['machineName'] }}</td>
-          <td>{{ $s['shiftCode'] ?? 'No shift' }}</td>
-          <td class="n">{{ $s['hours'] }}</td>
-          <td class="n">{{ $s['capacityHours'] ?? '—' }}</td>
-          <td class="n">{{ $s['balanceHours'] ?? '—' }}</td>
-          <td>@if ($s['overloaded'])<span class="over">Over capacity</span>@endif</td>
+{{-- bottom: note, capacity per machine, chart, absent operators, signatures --}}
+<table class="bottom"><tr>
+  <td style="width: 19%;">
+    <table class="b" style="width: 100%;"><tr><td class="bold c" style="width: 18%;">NOTE</td>
+      <td class="note">{{ $spk['note'] ?? '' }}</td></tr></table>
+  </td>
+  <td style="width: 26%;">
+    <table class="b" style="width: 100%;">
+      <tr class="blue"><th class="l">MACHINE</th>@foreach ($columns as $c)<th>{{ $c['code'] }}</th>@endforeach</tr>
+      @foreach (['capacity' => 'CAPACITY', 'used' => 'USED', 'balance' => 'BALANCE', 'one' => 'CAP 1 SHIFT', 'two' => 'CAP 2 SHIFT'] as $k => $label)
+        <tr><td>{{ $label }}</td>
+          @foreach ($columns as $id => $c)
+            @php $v = $capacity[$id][$k]; @endphp
+            <td class="r {{ $k === 'balance' && $v !== null && $v < 0 ? 'bold' : '' }}" style="{{ $k === 'balance' && $v !== null && $v < 0 ? 'color:#c00000;' : '' }}">{{ $v === null ? '—' : rtrim(rtrim(number_format((float) $v, 1, '.', ''), '0'), '.') }}</td>
+          @endforeach
         </tr>
       @endforeach
-    @endforeach
-    </tbody>
-  </table>
-@endif
-
-<table class="sign"><tr>
-  <td><div class="role">Prepared by (PPIC)</div><div class="name">Name / date</div></td>
-  <td><div class="role">Received by (Production)</div><div class="name">Name / date</div></td>
-  <td><div class="role">Acknowledged by (HR)</div><div class="name">Name / date</div></td>
+    </table>
+  </td>
+  <td style="width: 31%;">
+    <div class="chart">
+      <div class="bold c" style="font-size: 7.5pt; margin-bottom: 2pt;">CHART {{ strtoupper($spk['workCenterName'] ?: $spk['workCenterCode']) }}</div>
+      @php $h = 66; $unit = $h / $scale; @endphp
+      <table style="width: 100%;"><tr>
+        <td style="width: 7%; vertical-align: bottom;">
+          <div style="position: relative; height: {{ $h }}pt;">
+            @for ($g = $scale; $g >= 0; $g -= max(1, intdiv($scale, 3)))
+              <div style="position: absolute; bottom: {{ $g * $unit - 3 }}pt; right: 1pt; font-size: 5.5pt;">{{ $g }}</div>
+            @endfor
+          </div>
+        </td>
+        @foreach ($columns as $id => $c)
+          @php
+            $used = (float) $capacity[$id]['used'];
+            $cap = (float) ($capacity[$id]['capacity'] ?? 0);
+            $bal = max(0.0, $cap - $used);
+            $one = $capacity[$id]['one'];
+            $two = $capacity[$id]['two'];
+          @endphp
+          <td style="vertical-align: bottom; text-align: center;">
+            <div style="position: relative; height: {{ $h }}pt; border-bottom: 0.5pt solid #333;">
+              <div style="position: absolute; bottom: 0; left: 22%; width: 56%; height: {{ min($used, $scale) * $unit }}pt; background: #4f81bd;"></div>
+              <div style="position: absolute; bottom: {{ min($used, $scale) * $unit }}pt; left: 22%; width: 56%; height: {{ min($bal, max(0, $scale - $used)) * $unit }}pt; background: #fff2a8; border: 0.3pt solid #c9b200;"></div>
+              @if ($one !== null)<div style="position: absolute; bottom: {{ min($one, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt solid #111;"></div>@endif
+              @if ($two !== null)<div style="position: absolute; bottom: {{ min($two, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt dashed #555;"></div>@endif
+            </div>
+            <div style="font-size: 5.5pt; margin-top: 1pt;">{{ $c['code'] }}</div>
+          </td>
+        @endforeach
+      </tr></table>
+      <div style="font-size: 5.5pt; margin-top: 2pt;">
+        <span style="background: #fff2a8; border: 0.3pt solid #c9b200;">&nbsp;&nbsp;&nbsp;</span> BALANCE &nbsp;
+        <span style="background: #4f81bd;">&nbsp;&nbsp;&nbsp;</span> USED &nbsp;
+        <span style="border-top: 0.8pt solid #111;">&nbsp;&nbsp;&nbsp;&nbsp;</span> CAP 1 SHIFT &nbsp;
+        <span style="border-top: 0.8pt dashed #555;">&nbsp;&nbsp;&nbsp;&nbsp;</span> CAP 2 SHIFT
+      </div>
+    </div>
+  </td>
+  <td style="width: 24%;">
+    <table class="b" style="width: 100%;">
+      <tr><td colspan="3" class="yellow bold c">ABSENT OPERATORS</td></tr>
+      @foreach (['SHIFT 1', 'SHIFT 2', 'SHIFT 3'] as $sh)
+        <tr><td style="width: 34%;">{{ $sh }}</td><td style="width: 33%; height: 11pt;"></td><td style="width: 33%;" class="c">PERSONS</td></tr>
+      @endforeach
+    </table>
+    <table class="b sign" style="width: 100%; margin-top: 5pt;">
+      <tr><td style="width: 25%;">PREPARED BY</td><td colspan="2">RECEIVED BY</td><td style="width: 25%;">ACKNOWLEDGED BY</td></tr>
+      <tr><td style="height: 22pt;"></td><td style="width: 25%;"></td><td style="width: 25%;"></td><td></td></tr>
+      <tr><td>PPIC</td><td colspan="2">PRODUCTION</td><td>HR</td></tr>
+    </table>
+  </td>
 </tr></table>
 </body>
 </html>
