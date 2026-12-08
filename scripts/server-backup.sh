@@ -22,6 +22,15 @@ keep_local_daily=14; keep_cloud_daily=7; keep_weekly=8
 fail() { echo "server-backup: $*" >&2; [ -n "$heartbeat" ] && curl -fsS -m 10 "$heartbeat/fail" >/dev/null 2>&1 || true; exit 1; }
 [ -n "$local_dir$cloud_dir" ] || fail "set EORA_BACKUP_LOCAL_DIR and/or EORA_BACKUP_CLOUD_DIR in .env"
 [ -s "$pass_file" ] || fail "no passphrase file $pass_file (create it once, keep a copy outside this PC)"
+# every target is checked before anything is dumped. The target is never created: an unplugged drive leaves
+# /mnt/<letter> as a plain folder inside WSL and a copy there would "succeed" without reaching the disk.
+for target in "$local_dir" "$cloud_dir"; do
+  [ -n "$target" ] || continue
+  case "$target" in
+    /mnt/[a-z]/*) mountpoint -q "${target:0:6}" || fail "drive ${target:5:1}: is not connected (nothing mounted at ${target:0:6})" ;;
+  esac
+  [ -d "$target" ] && [ -w "$target" ] || fail "backup folder $target does not exist or is not writable (create it once on that drive)"
+done
 
 stamp="$(date +%Y%m%d-%H%M)"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -50,7 +59,6 @@ prune() { # dir pattern keep
 copied=0
 for target in "$local_dir" "$cloud_dir"; do
   [ -n "$target" ] || continue
-  mkdir -p "$target" || fail "cannot write to $target"
   cp "$work/$name" "$target/$name.part" && mv "$target/$name.part" "$target/$name" || fail "copy to $target failed"
   copied=$((copied + 1))
 done

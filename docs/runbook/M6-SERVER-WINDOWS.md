@@ -114,8 +114,9 @@ Langkah ini menyentuh website dan email kantor — kerjakan oleh orang yang meme
    EORA_BACKUP_CLOUD_DIR=/mnt/c/Users/<nama-user>/My Drive/eora-backup
    ```
 
-4. Coba sekali: `bash scripts/server-backup.sh` → `written to 2 place(s)`.
-5. Jadwal 02:00: Windows **Task Scheduler** → Create Basic Task `EORA backup`, Daily 02:00, Action *Start a program*: `wsl.exe`, arguments: `-d Ubuntu-24.04 -- bash -lc "cd ~/eora_suite && bash scripts/server-backup.sh"`. Centang *Run whether user is logged on or not*.
+4. Buat folder `eora-backup` di hardisk eksternal (Explorer). Script tidak pernah membuat folder tujuan sendiri: bila hardisk tidak tercolok atau folder tidak ada, backup **gagal** (dan Healthchecks mengirim email) — bukan diam-diam menulis ke disk PC.
+5. Coba sekali: `bash scripts/server-backup.sh` → `written to 2 place(s)`.
+6. Jadwal 02:00: Windows **Task Scheduler** → Create Basic Task `EORA backup`, Daily 02:00, Action *Start a program*: `wsl.exe`, arguments: `-d Ubuntu-24.04 -- bash -lc "cd ~/eora_suite && bash scripts/server-backup.sh"`. Centang *Run whether user is logged on or not*.
 
 Retensi otomatis: 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Google Drive.
 
