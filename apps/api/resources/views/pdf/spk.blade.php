@@ -77,7 +77,8 @@
   // a machine column is at most 3.6 %, the other columns share the rest in proportion
   $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
             'qty' => 3.2, 'mat' => 4.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
-  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc)) : 0;
+  // machine columns never take more than 40 % together, so the other columns always keep at least 60 %
+  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0;
   $widthScale = (100 - $mc * $machW) / array_sum($fixed);
   $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
