@@ -9,7 +9,8 @@
 # - no test database, no Mailpit, no ports published except the web app on 127.0.0.1 for a local check;
 # - Redis keeps its data on a volume (sessions and queued jobs survive a restart);
 # - every long-running service restarts by itself (after a crash, a reboot or a Docker Desktop restart);
-# - cloudflared connects out to Cloudflare: the PC needs no public IP and no open port.
+# - cloudflared connects out to Cloudflare: the PC needs no public IP and no open port;
+# - nginx gives PHP the client IP from CF-Connecting-IP and drops X-Forwarded-* (no trusted proxy, no host spoofing).
 
 x-server-env: &server-env
   APP_ENV: production
@@ -17,8 +18,9 @@ x-server-env: &server-env
   APP_URL: https://${EORA_PUBLIC_HOST:?set EORA_PUBLIC_HOST in .env}
   EORA_FRONTEND_URL: https://${EORA_PUBLIC_HOST}
   SANCTUM_STATEFUL_DOMAINS: ${EORA_PUBLIC_HOST},localhost:8080,127.0.0.1:8080
-  # the client IP comes through cloudflared → web → nginx, all inside the compose network (fixed subnet below)
-  EORA_TRUSTED_PROXIES: 172.31.250.0/24
+  # no proxy is trusted: nginx (api-web) hands PHP the client IP itself (Cloudflare's CF-Connecting-IP, which the edge
+  # always overwrites) and blanks every X-Forwarded-* header, so no client can choose its IP or the host in links
+  EORA_TRUSTED_PROXIES: ''
   LOG_LEVEL: info
   MAIL_MAILER: smtp
   MAIL_SCHEME: ${EORA_MAIL_SCHEME:-smtps}
@@ -33,12 +35,6 @@ x-php-server: &php-server
   image: eora-api:server
   pull_policy: never
   user: www-data
-
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.31.250.0/24
 
 services:
   postgres:
@@ -157,6 +153,11 @@ services:
 configs:
   api-nginx:
     content: |
+      # the client: Cloudflare's CF-Connecting-IP through the tunnel; the direct peer on a local check (no header)
+      map $$http_cf_connecting_ip $$eora_client_ip {
+        ''      $$remote_addr;
+        default $$http_cf_connecting_ip;
+      }
       server {
         listen 8080;
         server_tokens off;
@@ -167,6 +168,15 @@ configs:
           fastcgi_param SCRIPT_FILENAME /app/public/index.php;
           fastcgi_param SCRIPT_NAME /index.php;
           fastcgi_param DOCUMENT_ROOT /app/public;
+          fastcgi_param REMOTE_ADDR $$eora_client_ip;
+          # the public site is https only (Cloudflare); forwarded headers from the client never reach Laravel
+          fastcgi_param HTTPS on;
+          fastcgi_param HTTP_X_FORWARDED_FOR "";
+          fastcgi_param HTTP_X_FORWARDED_PROTO "";
+          fastcgi_param HTTP_X_FORWARDED_HOST "";
+          fastcgi_param HTTP_X_FORWARDED_PORT "";
+          fastcgi_param HTTP_X_FORWARDED_PREFIX "";
+          fastcgi_param HTTP_FORWARDED "";
           fastcgi_read_timeout 120s;
         }
       }
