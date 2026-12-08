@@ -9,7 +9,7 @@ use stdClass;
 
 /**
  * What the printed SPK shows beyond the screen (doc 38 §16, the factory's SPK LINE form): per line the customer's part
- * number, the material the planned quantity needs at this operation, and the conversion (pieces per sheet or per
+ * number in force on the SPK's production date, the material the planned quantity needs at this operation, and the conversion (pieces per sheet or per
  * stroke). Read from the work order's own snapshot (work_order_materials), so the print matches what the WO issues.
  *
  * - Material per operation: the WO's BOM lines mapped to the operation by the BOM–routing map in force for its BOM and
@@ -36,8 +36,9 @@ final class SpkPrintData
         $rows = $db->select(
             "with l as (
                select sl.id as line_id, sl.planned_qty, sl.routing_operation_id, w.id as wo_id, w.qty as wo_qty, w.item_id,
-                      w.production_customer_id, w.bom_version_id, w.routing_version_id
-                 from spk_lines sl join work_orders w on w.id = sl.work_order_id where sl.id in ({$in})
+                      w.production_customer_id, w.bom_version_id, w.routing_version_id, h.production_date
+                 from spk_lines sl join spk_headers h on h.id = sl.spk_id join work_orders w on w.id = sl.work_order_id
+                where sl.id in ({$in})
              ), m as (
                select distinct on (l.wo_id) l.wo_id, mp.id as map_id
                  from l join bom_routing_maps mp on mp.bom_version_id = l.bom_version_id and mp.routing_version_id = l.routing_version_id
@@ -45,7 +46,9 @@ final class SpkPrintData
              )
              select l.line_id,
                     (select ci.customer_part_no from customer_items ci where ci.item_id = l.item_id and ci.status = 'ACTIVE'
-                      order by (ci.customer_id = l.production_customer_id) desc nulls last, ci.customer_part_no limit 1) as part_no,
+                        and ci.effective_from <= l.production_date and (ci.effective_to is null or ci.effective_to >= l.production_date)
+                      order by (ci.customer_id = l.production_customer_id) desc nulls last, ci.effective_from desc, ci.customer_part_no
+                      limit 1) as part_no,
                     i.code as material_code, u.code as uom_code,
                     trim_scale(round(l.planned_qty * wom.required_qty / l.wo_qty, 3))::text as material_qty,
                     cpv.formula_code, cpv.inputs::text as inputs
