@@ -29,9 +29,9 @@
   table.grid { width: 100%; table-layout: fixed; }
   table.grid th { font-weight: bold; text-align: center; font-size: 5.6pt; white-space: normal; line-height: 1.05; }
   table.grid td.mach { text-align: center; font-weight: bold; }
-  table.grid tr.ruler td { height: 0; padding: 0; border: none; font-size: 0; line-height: 0; }
+  tr.ruler td { height: 0; padding: 0; border: none; font-size: 0; line-height: 0; }
   /* bottom */
-  table.bottom { width: 100%; margin-top: 6pt; }
+  table.bottom { width: 100%; margin-top: 6pt; table-layout: fixed; }
   table.bottom > tr > td, table.bottom > tbody > tr > td { vertical-align: top; padding: 0 4pt 0 0; }
   .note { border: 0.5pt solid #333; height: 70pt; width: 100%; white-space: normal; vertical-align: top; }
   .chart { border: 0.5pt solid #333; padding: 3pt; }
@@ -77,7 +77,7 @@
   // a machine column is at most 3.6 %, the other columns share the rest in proportion
   $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
             'qty' => 3.2, 'mat' => 4.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
-  $machW = $mc > 0 ? min(3.6, max(1.8, 40 / $mc)) : 0;
+  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc)) : 0;
   $widthScale = (100 - $mc * $machW) / array_sum($fixed);
   $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
@@ -92,6 +92,13 @@
 
       return $size < 6.4 ? 'font-size: '.number_format(max(4.0, $size), 1).'pt;' : '';
   };
+  // a header may wrap between words, never inside one: its longest word sets the font (bold ≈ 0.68em a character)
+  $hfit = function (string $label, float $width): string {
+      $word = max(array_map('mb_strlen', explode(' ', $label)));
+      $size = min(5.6, ($width / 100 * 785 - 4) / ($word * 0.68));
+
+      return $size < 5.6 ? 'font-size: '.number_format(max(3.8, $size), 1).'pt;' : '';
+  };
   $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'aqty', 'pot', 'sact', 'dies', 'qc'];
 @endphp
 <table class="grid b">
@@ -105,7 +112,7 @@
       <th colspan="9" class="grey"></th>
       <th class="orange">PLAN</th><th class="orange">MAT'L</th>
       <th colspan="3" class="green">ACTUAL PRODUCTION</th>
-      <th colspan="2" class="red">CHANGEOVER</th>
+      <th colspan="2" class="red" style="{{ $hfit('CHANGEOVER', $fixed['dies'] + $fixed['qc']) }}">CHANGEOVER</th>
       @if ($mc)<th colspan="{{ $mc }}" class="yellow">PROCESS TIME + CHANGEOVER (h)</th>@endif
     </tr>
     @php
@@ -114,7 +121,7 @@
                 'pot' => 'PLAN OT', 'sact' => 'SPH ACT', 'dies' => 'DIE SET', 'qc' => 'QC SMPL'];
     @endphp
     <tr class="blue">
-      @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%;">{{ $label }}</th>@endforeach
+      @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%; {{ $hfit($label, $fixed[$k]) }}">{{ $label }}</th>@endforeach
       @foreach ($columns as $c)<th style="width: {{ $machW }}%;">{{ $c['code'] }}</th>@endforeach
     </tr>
   </thead>
@@ -152,12 +159,13 @@
 
 {{-- bottom: note, capacity per machine, chart, absent operators, signatures --}}
 <table class="bottom"><tr>
-  <td style="width: 19%;">
+  <td style="width: 16%;">
     <table class="b" style="width: 100%;"><tr><td class="bold c" style="width: 18%;">NOTE</td>
       <td class="note">{{ $spk['note'] ?? '' }}</td></tr></table>
   </td>
-  <td style="width: 26%;">
-    <table class="b" style="width: 100%;">
+  <td style="width: 30%;">
+    {{-- a line with many machines: the machine table and chart use a smaller font, never a wrapped one --}}
+    <table class="b" style="width: 100%;{{ $mc > 6 ? ' font-size: 5.4pt;' : '' }}">
       <tr class="blue"><th class="l">MACHINE</th>@foreach ($columns as $c)<th>{{ $c['code'] }}</th>@endforeach</tr>
       @foreach (['capacity' => 'CAPACITY', 'used' => 'USED', 'balance' => 'BALANCE', 'one' => 'CAP 1 SHIFT', 'two' => 'CAP 2 SHIFT'] as $k => $label)
         <tr><td>{{ $label }}</td>
@@ -169,13 +177,13 @@
       @endforeach
     </table>
   </td>
-  <td style="width: 31%;">
+  <td style="width: 30%;">
     <div class="chart">
       <div class="bold c" style="font-size: 7.5pt; margin-bottom: 2pt;">CHART {{ strtoupper($spk['workCenterName'] ?: $spk['workCenterCode']) }}</div>
       @php $h = 66; $unit = $h / $scale; @endphp
       <table style="width: 100%;"><tr>
-        <td style="width: 7%; vertical-align: bottom;">
-          <div style="position: relative; height: {{ $h }}pt;">
+        <td style="width: 14pt; vertical-align: bottom;">
+          <div style="position: relative; width: 14pt; height: {{ $h }}pt;">
             @for ($g = $scale; $g >= 0; $g -= max(1, intdiv($scale, 3)))
               <div style="position: absolute; bottom: {{ $g * $unit - 3 }}pt; right: 1pt; font-size: 5.5pt;">{{ $g }}</div>
             @endfor
@@ -196,7 +204,7 @@
               @if ($one !== null)<div style="position: absolute; bottom: {{ min($one, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt solid #111;"></div>@endif
               @if ($two !== null)<div style="position: absolute; bottom: {{ min($two, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt dashed #555;"></div>@endif
             </div>
-            <div style="font-size: 5.5pt; margin-top: 1pt;">{{ $c['code'] }}</div>
+            <div style="font-size: {{ $mc > 6 ? '4.4' : '5.5' }}pt; margin-top: 1pt;">{{ $c['code'] }}</div>
           </td>
         @endforeach
       </tr></table>
@@ -215,9 +223,10 @@
         <tr><td style="width: 34%;">{{ $sh }}</td><td style="width: 33%; height: 11pt;"></td><td style="width: 33%;" class="c">PERSONS</td></tr>
       @endforeach
     </table>
-    <table class="b sign" style="width: 100%; margin-top: 5pt;">
-      <tr><td style="width: 25%;">PREPARED BY</td><td colspan="2">RECEIVED BY</td><td style="width: 25%;">ACKNOWLEDGED BY</td></tr>
-      <tr><td style="height: 22pt;"></td><td style="width: 25%;"></td><td style="width: 25%;"></td><td></td></tr>
+    <table class="b sign" style="width: 100%; margin-top: 5pt; table-layout: fixed; font-size: 5.6pt;">
+      <tr class="ruler"><td style="width: 24%;"></td><td style="width: 19%;"></td><td style="width: 19%;"></td><td style="width: 38%;"></td></tr>
+      <tr><td>PREPARED BY</td><td colspan="2">RECEIVED BY</td><td>ACKNOWLEDGED BY</td></tr>
+      <tr><td style="height: 22pt;"></td><td></td><td></td><td></td></tr>
       <tr><td>PPIC</td><td colspan="2">PRODUCTION</td><td>HR</td></tr>
     </table>
   </td>
