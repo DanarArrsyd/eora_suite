@@ -12,29 +12,59 @@ Panduan langkah demi langkah memasang EORA di PC Windows kantor (RAM 8 GB) dan m
 
 ## 1. WSL2 dan Ubuntu
 
-1. Buka **PowerShell sebagai Administrator**, jalankan `wsl --install -d Ubuntu-24.04`, restart PC.
-2. Setelah restart, jendela Ubuntu terbuka: buat username dan password Linux (password ini untuk `sudo`, catat).
-3. Batasi memori WSL agar Windows tetap ringan: di Windows buat file `C:\Users\<nama-user>\.wslconfig` berisi:
+Syarat: Windows 10 versi 2004 (build 19041) atau lebih baru / Windows 11 (cek: Win+R → `winver`), dan **Virtualization: Enabled** (Task Manager → Performance → CPU; bila *Disabled*, nyalakan *Intel VT-x* / *SVM* / *AMD-V* di BIOS).
 
-   ```ini
-   [wsl2]
-   memory=4GB
-   swap=4GB
+Semua perintah di bagian ini di **PowerShell sebagai Administrator**, satu per satu:
+
+1. Perbarui WSL (unduh langsung, tidak lewat Microsoft Store yang sering macet):
+
+   ```powershell
+   wsl --update --web-download
    ```
 
-   lalu di PowerShell: `wsl --shutdown`.
+2. Pasang Ubuntu — **tunggu sampai selesai** dan diminta membuat username; jangan jalankan perintah lain dulu (unduhan ±0,5–1 GB):
 
-**Cek:** buka aplikasi **Ubuntu**, jalankan `free -h` → total memori sekitar 4 GB.
+   ```powershell
+   wsl --install -d Ubuntu --web-download
+   ```
+
+   Buat **username** (huruf kecil tanpa spasi) dan **password** Linux (tidak terlihat saat diketik — normal; catat, dipakai untuk `sudo`).
+
+   *Bila macet atau gagal:* aktifkan fitur Windows lalu restart, kemudian ulangi langkah 2:
+
+   ```powershell
+   dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+   dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+   ```
+
+3. Pastikan versi 2 dan catat **nama distro** (di panduan ini `Ubuntu`; pakai nama yang tampil di kolom NAME bila berbeda):
+
+   ```powershell
+   wsl --list --verbose
+   ```
+
+   Kolom VERSION harus `2` (bila `1`: `wsl --set-version Ubuntu 2`).
+
+4. Batasi memori WSL agar Windows tetap ringan, lalu restart WSL:
+
+   ```powershell
+   "[wsl2]`nmemory=4GB`nswap=4GB" | Set-Content -Path "$env:USERPROFILE\.wslconfig"
+   wsl --shutdown
+   ```
+
+**Cek:** buka **Ubuntu** dari Start (atau `wsl -d Ubuntu`), jalankan `free -h` → total memori sekitar 4 GB.
+
+> **Copy–paste di terminal Ubuntu:** paste = **klik kanan** atau **Ctrl+Shift+V**; copy = blok teks lalu **Ctrl+Shift+C**. **Ctrl+C** di terminal berarti *batalkan perintah*, bukan copy.
 
 ## 2. Docker Desktop
 
-1. Unduh dan pasang **Docker Desktop for Windows** dari docker.com (pilih backend **WSL 2**).
-2. Docker Desktop → Settings:
+1. Unduh **Docker Desktop for Windows (AMD64)** dari docker.com, jalankan installer. Di layar *Configuration* biarkan pilihan bawaan: **Per-user installation** + **WSL 2**; *Allow Windows Containers* tidak dicentang. OK, ikuti sampai selesai (bila diminta restart/log out, lakukan).
+2. Buka Docker Desktop (login/survey boleh di-*Skip*) → **Settings**:
    - **General:** centang *Start Docker Desktop when you sign in to your computer*.
-   - **Resources → WSL integration:** aktifkan untuk **Ubuntu-24.04**.
-3. Apply & restart.
+   - **Resources → WSL integration:** nyalakan **Ubuntu**.
+3. **Apply & restart**.
 
-**Cek:** di Ubuntu: `docker version` dan `docker compose version` tampil tanpa error.
+**Cek:** di Ubuntu: `docker version` menampilkan bagian *Client* **dan** *Server*.
 
 ## 3. PC tetap menyala
 
@@ -45,17 +75,33 @@ Panduan langkah demi langkah memasang EORA di PC Windows kantor (RAM 8 GB) dan m
 
 ## 4. Ambil kode EORA
 
-Di Ubuntu (bukan PowerShell), simpan kode di filesystem Linux (lebih cepat):
+Repo-nya private: PC ini memakai **deploy key** (kunci baca-saja khusus repo ini). Semua di **Ubuntu**:
 
-```bash
-sudo apt-get update && sudo apt-get install -y git gnupg
-cd ~ && git clone https://github.com/DanarArrsyd/eora_suite.git
-cd ~/eora_suite
-```
+1. Alat yang dibutuhkan:
 
-(Login GitHub saat diminta: pakai *personal access token* read-only, bukan password.)
+   ```bash
+   sudo apt-get update && sudo apt-get install -y git gnupg openssl
+   ```
 
-**Cek:** `ls compose.server.yaml scripts/ensure-server-env.sh` ada.
+2. Buat kunci SSH PC ini (path persis `~/.ssh/id_ed25519`):
+
+   ```bash
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   ssh-keygen -t ed25519 -C "eora-office-pc" -f ~/.ssh/id_ed25519 -N ""
+   cat ~/.ssh/id_ed25519.pub
+   ```
+
+3. Salin baris `ssh-ed25519 …` (kunci **publik**, aman dibagikan). Di GitHub `DanarArrsyd/eora_suite` → **Settings → Deploy keys → Add deploy key**: title `Office PC`, paste kunci, **Allow write access tidak dicentang** → Add key.
+4. Ambil kodenya (jawab `yes` saat ditanya *continue connecting*; fingerprint resmi GitHub diawali `SHA256:+DiY3wvvV6TuJJhbpZisF`):
+
+   ```bash
+   git clone git@github.com:DanarArrsyd/eora_suite.git ~/eora_suite
+   cd ~/eora_suite
+   ```
+
+**Cek:** `ls compose.server.yaml scripts/ensure-server-env.sh` menampilkan kedua file.
+
+Kode di PC ini **tidak diubah dengan tangan** (selain `.env`): perubahan dibuat di laptop developer lewat pull request, lalu diambil dengan langkah 11.
 
 ## 5. Konfigurasi server (`.env`) dan start pertama
 
@@ -65,10 +111,14 @@ cd ~/eora_suite
    sh scripts/ensure-server-env.sh
    ```
 
-2. Buat mailbox `eora@kencomanufactur.co.id` di hPanel → Emails. Isi di `.env` (pakai `nano .env`):
-   - `EORA_MAIL_USERNAME=eora@kencomanufactur.co.id`
-   - `EORA_MAIL_PASSWORD=` password mailbox itu
-   - `EORA_MAIL_HOST` / `EORA_MAIL_PORT` sesuai hPanel (default `smtp.hostinger.com` / `465`).
+2. Buat mailbox `eora.center@kencomanufactur.co.id` di hPanel → Emails (alamat ini juga pengirim email EORA). Isi di `.env` dengan `nano .env` (panah untuk pindah baris; simpan **Ctrl+O** lalu Enter; keluar **Ctrl+X**):
+
+   ```
+   EORA_MAIL_USERNAME=eora.center@kencomanufactur.co.id
+   EORA_MAIL_PASSWORD='password-mailbox'
+   ```
+
+   Password **diapit tanda kutip satu** agar karakter seperti `$` atau `#` tidak terbaca salah. `EORA_MAIL_HOST` / `EORA_MAIL_PORT` sesuai hPanel (default `smtp.hostinger.com` / `465`). Belum punya mailbox? Isi sementara `'belum-diisi'`: EORA tetap jalan, hanya email (undangan, reset password) belum terkirim. Cek tanpa menampilkan password: `grep -E "^EORA_MAIL_(USERNAME|HOST|PORT)=" .env`.
 3. Start (build pertama ±10–20 menit):
 
    ```bash
@@ -116,7 +166,7 @@ Langkah ini menyentuh website dan email kantor — kerjakan oleh orang yang meme
 
 4. Buat folder `eora-backup` di hardisk eksternal (Explorer). Script tidak pernah membuat folder tujuan sendiri: bila hardisk tidak tercolok atau folder tidak ada, backup **gagal** (dan Healthchecks mengirim email) — bukan diam-diam menulis ke disk PC.
 5. Coba sekali: `bash scripts/server-backup.sh` → `written to 2 place(s)`.
-6. Jadwal 02:00: Windows **Task Scheduler** → Create Basic Task `EORA backup`, Daily 02:00, Action *Start a program*: `wsl.exe`, arguments: `-d Ubuntu-24.04 -- bash -lc "cd ~/eora_suite && bash scripts/server-backup.sh"`. Centang *Run whether user is logged on or not*.
+6. Jadwal 02:00: Windows **Task Scheduler** → Create Basic Task `EORA backup`, Daily 02:00, Action *Start a program*: `wsl.exe`, arguments: `-d Ubuntu -- bash -lc "cd ~/eora_suite && bash scripts/server-backup.sh"`. Centang *Run whether user is logged on or not*.
 
 Retensi otomatis: 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Google Drive.
 
