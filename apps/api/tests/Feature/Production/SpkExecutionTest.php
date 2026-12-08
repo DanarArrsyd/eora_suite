@@ -293,7 +293,9 @@ it('prints one SPK as a PDF with the company logo, the printed line and a waterm
     preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
     expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(2.0)
         ->and($wide)->toContain('TIME (h)', '>M-001<', '>M-016<', '>M-017<', '>M-020<')
-        ->and(substr_count($wide, '<th class="l">MACHINE</th>'))->toBe(2);
+        ->and(substr_count($wide, '<th class="l" style="width: 44pt;">MACHINE</th>'))->toBe(2)
+        // each code in a 12-machine block is sized to its cell: 5 bold characters in (183pt ÷ 12 − 4pt) ≈ 3.3pt
+        ->and($wide)->toMatch('/<th style="font-size: 3\.[0-9]pt;">M-001<\/th>/');
     // a draft prints DRAFT across the page
     signIn($this, $f['ppc'], $t);
     $draft = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],

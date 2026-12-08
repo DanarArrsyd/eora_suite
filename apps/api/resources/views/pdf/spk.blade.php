@@ -77,6 +77,12 @@
   $compact = count($columns) > \App\Modules\Production\Application\SpkPdf::MAX_MACHINE_COLUMNS;
   $gridCols = $compact ? ['__time' => ['code' => 'TIME (h)', 'name' => '']] : $columns;
   $blocks = array_chunk($columns, 12, true);
+  // a machine code in a block cell: the font shrinks until the code fits the cell (block area ≈ 235pt less its label column)
+  $codeFit = function (string $code, int $n, float $base, float $area, float $em): string {
+      $size = min($base, ($area / max(1, $n) - 4) / (max(1, mb_strlen($code)) * $em));
+
+      return 'font-size: '.number_format(max(3.2, $size), 1).'pt;';
+  };
   $mc = count($gridCols);
   // column weights of the form (owner 2026-12-08: priority, act time, act OT, cycle, need and problem left out of the PDF);
   // a machine column is at most 3.6 %, the other columns share the rest in proportion
@@ -178,7 +184,7 @@
     {{-- a line with many machines: the machine table and chart use a smaller font, never a wrapped one --}}
     @foreach ($blocks as $block)
     <table class="b" style="width: 100%;{{ count($block) > 6 ? ' font-size: 5.4pt;' : '' }}{{ $loop->first ? '' : ' margin-top: 3pt;' }}">
-      <tr class="blue"><th class="l">MACHINE</th>@foreach ($block as $c)<th>{{ $c['code'] }}</th>@endforeach</tr>
+      <tr class="blue"><th class="l" style="width: 44pt;">MACHINE</th>@foreach ($block as $c)<th style="{{ $codeFit($c['code'], count($block), count($block) > 6 ? 5.4 : 6.4, 235 - 44 - 8, 0.68) }}">{{ $c['code'] }}</th>@endforeach</tr>
       @foreach (['capacity' => 'CAPACITY', 'used' => 'USED', 'balance' => 'BALANCE', 'one' => 'CAP 1 SHIFT', 'two' => 'CAP 2 SHIFT'] as $k => $label)
         <tr><td>{{ $label }}</td>
           @foreach ($block as $id => $c)
@@ -218,7 +224,7 @@
               @if ($one !== null)<div style="position: absolute; bottom: {{ min($one, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt solid #111;"></div>@endif
               @if ($two !== null)<div style="position: absolute; bottom: {{ min($two, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt dashed #555;"></div>@endif
             </div>
-            <div style="font-size: {{ count($block) > 6 ? '4.4' : '5.5' }}pt; margin-top: 1pt;">{{ $c['code'] }}</div>
+            <div style="{{ $codeFit($c['code'], count($block), 5.5, 235 - 14 - 12, 0.6) }} margin-top: 1pt;">{{ $c['code'] }}</div>
           </td>
         @endforeach
       </tr></table>
