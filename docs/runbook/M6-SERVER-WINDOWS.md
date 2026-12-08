@@ -136,7 +136,7 @@ docker compose up -d --build --wait
 bash scripts/server-restore.sh <file-backup.tar.gpg>                  # ketik RESTORE
 ```
 
-(Passphrase di `~/.eora-backup-passphrase` mesin itu.) **Cek:** akhir script menulis `0 with differences`; login dengan akun yang sama berhasil.
+(Passphrase di `~/.eora-backup-passphrase` mesin itu.) Restore membuat ulang database persis seperti di backup, lalu migration kode yang sedang dipakai dijalankan di atasnya; karena itu kode harus versi yang sama atau lebih baru dari backup — script menolak dan menyebut commit-nya bila kode lebih lama. **Cek:** akhir script menulis `0 with differences`; login dengan akun yang sama berhasil.
 
 ## 10. Uji listrik mati
 

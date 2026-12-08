@@ -34,7 +34,9 @@ docker compose exec -T postgres pg_dump -U "$db_user" -d "$db" -Fc > "$work/eora
 docker run --rm -v "${project}_seaweeddata:/data:ro" alpine:3.22 tar czf - -C /data . > "$work/files.tar.gz" || fail "file volume copy failed"
 # 3. the server .env: role passwords, signed-context and pepper keys — without them the dump cannot run
 cp .env "$work/server.env"
-printf 'eora backup %s\nproject %s database %s\n' "$stamp" "$project" "$db" > "$work/MANIFEST"
+# the code version the schema belongs to: a restore runs on this commit or a newer one, whose migrations then apply
+commit="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+printf 'eora backup %s\nproject %s database %s\ncommit %s\n' "$stamp" "$project" "$db" "$commit" > "$work/MANIFEST"
 
 kind=daily; [ "$(date +%u)" = 7 ] && kind=weekly
 name="eora-${stamp}.${kind}.tar.gpg"
