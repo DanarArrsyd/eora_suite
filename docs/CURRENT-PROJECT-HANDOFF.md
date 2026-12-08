@@ -1,5 +1,7 @@
 # Current project handoff — 2026-11-19 (updated after D-136 slice)
 
+> **Update 2026-12-07 late (Claude Code):** M5 closed (D-148, UAT waived by owner, kept as pre-pilot condition). Merged after M5: #114 SPK slice 3, #115 SPK auto-close S-6, #116 Excel SPK; owner stack rebuilt at `e57058e`. Waiting on owner tomorrow: logo + watermark answers (O-010 → SPK PDF), office hosting plan type (O-008: Hostinger/Niagahoster usable only if VPS with root/Docker → then M6 scope draft).
+
 > **Update 2026-12-07 (Claude Code):** M5 merged to `main` (`6c8709b`, D-147); exit items 1–7 green, item 8 waits for the owner's UAT (`docs/uat/M5-UAT.md`), then D-148 "M5 closed". Branch `feat/spk-execution-link`: SPK slice 3 (doc 38 §13 — Start run from an SPK line, plan vs actual, carry-over), migration `2026_12_07_006100_add_spk_execution_link` (not applied to the operational database). Next: PR + CI + Codex, owner UAT of the slice; SPK auto-close (S-6) and slice 4 (O-010) open; M6 needs its own scope approval.
 
 Read this before resuming implementation. This is a dated handoff, not a replacement for the decision register, scope approvals or live Git/runtime checks.
