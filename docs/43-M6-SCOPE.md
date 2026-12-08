@@ -1,6 +1,6 @@
 # 43 — M6 Online (server kantor) — scope untuk persetujuan owner
 
-**Status:** DRAFT untuk persetujuan owner (2026-12-08). Belum ada kode. M6 menurut doc 27 M-01 / doc 11 = "staging online: image produksi, hosting (O-008), backup, monitoring, akses browser/HP".
+**Status:** **APPROVED (D-149, 2026-12-08)** — owner: "Approve scope M6"; M6-D1..D9 sesuai usulan. Implementasi di PR `feat/m6-…`. M6 menurut doc 27 M-01 / doc 11 = "staging online: image produksi, hosting (O-008), backup, monitoring, akses browser/HP".
 
 **Dasar:** D-065 (O-008 sebelum M6; provider email produksi di M6), D-056 (libpq ≥ 17), D-082 (S3-compatible SeaweedFS, hanya endpoint yang berganti), D-148 (UAT M5 menjadi syarat sebelum pilot), ADR-0001 Amendment 2 (signed tenant context), doc 25 §2.1 (role database least-privilege).
 
@@ -16,11 +16,11 @@ Pemakaian RAM stack EORA diukur 2026-12-08: ~1 GB idle, perkiraan 1,5–2 GB den
 | M6-D2 | **Akses = Cloudflare Tunnel + domain kantor**: `https://eora.kencomanufactur.co.id` (owner 2026-12-08). DNS domain dipindah ke Cloudflare (gratis) setelah semua record lama (website `silembur`, email MX/SPF/DKIM) disalin; PC tidak butuh IP publik atau port terbuka. | DECIDED |
 | M6-D3 | **Backup = hardisk eksternal + Google Drive kantor** (owner 2026-12-08), harian. | DECIDED |
 | M6-D4 | **Email = SMTP Hostinger kantor** (owner 2026-12-08), mis. `eora@kencomanufactur.co.id` — menutup D-B1-18 (provider email produksi). | DECIDED |
-| M6-D5 | Jadwal & retensi backup: `pg_dump` harian 02:00 + file upload (SeaweedFS); simpan 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Google Drive; file dienkripsi sebelum diunggah. | PROPOSED |
-| M6-D6 | Target pemulihan pilot: **RPO 24 jam** (data paling lama hilang 1 hari), **RTO 4 jam** (restore ke PC/laptop lain). Uji restore sekali sebelum go-live dan tiap bulan. | PROPOSED |
-| M6-D7 | Monitoring: cek `/up` tiap 5 menit dari luar (layanan uptime gratis, mis. UptimeRobot / Healthchecks.io) → email ke owner bila mati; job backup melapor sukses ke layanan yang sama. | PROPOSED |
-| M6-D8 | Image dibangun di PC itu sendiri (`git pull` + `docker compose build`) — tanpa registry/token tambahan. Repo dibaca dengan deploy key read-only. | PROPOSED |
-| M6-D9 | Data residency: data ada di PC kantor di Indonesia; Cloudflare hanya meneruskan trafik terenkripsi. Backup Google Drive dienkripsi. Review UU PDP formal tetap dicatat untuk sebelum pilot dengan data pribadi pihak luar. | PROPOSED |
+| M6-D5 | Jadwal & retensi backup: `pg_dump` harian 02:00 + file upload (SeaweedFS); simpan 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Google Drive; file dienkripsi sebelum diunggah. | DECIDED (D-149) |
+| M6-D6 | Target pemulihan pilot: **RPO 24 jam** (data paling lama hilang 1 hari), **RTO 4 jam** (restore ke PC/laptop lain). Uji restore sekali sebelum go-live dan tiap bulan. | DECIDED (D-149) |
+| M6-D7 | Monitoring: cek `/up` tiap 5 menit dari luar (layanan uptime gratis, mis. UptimeRobot / Healthchecks.io) → email ke owner bila mati; job backup melapor sukses ke layanan yang sama. | DECIDED (D-149) |
+| M6-D8 | Image dibangun di PC itu sendiri (`git pull` + `docker compose build`) — tanpa registry/token tambahan. Repo dibaca dengan deploy key read-only. | DECIDED (D-149) |
+| M6-D9 | Data residency: data ada di PC kantor di Indonesia; Cloudflare hanya meneruskan trafik terenkripsi. Backup Google Drive dienkripsi. Review UU PDP formal tetap dicatat untuk sebelum pilot dengan data pribadi pihak luar. | DECIDED (D-149) |
 
 ## 2. Yang dikerjakan di repo (setelah approval)
 
@@ -64,4 +64,4 @@ Pemakaian RAM stack EORA diukur 2026-12-08: ~1 GB idle, perkiraan 1,5–2 GB den
 
 VPS, high availability, multi-server, CDN untuk file, SSO, logo/watermark (O-010 — menyusul begitu logo dikirim), aplikasi mobile native.
 
-**Pilihan owner:** ☐ Setuju scope M6 · ☐ M6-D5..D9 sesuai usulan
+**Pilihan owner:** ☑ Setuju scope M6 · ☑ M6-D5..D9 sesuai usulan (2026-12-08)
