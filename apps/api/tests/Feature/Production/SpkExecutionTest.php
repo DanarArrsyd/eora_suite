@@ -273,11 +273,16 @@ it('prints one SPK as a PDF with the company logo, the printed line and a waterm
         'PRODUCTION WORK ORDER (SPK)', 'USED CAPACITY (h)', 'ABSENT OPERATORS', 'PREPARED BY', 'ACKNOWLEDGED BY')
         ->not->toContain('class="watermark"')
         ->not->toContain('http://')->not->toContain('https://');
-    // a line with very many machines still leaves the part columns a positive width (machine columns ≤ 40 % together)
+    // a line with more machines than the page can label: only the machines with work on the SPK get a column,
+    // each wide enough for its code, and every column keeps a positive width
     $many = array_map(fn (int $i) => ['id' => "m{$i}", 'code' => sprintf('M-%03d', $i), 'name' => 'Press'], range(1, 60));
-    $wide = view('pdf.spk', SpkPdf::viewData($f['spk'], 'PT Test', null, 'Planner', new DateTimeZone('UTC'), machines: $many))->render();
+    $data = SpkPdf::viewData($f['spk'], 'PT Test', null, 'Planner', new DateTimeZone('UTC'), machines: $many);
+    $planned = array_values(array_unique(array_map(fn (array $l) => (string) $l['machineId'], $f['spk']['lines'])));
+    expect(array_keys($data['columns']))->toEqualCanonicalizing($planned);
+    $wide = view('pdf.spk', $data)->render();
     preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
-    expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(0.0);
+    expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(0.0)
+        ->and($wide)->not->toContain('M-001');
     // a draft prints DRAFT across the page
     signIn($this, $f['ppc'], $t);
     $draft = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
