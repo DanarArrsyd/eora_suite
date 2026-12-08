@@ -25181,7 +25181,7 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    "Cache-Control"?: "private, max-age=300";
+                    "Cache-Control"?: "private, no-store";
                     "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };

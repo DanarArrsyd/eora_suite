@@ -47782,7 +47782,7 @@
                             "Cache-Control": {
                                 "schema": {
                                     "type": "string",
-                                    "const": "private, max-age=300"
+                                    "const": "private, no-store"
                                 }
                             },
                             "X-Content-Type-Options": {
