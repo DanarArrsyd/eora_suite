@@ -1,0 +1,45 @@
+# Server image of the EORA API (M6, doc 43): PHP-FPM behind nginx, production dependencies only, OPcache on.
+# The same image runs the API (php-fpm), the migrations, the workers and the scheduler (php artisan …).
+FROM php:8.4-fpm-bookworm
+
+# libpq >= 17 from apt.postgresql.org (D-056): pdo_pgsql must close prepared statements at protocol level to work
+# through PgBouncer transaction pooling. postgresql-client for the database bootstrap and the backup (pg_dump).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libpq-dev postgresql-client-18 libzip-dev libicu-dev unzip git \
+    && docker-php-ext-install pdo_pgsql zip intl bcmath opcache \
+    && libpq_major=$(php -i | sed -n 's/^PostgreSQL(libpq) Version => \([0-9]*\).*/\1/p' | head -n 1) \
+    && test "$libpq_major" -ge 17 \
+    && rm -rf /var/lib/apt/lists/*
+
+# production PHP settings; OPcache keeps compiled code in memory (the code never changes inside a running container)
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && { echo 'opcache.enable=1'; echo 'opcache.enable_cli=0'; echo 'opcache.memory_consumption=128'; \
+         echo 'opcache.max_accelerated_files=20000'; echo 'opcache.validate_timestamps=0'; \
+         echo 'expose_php=Off'; echo 'memory_limit=512M'; echo 'upload_max_filesize=12M'; echo 'post_max_size=14M'; } \
+       > "$PHP_INI_DIR/conf.d/zz-eora.ini" \
+    && { echo '[www]'; echo 'pm = dynamic'; echo 'pm.max_children = 8'; echo 'pm.start_servers = 2'; \
+         echo 'pm.min_spare_servers = 1'; echo 'pm.max_spare_servers = 3'; echo 'pm.max_requests = 500'; \
+         echo 'clear_env = no'; echo 'catch_workers_output = yes'; echo 'decorate_workers_output = no'; } \
+       > /usr/local/etc/php-fpm.d/zz-eora.conf
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader \
+    || (sleep 15 && composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader)
+COPY . .
+# Configuration comes from the container environment (compose); .dockerignore keeps any host .env out.
+RUN touch .env \
+    && composer dump-autoload --no-dev --optimize \
+    && php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+EXPOSE 9000
+CMD ["php-fpm", "--nodaemonize"]

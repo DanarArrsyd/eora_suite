@@ -1,4 +1,9 @@
 import type { NextConfig } from 'next';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Server image (M6, doc 43): a self-contained Node server with only the files it needs, traced from the monorepo root.
+const standalone = process.env.EORA_NEXT_OUTPUT === 'standalone';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -6,6 +11,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.EORA_NEXT_DIST_DIR ?? '.next',
   transpilePackages: ['@eora/ui', '@eora/features', '@eora/design-tokens', '@eora/api-client'],
   poweredByHeader: false,
+  ...(standalone ? { output: 'standalone' as const, outputFileTracingRoot: path.join(path.dirname(fileURLToPath(import.meta.url)), '../..') } : {}),
   // `next dev` would otherwise write apps/web/AGENTS.md (repository agent rules live in the root files).
   agentRules: false,
   // ADR-0006: the browser must see ONE origin (session cookie + CSRF, no CORS). In local development Next.js proxies
