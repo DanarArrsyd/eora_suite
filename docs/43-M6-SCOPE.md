@@ -18,14 +18,14 @@ Pemakaian RAM stack EORA diukur 2026-12-08: ~1 GB idle, perkiraan 1,5–2 GB den
 | M6-D4 | **Email = SMTP Hostinger kantor** (owner 2026-12-08), mis. `eora@kencomanufactur.co.id` — menutup D-B1-18 (provider email produksi). | DECIDED |
 | M6-D5 | Jadwal & retensi backup: `pg_dump` harian 02:00 + file upload (SeaweedFS); simpan 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Google Drive; file dienkripsi sebelum diunggah. | DECIDED (D-149) |
 | M6-D6 | Target pemulihan pilot: **RPO 24 jam** (data paling lama hilang 1 hari), **RTO 4 jam** (restore ke PC/laptop lain). Uji restore sekali sebelum go-live dan tiap bulan. | DECIDED (D-149) |
-| M6-D7 | Monitoring: cek `/up` tiap 5 menit dari luar (layanan uptime gratis, mis. UptimeRobot / Healthchecks.io) → email ke owner bila mati; job backup melapor sukses ke layanan yang sama. | DECIDED (D-149) |
+| M6-D7 | Monitoring: cek `https://eora.kencomanufactur.co.id/api/v1/health` tiap 5 menit dari luar (jalur publik lewat web → nginx → Laravel; `/up` tidak diteruskan web) (layanan uptime gratis, mis. UptimeRobot / Healthchecks.io) → email ke owner bila mati; job backup melapor sukses ke layanan yang sama. | DECIDED (D-149) |
 | M6-D8 | Image dibangun di PC itu sendiri (`git pull` + `docker compose build`) — tanpa registry/token tambahan. Repo dibaca dengan deploy key read-only. | DECIDED (D-149) |
 | M6-D9 | Data residency: data **tersimpan** di PC kantor di Indonesia; backup Google Drive dienkripsi sebelum diunggah. **Data dalam perjalanan:** Cloudflare membuka (terminate) HTTPS di edge-nya dan memproses request di sana — isi request/response terlihat oleh Cloudflare dan lokasi edge bisa di luar Indonesia; tunnel hanya mengenkripsi jalur edge → PC. Ini dicatat sebagai pemrosesan pihak ketiga dan diperiksa dalam review UU PDP formal (termasuk opsi lokasi pemrosesan Cloudflare) sebelum pilot dengan data pribadi pihak luar. | DECIDED (D-149) |
 
 ## 2. Yang dikerjakan di repo (setelah approval)
 
 1. **`compose.server.yaml`** (override untuk server): `APP_ENV=production`, `APP_DEBUG=false`, tanpa Mailpit dan database test, `restart: unless-stopped` di semua service, log rotation, `SANCTUM_STATEFUL_DOMAINS` / `SESSION_DOMAIN` / `APP_URL` untuk `eora.kencomanufactur.co.id`, mail SMTP dari `.env`, tidak ada port yang dibuka ke luar selain lewat tunnel.
-2. **Service web**: `apps/web/Dockerfile` (Next.js build produksi, `output: standalone`), `EORA_API_ORIGIN=http://api:8000`; browser hanya bicara ke satu origin (web) — API tidak diekspos langsung.
+2. **Service web**: `apps/web/Dockerfile.server` (Next.js build produksi, `output: standalone` lewat `EORA_NEXT_OUTPUT`), `EORA_API_ORIGIN=http://api-web:8080` — nginx (`api-web`) di depan PHP-FPM (`apps/api/Dockerfile.server`); browser hanya bicara ke satu origin (web) — API tidak diekspos langsung. *(Diimplementasikan di #119.)*
 3. **Service `cloudflared`** di compose dengan token tunnel dari `.env` → meneruskan `eora.kencomanufactur.co.id` ke service web.
 4. **Secret server**: `scripts/ensure-server-secrets` membuat semua password/kunci baru di PC (tidak pernah dicopy dari laptop dev); `.env` tidak masuk git.
 5. **Backup & restore**: script backup (PowerShell + `docker compose exec`) → hardisk + Google Drive (enkripsi), Task Scheduler Windows 02:00; script restore + drill tertulis.
