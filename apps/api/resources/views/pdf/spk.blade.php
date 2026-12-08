@@ -72,13 +72,18 @@
 </tr></table>
 
 @php
-  $mc = count($columns);
+  // more planned machines than a row can label (SpkPdf::MAX_MACHINE_COLUMNS): the grid shows one TIME (h) column beside the
+  // machine code; the capacity table and chart (a third of the page) repeat in blocks of 12 machines, the most that fit there
+  $compact = count($columns) > \App\Modules\Production\Application\SpkPdf::MAX_MACHINE_COLUMNS;
+  $gridCols = $compact ? ['__time' => ['code' => 'TIME (h)', 'name' => '']] : $columns;
+  $blocks = array_chunk($columns, 12, true);
+  $mc = count($gridCols);
   // column weights of the form (owner 2026-12-08: priority, act time, act OT, cycle, need and problem left out of the PDF);
   // a machine column is at most 3.6 %, the other columns share the rest in proportion
   $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
             'qty' => 3.2, 'mat' => 4.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
   // machine columns never take more than 40 % together, so the other columns always keep at least 60 %
-  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0;
+  $machW = $compact ? 4.0 : ($mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0);
   $widthScale = (100 - $mc * $machW) / array_sum($fixed);
   $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
@@ -107,14 +112,14 @@
     {{-- a fixed-layout table takes its column widths from its first row: an invisible ruler row --}}
     <tr class="ruler">
       @foreach ($order as $k)<td style="width: {{ $fixed[$k] }}%;"></td>@endforeach
-      @foreach ($columns as $c)<td style="width: {{ $machW }}%;"></td>@endforeach
+      @foreach ($gridCols as $c)<td style="width: {{ $machW }}%;"></td>@endforeach
     </tr>
     <tr>
       <th colspan="9" class="grey"></th>
       <th class="orange">PLAN</th><th class="orange">MAT'L</th>
       <th colspan="3" class="green">ACTUAL PRODUCTION</th>
       <th colspan="2" class="red" style="{{ $hfit('CHANGEOVER', $fixed['dies'] + $fixed['qc']) }}">CHANGEOVER</th>
-      @if ($mc)<th colspan="{{ $mc }}" class="yellow">PROCESS TIME + CHANGEOVER (h)</th>@endif
+      @if ($mc)<th colspan="{{ $mc }}" class="yellow" style="{{ $compact ? $hfit('PROC. + C/O', $machW) : '' }}">{{ $compact ? 'PROC. + C/O' : 'PROCESS TIME + CHANGEOVER (h)' }}</th>@endif
     </tr>
     @php
       $heads = ['conv' => 'CONV PCS', 'id' => 'ID PART', 'name' => 'PART NAME', 'pno' => 'PART NO', 'op' => 'OP', 'proc' => 'PROCESS', 'mid' => 'MACH.',
@@ -123,7 +128,7 @@
     @endphp
     <tr class="blue">
       @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%; {{ $hfit($label, $fixed[$k]) }}">{{ $label }}</th>@endforeach
-      @foreach ($columns as $c)<th style="width: {{ $machW }}%;">{{ $c['code'] }}</th>@endforeach
+      @foreach ($gridCols as $c)<th style="width: {{ $machW }}%; {{ $hfit($c['code'], $machW) }}">{{ $c['code'] }}</th>@endforeach
     </tr>
   </thead>
   <tbody>
@@ -144,8 +149,9 @@
       <td class="hand"></td><td class="hand"></td>
       <td class="r">{{ $l['setupMinutes'] }}</td>
       <td class="r">{{ $l['qcSampleMinutes'] }}</td>
-      @foreach ($columns as $id => $c)
-        <td class="mach {{ $id === (string) $l['machineId'] && $l['round'] !== null ? 'yellow' : '' }}">{{ $id === (string) $l['machineId'] ? ($l['round'] ?? 'n/c') : '' }}</td>
+      @foreach ($gridCols as $id => $c)
+        @php $mine = $compact || $id === (string) $l['machineId']; @endphp
+        <td class="mach {{ $mine && $l['round'] !== null ? 'yellow' : '' }}">{{ $mine ? ($l['round'] ?? 'n/c') : '' }}</td>
       @endforeach
     </tr>
   @empty
@@ -153,7 +159,11 @@
   @endforelse
     <tr class="grey">
       <td colspan="16" class="r bold">USED CAPACITY (h)</td>
-      @foreach ($columns as $id => $c)<td class="mach">{{ $capacity[$id]['used'] }}</td>@endforeach
+      @if ($compact)
+        <td class="mach">{{ array_sum(array_column($capacity, 'used')) }}</td>
+      @else
+        @foreach ($columns as $id => $c)<td class="mach">{{ $capacity[$id]['used'] }}</td>@endforeach
+      @endif
     </tr>
   </tbody>
 </table>
@@ -166,23 +176,26 @@
   </td>
   <td style="width: 30%;">
     {{-- a line with many machines: the machine table and chart use a smaller font, never a wrapped one --}}
-    <table class="b" style="width: 100%;{{ $mc > 6 ? ' font-size: 5.4pt;' : '' }}">
-      <tr class="blue"><th class="l">MACHINE</th>@foreach ($columns as $c)<th>{{ $c['code'] }}</th>@endforeach</tr>
+    @foreach ($blocks as $block)
+    <table class="b" style="width: 100%;{{ count($block) > 6 ? ' font-size: 5.4pt;' : '' }}{{ $loop->first ? '' : ' margin-top: 3pt;' }}">
+      <tr class="blue"><th class="l">MACHINE</th>@foreach ($block as $c)<th>{{ $c['code'] }}</th>@endforeach</tr>
       @foreach (['capacity' => 'CAPACITY', 'used' => 'USED', 'balance' => 'BALANCE', 'one' => 'CAP 1 SHIFT', 'two' => 'CAP 2 SHIFT'] as $k => $label)
         <tr><td>{{ $label }}</td>
-          @foreach ($columns as $id => $c)
+          @foreach ($block as $id => $c)
             @php $v = $capacity[$id][$k]; @endphp
             <td class="r {{ $k === 'balance' && $v !== null && $v < 0 ? 'bold' : '' }}" style="{{ $k === 'balance' && $v !== null && $v < 0 ? 'color:#c00000;' : '' }}">{{ $v === null ? '—' : rtrim(rtrim(number_format((float) $v, 1, '.', ''), '0'), '.') }}</td>
           @endforeach
         </tr>
       @endforeach
     </table>
+    @endforeach
   </td>
   <td style="width: 30%;">
     <div class="chart">
       <div class="bold c" style="font-size: 7.5pt; margin-bottom: 2pt;">CHART {{ strtoupper($spk['workCenterName'] ?: $spk['workCenterCode']) }}</div>
-      @php $h = 66; $unit = $h / $scale; @endphp
-      <table style="width: 100%;"><tr>
+      @php $h = count($blocks) > 1 ? 40 : 66; $unit = $h / $scale; @endphp
+      @foreach ($blocks as $block)
+      <table style="width: 100%;{{ $loop->first ? '' : ' margin-top: 3pt;' }}"><tr>
         <td style="width: 14pt; vertical-align: bottom;">
           <div style="position: relative; width: 14pt; height: {{ $h }}pt;">
             @for ($g = $scale; $g >= 0; $g -= max(1, intdiv($scale, 3)))
@@ -190,7 +203,7 @@
             @endfor
           </div>
         </td>
-        @foreach ($columns as $id => $c)
+        @foreach ($block as $id => $c)
           @php
             $used = (float) $capacity[$id]['used'];
             $cap = (float) ($capacity[$id]['capacity'] ?? 0);
@@ -205,10 +218,11 @@
               @if ($one !== null)<div style="position: absolute; bottom: {{ min($one, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt solid #111;"></div>@endif
               @if ($two !== null)<div style="position: absolute; bottom: {{ min($two, $scale) * $unit }}pt; left: 0; right: 0; border-top: 0.8pt dashed #555;"></div>@endif
             </div>
-            <div style="font-size: {{ $mc > 6 ? '4.4' : '5.5' }}pt; margin-top: 1pt;">{{ $c['code'] }}</div>
+            <div style="font-size: {{ count($block) > 6 ? '4.4' : '5.5' }}pt; margin-top: 1pt;">{{ $c['code'] }}</div>
           </td>
         @endforeach
       </tr></table>
+      @endforeach
       <div style="font-size: 5.5pt; margin-top: 2pt;">
         <span style="background: #fff2a8; border: 0.3pt solid #c9b200;">&nbsp;&nbsp;&nbsp;</span> BALANCE &nbsp;
         <span style="background: #4f81bd;">&nbsp;&nbsp;&nbsp;</span> USED &nbsp;

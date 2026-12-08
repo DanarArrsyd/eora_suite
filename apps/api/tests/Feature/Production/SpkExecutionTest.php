@@ -283,6 +283,17 @@ it('prints one SPK as a PDF with the company logo, the printed line and a waterm
     preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
     expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(0.0)
         ->and($wide)->not->toContain('M-001');
+    // work on more machines than that: one TIME (h) column in the grid, capacity table and chart in blocks of 12 machines
+    $busy = $f['spk'];
+    $busy['lines'] = array_map(fn (int $i) => array_merge($f['spk']['lines'][0], ['id' => "l{$i}", 'machineId' => "m{$i}",
+        'machineCode' => sprintf('M-%03d', $i)]), range(1, 20));
+    $data = SpkPdf::viewData($busy, 'PT Test', null, 'Planner', new DateTimeZone('UTC'), machines: $many);
+    expect($data['columns'])->toHaveCount(20);
+    $wide = view('pdf.spk', $data)->render();
+    preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
+    expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(2.0)
+        ->and($wide)->toContain('TIME (h)', '>M-001<', '>M-016<', '>M-017<', '>M-020<')
+        ->and(substr_count($wide, '<th class="l">MACHINE</th>'))->toBe(2);
     // a draft prints DRAFT across the page
     signIn($this, $f['ppc'], $t);
     $draft = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
