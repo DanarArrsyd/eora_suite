@@ -72,24 +72,31 @@
 </tr></table>
 
 @php
-  // more planned machines than a row can label (SpkPdf::MAX_MACHINE_COLUMNS): the grid shows one TIME (h) column beside the
-  // machine code; the capacity table and chart (a third of the page) repeat in blocks of 12 machines, the most that fit there
-  $compact = count($columns) > \App\Modules\Production\Application\SpkPdf::MAX_MACHINE_COLUMNS;
-  $gridCols = $compact ? ['__time' => ['code' => 'TIME (h)', 'name' => '']] : $columns;
-  $blocks = array_chunk($columns, 12, true);
+  // a block holds at most 12 machines, fewer when codes are long: each code must fit its cell at the 3.2pt floor
+  $longest = max(1, ...array_map(fn (array $c) => mb_strlen($c['code']), array_values($columns) ?: [['code' => 'x']]));
+  $perBlock = max(1, min(12, intdiv(183, (int) ceil($longest * 0.68 * 3.2 + 4))));
+  $blocks = array_chunk($columns, $perBlock, true);
   // a machine code in a block cell: the font shrinks until the code fits the cell (block area ≈ 235pt less its label column)
   $codeFit = function (string $code, int $n, float $base, float $area, float $em): string {
       $size = min($base, ($area / max(1, $n) - 4) / (max(1, mb_strlen($code)) * $em));
 
       return 'font-size: '.number_format(max(3.2, $size), 1).'pt;';
   };
-  $mc = count($gridCols);
   // column weights of the form (owner 2026-12-08: priority, act time, act OT, cycle, need and problem left out of the PDF);
   // a machine column is at most 3.6 %, the other columns share the rest in proportion
   $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
             'qty' => 3.2, 'mat' => 4.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
+  // the MACH. column grows for long machine codes, so a code fits at the 4pt floor of the text cells
+  $fixed['mid'] = max($fixed['mid'], round(($longest * 0.6 * 4.0 + 6) / 785 * 100, 2));
   // machine columns never take more than 40 % together, so the other columns always keep at least 60 %
-  $machW = $compact ? 4.0 : ($mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0);
+  $mc = count($columns);
+  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0;
+  // more planned machines than a row can label (SpkPdf::MAX_MACHINE_COLUMNS), or codes too long for a column at 3.8pt bold:
+  // the grid shows one TIME (h) column, the machine code stays in MACH.; capacity table and chart go in blocks
+  $compact = $mc > \App\Modules\Production\Application\SpkPdf::MAX_MACHINE_COLUMNS || ($mc > 0 && $longest * 0.68 * 3.8 + 4 > $machW / 100 * 785);
+  $gridCols = $compact ? ['__time' => ['code' => 'TIME (h)', 'name' => '']] : $columns;
+  $mc = count($gridCols);
+  $machW = $compact ? 4.0 : $machW;
   $widthScale = (100 - $mc * $machW) / array_sum($fixed);
   $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
@@ -146,7 +153,7 @@
       <td style="{{ $fit($l['partNo'] ?? null, 'pno') }}">{{ $l['partNo'] ?? '' }}</td>
       <td class="c">OP {{ $l['opSeq'] }}</td>
       <td style="{{ $fit($l['processName'], 'proc') }}">{{ $l['processName'] }}</td>
-      <td class="c">{{ $l['machineCode'] }}</td>
+      <td class="c" style="{{ $fit($l['machineCode'], 'mid') }}">{{ $l['machineCode'] }}</td>
       <td style="{{ $fit($l['machineName'], 'mname') }}">{{ $l['machineName'] }}</td>
       <td class="r">{{ $l['sph'] ?? 'n/c' }}</td>
       <td class="r bold">{{ $l['plannedQty'] }}</td>
