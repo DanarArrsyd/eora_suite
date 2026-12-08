@@ -99,6 +99,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         // Master Data → organisation (doc 29 §1.1); lists are the core.* query resources
         Route::post('companies', [OrgController::class, 'storeCompany'])->name('companies.store');
         Route::patch('companies/{company}', [OrgController::class, 'updateCompany'])->name('companies.update');
+        // D-150: the company logo printed on documents
+        Route::put('companies/{company}/logo', [OrgController::class, 'putCompanyLogo'])->name('companies.logo.update');
+        Route::delete('companies/{company}/logo', [OrgController::class, 'deleteCompanyLogo'])->name('companies.logo.destroy');
+        Route::get('companies/{company}/logo', [OrgController::class, 'showCompanyLogo'])->name('companies.logo.show');
         Route::post('plants', [OrgController::class, 'storePlant'])->name('plants.store');
         Route::patch('plants/{plant}', [OrgController::class, 'updatePlant'])->name('plants.update');
         Route::post('warehouses', [OrgController::class, 'storeWarehouse'])->name('warehouses.store');
@@ -299,6 +303,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('spk/{spk}', [SpkController::class, 'show'])->name('spk.show');
         Route::get('spk/{spk}/options', [SpkController::class, 'options'])->name('spk.options');
         Route::get('spk/{spk}/export', [SpkController::class, 'export'])->name('spk.export');
+        Route::get('spk/{spk}/pdf', [SpkController::class, 'pdf'])->name('spk.pdf');
         Route::put('spk/{spk}', [SpkController::class, 'update'])->name('spk.update');
         Route::post('spk/{spk}/actions/release', [SpkController::class, 'release'])->name('spk.release');
         Route::post('spk/{spk}/actions/revise', [SpkController::class, 'revise'])->name('spk.revise');

@@ -11,8 +11,9 @@ RUN apt-get update \
     && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev postgresql-client-18 libzip-dev libicu-dev unzip git \
-    && docker-php-ext-install pdo_pgsql zip intl bcmath opcache \
+    && apt-get install -y --no-install-recommends libpq-dev postgresql-client-18 libzip-dev libicu-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev unzip git \
+    && docker-php-ext-configure gd --with-jpeg --with-freetype \
+    && docker-php-ext-install pdo_pgsql zip intl bcmath gd opcache \
     && libpq_major=$(php -i | sed -n 's/^PostgreSQL(libpq) Version => \([0-9]*\).*/\1/p' | head -n 1) \
     && test "$libpq_major" -ge 17 \
     && rm -rf /var/lib/apt/lists/*

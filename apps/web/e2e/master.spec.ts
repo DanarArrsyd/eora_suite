@@ -279,3 +279,40 @@ test('form pages ask before unsaved changes are left by a menu link or the brows
   await expect(page.getByRole('heading', { level: 1, name: 'Work Centers' })).toBeVisible();
   expect(page.url()).not.toContain('new=1');
 });
+
+test('company: the logo for documents is uploaded, shown and removed with the company version; readers only see it (D-150)', async ({ page }) => {
+  const id = '00000000-0000-7000-8000-0000000000c1';
+  const company = { id, code: 'CO1', legalName: 'PT Demo', version: 1, hasLogo: false, logoUpdatedAt: null as string | null };
+  await mockApi(page, '/auth/me', { status: 200, json: { ...WRITER, permissions: [...WRITER.permissions, 'core.admin.view'] } });
+  await mockApi(page, '/query/core.companies?*', page1([company]));
+  // a 1 × 1 PNG
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.route(`**/api/v1/core/companies/${id}/logo?*`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+  const writes: { method: string; ifMatch?: string; type?: string }[] = [];
+  await page.route(`**/api/v1/core/companies/${id}/logo`, (route) => {
+    const req = route.request();
+    writes.push({ method: req.method(), ifMatch: req.headers()['if-match'], type: req.headers()['content-type'] });
+    const after = req.method() === 'PUT' ? { ...company, version: 2, hasLogo: true, logoUpdatedAt: '2026-12-08T14:00:00Z' } : { ...company, version: 3 };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: after }) });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/admin/company?edit=${id}`);
+  await expect(page.getByText('No logo: PDFs show the company name.')).toBeVisible();
+  await page.getByLabel('Choose a logo image').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByText('Logo saved. It now heads the PDFs of this company.')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Company logo' })).toBeVisible();
+  expect(writes[0]).toMatchObject({ method: 'PUT', ifMatch: '"1"' });
+  expect(writes[0]!.type).toContain('multipart/form-data');
+  await axe(page);
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Logo removed. PDFs show the company name instead.')).toBeVisible();
+  expect(writes[1]).toMatchObject({ method: 'DELETE', ifMatch: '"2"' });
+
+  // a reader sees the logo but has no upload
+  await mockApi(page, '/auth/me', { status: 200, json: { ...VIEWER, permissions: [...VIEWER.permissions, 'core.admin.view'] } });
+  await mockApi(page, '/query/core.companies?*', page1([{ ...company, hasLogo: true, logoUpdatedAt: '2026-12-08T14:00:00Z' }]));
+  await page.goto(`/admin/company?edit=${id}`);
+  await expect(page.getByRole('img', { name: 'Company logo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Upload logo|Replace logo/ })).toHaveCount(0);
+});

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Plus, Trash2 } from 'lucide-react';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
 import {
   ConfirmDialog,
@@ -690,13 +690,13 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
   };
   const title = s.code ? `${s.code}${s.revision > 1 ? ` rev ${s.revision}` : ''}` : `Draft SPK${s.revision > 1 ? ` rev ${s.revision}` : ''}`;
   // the SPK LINE form as an Excel sheet to print (slice 4); same reader and scope as this page
-  const download = async () => {
+  const download = async (kind: 'export' | 'pdf') => {
     setProblem(null);
     setDownloading(true);
     try {
-      const res = await fetch(`/api/v1/production/spk/${id}/export`, { credentials: 'include' });
+      const res = await fetch(`/api/v1/production/spk/${id}/${kind}`, { credentials: 'include' });
       if (!res.ok) throw new Error(res.status === 404 ? 'This SPK is not available to you any more.' : `The download failed (${res.status}). Try again.`);
-      const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'SPK.xlsx';
+      const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? (kind === 'pdf' ? 'SPK.pdf' : 'SPK.xlsx');
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
@@ -711,7 +711,11 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
   };
   const actions = (
     <div className="flex flex-wrap gap-2">
-      <Button onClick={() => void download()} disabled={downloading || dirty} title={dirty ? 'Save the SPK before downloading it' : undefined}>
+      <Button onClick={() => void download('pdf')} disabled={downloading || dirty} title={dirty ? 'Save the SPK before downloading it' : undefined}>
+        <FileText aria-hidden="true" className="size-4" />
+        {downloading ? 'Preparing…' : 'Download PDF'}
+      </Button>
+      <Button onClick={() => void download('export')} disabled={downloading || dirty} title={dirty ? 'Save the SPK before downloading it' : undefined}>
         <Download aria-hidden="true" className="size-4" />
         {downloading ? 'Preparing…' : 'Download Excel'}
       </Button>

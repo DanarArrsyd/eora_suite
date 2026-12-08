@@ -84,7 +84,13 @@ trait MasterWrites
     /** @return array<string, mixed> the stored row, the same projection before and after a change */
     protected function state(EoraPostgresConnection $db, string $table, string $id): array
     {
-        return (array) $db->selectOne("select * from {$table} where id = ?", [$id]);
+        $row = (array) $db->selectOne("select * from {$table} where id = ?", [$id]);
+        // an audit row records what changed, never file bytes (a company's logo is stored with it, D-150)
+        if (array_key_exists('logo_png', $row)) {
+            $row['logo_png'] = $row['logo_png'] === null ? null : 'stored';
+        }
+
+        return $row;
     }
 
     protected function respond(EoraPostgresConnection $db, QueryDefinition $definition, string $id, int $status = 200): JsonResponse

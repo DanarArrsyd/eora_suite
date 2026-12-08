@@ -7,6 +7,8 @@ namespace App\Modules\Production\Http;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Application\SpkGenerator;
 use App\Modules\Production\Application\SpkHours;
+use App\Modules\Production\Application\SpkPdf;
+use App\Modules\Production\Application\SpkPrintData;
 use App\Modules\Production\Application\SpkProgress;
 use App\Modules\Production\Application\SpkWorkbook;
 use App\Modules\Production\Queries\SpkQuery;
@@ -25,6 +27,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use stdClass;
@@ -157,6 +160,34 @@ final class SpkController
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'no-store',
         ])->deleteFileAfterSend();
+    }
+
+    /**
+     * The SPK as a printed A4 PDF (doc 38 slice 4, D-150): company logo, SPK LINE form, signature boxes, a watermark while
+     * it is not released, and "Printed on … by …" on every page. Same reader and scope as the screen.
+     */
+    public function pdf(string $spk): Response
+    {
+        $db = $this->db();
+        $h = $this->visible($db, $spk);
+        $row = $this->detail($db, (string) $h->id);
+        $company = $db->selectOne("select c.legal_name as name, encode(c.logo_png, 'base64') as logo from plants p join companies c on c.id = p.company_id where p.id = ?", [$h->plant_id]);
+        $me = $db->selectOne('select display_name from users where id = (select c.actor from ctx_api.context() c)');
+        $zone = new DateTimeZone($this->calendar->resolve($db, (string) $h->plant_id, new DateTimeImmutable)->timezone);
+        $logo = $company?->logo === null ? null : (base64_decode((string) $company->logo, true) ?: null);
+        // every active machine of the line is a column of the form, with or without work that day
+        $machines = array_values(array_map(static fn (stdClass $m) => ['id' => (string) $m->id, 'code' => (string) $m->code, 'name' => (string) $m->name],
+            $db->select("select id, code, name from machines where work_center_id = ? and status = 'ACTIVE' order by code", [$h->work_center_id])));
+        $bytes = SpkPdf::render(SpkPdf::viewData($row, (string) ($company->name ?? ''), $logo, (string) ($me->display_name ?? ''), $zone,
+            extras: SpkPrintData::extras($db, $row['lines']), machines: $machines));
+        $name = ($row['code'] ?? 'SPK-draft-'.$row['workCenterCode'].'-'.$row['productionDate']).((int) $row['revision'] > 1 ? '-rev'.$row['revision'] : '');
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $name).'.pdf"',
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /** What the planner can plan on this SPK's line: released WO operations on the line, its machines and the plant's shifts. */

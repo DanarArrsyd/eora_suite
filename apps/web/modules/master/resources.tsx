@@ -1,4 +1,5 @@
 import { api, call } from '@eora/features/auth';
+import { CompanyLogoField } from './company-logo';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
 import { queryOptions } from './source';
@@ -11,7 +12,7 @@ import type { FormValues, MasterResource, MasterRow } from './types';
  */
 
 type Status = 'ACTIVE' | 'INACTIVE';
-export type CompanyRow = MasterRow & { legalName: string; updatedAt: string };
+export type CompanyRow = MasterRow & { legalName: string; updatedAt: string; hasLogo?: boolean; logoUpdatedAt?: string | null };
 export type PlantRow = MasterRow & {
   name: string;
   timezone: string;
@@ -173,6 +174,8 @@ export const COMPANIES: MasterResource<CompanyRow> = {
   create: (v) => call(() => api.POST('/core/companies', { body: { code: v.code!, legalName: v.legalName! } })),
   update: (r, v) =>
     call(() => api.PATCH('/core/companies/{company}', { params: { path: { company: r.id } }, headers: ifMatch(r), body: { legalName: v.legalName! } })),
+  // D-150: the logo printed on the company's documents
+  facts: (r) => [{ label: 'Logo for documents', value: <CompanyLogoField key={r.id} company={r} /> }],
 };
 
 export const PLANTS: MasterResource<PlantRow> = {
