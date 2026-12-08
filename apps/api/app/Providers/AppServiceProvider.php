@@ -51,10 +51,13 @@ class AppServiceProvider extends ServiceProvider
             TrustProxies::at($proxies);
         }
 
-        // OpenAPI error contract: problem+json responses with the catalogued codes per endpoint (doc 24 §5)
-        Scramble::configure()
-            ->withOperationTransformers(ProblemResponses::class)
-            ->withDocumentTransformers(ProblemResponses::class);
+        // OpenAPI error contract: problem+json responses with the catalogued codes per endpoint (doc 24 §5). Scramble is a
+        // development package: the server image (composer --no-dev, doc 43) has no OpenAPI generator to configure.
+        if (class_exists(Scramble::class)) {
+            Scramble::configure()
+                ->withOperationTransformers(ProblemResponses::class)
+                ->withDocumentTransformers(ProblemResponses::class);
+        }
 
         // migrate:fresh, db:wipe and friends are refused in production (doc 25 §10).
         DB::prohibitDestructiveCommands($this->app->isProduction());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Import\ImportLease;
+use App\Platform\Import\ImportResume;
 use App\Platform\Import\LeaseBusy;
 use App\Platform\Import\LostLease;
 use App\Platform\Import\ProcessImport;
@@ -12,6 +13,7 @@ use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AccessFixtures;
@@ -298,4 +300,24 @@ it('refuses material-spec values that do not fit their columns instead of failin
     impWork($this->t, $id, 'validate');
     expect(spa($this)->getJson("/api/v1/exchange/imports/{$id}/rows?status=ERROR")->json('data.0.errors'))
         ->toBe(['Thickness mm: enter a number above 0, below 10000000 with at most 3 decimals.']);
+})->group('integration', 'import');
+
+it('records abandoned imports and queues again those no worker picked up when the queue was lost (doc 43, Codex on #119)', function () {
+    orgUser($this, $this->t, 'SUP');
+    $mine = fn (string $id) => Queue::pushed(ProcessImport::class, fn (ProcessImport $m) => $m->jobId === $id && $m->tenantId === $this->t['tenant'])->count();
+    // a fresh upload waits for its worker: left alone until it is older than the limit, then queued again
+    $waiting = impUpload($this, impFile(IMP_ITEM_HEADER, impItems(2)))->assertCreated()->json('data.id');
+    expect($mine($waiting))->toBe(1);
+    expect(app(ImportResume::class)->resume($this->t['tenant'], 120))->toBe(['reaped' => 0, 'queued' => 0]);
+    expect(app(ImportResume::class)->resume($this->t['tenant'], 0)['queued'])->toBe(1)
+        ->and($mine($waiting))->toBe(2)
+        ->and(Artisan::call('eora:imports:resume', ['--older-than' => 0]))->toBe(0);
+
+    // a worker held the job when the server went down (the restored lease has run out): recorded as FAILED (WORKER_LOST)
+    $context = TenantContext::forTenant($this->t['tenant'], (string) impJob($this->t, $waiting)->created_by_user);
+    app(TenantTransaction::class)->run($context, fn (EoraPostgresConnection $db) => ImportLease::claim($db, $waiting, ['RESERVED', 'VALIDATING'], 'VALIDATING', 'w1'));
+    expect(app(ImportResume::class)->resume($this->t['tenant'], 0)['reaped'])->toBe(0); // live lease: still working
+    impExpireLease($this->t, $waiting);
+    expect(app(ImportResume::class)->resume($this->t['tenant'], 0))->toBe(['reaped' => 1, 'queued' => 0]);
+    expect(impJob($this->t, $waiting))->status->toBe('FAILED')->failure_code->toBe('WORKER_LOST')->locked_by->toBeNull();
 })->group('integration', 'import');

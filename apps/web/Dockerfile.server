@@ -1,0 +1,22 @@
+# Server image of the EORA web app (M6, doc 43): Next.js standalone output, built from the monorepo root.
+#   docker build -f apps/web/Dockerfile.server .        (context = repository root)
+# The API origin is baked into the rewrites at build time: the browser sees one origin (ADR-0006) and /api, /sanctum
+# are proxied to the nginx in front of PHP-FPM inside the compose network.
+FROM node:24-bookworm-slim AS build
+ARG EORA_API_ORIGIN=http://api-web:8080
+ENV EORA_API_ORIGIN=$EORA_API_ORIGIN EORA_NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
+WORKDIR /repo
+RUN corepack enable
+COPY . .
+RUN pnpm install --frozen-lockfile --filter @eora/web... \
+    && pnpm --filter @eora/web build
+
+FROM node:24-bookworm-slim
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+WORKDIR /app
+COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --retries=10 CMD node -e "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "apps/web/server.js"]

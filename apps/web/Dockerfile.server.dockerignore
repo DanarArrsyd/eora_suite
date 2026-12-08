@@ -1,0 +1,17 @@
+# Build context of apps/web/Dockerfile.server is the repository root: keep it to the TypeScript workspace sources.
+**/node_modules
+**/.next
+**/.turbo
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+apps/api
+docs
+design
+poc
+infra
+.claude
+*.xlsx
