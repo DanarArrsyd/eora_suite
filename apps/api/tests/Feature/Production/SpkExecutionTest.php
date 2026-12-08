@@ -273,6 +273,35 @@ it('prints one SPK as a PDF with the company logo, the printed line and a waterm
         'PRODUCTION WORK ORDER (SPK)', 'USED CAPACITY (h)', 'ABSENT OPERATORS', 'PREPARED BY', 'ACKNOWLEDGED BY')
         ->not->toContain('class="watermark"')
         ->not->toContain('http://')->not->toContain('https://');
+    // a line with more machines than the page can label: only the machines with work on the SPK get a column,
+    // each wide enough for its code, and every column keeps a positive width
+    $many = array_map(fn (int $i) => ['id' => "m{$i}", 'code' => sprintf('M-%03d', $i), 'name' => 'Press'], range(1, 60));
+    $data = SpkPdf::viewData($f['spk'], 'PT Test', null, 'Planner', new DateTimeZone('UTC'), machines: $many);
+    $planned = array_values(array_unique(array_map(fn (array $l) => (string) $l['machineId'], $f['spk']['lines'])));
+    expect(array_keys($data['columns']))->toEqualCanonicalizing($planned);
+    $wide = view('pdf.spk', $data)->render();
+    preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
+    expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(0.0)
+        ->and($wide)->not->toContain('M-001');
+    // work on more machines than that: one TIME (h) column in the grid, capacity table and chart in blocks of 12 machines
+    $busy = $f['spk'];
+    $busy['lines'] = array_map(fn (int $i) => array_merge($f['spk']['lines'][0], ['id' => "l{$i}", 'machineId' => "m{$i}",
+        'machineCode' => sprintf('M-%03d', $i)]), range(1, 20));
+    $data = SpkPdf::viewData($busy, 'PT Test', null, 'Planner', new DateTimeZone('UTC'), machines: $many);
+    expect($data['columns'])->toHaveCount(20);
+    $wide = view('pdf.spk', $data)->render();
+    preg_match_all('/width: (-?[0-9.]+)%/', $wide, $w);
+    expect(min(array_map('floatval', $w[1])))->toBeGreaterThan(2.0)
+        ->and($wide)->toContain('TIME (h)', '>M-001<', '>M-016<', '>M-017<', '>M-020<')
+        ->and(substr_count($wide, '<th class="l" style="width: 44pt;">MACHINE</th>'))->toBe(2)
+        // each code in a 12-machine block is sized to its cell: 5 bold characters in (183pt ÷ 12 − 4pt) ≈ 3.3pt
+        ->and($wide)->toMatch('/<th style="font-size: 3\.[0-9]pt;">M-001<\/th>/');
+    // long machine codes (up to 20 characters): fewer machines a block, so each code fits its cell at the 3.2pt floor
+    $long = $busy;
+    $long['lines'] = array_map(fn (array $l) => array_merge($l, ['machineCode' => 'PRS-MACHINE-'.substr($l['machineCode'], 2)]), $busy['lines']);
+    $wide = view('pdf.spk', SpkPdf::viewData($long, 'PT Test', null, 'Planner', new DateTimeZone('UTC')))->render();
+    expect(substr_count($wide, '<th class="l" style="width: 44pt;">MACHINE</th>'))->toBe(5)
+        ->and($wide)->toContain('>PRS-MACHINE-020<');
     // a draft prints DRAFT across the page
     signIn($this, $f['ppc'], $t);
     $draft = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
