@@ -20,7 +20,7 @@ Pemakaian RAM stack EORA diukur 2026-12-08: ~1 GB idle, perkiraan 1,5–2 GB den
 | M6-D6 | Target pemulihan pilot: **RPO 24 jam** (data paling lama hilang 1 hari), **RTO 4 jam** (restore ke PC/laptop lain). Uji restore sekali sebelum go-live dan tiap bulan. | DECIDED (D-149) |
 | M6-D7 | Monitoring: cek `/up` tiap 5 menit dari luar (layanan uptime gratis, mis. UptimeRobot / Healthchecks.io) → email ke owner bila mati; job backup melapor sukses ke layanan yang sama. | DECIDED (D-149) |
 | M6-D8 | Image dibangun di PC itu sendiri (`git pull` + `docker compose build`) — tanpa registry/token tambahan. Repo dibaca dengan deploy key read-only. | DECIDED (D-149) |
-| M6-D9 | Data residency: data ada di PC kantor di Indonesia; Cloudflare hanya meneruskan trafik terenkripsi. Backup Google Drive dienkripsi. Review UU PDP formal tetap dicatat untuk sebelum pilot dengan data pribadi pihak luar. | DECIDED (D-149) |
+| M6-D9 | Data residency: data **tersimpan** di PC kantor di Indonesia; backup Google Drive dienkripsi sebelum diunggah. **Data dalam perjalanan:** Cloudflare membuka (terminate) HTTPS di edge-nya dan memproses request di sana — isi request/response terlihat oleh Cloudflare dan lokasi edge bisa di luar Indonesia; tunnel hanya mengenkripsi jalur edge → PC. Ini dicatat sebagai pemrosesan pihak ketiga dan diperiksa dalam review UU PDP formal (termasuk opsi lokasi pemrosesan Cloudflare) sebelum pilot dengan data pribadi pihak luar. | DECIDED (D-149) |
 
 ## 2. Yang dikerjakan di repo (setelah approval)
 
