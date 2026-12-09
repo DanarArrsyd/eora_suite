@@ -181,7 +181,7 @@ Langkah ini menyentuh website dan email kantor — kerjakan oleh orang yang meme
 
    Contoh Windows berbahasa Indonesia: `EORA_BACKUP_CLOUD_DIR=/mnt/c/Users/<nama-user>/Drive Saya/eora-backup`.
 
-4. Buat folder `eora-backup` di hardisk eksternal (Explorer). Script tidak pernah membuat folder tujuan sendiri: bila hardisk tidak tercolok atau folder tidak ada, backup **gagal** (dan Healthchecks mengirim email) — bukan diam-diam menulis ke disk PC.
+4. Buat folder `eora-backup` di tujuan lokal yang dipakai (Explorer): hardisk eksternal, atau `D:` bila memakai pilihan sementara di langkah 1. Script tidak pernah membuat folder tujuan sendiri: bila hardisk tidak tercolok atau folder tidak ada, backup **gagal** (dan Healthchecks mengirim email) — bukan diam-diam menulis ke disk PC.
 5. Coba sekali: `bash scripts/server-backup.sh` → `written to 2 place(s)`.
 6. Jadwal 02:00: Windows **Task Scheduler** → panel kiri **Task Scheduler Library** → panel kanan **Create Task…** (bukan *Create Basic Task*):
    - **General:** Name `EORA backup`; pilih **Run only when user is logged on** (PC sudah login otomatis di langkah 3). *Run whether user is logged on or not* butuh password akun Windows dan gagal tersimpan bila akunnya tanpa password.
