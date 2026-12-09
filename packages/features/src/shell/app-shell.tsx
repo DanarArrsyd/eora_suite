@@ -6,6 +6,7 @@ import { cn } from '@eora/ui';
 import { trailForPath } from '../navigation';
 import { GlobalSearchDialog, MobileNavSheet, SecondaryOverlay } from './overlays';
 import { PrimarySidebar, SecondarySidebar } from './sidebars';
+import { useShellSession } from './session';
 import { Topbar } from './topbar';
 import { useShellNavigation } from './use-navigation';
 
@@ -15,6 +16,7 @@ import { useShellNavigation } from './use-navigation';
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = useShellNavigation();
+  const { identity } = useShellSession();
   const [collapsed, setCollapsed] = React.useState(false);
   const [overlayOpen, setOverlayOpen] = React.useState(false);
   const [searchOpen, setSearchOpenState] = React.useState(false);
@@ -63,18 +65,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <div
         className={cn(
-          'grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-x-clip',
+          // one row for the workspace; the prototype note (no session) adds an auto row above it
+          'grid h-dvh overflow-x-clip',
+          identity ? 'grid-rows-[minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]',
           'grid-cols-[minmax(0,1fr)] md:grid-cols-[var(--shell-primary-w)_minmax(0,1fr)]',
           collapsed ? 'xl:grid-cols-[var(--shell-primary-w)_minmax(0,1fr)]' : 'xl:grid-cols-[var(--shell-primary-w)_var(--shell-secondary-w)_minmax(0,1fr)]',
         )}
       >
-        <div role="note" className="col-span-full flex items-center gap-2 border-b border-line bg-stat-warn-bg px-4 py-1.5 text-xs text-stat-warn-fg">
-          <FlaskConical aria-hidden="true" className="size-4 shrink-0" />
-          <span>
-            <b className="font-semibold">EORA Suite · Pre-release build.</b> Sign-in and the company/plant workspace are live; modules marked Mock data and
-            navigation badges still come from mock adapters.
-          </span>
-        </div>
+        {/* signed in, every menu page runs on the live API: the prototype note shows only on review pages without a session */}
+        {identity ? null : (
+          <div role="note" className="col-span-full flex items-center gap-2 border-b border-line bg-stat-warn-bg px-4 py-1.5 text-xs text-stat-warn-fg">
+            <FlaskConical aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              <b className="font-semibold">EORA Suite · Prototype review.</b> No session: modules, Mock data and navigation badges come from mock adapters.
+            </span>
+          </div>
+        )}
         {/* min-h-0: a grid item never grows past its row; the sidebars scroll inside, the page itself never scrolls */}
         <div className="hidden min-h-0 md:block">
           <PrimarySidebar modules={nav.modules} activeModuleId={nav.activeModuleId} badgeFor={nav.badgeFor} onPreview={previewModule} />

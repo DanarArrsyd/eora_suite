@@ -35,7 +35,10 @@ export function useShellNavigation(): ShellNavigation {
     // the prototype without a session (design review): the prototype role's modules
     return visibleModules(NAV_MODULES, { allowedModules: source.allowedModules(role), showPendingDecisions: false });
   }, [role, source, permissions]);
-  const counts = React.useMemo(() => source.badgeCounts(role), [role, source]);
+  // badge numbers come from the mock source only for the prototype; signed in there is no live count yet, so none shows
+  // (D-025: a number must be real work to act on). The bell reads the live inbox itself.
+  const signedIn = !!permissions;
+  const counts = React.useMemo<BadgeCounts>(() => (signedIn ? {} : source.badgeCounts(role)), [signedIn, role, source]);
   // the route's place in the whole navigation (breadcrumb, title), also for a page that is not one of the user's menus
   const match = React.useMemo(() => matchRoute(NAV_MODULES, pathname), [pathname]);
   // A module previewed from the primary sidebar applies only to the route it was chosen on.

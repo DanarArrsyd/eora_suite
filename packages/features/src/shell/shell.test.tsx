@@ -8,10 +8,11 @@ vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () =
 
 import { AppShell } from './app-shell';
 import { Providers } from '../test/providers';
+import type { ShellIdentity } from './session';
 
-function renderShell() {
+function renderShell(identity?: ShellIdentity) {
   return render(
-    <Providers>
+    <Providers identity={identity}>
       <AppShell>
         <h1>Page content</h1>
       </AppShell>
@@ -97,12 +98,43 @@ describe('AppShell', () => {
 
   it('switching the prototype role filters modules and badges', async () => {
     renderShell();
+    expect(screen.getByRole('note')).toHaveTextContent('Prototype review');
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Account menu/ }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Quality Inspector' }));
     const modules = screen.getByRole('navigation', { name: 'Modules' });
     expect(within(modules).queryByRole('link', { name: /PPIC/ })).not.toBeInTheDocument();
     expect(within(modules).getByRole('link', { name: 'Quality, 4 to action' })).toBeInTheDocument();
+  });
+
+  it('signed in: no prototype note, no mock badge numbers and no prototype role switch', async () => {
+    // the live inbox is not under test here: an empty answer keeps the bell quiet
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ data: [], meta: { actionRequired: 0, unread: 0 } }), { status: 200 })),
+    );
+    pathname = '/inventory/opening-balances';
+    renderShell({
+      user: { name: 'Plant Admin', email: 'admin@example.test' },
+      tenant: { id: 't1', code: 'demo', name: 'Demo Stamping' },
+      tenants: [{ id: 't1', code: 'demo', name: 'Demo Stamping' }],
+      plants: [{ id: 'p1', code: 'P1', name: 'Plant 1' }],
+      activePlantId: 'p1',
+      permissions: ['inventory.opening.view', 'inventory.opening.approve', 'quality.inspection.view'],
+      selectTenant: async () => undefined,
+      selectPlant: async () => undefined,
+      signOut: async () => undefined,
+    });
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    const modules = screen.getByRole('navigation', { name: 'Modules' });
+    for (const link of within(modules).getAllByRole('link')) expect(link).not.toHaveAccessibleName(/to action/);
+    expect(screen.queryByText(/to action/)).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Account menu/ }));
+    expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prototype: mock modules/)).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('highlights no module on pages outside module navigation', () => {
