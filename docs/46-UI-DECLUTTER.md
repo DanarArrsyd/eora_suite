@@ -41,7 +41,7 @@
 
 1. **Komponen bersama dulu** (`packages/ui`, `packages/features`): `Button` varian `danger-outline`; `DataTable` tanpa baris kedua + default Compact; `EnterprisePage` tanpa deskripsi; `ConfirmDialog` judul-pertanyaan + 1 kalimat; `EmptyState` 1 baris + aksi; `Card` grid/padding/aksi tetap; aturan lint/test yang menolak kembalinya baris kedua dan deskripsi halaman.
 2. **Per modul** (satu PR per kelompok): Admin + Master Data → Inventory + Materials → Production + Quality → PPIC (MPS, MRP, Daily Recovery, SPK) → Delivery.
-3. Docs: `docs/uiux` (density, tombol, page header dan sub-line sudah diperbarui bersama D-154; card menyusul), panduan role ikut menerima penjelasan yang dihapus dari layar.
+3. Docs: `docs/uiux` (density, tombol, page header, sub-line, empty state dan card sudah diperbarui bersama D-154), panduan role ikut menerima penjelasan yang dihapus dari layar.
 4. Cek: e2e + axe di 1440 / 1024 / 390 px, tinggi baris 34/44 px terukur, kontras ≥ 4.5:1 untuk teks tombol danger outline (`#DC2626` di putih = 4.83:1; hover `#B91C1C` di `#FEF2F2` = 5.91:1 — `#DC2626` di `#FEF2F2` 4.41:1 dilarang).
 
 ## 5. Kriteria terima

@@ -75,7 +75,8 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 - `EoraApprovalPanel`: maker → reviewer → approver cards, SoD note, step-up indicator; actions open review screens.
 - `EoraExportMenu`: Excel/PDF using the same query scope; async job + bell notification; Print uses print CSS.
 - `EoraImportWizard`: template → upload → validate → preview/errors → approval → idempotent commit (doc 08). The live master-data import (M2 step 6d, D-081) runs the same steps as pages — New import, then a job page that follows the worker and is submitted and committed by different people — because checking is asynchronous and the commit may wait for someone else; the modal stays for short synchronous imports.
-- `EoraEmptyState` / `EoraLoadingState` / `EoraErrorState`: icon, title, cause, next action; never a bare spinner or "No data".
+- `EoraEmptyState`: one line naming the state ("No work orders yet") + the action button if any (D-154 U-5). `EoraLoadingState` / `EoraErrorState`: icon, one line saying what happened, next action; never a bare spinner or "No data".
+- `EoraCard` (D-154 U-9): header 56 px (title 16/600 left, actions right), body padding 20 (16 on phones), 16 px gap between cards, labels above values, details as a two-column label/value list, side panel ≥ 320 px or stacked below, messages (error/info) full card width under the header, no nested cards, radius 8.
 - Business: `MaterialFlowStrip` groups stages into bands by UOM (Physical material kg │ Transformation │ Production & quality pcs │ FG & shipment pcs) and never sums across the boundary; grouped quantity columns show disjoint buckets that add up to on-hand (~~`QuantityBreakdownCell`~~ superseded by Amendment 1); `ConversionBadge` shows Calculated/Provisional/Not calculable + missing inputs; `VarianceIndicator` shows value, %, tolerance result, status and a "Show calculation" disclosure.
 
 ## 8. Accessibility rules
@@ -90,7 +91,7 @@ Method: every visible text node's computed colour against its effective (blended
 | Focus indicator | 2 px `--color-focus-ring` outline visible on all 30 tab stops tested (menus use inset ring) |
 | Target size desktop (≥ 24 px) | Pass; 18 px table checkboxes rely on the WCAG 2.5.8 spacing exception (each sits alone in a 44 px cell) |
 | Target size phones (≥ 44 px PWA / ≥ 24 px web) | Pass after fixes (header icons 40 → 44, switches 28 → 44 hit area, checkboxes 24 px on phones) |
-| Disabled states | Disabled buttons use neutral fill + secondary text and keep a reason (tooltip/sub-text); exempt from contrast but still legible (4.34:1) |
+| Disabled states | Disabled buttons use neutral fill + secondary text and keep a reason in adjacent text linked with `aria-describedby` or a focusable info trigger (a tooltip alone is never the path, D-154); exempt from contrast but still legible (4.34:1) |
 | Error messages | `--color-danger-fg` on white 8.31:1, icon + text, `aria-invalid` + `aria-describedby` |
 Not yet verified: screen-reader walkthrough (NVDA/VoiceOver), 200 % zoom reflow, Windows high-contrast mode, real-device touch testing.
 

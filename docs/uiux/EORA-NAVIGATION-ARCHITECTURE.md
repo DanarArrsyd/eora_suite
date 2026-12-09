@@ -23,7 +23,7 @@ Not adopted: pink/purple gradient rail, brand mark, yellow location chips, produ
 ┌────┬──────────────┬──────────────────────────────────────────────────────────────┐
 │ E  │ ≡ PPIC / …   │ ◧  PPIC / PLANNING › CONTROL TOWER   [Search ⌘K] [Period] [Company·Plant] 🔔 RP │
 │ ▣  │ Overview  ▾  ├──────────────────────────────────────────────────────────────┤
-│ ▣● │  Control …   │  Page header · description · actions                         │
+│ ▣● │  Control …   │  Page header · actions                                       │
 │ ▣  │  Planning …  │  View-by tabs / filter bar / content (EoraEnterprisePage)    │
 │ …  │ Customer …▾  │                                                              │
 │ ⚙  │  …           │                                                              │
