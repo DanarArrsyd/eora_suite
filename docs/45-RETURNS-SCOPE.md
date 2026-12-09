@@ -26,8 +26,8 @@ Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger ja
 ## 3. Usulan alur
 
 ### 3.1 Retur dari customer (`CUSTOMER_RETURN`, nomor `CRT-<plant>-<tahun>-NNNN`)
-- Dibuat oleh **DLV atau FGW** saat barang datang. Isinya: customer, **surat jalan asal** (`SHP-…`), item, **lot**, qty, alasan (kode + catatan, mis. `RUST` "karat"), nomor dokumen customer (opsional).
-- Qty retur per lot tidak boleh melebihi qty lot itu di shipment tersebut dikurangi retur sebelumnya.
+- Dibuat oleh **DLV atau FGW** saat barang datang. Isinya: customer, **surat jalan asal** (`SHP-…`), item, **lot** (item tanpa lot: per baris shipment), qty, alasan (kode + catatan, mis. `RUST` "karat"), nomor dokumen customer (opsional).
+- Qty retur per lot (atau per baris shipment untuk item tanpa lot) tidak boleh melebihi qty di shipment tersebut dikurangi retur sebelumnya.
 - Ledger: `V_CUSTOMER` → `QC_AREA` / **HOLD**, lot tetap sama (owner tetap, D-135), movement code baru `RETURN_FROM_CUSTOMER`. Barang retur **bukan** stok FG yang bisa dikirim.
 - **Qty terkirim di schedule line tidak berubah** (kanban 10 tetap Fulfilled). Retur membuka **kewajiban ganti** (§3.2), bukan membuka kembali kanban.
 - Trace: dari lot retur langsung terlihat run, WO, coil dan tanggal produksinya (sudah ada).
@@ -35,19 +35,25 @@ Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger ja
 ### 3.2 Kewajiban tukar guling (replacement obligation)
 - Satu retur = satu kewajiban: *ganti 5 pcs part A ke customer X*, status Open → Partially replaced → Replaced, atau **Cancelled** bila customer tidak minta ganti (misal diganti nota kredit di luar EORA).
 - Tanggal butuh: diisi DLV/PPC saat retur (default hari ini).
-- Kewajiban terbuka = **demand FIRM** untuk MPS, Daily Recovery dan Generate SPK, dengan identitasnya sendiri (tidak dobel dengan schedule line, D-034). Bila stok FG kurang, PPC membuat WO dengan alasan `NG_REPLACEMENT` yang sudah ada.
+- Kewajiban terbuka = **demand FIRM** untuk MPS, Daily Recovery dan Generate SPK, dengan identitas demand sendiri bertipe `REPLACEMENT`, terhubung ke CRT dan ke SO line / schedule line asalnya; tidak pernah dihitung sebagai outstanding schedule line (BR-DEM-07), jadi tidak dobel. **Mengubah** BR-DEM-07, BR-DEM-12 dan D-034 / BR-DEM-05 (identitas demand kedua, khusus tukar guling). Bila stok FG kurang, PPC membuat WO dengan alasan `NG_REPLACEMENT` yang sudah ada.
 
 ### 3.3 Pengiriman tukar guling
-- Shipment biasa (`SHP-…`) dengan **jenis Replacement**: dialokasikan ke kewajiban ganti, bukan ke schedule line (allocation demand type baru `REPLACEMENT`). Ledger sama dengan shipment biasa: `STAGING` → `V_CUSTOMER`, movement `SHIP_REPLACEMENT`.
+- Shipment biasa (`SHP-…`) dengan **jenis Replacement**: dialokasikan ke kewajiban ganti, bukan ke schedule line — **mengubah** BR-DEM-09 dan BR-FG-03 (shipment Replacement tidak memakai schedule line) (allocation demand type baru `REPLACEMENT`). Ledger sama dengan shipment biasa: `STAGING` → `V_CUSTOMER`, movement `SHIP_REPLACEMENT`.
 - Barang pengganti boleh dari lot FG mana pun yang Unrestricted dan boleh untuk customer itu (aturan owner D-135 berlaku).
 - Qty tidak boleh melebihi sisa kewajiban.
 
 ### 3.4 Nasib barang retur
 - QC memutus dengan alur HOLD yang sudah ada (D-113): **reject** → NG_AREA / REJECTED diposting langsung oleh inspector (`QC_DISPOSITION`, dalam policy). **Lolos** (→ `QC_RELEASED`, lalu FG Receipt) dan **rework** (→ NG_AREA / REWORK; eksekusi rework tetap M8) dari HOLD berada di luar policy: inspector mengajukan (`quality.inspection.submit`, alasan wajib), **QCS menyetujui** (`quality.disposition_release.approve`, bukan yang mengajukan, D-060). Tidak ada transisi baru. SoD-01 berlaku: yang melaporkan output lot itu tidak memutus QC-nya.
 - Setiap retur tercatat di laporan **Temuan customer per part / customer / bulan** (qty retur, alasan, status ganti).
+- Kode alasan retur (R-7) **terpisah** dari kode alasan QC (D-113: DIMENSION / VISUAL / BURR / CRACK / MATERIAL / OTHER); keduanya tidak saling menggantikan.
+
+### 3.4a Reversal (tidak boleh dobel hitung)
+- Shipment yang sudah punya retur hanya bisa di-reversal sebesar qty terkirim dikurangi qty retur per lot (`REVERSAL_BLOCKED_BY_DOWNSTREAM`).
+- CRT tidak bisa di-reversal selama kewajibannya sudah terganti sebagian/penuh; reversal hanya untuk kewajiban yang masih Open penuh.
+- Reversal shipment Replacement membuka kembali sisa kewajibannya.
 
 ### 3.5 Retur material ke pengirim (`RETURN_TO_SENDER`, nomor `RTS-<plant>-<tahun>-NNNN`)
-- Diminta **MAT**: item, **lot**, qty terukur, alasan (kode + catatan), referensi receipt asal (otomatis dari lot), pengirim tujuan = pengirim di receipt asal.
+- Diminta **MAT**: item, **lot**, qty terukur, alasan (kode + catatan), referensi receipt asal (otomatis dari lot). **Tujuan menurut owner lot:** lot milik company → supplier di receipt asal; lot milik customer → **customer pemiliknya** (dicatat sebagai referensi customer di RTS), walaupun yang mengantar dulu supplier/mill lain.
 - Sumber: gudang RM, status **UNRESTRICTED atau BLOCKED**. Material yang sudah di produksi dikembalikan dulu ke gudang dengan `MAT_RETURN` (sudah ada), lalu diretur.
 - Ledger: `RM_WAREHOUSE` → `V_SUPPLIER` (pihak luar, termasuk customer pengirim), movement `RETURN_TO_SENDER`. Owner lot tidak berubah. Material milik customer hanya bisa kembali ke customer pemiliknya.
 - Material pengganti masuk sebagai **receipt baru** (lot baru), tidak menghidupkan lot lama.
@@ -64,14 +70,14 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 | R-2 | Retur dari customer mengubah qty terkirim kanban? | (a) tidak: kanban tetap Fulfilled, retur membuka kewajiban ganti terpisah; (b) ya: kanban dibuka lagi | **(a)** — kanban dan tukar guling tidak tercampur, laporan delivery tetap benar |
 | R-3 | Barang retur masuk ke mana | (a) QC_AREA / HOLD, QC yang memutus; (b) langsung FG | **(a)** — barang bermasalah tidak boleh ikut terkirim lagi tanpa dicek |
 | R-4 | Siapa mencatat retur dan kirim pengganti | (a) DLV atau FGW, tanpa approval kedua (dokumen fisik); (b) perlu approval | **(a)** — sama dengan shipment (D-116) |
-| R-5 | Batalkan kewajiban ganti (customer tidak minta ganti) | (a) diminta DLV/PPC, disetujui CSA (mengurangi demand); (b) tanpa approval | **(a)** |
+| R-5 | Batalkan kewajiban ganti (customer tidak minta ganti) | (a) diminta DLV/PPC, disetujui CSA, **tidak pernah oleh yang meminta** (403 `SOD_VIOLATION`, juga ditolak database, D-060); (b) tanpa approval | **(a)** |
 | R-6 | Siapa meretur material ke pengirim | (a) MAT meminta, INV menyetujui (material keluar pabrik); (b) MAT langsung posting | **(a)** — barang keluar pabrik tanpa dijual perlu orang kedua |
-| R-7 | Kode alasan retur | (a) daftar tetap: `RUST` karat, `DENT` penyok/deformasi, `DIMENSION` dimensi/spec, `SURFACE` cacat permukaan, `WRONG_ITEM` salah barang, `QTY_DIFF` selisih jumlah, `OTHER` (catatan wajib); (b) diatur per tenant | **(a)** — reason code per tenant tetap M8 (D-100) |
+| R-7 | Kode alasan retur | (a) daftar tetap: `RUST` karat, `DENT` penyok/deformasi, `DIMENSION` dimensi/spec, `SURFACE` cacat permukaan, `WRONG_ITEM` salah barang, `QTY_DIFF` selisih jumlah, `OTHER` (catatan wajib); (b) diatur per tenant | **(a)** — reason code per tenant tetap M8 (doc 44 §5, D-151) |
 | R-8 | Dokumen cetak untuk sopir | (a) nomor dokumen + Excel dulu; PDF bukti retur bersama PDF surat jalan (M8); (b) PDF sekarang | **(a)** |
 
 ## 5. Pekerjaan dan kriteria terima
 
-**PR (setelah A1–A2):** (1) migration: doc type `CUSTOMER_RETURN`, `RETURN_TO_SENDER`, tabel kewajiban ganti, allocation demand type `REPLACEMENT`, movement code baru, izin `delivery.customer_return.*`, `materials.return_to_sender.*`, RLS + guard trigger; (2) API + layar Customer Returns, Replacement shipment, Return to Sender (form halaman `EoraFormPage`, D-140); (3) MPS / Daily Recovery / Generate SPK membaca kewajiban ganti sebagai demand; (4) laporan temuan customer + export; (5) panduan role (Indonesia) + skrip UAT.
+**PR (setelah A1–A2):** (0) docs: BR baru/ubah di doc 15 (BR-DEM-07, -09, -12, BR-FG-03, BR-QC-02 bila R-9 berubah), baris posting matrix + movement code `RETURN_FROM_CUSTOMER`, `SHIP_REPLACEMENT`, `RETURN_TO_SENDER` di doc 04, izin di doc 18; (1) migration: doc type `CUSTOMER_RETURN`, `RETURN_TO_SENDER`, tabel kewajiban ganti, allocation demand type `REPLACEMENT`, movement code baru, izin `delivery.customer_return.*`, `materials.return_to_sender.*`, RLS + guard trigger; (2) API + layar Customer Returns, Replacement shipment, Return to Sender (form halaman `EoraFormPage`, D-140); (3) MPS / Daily Recovery / Generate SPK membaca kewajiban ganti sebagai demand; (4) laporan temuan customer + export; (5) panduan role (Indonesia) + skrip UAT.
 
 **Kriteria terima:**
 1. Kanban 10 dikirim, retur 5 karat: kanban tetap Fulfilled 10; 5 pcs ada di QC_AREA / HOLD dengan lot asal; kewajiban ganti 5 Open.
@@ -81,6 +87,6 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED.
 6. Material customer 10 sheet, 4 cacat diretur: stok turun 4, lot dan owner tetap tercatat, receipt pengganti membuat lot baru.
 7. Material milik DPM tidak bisa diretur ke pengirim lain; MAT tidak bisa menyetujui permintaannya sendiri.
-8. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.
+8. Reversal mengikuti §3.4a (shipment dengan retur, CRT yang sudah terganti, shipment Replacement); pembatalan kewajiban oleh yang meminta ditolak. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.
 
 **Pilihan owner:** ☑ Setuju scope · ☑ R-1..R-8 sesuai usulan (2026-12-09)
