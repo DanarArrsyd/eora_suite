@@ -21,13 +21,13 @@ Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai p
 | A1 | **MPS owner-aware** | doc 39 slice 3: breakdown per owner (D-6 a), netting per owner, kolom snapshot; gate 409 dicabut untuk MPS | D-141 (sudah disetujui) |
 | A2 | **MRP + release WO owner-aware** | doc 39 slice 4: netting per owner, "customer to supply / company to buy", owner di inbound line (D-4 a), production customer di WO hasil release; gate 409 dicabut | D-141 |
 | A3 | **Docs + UAT owner-aware planning** | doc 39 slice 5: BR doc 15, panduan role (Indonesia), skrip UAT | D-141 |
-| A4 | **TOTP MFA** | aplikasi authenticator (Google Authenticator / Microsoft Authenticator), wajib untuk role privileged (M7-D2), recovery code, reset MFA oleh admin lain dengan audit; **step-up saat approve**: setiap aksi approve yang sensitif (stock adjustment, reversal, opening balance, MPS, penutupan case, reset MFA) meminta kode TOTP lagi bila verifikasi terakhir di sesi itu lebih dari 15 menit lalu — menutup gap SoD-02 dari D-100; reset password tidak menghapus MFA (doc 25 §2.3 butir 4) | D-057 |
+| A4 | **TOTP MFA** | aplikasi authenticator (Google Authenticator / Microsoft Authenticator), wajib untuk role privileged (M7-D2), recovery code, reset MFA oleh admin lain dengan audit; **step-up saat approve**: setiap aksi yang memakai izin `*.approve` (semua izin approve sensitif menurut doc 18 §3, mis. stock adjustment, reversal, opening balance, MPS, rilis WO, buka ulang periode, approval master data, penutupan case) dan reset MFA meminta kode TOTP lagi bila verifikasi terakhir di sesi itu lebih dari 15 menit lalu — menutup gap SoD-02 dari D-100; reset password tidak menghapus MFA (doc 25 §2.3 butir 4) | D-057 |
 | A5 | **Security review** | `laravel-security-checklist` pada permukaan publik: login/session/CSRF, rate limit, upload (import Excel, logo), export, header HTTP, cookie `Secure`, error tanpa detail; temuan P0/P1 diperbaiki | B10, AGENTS.md |
 | A6 | **Uji beban ringan** | k6 subset W-01..W-11 (login, daftar, posting, hitung MPS/Daily Recovery) di Mac dengan batas RAM seperti PC kantor (WSL 4 GB) — **tidak** dijalankan ke server operasional | B10, doc 20 |
 | A7 | **Sisa M6** | uji restore (§9) + perbaikan runbook (tunnel/SMTP dimatikan di mesin uji), uji listrik mati (§10), hardisk eksternal, runbook §12 diperbaiki (UAT di tenant demo, bukan tenant `kenco`) | doc 43 §4 |
 | A8 | **UAT alur utama** | owner menjalankan SO → WO → SPK → run → posting → QC → FG → delivery sekali di tenant demo server | D-148 |
 
-### Fase B — nilai untuk PPIC (setelah Fase A, boleh dipilih tidak dikerjakan)
+### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
 |---|---|---|---|
 | B1 | **Material Monitoring bulanan** | tabel PPIC yang dipilih: Customer · Part Name · Part No. · Spec Material · IN RM · OUT ke Produksi · Terpakai · Good · NG · Miss, detail lot/event yang bisa dibuka, filter owner/customer/bulan; Export Excel | doc 35 |
@@ -56,12 +56,12 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
 2. Tidak ada endpoint yang masih mengembalikan `OWNER_PEGGING_REQUIRED`.
-3. Role privileged tidak bisa login tanpa kode TOTP; approve sensitif meminta kode TOTP lagi setelah 15 menit (tes: sesi lama ditolak sampai kode dimasukkan); recovery code dan reset oleh admin lain teruji; audit mencatatnya.
+3. Role privileged tidak bisa login tanpa kode TOTP; setiap aksi dengan izin `*.approve` dan reset MFA meminta kode TOTP lagi setelah 15 menit (tes: sesi lama ditolak sampai kode dimasukkan); recovery code dan reset oleh admin lain teruji; audit mencatatnya.
 4. Security review: tidak ada temuan P0/P1 terbuka.
 5. Uji beban memenuhi M7-D4 atau hasilnya dicatat dengan tindakan.
 6. Restore ke mesin lain berhasil (`0 with differences`), uji listrik mati ≤ 10 menit (exit M6 butir 3–4).
 7. Owner menjalankan UAT alur utama dan UAT owner-aware planning di tenant demo server.
-8. (Bila D9 = a) Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+8. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 
