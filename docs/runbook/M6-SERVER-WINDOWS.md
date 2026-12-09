@@ -172,12 +172,14 @@ Langkah ini menyentuh website dan email kantor — kerjakan oleh orang yang meme
    openssl rand -hex 32 > ~/.eora-backup-passphrase && chmod 600 ~/.eora-backup-passphrase
    ```
 
-3. Tambahkan di `.env` (sesuaikan huruf drive hardisk dan nama user Windows). **Tanpa tanda kutip**, walau path-nya ada spasi — script membaca nilainya apa adanya:
+3. Tambahkan di `.env` (sesuaikan huruf drive hardisk, nama user Windows, dan nama folder Drive dari langkah 1 — di Windows berbahasa Indonesia `My Drive` diganti `Drive Saya`). **Tanpa tanda kutip**, walau path-nya ada spasi — script membaca nilainya apa adanya:
 
    ```
    EORA_BACKUP_LOCAL_DIR=/mnt/e/eora-backup
    EORA_BACKUP_CLOUD_DIR=/mnt/c/Users/<nama-user>/My Drive/eora-backup
    ```
+
+   Contoh Windows berbahasa Indonesia: `EORA_BACKUP_CLOUD_DIR=/mnt/c/Users/<nama-user>/Drive Saya/eora-backup`.
 
 4. Buat folder `eora-backup` di hardisk eksternal (Explorer). Script tidak pernah membuat folder tujuan sendiri: bila hardisk tidak tercolok atau folder tidak ada, backup **gagal** (dan Healthchecks mengirim email) — bukan diam-diam menulis ke disk PC.
 5. Coba sekali: `bash scripts/server-backup.sh` → `written to 2 place(s)`.
