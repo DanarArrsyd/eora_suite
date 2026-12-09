@@ -1,0 +1,70 @@
+# 44 — M7 Siap Pilot — scope untuk persetujuan owner
+
+**Status:** **APPROVED (D-151, 2026-12-09)** — owner: "Approve, pakai usulan"; M7-D1..D9 sesuai usulan. Implementasi per PR (§4). M7 menurut doc 27 M-01 / doc 11 = "fitur R1 lanjutan dan hardening (B10), iteratif".
+
+**Dasar:** D-054 (urutan milestone), D-057 (TOTP MFA untuk role privileged di B1.1, *sebelum pilot*), D-065 (tenggat O-002/O-005/O-006/O-014 di M7, O-009 sebelum pilot, D-B1-12 sebelum kontrak pilot), D-141 + doc 39 (owner-aware planning, slice 3–5 belum dikerjakan), D-148 (UAT alur utama syarat sebelum pilot), D-149 + doc 43 (server kantor online), doc 35 (Material Monitoring bulanan).
+
+## 1. Kenapa M7 = "siap pilot", bukan tambah fitur
+
+EORA sudah online di `https://eora.kencomanufactur.co.id` (M6). Sebelum data asli Kenco dipakai harian, ada dua hal yang **memblokir**:
+
+1. **MPS dan MRP berhenti begitu ada material milik customer di stok.** Material ownership (D-135) sudah aktif di server. Daily Recovery dan Generate SPK sudah owner-aware (doc 39 slice 1–2), tapi MPS dan MRP masih menolak dengan `409 OWNER_PEGGING_REQUIRED` selama ada lot milik customer (DPM, SJM, AMI, SUP) di plant. Begitu opening balance coil customer diinput, layar MPS/MRP tidak bisa dihitung.
+2. **Belum ada MFA** padahal EORA sekarang bisa diakses dari internet. D-057 mewajibkan TOTP MFA untuk role privileged sebelum pilot.
+
+Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai pilot dan dipindah ke M8+ (§5).
+
+## 2. Isi M7
+
+### Fase A — wajib sebelum pilot
+| # | Pekerjaan | Isi | Dasar |
+|---|---|---|---|
+| A1 | **MPS owner-aware** | doc 39 slice 3: breakdown per owner (D-6 a), netting per owner, kolom snapshot; gate 409 dicabut untuk MPS | D-141 (sudah disetujui) |
+| A2 | **MRP + release WO owner-aware** | doc 39 slice 4: netting per owner, "customer to supply / company to buy", owner di inbound line (D-4 a), production customer di WO hasil release; gate 409 dicabut | D-141 |
+| A3 | **Docs + UAT owner-aware planning** | doc 39 slice 5: BR doc 15, panduan role (Indonesia), skrip UAT | D-141 |
+| A4 | **TOTP MFA** | aplikasi authenticator (Google Authenticator / Microsoft Authenticator), wajib untuk role privileged (M7-D2), recovery code, reset MFA oleh admin lain dengan audit; reset password tidak menghapus MFA (doc 25 §2.3 butir 4) | D-057 |
+| A5 | **Security review** | `laravel-security-checklist` pada permukaan publik: login/session/CSRF, rate limit, upload (import Excel, logo), export, header HTTP, cookie `Secure`, error tanpa detail; temuan P0/P1 diperbaiki | B10, AGENTS.md |
+| A6 | **Uji beban ringan** | k6 subset W-01..W-11 (login, daftar, posting, hitung MPS/Daily Recovery) di Mac dengan batas RAM seperti PC kantor (WSL 4 GB) — **tidak** dijalankan ke server operasional | B10, doc 20 |
+| A7 | **Sisa M6** | uji restore (§9) + perbaikan runbook (tunnel/SMTP dimatikan di mesin uji), uji listrik mati (§10), hardisk eksternal, runbook §12 diperbaiki (UAT di tenant demo, bukan tenant `kenco`) | doc 43 §4 |
+| A8 | **UAT alur utama** | owner menjalankan SO → WO → SPK → run → posting → QC → FG → delivery sekali di tenant demo server | D-148 |
+
+### Fase B — nilai untuk PPIC (setelah Fase A, boleh dipilih tidak dikerjakan)
+| # | Pekerjaan | Isi | Dasar |
+|---|---|---|---|
+| B1 | **Material Monitoring bulanan** | tabel PPIC yang dipilih: Customer · Part Name · Part No. · Spec Material · IN RM · OUT ke Produksi · Terpakai · Good · NG · Miss, detail lot/event yang bisa dibuka, filter owner/customer/bulan; Export Excel | doc 35 |
+| B2 | **Asal NG** | NG produksi, NG trial/line dan NG QC final tercatat terpisah tanpa dobel hitung; NG QC final mengurangi Good, bukan menambah konsumsi | doc 35, handoff |
+
+Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per cohort) sebelum kode — dibuat setelah Fase A selesai.
+
+## 3. Keputusan yang dibutuhkan
+
+| ID | Pertanyaan | Opsi | Usulan |
+|---|---|---|---|
+| M7-D1 | Tema M7 | (a) siap pilot dulu (§2), fitur R1 lain M8+; (b) kejar fitur R1 sisa dulu | **(a)** — dua blocker di §1 menghentikan pemakaian harian; fitur lain tidak |
+| M7-D2 | Siapa wajib MFA | (a) role privileged: admin tenant, CSA, dan semua role yang punya izin approve (adjustment, reversal, MPS, opening balance, case); lainnya opsional; (b) semua user; (c) hanya admin | **(a)** — sesuai D-057; operator lantai tidak dibebani |
+| M7-D3 | Kalau HP authenticator hilang | (a) 10 recovery code sekali pakai + reset oleh admin lain (tidak bisa reset diri sendiri), tercatat di audit; (b) hanya reset admin | **(a)** |
+| M7-D4 | Target uji beban | (a) 15 user aktif bersamaan, respons layar daftar < 2 dtk p95, posting < 3 dtk p95 di profil 4 GB; (b) angka lain dari owner | **(a)** — perkiraan pemakaian pilot Kenco |
+| M7-D5 | O-009 untuk pilot | data awal = import master + opening balance (sudah ada); label barcode/QR → M8; perangkat = Chrome di PC Windows + Chrome Android; offline = tidak ada (online saja) | **seperti di kolom opsi** |
+| M7-D6 | D-B1-12 retensi audit | (a) simpan semua audit selama pilot, tanpa hapus otomatis; aturan retensi ditetapkan sebelum EORA dipakai tenant lain; (b) tetapkan masa simpan sekarang | **(a)** — pilot internal Kenco |
+| M7-D7 | Tenggat O-002 (salvage/toleransi per proses), O-005 (multi-plant, subcontract, consignment, retur), O-006 (stock count), O-014 sisa (Data Correction Center, handling unit) | (a) diputuskan di M8; (b) diputuskan sekarang | **(a)** — tidak dibutuhkan untuk mulai pilot; step-up MFA (bagian O-014) tertutup oleh A4 |
+| M7-D8 | Tempat UAT A8 | (a) tenant demo terpisah di server (data fiktif, tidak masuk ledger `kenco`), dinonaktifkan setelah UAT; (b) di Mac | **(a)** — sekaligus menguji server sungguhan |
+| M7-D9 | Fase B | (a) masuk M7 setelah Fase A, dengan lembar keputusan sendiri; (b) pindah ke M8 | **(a)** |
+
+## 4. Urutan PR dan kriteria exit
+
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+
+**Exit M7:**
+1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
+2. Tidak ada endpoint yang masih mengembalikan `OWNER_PEGGING_REQUIRED`.
+3. Role privileged tidak bisa login tanpa kode TOTP; recovery code dan reset oleh admin lain teruji; audit mencatatnya.
+4. Security review: tidak ada temuan P0/P1 terbuka.
+5. Uji beban memenuhi M7-D4 atau hasilnya dicatat dengan tindakan.
+6. Restore ke mesin lain berhasil (`0 with differences`), uji listrik mati ≤ 10 menit (exit M6 butir 3–4).
+7. Owner menjalankan UAT alur utama dan UAT owner-aware planning di tenant demo server.
+8. (Bila D9 = a) Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+
+## 5. Tidak termasuk (M8+)
+
+Stock count / blind count (O-006), retur customer dan transfer antar plant, subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline.
+
+**Pilihan owner:** ☑ Setuju scope M7 · ☑ M7-D1..D9 sesuai usulan (2026-12-09)
