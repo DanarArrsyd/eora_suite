@@ -70,6 +70,25 @@ test.describe('enterprise list example (desktop)', () => {
     await page.getByRole('button', { name: 'Compact' }).click();
   });
 
+  test('a column is resized by dragging its header edge, kept after reload, natural again on double-click (D-155)', async ({ page }) => {
+    await page.goto(LIST);
+    const header = table(page).getByRole('columnheader', { name: 'Material' });
+    const edge = table(page).getByRole('separator', { name: 'Resize Material column' });
+    const before = (await header.boundingBox())!.width;
+    const box = (await edge.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await header.boundingBox())!.width).toBeGreaterThan(before + 100);
+    await page.reload();
+    await expect.poll(async () => (await table(page).getByRole('columnheader', { name: 'Material' }).boundingBox())!.width).toBeGreaterThan(before + 100);
+    await table(page).getByRole('separator', { name: 'Resize Material column' }).dblclick();
+    await expect
+      .poll(async () => Math.round((await table(page).getByRole('columnheader', { name: 'Material' }).boundingBox())!.width))
+      .toBe(Math.round(before));
+  });
+
   test('column settings hide optional columns but never critical ones', async ({ page }) => {
     await page.goto(LIST);
     await page.getByRole('button', { name: 'Column settings' }).click();

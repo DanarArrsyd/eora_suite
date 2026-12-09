@@ -211,9 +211,9 @@ export function DailyRecoveryScreen() {
           {r.itemName}
         </button>
       ),
-      sub: (r) => r.partNo,
-      title: (r) => `${r.itemName} · ${r.partNo}`,
+      title: (r) => r.itemName,
     },
+    { id: 'partNo', header: 'Part no.', cell: (r) => r.partNo },
     { id: 'customer', header: 'Customer', sortable: true, cell: (r) => r.customerCode, title: (r) => r.customerName, minWidth: 84 },
     {
       id: 'status',

@@ -93,7 +93,8 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
   filterPermissions: { plantId: 'master.org.view', itemId: 'master.part.view', owner: 'master.part.view' },
   mapFilters: ownerFilters,
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
       header: 'Lot',

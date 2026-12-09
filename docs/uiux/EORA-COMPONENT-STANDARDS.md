@@ -56,6 +56,7 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
   | Secondary sub-line | none in either preset (D-154 U-1): extra information is its own column or in the detail drawer / row expansion; a tooltip on truncated free text is only a supplement. *Transitional (doc 46 §4 stage 1): until a module's PR moves it, a column's `sub` text renders on the same line after `·` (read as "value, secondary"), stacked on phone cards.* | same |
   | Status badge | 22 px | 20 px |
   | Row action buttons | 32 px | 28 px (spacing keeps ≥ 24 px target rule) |
+  **Column widths (D-155):** every desktop column can be resized by dragging its header edge (focusable window-splitter separator: ←/→, Shift for 64 px, Enter or double-click = natural width), 48–800 px, kept per user and table; a part/item name and its number are always separate columns (name first).
   Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so preset heights are exact (verified 44/34 px).
 - **Quantities**: `QuantityWithUom` — value + UOM in one element (`700.000 kg`, `80 sheet`, `760 pcs`); kg 3 decimals, pcs/sheet 0. Zero shown as "–" (screen-reader text "zero"). Multi-status quantities use **grouped columns** (two-row header: group label + bucket columns) — never a stacked mini-label cell, never colour-only dots. Footer totals only within one UOM.
 - **Status** uses `EoraStatusBadge` (text always present); never adds row height beyond the preset.

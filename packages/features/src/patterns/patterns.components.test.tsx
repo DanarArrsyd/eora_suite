@@ -71,6 +71,26 @@ function TableHarness(props: {
 }
 
 describe('DataTable', () => {
+  it('columns resize like Excel: arrows on the header edge widen, Enter and double-click return the natural width (D-155)', async () => {
+    window.localStorage.removeItem('eora.pref.column-widths.Sample lots');
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    const edge = screen.getByRole('separator', { name: 'Resize Lot column' });
+    expect(edge).toHaveAttribute('aria-valuenow');
+    expect(screen.getByRole('columnheader', { name: 'Lot' })).toBeInTheDocument();
+    edge.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    const stored = () => JSON.parse(window.localStorage.getItem('eora.pref.column-widths.Sample lots') ?? '{}') as Record<string, number>;
+    // jsdom has no layout: 0 + 16 is held at the 48 px minimum, the second step adds 16
+    expect(stored().lot).toBe(64);
+    expect(edge).toHaveAttribute('aria-valuenow', '64');
+    await user.keyboard('{Enter}');
+    expect(stored().lot).toBeUndefined();
+    await user.keyboard('{ArrowRight}');
+    await user.dblClick(edge);
+    expect(stored().lot).toBeUndefined();
+  });
+
   it('exposes caption, aria-sort and server sort changes', async () => {
     const onSort = vi.fn();
     render(<TableHarness onSort={onSort} />);

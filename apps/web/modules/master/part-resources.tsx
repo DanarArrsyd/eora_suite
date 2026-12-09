@@ -380,7 +380,8 @@ export const UOM_CONVERSIONS: MasterResource<ConversionRow> = {
     },
   ],
   columns: [
-    { id: 'code', header: 'Item', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'code', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
     {
       id: 'factor',
       header: 'Conversion',
@@ -549,7 +550,8 @@ export const CUSTOMER_ITEMS: MasterResource<CustomerItemRow> = {
       sub: (r) => (r.customerDrawingRev ? `Rev ${r.customerDrawingRev}` : undefined),
     },
     { id: 'customerCode', header: 'Customer', sortable: true, cell: (r) => r.customerCode },
-    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'effectiveFrom', header: 'In effect', sortable: true, cell: (r) => dayRange(r.effectiveFrom, r.effectiveTo) },
     statusColumn<CustomerItemRow>(),
   ],
@@ -623,7 +625,8 @@ export const DIE_ITEMS: MasterResource<DieItemRow> = {
   columns: [
     { id: 'code', header: 'Die', lead: true, sortable: true, cell: (r) => r.code, sub: (r) => r.dieName },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
-    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'partsPerStroke', header: 'Parts per stroke', numeric: true, sortable: true, cell: (r) => r.partsPerStroke },
     statusColumn<DieItemRow>(),
   ],

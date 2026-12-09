@@ -537,7 +537,8 @@ function NewOpeningBalance() {
 
 const LINE_COLUMNS: EoraColumn<LineRow>[] = [
   { id: 'lineNo', header: 'Line', numeric: true, cell: (r) => r.lineNo },
-  { id: 'itemCode', header: 'Item', lead: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+  { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+  { id: 'itemCode', header: 'Item code', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
   { id: 'locationCode', header: 'Location', cell: (r) => r.locationCode, sub: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
   { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => formatQty(r.qty, r.uomCode) },
   { id: 'ownerCode', header: 'Owner', cell: (r) => r.ownerCode ?? 'Company' },

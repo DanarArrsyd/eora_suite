@@ -35,6 +35,7 @@
 | U-8 | Urutan tombol | (a) rata kanan; **aksi utama paling kanan**, Cancel di kirinya; aksi merusak di halaman dipisah ke kiri atau ke menu ⋯; (b) bebas per layar | **(a)** |
 | U-9 | Card | (a) header 56 px (judul 16/600 kiri, aksi kanan), body padding 20 (16 di HP, sama dengan komponen Card yang sudah ada), jarak antar card 16; label di atas nilai; detail dalam 2 kolom label/nilai; panel samping minimal 320 px atau turun ke bawah card utama; pesan (error/info) selebar card di bawah header; tidak ada card di dalam card; radius 8 (tokens §5); (b) tetap | **(a)** |
 | U-10 | Teks tombol dan notifikasi | (a) kata kerja + objek, sentence case; notifikasi memakai kata yang sama ("Revoke role" → "Role revoked"); (b) tetap | **(a)** |
+| U-12 | Nama dan nomor part/item, lebar kolom *(owner 2026-12-09, D-155)* | (a) selalu dua kolom: nama dulu, lalu nomor; lebar setiap kolom bisa ditarik seperti Excel, disimpan per user per tabel | **(a)** — dipilih |
 | U-11 | Kapan | (a) M7 sebagai **A12**, frontend saja, sebelum UAT A8 (UAT memakai tampilan final); (b) setelah pilot | **(a)** |
 
 ## 4. Pekerjaan (setelah approval)

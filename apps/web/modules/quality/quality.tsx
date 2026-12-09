@@ -131,7 +131,8 @@ export const PENDING_QC: MasterResource<QcLineRow> = {
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'itemCode', header: 'Part', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Part name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'lotNo', header: 'Lot', sortable: true, cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot') },
     { id: 'locationCode', header: 'Place', sortable: true, cell: (r) => r.locationCode, sub: (r) => r.plantCode },
     { id: 'stockStatus', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },

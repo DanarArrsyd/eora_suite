@@ -148,7 +148,8 @@ export const ROUTINGS: MasterResource<RoutingRow> = {
     STATUS_FILTER,
   ],
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => r.itemCode, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
     { id: 'code', header: 'Routing', sortable: true, cell: (r) => r.code, sub: (r) => label(ROUTING_KINDS, r.routingKind) },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
     {
@@ -273,7 +274,8 @@ export const BOMS: MasterResource<BomVersionRow> = {
     { key: 'itemType', type: 'select', source: 'static', label: 'Item type', options: MADE_ITEM_TYPES },
   ],
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => r.itemCode, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
     {
       id: 'versionNo',
       header: 'Version',

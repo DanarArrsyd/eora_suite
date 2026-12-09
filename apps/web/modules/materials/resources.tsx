@@ -126,7 +126,8 @@ export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
       sub: (r) => formatDay(r.effectiveDate),
     },
     { id: 'supplierCode', header: 'Supplier', sortable: true, cell: (r) => r.supplierCode ?? '—', sub: (r) => r.supplierName },
-    { id: 'itemCode', header: 'Item', cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
       header: 'Lot',
@@ -259,7 +260,8 @@ export const INCOMING_RELEASE: MasterResource<StockRow> = {
   ],
   filters: [PLANT_FILTER, ITEM_FILTER],
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
       header: 'Lot',
@@ -393,7 +395,8 @@ export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
   filterPermissions: { plantId: 'master.org.view', itemId: 'master.part.view', owner: 'master.part.view' },
   mapFilters: ownerFilters,
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
       header: 'Lot',
@@ -555,7 +558,8 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
       sub: (r) => <span className="font-mono">{r.code}</span>,
     },
     { id: 'supplierCode', header: 'Supplier', sortable: true, cell: (r) => r.supplierCode, sub: (r) => r.supplierName },
-    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'qty', header: 'Scheduled', numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
     {
       id: 'outstandingQty',

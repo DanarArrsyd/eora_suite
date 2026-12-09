@@ -27,7 +27,7 @@ import {
   Skeleton,
   cn,
 } from '@eora/ui';
-import { isSourceError, type Density, type SortRule } from '../../data';
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, isSourceError, useColumnWidths, type Density, type SortRule } from '../../data';
 import type { ColumnGroup, ColumnVisibility, EoraColumn, RowAction, RowSelection } from './types';
 
 const features = tableFeatures({ rowSortingFeature, rowSelectionFeature, columnVisibilityFeature });
@@ -59,7 +59,16 @@ export type DataTableProps<T extends RowData> = {
   onSelectionChange?: (v: RowSelection) => void;
   rowActions?: RowActions<T>;
   skeletonRows?: number;
+  /** Where dragged column widths are kept (per user); defaults to the table label. */
+  widthKey?: string;
 };
+
+/** Content width (px) of the header cell that holds a resize handle. */
+function contentWidth(handle: HTMLElement) {
+  const th = handle.parentElement!;
+  const cs = window.getComputedStyle(th);
+  return th.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+}
 
 function resolve<V>(u: Updater<V>, prev: V): V {
   return typeof u === 'function' ? (u as (p: V) => V)(prev) : u;
@@ -88,6 +97,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     density,
     rowActions,
     skeletonRows = 8,
+    widthKey,
   } = props;
   const selectable = !!props.onSelectionChange;
   const selection = props.selection ?? EMPTY_SELECTION;
@@ -148,6 +158,46 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   })();
 
   const [scroll, setScroll] = React.useState({ start: false, end: false, overflow: false });
+
+  // Excel-like column widths (D-155): drag the header edge, ←/→ on the focused edge, double-click or Enter for the
+  // natural width. Widths are content widths, kept per user and table; a width is applied from tablet size up.
+  const { widths, set: setWidth } = useColumnWidths(widthKey ?? label);
+  const [drag, setDrag] = React.useState<{ id: string; width: number }>();
+  const widthOf = (id: string) => (drag?.id === id ? drag.width : widths[id]);
+  const clampWidth = (w: number) => Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, Math.round(w)));
+  const startResize = (id: string) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const startX = e.clientX;
+    const startWidth = widthOf(id) ?? contentWidth(handle);
+    let last = startWidth;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      last = clampWidth(startWidth + ev.clientX - startX);
+      setDrag({ id, width: last });
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      setDrag(undefined);
+      if (last !== startWidth) setWidth(id, last);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  const keyResize = (id: string) => (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const step = (e.shiftKey ? 64 : 16) * (e.key === 'ArrowLeft' ? -1 : 1);
+      setWidth(id, clampWidth((widthOf(id) ?? contentWidth(e.currentTarget)) + step));
+    } else if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      setWidth(id, null);
+    }
+  };
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const measure = React.useCallback(() => {
     const el = wrapRef.current;
@@ -266,10 +316,12 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                   <th
                     key={tc.id}
                     scope="col"
+                    // the header's name is its text only, not the resize handle inside it
+                    aria-label={col.header}
                     aria-sort={col.sortable ? (sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none') : undefined}
                     style={col.minWidth ? { minWidth: col.minWidth } : undefined}
                     className={cn(
-                      'sticky top-0 z-2 border-b border-line bg-subtle text-left text-xs font-semibold whitespace-nowrap text-ink-2',
+                      'group/th sticky top-0 z-2 border-b border-line bg-subtle text-left text-xs font-semibold whitespace-nowrap text-ink-2',
                       hdrH,
                       cellPad,
                       groupRow && 'top-[var(--hdr-h)]',
@@ -278,28 +330,56 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                       col.lead && cn('z-3', leadOffset, stickyShadowStart),
                     )}
                   >
-                    {col.sortable ? (
-                      <button
-                        type="button"
-                        onClick={tc.getToggleSortingHandler()}
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-sm font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-ring',
-                          (col.numeric || col.align === 'end') && 'flex-row-reverse',
-                        )}
-                      >
-                        {col.header}
-                        {sorted === 'asc' ? (
-                          <ArrowUp aria-hidden="true" className="size-[13px] text-accent" />
-                        ) : sorted === 'desc' ? (
-                          <ArrowDown aria-hidden="true" className="size-[13px] text-accent" />
-                        ) : (
-                          <ArrowUpDown aria-hidden="true" className="size-[13px] text-ink-muted" />
-                        )}
-                      </button>
-                    ) : col.hideHeader ? (
-                      <span className="sr-only">{col.header}</span>
-                    ) : (
-                      col.header
+                    <div
+                      style={widthOf(col.id) ? ({ '--cw': `${widthOf(col.id)}px` } as React.CSSProperties) : undefined}
+                      className={cn(widthOf(col.id) && 'w-[var(--cw)] truncate')}
+                    >
+                      {col.sortable ? (
+                        <button
+                          type="button"
+                          onClick={tc.getToggleSortingHandler()}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-sm font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-ring',
+                            (col.numeric || col.align === 'end') && 'flex-row-reverse',
+                          )}
+                        >
+                          {col.header}
+                          {sorted === 'asc' ? (
+                            <ArrowUp aria-hidden="true" className="size-[13px] text-accent" />
+                          ) : sorted === 'desc' ? (
+                            <ArrowDown aria-hidden="true" className="size-[13px] text-accent" />
+                          ) : (
+                            <ArrowUpDown aria-hidden="true" className="size-[13px] text-ink-muted" />
+                          )}
+                        </button>
+                      ) : col.hideHeader ? (
+                        <span className="sr-only">{col.header}</span>
+                      ) : (
+                        col.header
+                      )}
+                    </div>
+                    {col.hideHeader ? null : (
+                      // a focusable separator is the WAI-ARIA window-splitter widget: it takes pointer and keyboard input
+                      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={`Resize ${col.header} column`}
+                        aria-valuemin={COLUMN_WIDTH_MIN}
+                        aria-valuemax={COLUMN_WIDTH_MAX}
+                        aria-valuenow={widthOf(col.id)}
+                        // without a dragged width the handle reports the column's natural width (the splitter always has a value)
+                        ref={(el) => {
+                          if (el && !widthOf(col.id)) el.setAttribute('aria-valuenow', String(Math.round(contentWidth(el))));
+                        }}
+                        tabIndex={0}
+                        data-col-resize={col.id}
+                        title="Drag to resize; double-click for the natural width"
+                        onPointerDown={startResize(col.id)}
+                        onDoubleClick={() => setWidth(col.id, null)}
+                        onKeyDown={keyResize(col.id)}
+                        className="absolute top-0 right-0 z-1 h-full w-2 cursor-col-resize touch-none select-none after:absolute after:top-1.5 after:right-0 after:bottom-1.5 after:w-px after:bg-line-strong after:opacity-0 group-hover/th:after:opacity-100 hover:after:w-0.5 hover:after:bg-accent focus-visible:outline-none focus-visible:after:w-0.5 focus-visible:after:bg-accent focus-visible:after:opacity-100"
+                      />
                     )}
                   </th>
                 );
@@ -364,7 +444,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                               rowH,
                               cellPad,
                               (col.numeric || col.align === 'end') && 'text-right whitespace-nowrap tabular-nums',
-                              col.textCol && 'max-w-[280px] min-w-[200px] truncate',
+                              col.textCol && !widthOf(col.id) && 'max-w-[280px] min-w-[200px] truncate',
                               !col.textCol && 'whitespace-nowrap',
                               col.group && col.group !== prevGroup && 'border-l',
                               col.lead && cn('sticky z-1', leadOffset, stickyShadowStart),
@@ -375,24 +455,29 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                               col.emptyOnPhone?.(r) && 'max-md:hidden',
                             )}
                           >
-                            {sub ? (
-                              // stage 1 of D-154 (doc 46 §4): one line on desktop, value · secondary; stacked on phone cards
-                              <div className={cn('flex min-w-0 items-baseline gap-1.5 max-md:block', (col.numeric || col.align === 'end') && 'justify-end')}>
-                                <span className={cn('min-w-0', col.textCol && 'truncate')}>{col.cell(r)}</span>
-                                <span aria-hidden="true" className="text-ink-2 max-md:hidden">
-                                  ·
-                                </span>
-                                <span className="sr-only">, </span>
-                                <span
-                                  data-sub
-                                  className={cn('text-xs text-ink-2 max-md:mt-px max-md:block max-md:whitespace-normal', col.textCol && 'truncate')}
-                                >
-                                  {sub}
-                                </span>
-                              </div>
-                            ) : (
-                              col.cell(r)
-                            )}
+                            <div
+                              style={widthOf(col.id) ? ({ '--cw': `${widthOf(col.id)}px` } as React.CSSProperties) : undefined}
+                              className={cn(widthOf(col.id) && 'md:w-[var(--cw)] md:truncate', !widthOf(col.id) && 'contents')}
+                            >
+                              {sub ? (
+                                // stage 1 of D-154 (doc 46 §4): one line on desktop, value · secondary; stacked on phone cards
+                                <div className={cn('flex min-w-0 items-baseline gap-1.5 max-md:block', (col.numeric || col.align === 'end') && 'justify-end')}>
+                                  <span className={cn('min-w-0', col.textCol && 'truncate')}>{col.cell(r)}</span>
+                                  <span aria-hidden="true" className="text-ink-2 max-md:hidden">
+                                    ·
+                                  </span>
+                                  <span className="sr-only">, </span>
+                                  <span
+                                    data-sub
+                                    className={cn('text-xs text-ink-2 max-md:mt-px max-md:block max-md:whitespace-normal', col.textCol && 'truncate')}
+                                  >
+                                    {sub}
+                                  </span>
+                                </div>
+                              ) : (
+                                col.cell(r)
+                              )}
+                            </div>
                           </td>
                         );
                       })}
