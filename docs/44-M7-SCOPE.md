@@ -27,6 +27,7 @@ Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai p
 | A7 | **Sisa M6** | uji restore (§9) + perbaikan runbook (tunnel/SMTP dimatikan di mesin uji), uji listrik mati (§10), hardisk eksternal, runbook §12 diperbaiki (UAT di tenant demo, bukan tenant `kenco`) | doc 43 §4 |
 | A8 | **UAT alur utama** | owner menjalankan SO → WO → SPK → run → posting → QC → FG → delivery sekali di tenant demo server | D-148 |
 | A9 | **Uji aksesibilitas (O-021)** | satu pass terdokumentasi sebelum pilot: NVDA dan VoiceOver, HP/tablet sentuh sungguhan, Windows High Contrast, zoom 200 % dan 400 %; perbaikan masuk ke komponen bersama | O-021, doc 30 §6 |
+| A10 | **Retur & tukar guling** | retur dari customer ke QC HOLD + kewajiban ganti sebagai demand + shipment Replacement; retur material cacat ke pengirim (MAT minta, INV setuju) — doc 45 | D-152 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
@@ -52,7 +53,7 @@ Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per c
 
 ## 4. Urutan PR dan kriteria exit
 
-Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
@@ -63,10 +64,11 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 6. Restore ke mesin lain berhasil (`0 with differences`), uji listrik mati ≤ 10 menit (exit M6 butir 3–4).
 7. Owner menjalankan UAT alur utama dan UAT owner-aware planning di tenant demo server.
 8. Uji aksesibilitas O-021 terdokumentasi (A9), tanpa temuan yang memblokir pemakaian.
-9. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+9. Retur & tukar guling memenuhi doc 45 §5 kriteria 1–8 (A10, D-152).
+10. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 
-Stock count / blind count (O-006), retur customer dan transfer antar plant, subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline.
+Stock count / blind count (O-006), transfer antar plant (retur customer dan retur ke pengirim masuk M7 lewat A10, D-152), subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline.
 
 **Pilihan owner:** ☑ Setuju scope M7 · ☑ M7-D1..D9 sesuai usulan (2026-12-09)
