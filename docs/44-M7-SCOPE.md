@@ -11,7 +11,7 @@ EORA sudah online di `https://eora.kencomanufactur.co.id` (M6). Sebelum data asl
 1. **MPS dan MRP berhenti begitu ada material milik customer di stok.** Material ownership (D-135) sudah aktif di server. Daily Recovery dan Generate SPK sudah owner-aware (doc 39 slice 1–2), tapi MPS dan MRP masih menolak dengan `409 OWNER_PEGGING_REQUIRED` selama ada lot milik customer (DPM, SJM, AMI, SUP) di plant. Begitu opening balance coil customer diinput, layar MPS/MRP tidak bisa dihitung.
 2. **Belum ada MFA** padahal EORA sekarang bisa diakses dari internet. D-057 mewajibkan TOTP MFA untuk role privileged sebelum pilot.
 
-Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai pilot dan dipindah ke M8+ (§5).
+Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tidak dibutuhkan untuk mulai pilot dan dipindah ke M8+ (§5).
 
 ## 2. Isi M7
 
