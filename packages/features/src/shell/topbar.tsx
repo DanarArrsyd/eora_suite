@@ -385,15 +385,20 @@ export function UserMenu() {
           <span className="block">{user.name}</span>
           {user.email ? <span className="block text-xs font-normal text-ink-2">{user.email}</span> : null}
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Prototype: mock modules shown as role</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as RoleKey)}>
-          {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
-            <DropdownMenuRadioItem key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        {/* the prototype role switch drives mock navigation only: hidden for a signed-in user, whose menu is the live one */}
+        {identity ? null : (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Prototype: mock modules shown as role</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as RoleKey)}>
+              {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
+                <DropdownMenuRadioItem key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled>
           <User aria-hidden="true" />

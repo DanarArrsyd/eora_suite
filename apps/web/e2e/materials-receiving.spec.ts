@@ -81,7 +81,7 @@ test('RM receipts: a receipt is confirmed before it posts, with one idempotency 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/materials/rm-receipts');
   await expect(page.getByRole('heading', { level: 1, name: 'RM Receipts' })).toBeVisible();
-  // live screen: no Mock data label on the page (the global pre-release banner mentions the words, outside #main)
+  // live screen: no Mock data label on the page (the prototype banner shows only without a session, outside #main)
   await expect(page.locator('#main').getByText('Mock data')).toHaveCount(0);
   await page.getByRole('button', { name: 'New receipt' }).click();
   const drawer = page.getByRole('form', { name: 'New receipt' });
