@@ -99,7 +99,7 @@ export function ReconciliationSettingsScreen() {
   };
 
   return (
-    <EnterprisePage title="Reconciliation Settings" description="Default tolerance for work order variance and the scale resolution.">
+    <EnterprisePage title="Reconciliation Settings">
       {notice ? (
         <InlineAlert tone="success" title="Settings saved" className="mb-4">
           {notice}

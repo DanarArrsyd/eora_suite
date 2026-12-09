@@ -11,7 +11,7 @@ export type EoraColumn<T> = {
   /** Header text for screen readers only (e.g. actions). */
   hideHeader?: boolean;
   cell: (row: T) => React.ReactNode;
-  /** Secondary sub-line (12 px). Hidden in Compact density — reachable via the detail drawer (D-029). */
+  /** Secondary text on the same line as the value (`value · secondary`), stacked on phone cards (D-154 U-1). Prefer its own column for what users filter or compare. */
   sub?: (row: T) => React.ReactNode;
   /** Full text for single-line truncated cells (`title` + ellipsis). */
   title?: (row: T) => string | undefined;

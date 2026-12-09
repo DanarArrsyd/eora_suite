@@ -74,7 +74,7 @@ test('CT-9: weekly netting, unscheduled blanket balance, revision history and pa
   await expect(blanket).toContainText('10,000');
   await expect(blanket).toContainText('8,700');
   await page.getByRole('tab', { name: /^Fulfilled & superseded/ }).click();
-  await expect(row(page, 'Demand & Fulfillment', /^DSL-3Customer/)).toContainText('Superseded');
+  await expect(row(page, 'Demand & Fulfillment', /^DSL-3·, Customer/)).toContainText('Superseded');
   await page.getByRole('tab', { name: /^Partially fulfilled/ }).click();
   const dsl1 = row(page, 'Demand & Fulfillment', 'DSL-1');
   await expect(dsl1).toContainText('150');

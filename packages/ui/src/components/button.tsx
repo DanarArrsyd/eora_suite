@@ -12,7 +12,10 @@ export const buttonVariants = cva(
         secondary: 'border-line-strong bg-surface text-ink hover:bg-hover',
         ghost: 'border-transparent bg-transparent text-ink hover:bg-hover',
         link: 'h-auto border-0 bg-transparent p-0 text-link underline-offset-2 hover:underline',
-        destructive: 'border-stat-err bg-stat-err text-white hover:bg-stat-err-fg',
+        // confirm button of an irreversible action, inside a dialog only (D-154 U-7)
+        destructive: 'border-stat-err bg-stat-err text-white hover:border-stat-err-fg hover:bg-stat-err-fg',
+        // starts a destructive action from a page; opens the confirm dialog (D-154 U-7)
+        'danger-outline': 'border-stat-err bg-surface text-stat-err hover:border-stat-err-fg hover:bg-stat-err-bg hover:text-stat-err-fg',
       },
       size: {
         md: 'h-9 px-3.5 text-[13.5px]',

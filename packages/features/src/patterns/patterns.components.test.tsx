@@ -25,7 +25,7 @@ const ROWS: Row[] = [
 ];
 const COLS: EoraColumn<Row>[] = [
   { id: 'lot', header: 'Lot', lead: true, sortable: true, cell: (r) => r.lot, sub: () => 'sub-line' },
-  { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => `${r.qty} kg` },
+  { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => `${r.qty} kg`, sub: () => 'qty-sub' },
 ];
 
 function TableHarness(props: {
@@ -99,11 +99,22 @@ describe('DataTable', () => {
     expect(item).toHaveTextContent('Requires Inventory Controller role');
   });
 
-  it('hides sub-lines in compact density but keeps critical columns', () => {
+  it('keeps desktop cells on one line in both densities (secondary text inline) and keeps critical columns', () => {
     const { rerender } = render(<TableHarness density="comfortable" />);
-    expect(screen.getAllByText('sub-line')).toHaveLength(2);
-    rerender(<TableHarness density="compact" />);
-    expect(screen.queryByText('sub-line')).toBeNull();
+    for (const density of ['comfortable', 'compact'] as const) {
+      rerender(<TableHarness density={density} />);
+      const subs = screen.getAllByText('sub-line');
+      expect(subs).toHaveLength(2);
+      // D-154 U-1: same line as the value on desktop, stacked in the phone card reflow
+      for (const s of subs) {
+        expect(s.parentElement).toHaveClass('flex', 'max-md:block');
+        // read as "value, secondary" — never run together (the visual · is hidden from assistive tech)
+        expect(s.previousElementSibling).toHaveClass('sr-only');
+        expect(s.previousElementSibling).toHaveTextContent(',');
+      }
+      // numeric columns stay right-aligned with their secondary text
+      for (const s of screen.getAllByText('qty-sub')) expect(s.parentElement).toHaveClass('justify-end');
+    }
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toBeInTheDocument();
   });
 

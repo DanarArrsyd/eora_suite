@@ -110,7 +110,7 @@ export function UsersScreen() {
   );
 
   return (
-    <EnterprisePage title="Users" description="People with access and their roles." actions={inviteButton}>
+    <EnterprisePage title="Users" actions={inviteButton}>
       {notice ? (
         <InlineAlert
           tone={notice.tone}

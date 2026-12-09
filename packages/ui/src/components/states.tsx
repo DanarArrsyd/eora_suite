@@ -31,7 +31,10 @@ function StateFrame({
   );
 }
 
-/** EoraEmptyState — says why it is empty and what fills it. */
+/**
+ * EoraEmptyState — one line naming the state plus the action that fills it (D-154 U-5). The description is still shown
+ * until each module rewrites its empty states as actionable one-liners (doc 46 §4, stage 2); it then goes away.
+ */
 export function EmptyState(props: StateProps) {
   return <StateFrame icon={props.icon ?? <Inbox />} {...props} />;
 }

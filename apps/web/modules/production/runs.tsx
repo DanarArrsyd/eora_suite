@@ -318,7 +318,6 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
   return (
     <EnterprisePage
       title="Open run"
-      description="Open a run for a work order at a work center."
       actions={
         <Button onClick={() => router.push('/production/runs')}>
           <ArrowLeft aria-hidden="true" className="size-4" />

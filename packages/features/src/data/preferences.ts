@@ -58,9 +58,9 @@ export function usePreference<T extends string>(
 }
 
 export type Density = 'comfortable' | 'compact';
-/** D-029: Comfortable is the default for new users. */
+/** D-154 (doc 46 U-2): Compact is the default for new users; a stored choice is kept. */
 export function useDensityPreference() {
-  return usePreference<Density>('eora.pref.table-density', 'comfortable', (r) => (r === 'compact' || r === 'comfortable' ? r : undefined));
+  return usePreference<Density>('eora.pref.table-density', 'compact', (r) => (r === 'compact' || r === 'comfortable' ? r : undefined));
 }
 
 export const PAGE_SIZES = [20, 50, 100] as const;

@@ -11,6 +11,12 @@ describe('Button', () => {
     expect(b).toHaveAttribute('type', 'button');
     expect(b.className).toContain('bg-accent');
   });
+  it('danger-outline starts a destructive action from a page (D-154 U-7)', () => {
+    render(<Button variant="danger-outline">Cancel SPK</Button>);
+    const b = screen.getByRole('button', { name: 'Cancel SPK' });
+    expect(b.className).toContain('text-stat-err');
+    expect(b.className).toContain('bg-surface');
+  });
   it('icon button exposes its accessible name', () => {
     render(<IconButton aria-label="Print">P</IconButton>);
     expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument();

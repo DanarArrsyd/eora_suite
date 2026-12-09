@@ -56,17 +56,18 @@ test.describe('enterprise list example (desktop)', () => {
     await expect(page).not.toHaveURL(/page=2/);
   });
 
-  test('density presets are exact, persist, and compact hides sub-lines only', async ({ page }) => {
+  test('density presets are exact, Compact is the default (D-154), a choice persists, rows stay one line', async ({ page }) => {
     await page.goto(LIST);
     const firstRow = table(page).locator('tbody tr').first();
-    await expect(firstRow).toHaveJSProperty('offsetHeight', 44);
-    await page.getByRole('button', { name: 'Compact' }).click();
     await expect(page.getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
     await expect(firstRow).toHaveJSProperty('offsetHeight', 34);
-    await page.reload();
-    await expect(table(page).locator('tbody tr').first()).toHaveJSProperty('offsetHeight', 34);
-    await expect(table(page).getByRole('columnheader', { name: 'Available' })).toBeVisible();
     await page.getByRole('button', { name: 'Comfortable' }).click();
+    await expect(page.getByRole('button', { name: 'Comfortable' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(firstRow).toHaveJSProperty('offsetHeight', 44);
+    await page.reload();
+    await expect(table(page).locator('tbody tr').first()).toHaveJSProperty('offsetHeight', 44);
+    await expect(table(page).getByRole('columnheader', { name: 'Available' })).toBeVisible();
+    await page.getByRole('button', { name: 'Compact' }).click();
   });
 
   test('column settings hide optional columns but never critical ones', async ({ page }) => {

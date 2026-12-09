@@ -320,7 +320,6 @@ function NewSpk() {
   return (
     <FormPage
       title="New SPK"
-      description="An empty SPK for one line and production day. You plan its lines on the SPK next."
       back={BACK}
       aside={
         canGenerate ? (

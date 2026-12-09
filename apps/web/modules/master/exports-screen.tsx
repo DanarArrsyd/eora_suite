@@ -146,7 +146,7 @@ export function ExportsScreen() {
   const focused = focus ? target.data : undefined;
 
   return (
-    <EnterprisePage title="Exports" description="Your Excel exports (24 hours).">
+    <EnterprisePage title="Exports">
       {failure ? <InlineAlert tone="danger" title={failure} className="mb-4" /> : null}
       {focused ? (
         <InlineAlert

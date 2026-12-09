@@ -100,7 +100,6 @@ export function ControlTowerOverview() {
     <EnterprisePage
       title="PPIC Control Tower"
       mock={sources.overview.isMock}
-      description="What needs action for the next deliveries."
       meta={
         <>
           <span>
