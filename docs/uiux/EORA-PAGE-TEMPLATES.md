@@ -5,7 +5,7 @@
 ## 1. `EoraEnterprisePage` — list workspace (mockup 04)
 ```
 Breadcrumb (topbar)
-Page title · description                                   [Primary action]
+Page title                                                 [Primary action]
 VIEW BY  All 11 │ Unrestricted 6 │ Allocated 2 │ At production 3 │ Hold 1 │ Blocked 1
 [🔍 Search…] [⚙ filters] 214 lots     [Views ▾] [Import] [Export ▾] │ [Comfortable|Compact] [▥ columns]
 ┌Filter by│Plant ▾│Warehouse ▾│Material type ▾│Grade ▾│Receipt date 📅│Apply│Reset┐
@@ -16,7 +16,7 @@ Showing 1–20 of 214 · Items per page [20▾] · Go to page [  ][→]     « F
 (📌 = pinned column · phones: rows reflow to cards, filter bar becomes a bottom sheet)
 (Optional) Detail drawer on row View
 ```
-Order is fixed: breadcrumb → title/description → primary actions → status tabs → search & filters → contextual toolbar → content → pagination → optional drawer.
+Order is fixed: breadcrumb → title (no description sentence, D-154 U-3) → primary actions → status tabs → search & filters → contextual toolbar → content → pagination → optional drawer.
 
 ## 2. Status-tab validation rule
 Tabs are presets over **approved** dimensions only (ADR-0002, DD-01, DD-03):
@@ -44,7 +44,7 @@ Navy app header (title + context + one icon action, 44 px) → content cards →
 ## 6. Form page template — `EoraFormPage` (D-140)
 ```
 ← Back to <list>
-Page title · description
+Page title
 ┌ form card ─────────────────────────────────────────┐  ┌ Record (edit only) ┐
 │ [error summary]                                     │  │ Code      PRS-01   │
 │ Field (col 1)            Field (col 2)              │  │ Plant     P1       │

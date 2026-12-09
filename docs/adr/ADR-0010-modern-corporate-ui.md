@@ -35,7 +35,7 @@ Prototype QA at 1920/1440/1024/768/390/375 px (overflow, keyboard, states) recor
 6. **Terminology** (D-024) — Material Variance for menus/indicators; Actual Material Loss and Physical Stock Discrepancy kept as proven outcomes.
 7. **Accessibility** — token `--color-text-secondary-strong` added; rendered-page audit procedure and results recorded in EORA-COMPONENT-STANDARDS.md §8a.
 
-**Consequences:** + Topbar, tables and navigation hold from 1920 to 375 px without page-level horizontal scroll (verified). − Compact density hides secondary sub-lines (available via tooltip/drawer). − Screen-reader and real-device testing still outstanding.
+**Consequences:** + Topbar, tables and navigation hold from 1920 to 375 px without page-level horizontal scroll (verified). − Compact density hides secondary sub-lines (available via tooltip/drawer) *(historical; since D-154 there are no sub-lines in any preset)*. − Screen-reader and real-device testing still outstanding.
 
 **Status:** Accepted as refinement; production frontend still requires explicit owner approval.
 
@@ -49,4 +49,4 @@ Prototype QA at 1920/1440/1024/768/390/375 px (overflow, keyboard, states) recor
   | 1200–1439 px | Compact input when the page declares no topbar context; icon when it does (layout density wins) |
   | < 1200 px | Icon → search dialog |
   `Ctrl+K` / `Cmd+K` everywhere. Permission-aware, tenant-scoped, keyboard accessible, debounced, loading/empty/error states.
-- **Density (D-029):** default Comfortable for new users; Compact may hide secondary descriptions only — never critical information, quantity/UOM or critical status. Secondary info stays reachable through the detail drawer or row expansion; tooltips are supplementary, never the only path. Supersedes the Amendment 1 note "secondary sub-lines move to tooltip".
+- **Density (D-029; default superseded by D-154: Compact, no secondary sub-lines):** *(historical text below; current rule: D-154)* default Comfortable for new users; Compact may hide secondary descriptions only — never critical information, quantity/UOM or critical status. Secondary info stays reachable through the detail drawer or row expansion; tooltips are supplementary, never the only path. Supersedes the Amendment 1 note "secondary sub-lines move to tooltip".

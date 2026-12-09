@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI declutter — before / after · EORA</title>
+<link rel="stylesheet" href="assets/eora-tokens.css?v=30">
+<style>
+  /* doc 46 — proposal preview. Tokens from eora-tokens.css only; synthetic demo data. */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--color-text-primary); background: var(--color-bg-workspace); }
+  main { max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 4px; }
+  .lead { color: var(--color-text-secondary); margin: 0 0 32px; }
+  section.demo { margin-bottom: 48px; }
+  section.demo > h2 { font-size: 18px; line-height: 24px; font-weight: 600; margin: 0 0 4px; }
+  section.demo > p { margin: 0 0 16px; color: var(--color-text-secondary); max-width: 72ch; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-sm); margin-bottom: 8px; }
+  .tag.before { background: #F1F5F9; color: #475569; }
+  .tag.after { background: #DBEAFE; color: #1D4ED8; }
+
+  /* page head */
+  .phead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .phead h3 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+  .phead .sub { margin: 2px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+
+  /* card */
+  .card { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); min-width: 0; }
+  .card-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 20px; border-bottom: 1px solid var(--color-border); }
+  .card-h h4 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+  .card-b { padding: 20px; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+  /* buttons — doc 46 U-7 */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: var(--radius-md); border: 1px solid; font: 500 13.5px/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+  .btn.sm { height: 32px; padding: 0 10px; font-size: 13px; }
+  .tb.compact .btn.ghost.sm { height: 28px; width: 28px; }
+  .btn.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+  .btn.primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+  .btn.secondary { background: #fff; border-color: var(--color-border-strong); color: var(--color-text-primary); }
+  .btn.secondary:hover { background: var(--color-bg-hover); }
+  .btn.danger { background: var(--color-danger); border-color: var(--color-danger); color: #fff; }
+  .btn.danger:hover { background: #B91C1C; border-color: #B91C1C; }
+  .btn.danger-outline { background: #fff; border-color: var(--color-danger); color: var(--color-danger); }
+  .btn.danger-outline:hover { background: #FEF2F2; color: #B91C1C; border-color: #B91C1C; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--color-text-secondary-strong); width: 36px; padding: 0; }
+  .btn.ghost:hover { background: var(--color-bg-hover); }
+  .btn.link { border: 0; background: none; color: var(--color-primary); height: auto; padding: 0; }
+  .btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .palette { display: grid; grid-template-columns: 180px 1fr; gap: 12px 24px; align-items: center; }
+  .palette .use { color: var(--color-text-secondary); font-size: 13px; }
+
+  /* table */
+  .tb { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  .tb th { background: var(--color-bg-subtle); color: var(--color-text-secondary-strong); font-weight: 600; font-size: 12px; text-align: left; padding: 0 12px; height: 32px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+  .tb td { padding: 0 12px; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+  .tb.comfortable td { height: 44px; }
+  .tb.compact td { height: 34px; }
+  .tb td.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb td.code { white-space: nowrap; }
+  .tb td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tb .s { display: block; font-size: 12px; color: var(--color-text-secondary); margin-top: 1px; }
+  .tb.before td { padding-top: 6px; padding-bottom: 6px; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: var(--radius-sm); white-space: nowrap; }
+  .badge.ok { background: #DCFCE7; color: #166534; }
+  .badge.info { background: #DBEAFE; color: #1D4ED8; }
+  .badge.warn { background: #FEF3C7; color: #92400E; }
+  .badge.neutral { background: #F1F5F9; color: #475569; }
+  .toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); }
+  .search { height: 32px; flex: 0 1 260px; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); padding: 0 10px; display: flex; align-items: center; color: var(--color-text-secondary); }
+  .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); overflow: hidden; }
+  .seg span { padding: 4px 10px; font-size: 12px; color: var(--color-text-secondary-strong); }
+  .seg span.on { background: var(--color-primary-subtle); color: var(--color-primary); font-weight: 600; }
+
+  /* dialog */
+  .dialog { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); width: 100%; max-width: 440px; }
+  .dialog .dh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 20px 0; }
+  .dialog h5 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+  .dialog .db { padding: 8px 20px 20px; color: var(--color-text-secondary); }
+  .dialog .db p { margin: 0 0 8px; }
+  .dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+
+  /* company card */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .input { height: 36px; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); padding: 0 12px; display: flex; align-items: center; }
+  .card-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--color-border); }
+  .notice { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); font-size: 13px; }
+  .notice.err { background: #FEE2E2; color: #991B1B; }
+  .logo-box { height: 88px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); display: grid; place-items: center; color: var(--color-text-secondary); font-size: 13px; margin-bottom: 12px; }
+  .help { font-size: 12px; color: var(--color-text-secondary); margin: 8px 0 0; }
+  .before-side { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 20px; font-size: 13.5px; }
+  .before-side .narrow { width: 150px; }
+
+  .rules { margin: 12px 0 0; padding-left: 18px; color: var(--color-text-secondary); font-size: 13px; }
+  .rules li { margin: 2px 0; }
+  @media (max-width: 1000px) { .pair, .split { grid-template-columns: 1fr; } .palette { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>UI declutter — before and after</h1>
+  <p class="lead">Preview for doc 46 (approved, D-154). Synthetic demo data; nothing here talks to the API.</p>
+
+  <!-- 1. Buttons -->
+  <section class="demo" aria-labelledby="b-h">
+    <h2 id="b-h">Button palette (U-7, U-8)</h2>
+    <p>The colour says what happens. One blue button per screen or dialog, red only for actions that destroy or cannot be undone, the main action always on the right.</p>
+    <div class="card"><div class="card-b palette">
+      <div><button class="btn primary">Approve</button></div><div class="use">Primary — the one main action: Save changes, Approve, Post, Release</div>
+      <div><button class="btn secondary">Cancel</button></div><div class="use">Secondary — Cancel, Back, Close, Export</div>
+      <div><button class="btn danger">Revoke role</button></div><div class="use">Danger — confirm button of an irreversible action, inside a dialog</div>
+      <div><button class="btn danger-outline">Cancel SPK</button></div><div class="use">Danger outline — starts a destructive action from a page; opens the dialog</div>
+      <div><button class="btn ghost" aria-label="Close">✕</button> <button class="btn ghost" aria-label="More actions">⋯</button></div><div class="use">Ghost — icon-only: close, row menu</div>
+      <div><button class="btn link">View lot trace</button></div><div class="use">Link — navigation inside text or a cell</div>
+    </div></div>
+  </section>
+
+  <!-- 2. Users table -->
+  <section class="demo" aria-labelledby="u-h">
+    <h2 id="u-h">Users (U-1, U-2, U-3)</h2>
+    <p>One value per cell on one line; the e-mail becomes its own column. Compact rows by default. No sentence under the title.</p>
+    <div class="pair">
+      <div>
+        <span class="tag before">Before</span>
+        <div class="phead"><div><h3>Users</h3><p class="sub">People with access and their roles.</p></div><button class="btn primary">Invite user</button></div>
+        <div class="card">
+          <div class="toolbar"><div class="search">Name, e-mail or role code</div>3 users<div class="seg"><span class="on">Comfortable</span><span>Compact</span></div></div>
+          <table class="tb comfortable before">
+            <colgroup><col style="width:44%"><col style="width:18%"><col style="width:38%"></colgroup>
+            <thead><tr><th>Member</th><th>Status</th><th>Roles in your scope</th></tr></thead>
+            <tbody>
+              <tr><td>Rina Wulandari<span class="s">rina@demo-stamping.test</span></td><td><span class="badge ok">Active</span></td><td>PPC · Plant P1 · Plant 1<span class="s">since 12 Nov 2026</span></td></tr>
+              <tr><td>Budi Santoso<span class="s">budi@demo-stamping.test</span></td><td><span class="badge ok">Active</span></td><td>MAT · Plant P1 · Plant 1<span class="s">since 12 Nov 2026</span></td></tr>
+              <tr><td>Sari Dewi<span class="s">sari@demo-stamping.test</span></td><td><span class="badge info">Invited</span></td><td>No role</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <span class="tag after">After</span>
+        <div class="phead"><div><h3>Users</h3></div><button class="btn primary">Invite user</button></div>
+        <div class="card">
+          <div class="toolbar"><div class="search">Search users</div>3 users<div class="seg"><span>Comfortable</span><span class="on">Compact</span></div></div>
+          <table class="tb compact">
+            <colgroup><col style="width:22%"><col style="width:32%"><col style="width:14%"><col style="width:24%"><col style="width:8%"></colgroup>
+            <thead><tr><th>Name</th><th>E-mail</th><th>Status</th><th>Role</th><th><span class="sr-only" style="position:absolute;left:-9999px">Actions</span></th></tr></thead>
+            <tbody>
+              <tr><td class="one">Rina Wulandari</td><td class="one">rina@demo-stamping.test</td><td><span class="badge ok">Active</span></td><td class="one">PPC · P1</td><td class="num"><button class="btn ghost sm" aria-label="More actions for Rina Wulandari">⋯</button></td></tr>
+              <tr><td class="one">Budi Santoso</td><td class="one">budi@demo-stamping.test</td><td><span class="badge ok">Active</span></td><td class="one">MAT · P1</td><td class="num"><button class="btn ghost sm" aria-label="More actions for Budi Santoso">⋯</button></td></tr>
+              <tr><td class="one">Sari Dewi</td><td class="one">sari@demo-stamping.test</td><td><span class="badge info">Invited</span></td><td class="one">—</td><td class="num"><button class="btn ghost sm" aria-label="More actions for Sari Dewi">⋯</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Stock table -->
+  <section class="demo" aria-labelledby="s-h">
+    <h2 id="s-h">Stock by lot (U-1, U-2)</h2>
+    <p>Item name and owner move to their own columns; quantity and unit stay together, right-aligned. Shown full width, as on a real screen: codes such as lot numbers are never cut.</p>
+    <div class="pair" style="grid-template-columns:1fr">
+      <div>
+        <span class="tag before">Before</span>
+        <div class="card">
+          <table class="tb comfortable before">
+            <colgroup><col style="width:34%"><col style="width:30%"><col style="width:16%"><col style="width:20%"></colgroup>
+            <thead><tr><th>Lot</th><th>Item</th><th>Status</th><th style="text-align:right">Qty</th></tr></thead>
+            <tbody>
+              <tr><td>RM-DPM-091226-001<span class="s">Owner: DPM · RM-WH / A-01</span></td><td>COIL-SPCC-12<span class="s">Coil SPCC 1.2 mm</span></td><td><span class="badge ok">Unrestricted</span></td><td class="num">1,250.0 KG</td></tr>
+              <tr><td>RM-KMI-081226-004<span class="s">Owner: Company · RM-WH / A-02</span></td><td>COIL-SPCC-12<span class="s">Coil SPCC 1.2 mm</span></td><td><span class="badge warn">Blocked</span></td><td class="num">800.0 KG</td></tr>
+              <tr><td>FG-SJM-091226-002<span class="s">Owner: SJM · FG-WH / B-04</span></td><td>BRK-A100<span class="s">Bracket A100 RH</span></td><td><span class="badge ok">Unrestricted</span></td><td class="num">360 PCS</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <span class="tag after">After</span>
+        <div class="card">
+          <table class="tb compact">
+            <colgroup><col style="width:24%"><col style="width:17%"><col style="width:19%"><col style="width:10%"><col style="width:12%"><col style="width:18%"></colgroup>
+            <thead><tr><th>Lot</th><th>Item</th><th>Item name</th><th>Owner</th><th>Status</th><th style="text-align:right">Qty</th></tr></thead>
+            <tbody>
+              <tr><td class="code">RM-DPM-091226-001</td><td class="code">COIL-SPCC-12</td><td class="one">Coil SPCC 1.2 mm</td><td class="one">DPM</td><td><span class="badge ok">Unrestricted</span></td><td class="num">1,250.0 KG</td></tr>
+              <tr><td class="code">RM-KMI-081226-004</td><td class="code">COIL-SPCC-12</td><td class="one">Coil SPCC 1.2 mm</td><td class="one">Company</td><td><span class="badge warn">Blocked</span></td><td class="num">800.0 KG</td></tr>
+              <tr><td class="code">FG-SJM-091226-002</td><td class="code">BRK-A100</td><td class="one">Bracket A100 RH</td><td class="one">SJM</td><td><span class="badge ok">Unrestricted</span></td><td class="num">360 PCS</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="rules"><li>Location moves to the lot detail; a Location column can be switched on in column settings.</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Dialog -->
+  <section class="demo" aria-labelledby="d-h">
+    <h2 id="d-h">Confirmation dialog (U-4, U-7, U-8)</h2>
+    <p>The title asks the question with its object, one sentence says the effect, the button repeats the action. Destructive actions are red.</p>
+    <div class="pair">
+      <div>
+        <span class="tag before">Before</span>
+        <div class="dialog" role="group" aria-label="Before: recalculate dialog">
+          <div class="dh"><h5>Recalculate this MPS?</h5><button class="btn ghost sm" aria-label="Close">✕</button></div>
+          <div class="db"><p>It is calculated again from today’s demand, stock, work orders and parameters. Adjusted planned orders are replaced by the new calculation.</p></div>
+          <div class="df"><button class="btn primary">Recalculate</button><button class="btn secondary">Cancel</button></div>
+        </div>
+        <div style="height:16px"></div>
+        <div class="dialog" role="group" aria-label="Before: cancel work order dialog">
+          <div class="dh"><h5>Cancel this work order?</h5><button class="btn ghost sm" aria-label="Close">✕</button></div>
+          <div class="db"><p>The work order is cancelled. Material that was issued must be returned first; reserved material is released. This cannot be undone.</p></div>
+          <div class="df"><button class="btn secondary">Keep</button><button class="btn primary">Cancel work order</button></div>
+        </div>
+      </div>
+      <div>
+        <span class="tag after">After</span>
+        <div class="dialog" role="group" aria-label="After: recalculate dialog">
+          <div class="dh"><h5>Recalculate MPS-P1-2026-0014?</h5><button class="btn ghost sm" aria-label="Close">✕</button></div>
+          <div class="db"><p>Adjusted planned orders are replaced.</p></div>
+          <div class="df"><button class="btn secondary">Cancel</button><button class="btn primary">Recalculate</button></div>
+        </div>
+        <div style="height:16px"></div>
+        <div class="dialog" role="group" aria-label="After: cancel work order dialog">
+          <div class="dh"><h5>Cancel WO-P1-2026-0231?</h5><button class="btn ghost sm" aria-label="Close">✕</button></div>
+          <div class="db"><p>This cannot be undone.</p></div>
+          <div class="df"><button class="btn secondary">Keep</button><button class="btn danger">Cancel work order</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Company card -->
+  <section class="demo" aria-labelledby="c-h">
+    <h2 id="c-h">Card layout (U-9)</h2>
+    <p>Fixed header, title left and actions right; labels above values; the side panel is at least 320 px; a message spans the card instead of being squeezed into a column.</p>
+    <div class="pair">
+      <div>
+        <span class="tag before">Before</span>
+        <div class="card" style="display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:0">
+          <div style="border-right:1px solid var(--color-border)">
+            <div class="card-b"><div class="field"><label>Legal name *</label><div class="input">PT Demo Stamping</div></div></div>
+            <div class="card-f"><button class="btn secondary">Cancel</button><button class="btn primary">Save changes</button></div>
+          </div>
+          <div class="before-side" style="grid-template-columns:70px 1fr;padding:16px 12px">
+            <div style="color:var(--color-text-secondary)">Logo for documents</div>
+            <div>No logo: PDFs show the company name.<div style="margin:8px 0"><button class="btn secondary sm">Upload logo</button></div>
+              <div class="notice err" style="width:96px;word-break:break-all">Logo not saved Forbidden Reference dge1-n8fs.</div></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <span class="tag after">After</span>
+        <div class="split" style="grid-template-columns:minmax(0,1fr)">
+          <div class="card">
+            <div class="card-h"><h4>Company</h4></div>
+            <div class="card-b"><div class="field"><span style="display:block;font-size:13px;font-weight:500;margin-bottom:6px">Legal name</span><div class="input">PT Demo Stamping</div></div></div>
+            <div class="card-f"><button class="btn secondary">Cancel</button><button class="btn primary">Save changes</button></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h4>Logo for documents</h4><button class="btn secondary sm">Upload logo</button></div>
+            <div class="card-b">
+              <div class="notice err" role="alert" style="margin-bottom:12px">Logo not saved: you need master data rights for the whole company.</div>
+              <div class="logo-box">No logo — PDFs print the company name</div>
+              <p class="help">PNG or JPEG, up to 2 MB.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Empty state -->
+  <section class="demo" aria-labelledby="e-h">
+    <h2 id="e-h">Empty state (U-5)</h2>
+    <div class="pair">
+      <div><span class="tag before">Before</span>
+        <div class="card"><div class="card-b" style="text-align:center;padding:32px 20px">
+          <div style="font-weight:600;margin-bottom:4px">No work orders yet</div>
+          <div style="color:var(--color-text-secondary);max-width:46ch;margin:0 auto 12px">Work orders are created from an approved MPS, from Daily Recovery or by hand. Released work orders appear here with their progress.</div>
+          <button class="btn primary">New work order</button></div></div></div>
+      <div><span class="tag after">After</span>
+        <div class="card"><div class="card-b" style="text-align:center;padding:32px 20px">
+          <div style="font-weight:600;margin-bottom:12px">No work orders yet</div>
+          <button class="btn primary">New work order</button></div></div></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

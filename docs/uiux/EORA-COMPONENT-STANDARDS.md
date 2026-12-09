@@ -15,7 +15,7 @@ Rules: a shared pattern never imports a business module; no component exceeds on
 ## 2. Primitives (summary)
 | Component | Contract highlights |
 |---|---|
-| `EoraButton` | variants `primary` (one per view region), `secondary`, `ghost`, `link`, `destructive`; sizes `md` 36 px, `sm` 32 px; `loading` disables and keeps width; double-submit guarded |
+| `EoraButton` | variants by effect (D-154, doc 46 U-7/U-8): `primary` (one per view or dialog, rightmost), `secondary` (Cancel, Back, Close), `destructive` (confirm button of an irreversible action, in a dialog only), `danger-outline` (page trigger of a destructive action; hover keeps a white or `#FEF2F2` background with `#B91C1C` text), `ghost` (icon-only, accessible name required), `link`; no success/green variant; main action rightmost; sizes `md` 36 px, `sm` 32 px; `loading` disables and keeps width; double-submit guarded |
 | `EoraInput` / `EoraSelect` / `EoraDatePicker` | label required (visible or `aria-label`), hint and error slots wired with `aria-describedby`, `aria-invalid`; control border `--color-border-control`. **No native `<select>` or `<input type="date">` (owner, 2026-10-14):** `Select` is a Radix listbox (keyboard, typeahead, clear item); dates use `Calendar` / `DatePicker` / `DateRangePicker` — month grid with ISO weeks (Monday first, week numbers, D-044), arrows/Home/End/PageUp/PageDown, Today and Clear, range preview |
 | `EoraCombobox` (`FormSearchField`; master fields `search: true`) | single choice from a long list: trigger like EoraSelect, search box over the results; the server is asked as typing pauses (250 ms), one page of 20 rows, "More match" when further rows exist; ↑/↓/Enter/Esc, focus returns to the trigger. Use instead of EoraSelect when a list can grow past a few dozen rows (e.g. RM receipt Item) |
 | `EoraModal` | Dialog for forms; **AlertDialog** for destructive/irreversible confirmation |
@@ -46,14 +46,14 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 ## 5. EoraDataTable (TanStack Table) — one table for every module
 - `manualPagination`, `manualSorting`, `manualFiltering`; server returns rows + `meta {total|has_more, as_of, timezone}`. Never load all rows for client pagination.
 - Columns from QueryDefinition schema + page column defs (format only). Column visibility, order and width saved per user. Resizing on wide data tables only.
-- **Density presets** (Amendment 1, D-026; default **Comfortable** for new users, D-029) — a per-user preference applied to every table. Compact never hides critical information, quantity/UOM or critical operational status; columns marked `critical` in the column definition are exempt from any compact-mode hiding. Usable with mouse, keyboard and touch, switched from the table toolbar (`Comfortable | Compact`, `aria-pressed`):
-  | Token | Comfortable (default) | Compact |
+- **Density presets** (Amendment 1, D-026; default **Compact** for new users from D-154 (doc 46 U-2, implemented in M7 A12; was Comfortable, D-029)) — a per-user preference applied to every table. Compact never hides critical information, quantity/UOM or critical operational status; columns marked `critical` in the column definition are exempt from any compact-mode hiding. Usable with mouse, keyboard and touch, switched from the table toolbar (`Comfortable | Compact`, `aria-pressed`):
+  | Token | Comfortable | Compact (default, D-154) |
   |---|---|---|
   | Row height | 44 px | 34 px |
   | Header height | 38 px | 32 px |
   | Cell padding x | 12 px | 10 px |
   | Body text | 13 px | 12.5 px |
-  | Secondary sub-line | visible (12 px) | hidden — reachable via detail drawer or row expansion (tooltip only as supplement, D-029) |
+  | Secondary sub-line | none in either preset (D-154 U-1): extra information is its own column or in the detail drawer / row expansion; a tooltip on truncated free text is only a supplement | none |
   | Status badge | 22 px | 20 px |
   | Row action buttons | 32 px | 28 px (spacing keeps ≥ 24 px target rule) |
   Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so preset heights are exact (verified 44/34 px).
@@ -70,12 +70,13 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 `Showing a–b of N` · Items per page (20/50/100, persisted) · Go to page · First / Prev / numbered pages / Next / Last (cursor mode: Prev/Next only). Phones: summary + current page + Prev/Next (44 px). Rendered by one shared component (`eora-table.js` in prototypes) — pages never build their own pager.
 
 ## 7. Other shared patterns
-- `EoraPageHeader`: title, description, meta line (as-of, scope), primary/secondary actions.
+- `EoraPageHeader`: title, meta line (as-of, scope), primary/secondary actions; no description sentence (D-154 U-3).
 - `EoraNotificationCenter`: see navigation doc §5 and doc 07.
 - `EoraApprovalPanel`: maker → reviewer → approver cards, SoD note, step-up indicator; actions open review screens.
 - `EoraExportMenu`: Excel/PDF using the same query scope; async job + bell notification; Print uses print CSS.
 - `EoraImportWizard`: template → upload → validate → preview/errors → approval → idempotent commit (doc 08). The live master-data import (M2 step 6d, D-081) runs the same steps as pages — New import, then a job page that follows the worker and is submitted and committed by different people — because checking is asynchronous and the commit may wait for someone else; the modal stays for short synchronous imports.
-- `EoraEmptyState` / `EoraLoadingState` / `EoraErrorState`: icon, title, cause, next action; never a bare spinner or "No data".
+- `EoraEmptyState`: one line naming the state ("No work orders yet") + the action button if any (D-154 U-5). `EoraLoadingState` / `EoraErrorState`: icon, one line saying what happened, next action; never a bare spinner or "No data".
+- `EoraCard` (D-154 U-9): header 56 px (title 16/600 left, actions right), body padding 20 (16 on phones), 16 px gap between cards, labels above values, details as a two-column label/value list, side panel ≥ 320 px or stacked below, messages (error/info) full card width under the header, no nested cards, radius 8.
 - Business: `MaterialFlowStrip` groups stages into bands by UOM (Physical material kg │ Transformation │ Production & quality pcs │ FG & shipment pcs) and never sums across the boundary; grouped quantity columns show disjoint buckets that add up to on-hand (~~`QuantityBreakdownCell`~~ superseded by Amendment 1); `ConversionBadge` shows Calculated/Provisional/Not calculable + missing inputs; `VarianceIndicator` shows value, %, tolerance result, status and a "Show calculation" disclosure.
 
 ## 8. Accessibility rules
@@ -90,7 +91,7 @@ Method: every visible text node's computed colour against its effective (blended
 | Focus indicator | 2 px `--color-focus-ring` outline visible on all 30 tab stops tested (menus use inset ring) |
 | Target size desktop (≥ 24 px) | Pass; 18 px table checkboxes rely on the WCAG 2.5.8 spacing exception (each sits alone in a 44 px cell) |
 | Target size phones (≥ 44 px PWA / ≥ 24 px web) | Pass after fixes (header icons 40 → 44, switches 28 → 44 hit area, checkboxes 24 px on phones) |
-| Disabled states | Disabled buttons use neutral fill + secondary text and keep a reason (tooltip/sub-text); exempt from contrast but still legible (4.34:1) |
+| Disabled states | Disabled buttons use neutral fill + secondary text and keep a reason in adjacent text linked with `aria-describedby` or a focusable info trigger (a tooltip alone is never the path, D-154); exempt from contrast but still legible (4.34:1) |
 | Error messages | `--color-danger-fg` on white 8.31:1, icon + text, `aria-invalid` + `aria-describedby` |
 Not yet verified: screen-reader walkthrough (NVDA/VoiceOver), 200 % zoom reflow, Windows high-contrast mode, real-device touch testing.
 
@@ -105,7 +106,7 @@ Typography (Inter only, scale respected) · palette (tokens only, one accent) ·
 | `EoraStatusBadge` | `DomainStatusBadge` + `STATUS_CATALOGUE` | domains: stock (DD-01), document (doc 16), schedule (D-034), indicator (ADR-0005); never mixed |
 | `EoraFilterBar` | `FilterBar`, `FilterToggle`, `ActiveFilters`, `SavedViewsMenu`, `ListSearch` | one schema → segmented bar ≥ 768 px / bottom sheet on phones; URL sync via `useListUrlState`; dependent fields clear children; locked scope never written to the URL |
 | `EoraDataTable` | `DataTable` (TanStack Table v9 inside) | modules use `EoraColumn<T>` only; `critical` columns cannot be hidden; `emptyOnPhone` hides zero buckets in cards; disabled actions stay focusable (`aria-disabled`) with the reason |
-| Density (§5) | `DensityToggle` + `useDensityPreference` | Comfortable default (D-029); exact 44/34 px rows, 38/32 px headers (E2E-measured); hidden on phones (cards) |
+| Density (§5) | `DensityToggle` + `useDensityPreference` | Compact default (D-154; was Comfortable, D-029); exact 44/34 px rows, 38/32 px headers (E2E-measured); hidden on phones (cards) |
 | `EoraPagination` | `Pagination` | numbered window with gaps; phones: summary + current + Prev/Next (44 px) |
 | `EoraForm` | `EoraForm`, `FormTextField`, `FormSelectField`, `FormTextareaField`, `FormQuantityField` | RHF + Zod; summary receives focus; server field errors mapped back; one idempotency key until success |
 | `EoraModal` / AlertDialog | `ModalContent` + `ModalBody` / `ModalFooter`, `ConfirmDialog` | ConfirmDialog: focus on Cancel, optional mandatory reason (audit), errors stay in the dialog |

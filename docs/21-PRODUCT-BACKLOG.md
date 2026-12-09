@@ -22,7 +22,7 @@
 | E-15 Control Tower | Planning/Analytics | CT-0, CT-1, CT-3, CT-6 minimal (doc 19); **frontend for CT-0..CT-10 built on typed mocks in Phase 3 (D-037) — backend read models still R1 backlog** | CT-2, CT-4, CT-5, CT-7, CT-8 full backend; expected-acceptance policy for Pending QC projection | advanced daily planning / optimisation (D-041) |
 | E-16 Notifications | Core | outbox, inbox, bell (in-app) | realtime Reverb, Web Push, preferences, quiet hours | email connector |
 | E-17 Import/Export/Print | Core | QueryDefinition + XLSX export for slice resources | import wizard, PDF templates, watermark, job center | document verification QR |
-| E-18 PWA Floor Mode | Web | responsive task views for issue, production posting, QC | installable PWA, scanner, offline drafts (O-009) | — |
+| E-18 PWA Floor Mode | Web | responsive task views for issue, production posting, QC | ~~installable PWA~~ (moved to M7 A11, D-153), scanner, offline drafts (O-009) | — |
 | E-19 Maintenance | Maintenance | — | assets/dies availability, breakdown, basic PM | predictive |
 | E-21 Frontend phases (D-033) | Web | Phase 1 foundation (approved, D-036), Phase 2 shared patterns (approved, D-037), Phase 3 Control Tower UI (authorized, D-037) | Phase 4 reconciliation UI, Phase 5 PWA foundation | — |
 | E-22 Backend readiness (D-042) | Platform | Phase 3.5 design deliverables (docs 04, 17, 23, 24, ADR-0012..0016); backend slices B0–B10 (doc 11) after approval | — | — |
