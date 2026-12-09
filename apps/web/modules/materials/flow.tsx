@@ -338,7 +338,6 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   return (
     <EnterprisePage
       title="Issue material"
-      description="Issue material to a work center."
       actions={
         <Button onClick={() => router.push('/materials/material-issue')}>
           <ArrowLeft aria-hidden="true" className="size-4" />

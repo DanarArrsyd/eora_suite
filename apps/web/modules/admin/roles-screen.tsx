@@ -207,7 +207,7 @@ export function RolesScreen() {
   ];
 
   return (
-    <EnterprisePage title="Roles & Permissions" description="Roles and who holds them.">
+    <EnterprisePage title="Roles & Permissions">
       <ListWorkspace
         label="Roles"
         toolbar={

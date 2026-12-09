@@ -277,7 +277,6 @@ export function DailyRecoveryScreen() {
   return (
     <EnterprisePage
       title="Daily Recovery Planner"
-      description="Cover delivery demand and plan production per shift."
       actions={
         <Button variant="secondary" onClick={() => query.refetch()} disabled={query.isFetching}>
           <RefreshCw className="size-4" aria-hidden="true" />

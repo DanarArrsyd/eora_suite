@@ -201,7 +201,6 @@ function ReceivePage() {
   return (
     <EnterprisePage
       title="Receive FG"
-      description="Receive QC-released goods into an FG rack."
       actions={
         <Button onClick={() => router.push('/warehouse/fg-receipt')}>
           <ArrowLeft aria-hidden="true" className="size-4" />

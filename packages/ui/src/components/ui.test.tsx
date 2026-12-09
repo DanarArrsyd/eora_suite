@@ -11,6 +11,12 @@ describe('Button', () => {
     expect(b).toHaveAttribute('type', 'button');
     expect(b.className).toContain('bg-accent');
   });
+  it('danger-outline starts a destructive action from a page (D-154 U-7)', () => {
+    render(<Button variant="danger-outline">Cancel SPK</Button>);
+    const b = screen.getByRole('button', { name: 'Cancel SPK' });
+    expect(b.className).toContain('text-stat-err');
+    expect(b.className).toContain('bg-surface');
+  });
   it('icon button exposes its accessible name', () => {
     render(<IconButton aria-label="Print">P</IconButton>);
     expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument();
@@ -67,5 +73,11 @@ describe('States', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Lots could not be loaded');
     expect(screen.getByRole('status')).toHaveTextContent('Loading lots');
     expect(await axeViolations(container)).toEqual([]);
+  });
+  it('empty state is one line plus its action, without a description (D-154 U-5)', () => {
+    render(<EmptyState title="No work orders yet" description="Work orders are created from an approved MPS." action={<Button>New work order</Button>} />);
+    expect(screen.getByText('No work orders yet')).toBeInTheDocument();
+    expect(screen.queryByText('Work orders are created from an approved MPS.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New work order' })).toBeInTheDocument();
   });
 });

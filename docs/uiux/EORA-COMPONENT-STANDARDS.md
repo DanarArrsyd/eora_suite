@@ -15,7 +15,7 @@ Rules: a shared pattern never imports a business module; no component exceeds on
 ## 2. Primitives (summary)
 | Component | Contract highlights |
 |---|---|
-| `EoraButton` | variants by effect (D-154, doc 46 U-7/U-8): `primary` (one per view or dialog, rightmost), `secondary` (Cancel, Back, Close), `destructive` (confirm button of an irreversible action, in a dialog only), `danger-outline` (page trigger of a destructive action; hover keeps a white or `#FEF2F2` background with `#B91C1C` text), `ghost` (icon-only, accessible name required), `link`; no success/green variant; main action rightmost; sizes `md` 36 px, `sm` 32 px; `loading` disables and keeps width; double-submit guarded |
+| `EoraButton` | variants by effect (D-154, doc 46 U-7/U-8): `primary` (one per view or dialog, rightmost), `secondary` (Cancel, Back, Close), `destructive` (confirm button of an irreversible action, in a dialog only), `danger-outline` (page trigger of a destructive action; white background with danger text and border, hover danger-fg `#991B1B` on danger-bg `#FEE2E2`, 6.80:1), `ghost` (icon-only, accessible name required), `link`; no success/green variant; main action rightmost; sizes `md` 36 px, `sm` 32 px; `loading` disables and keeps width; double-submit guarded |
 | `EoraInput` / `EoraSelect` / `EoraDatePicker` | label required (visible or `aria-label`), hint and error slots wired with `aria-describedby`, `aria-invalid`; control border `--color-border-control`. **No native `<select>` or `<input type="date">` (owner, 2026-10-14):** `Select` is a Radix listbox (keyboard, typeahead, clear item); dates use `Calendar` / `DatePicker` / `DateRangePicker` — month grid with ISO weeks (Monday first, week numbers, D-044), arrows/Home/End/PageUp/PageDown, Today and Clear, range preview |
 | `EoraCombobox` (`FormSearchField`; master fields `search: true`) | single choice from a long list: trigger like EoraSelect, search box over the results; the server is asked as typing pauses (250 ms), one page of 20 rows, "More match" when further rows exist; ↑/↓/Enter/Esc, focus returns to the trigger. Use instead of EoraSelect when a list can grow past a few dozen rows (e.g. RM receipt Item) |
 | `EoraModal` | Dialog for forms; **AlertDialog** for destructive/irreversible confirmation |
@@ -53,7 +53,7 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
   | Header height | 38 px | 32 px |
   | Cell padding x | 12 px | 10 px |
   | Body text | 13 px | 12.5 px |
-  | Secondary sub-line | none in either preset (D-154 U-1): extra information is its own column or in the detail drawer / row expansion; a tooltip on truncated free text is only a supplement | none |
+  | Secondary sub-line | no second line in either preset (D-154 U-1): secondary text sits on the same line after `·` (stacked on phone cards); what users filter or compare becomes its own column; a tooltip on truncated free text is only a supplement | same |
   | Status badge | 22 px | 20 px |
   | Row action buttons | 32 px | 28 px (spacing keeps ≥ 24 px target rule) |
   Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so preset heights are exact (verified 44/34 px).

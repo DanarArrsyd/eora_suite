@@ -353,7 +353,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                       ) : null}
                       {visible.map(({ tc, col }, i) => {
                         const prevGroup = i > 0 ? visible[i - 1]!.col.group : undefined;
-                        const sub = !compact && col.sub ? col.sub(r) : null;
+                        const sub = col.sub ? col.sub(r) : null;
                         return (
                           <td
                             key={tc.id}
@@ -376,11 +376,18 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                             )}
                           >
                             {sub ? (
-                              <div className="min-w-0">
-                                <div className={cn(col.textCol && 'truncate')}>{col.cell(r)}</div>
-                                <div data-sub className="mt-px truncate text-xs text-ink-2 max-md:whitespace-normal">
+                              // one line on desktop: value · secondary (D-154 U-1); stacked on phone cards
+                              <div className="flex min-w-0 items-baseline gap-1.5 max-md:block">
+                                <span className={cn('min-w-0', col.textCol && 'truncate')}>{col.cell(r)}</span>
+                                <span aria-hidden="true" className="text-ink-2 max-md:hidden">
+                                  ·
+                                </span>
+                                <span
+                                  data-sub
+                                  className={cn('text-xs text-ink-2 max-md:mt-px max-md:block max-md:whitespace-normal', col.textCol && 'truncate')}
+                                >
                                   {sub}
-                                </div>
+                                </span>
                               </div>
                             ) : (
                               col.cell(r)

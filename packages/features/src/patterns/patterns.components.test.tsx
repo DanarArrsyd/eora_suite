@@ -99,11 +99,15 @@ describe('DataTable', () => {
     expect(item).toHaveTextContent('Requires Inventory Controller role');
   });
 
-  it('hides sub-lines in compact density but keeps critical columns', () => {
+  it('keeps desktop cells on one line in both densities (secondary text inline) and keeps critical columns', () => {
     const { rerender } = render(<TableHarness density="comfortable" />);
-    expect(screen.getAllByText('sub-line')).toHaveLength(2);
-    rerender(<TableHarness density="compact" />);
-    expect(screen.queryByText('sub-line')).toBeNull();
+    for (const density of ['comfortable', 'compact'] as const) {
+      rerender(<TableHarness density={density} />);
+      const subs = screen.getAllByText('sub-line');
+      expect(subs).toHaveLength(2);
+      // D-154 U-1: same line as the value on desktop, stacked in the phone card reflow
+      for (const s of subs) expect(s.parentElement).toHaveClass('flex', 'max-md:block');
+    }
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toBeInTheDocument();
   });
 

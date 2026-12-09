@@ -212,7 +212,6 @@ function ShipPage() {
   return (
     <EnterprisePage
       title="Ship"
-      description="Ship staged goods to one customer."
       actions={
         <Button onClick={() => router.push('/delivery/shipments')}>
           <ArrowLeft aria-hidden="true" className="size-4" />

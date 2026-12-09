@@ -31,8 +31,8 @@ function StateFrame({
   );
 }
 
-/** EoraEmptyState — says why it is empty and what fills it. */
-export function EmptyState(props: StateProps) {
+/** EoraEmptyState — one line naming the state plus the action that fills it (D-154 U-5); a description is not shown. */
+export function EmptyState({ description: _description, ...props }: StateProps) {
   return <StateFrame icon={props.icon ?? <Inbox />} {...props} />;
 }
 /** EoraErrorState — what failed and the next action; announced to assistive tech. */

@@ -153,7 +153,6 @@ export function CalendarsScreen() {
   return (
     <EnterprisePage
       title="Calendars"
-      description="Working days, production day start and shift times of a plant. Versions in force never change; a change starts from a later day."
       actions={primary}
       meta={
         plants.data && plants.data.length > 1 ? (
