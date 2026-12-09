@@ -289,7 +289,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     hideCoveredEdges(el);
   }, []);
   React.useLayoutEffect(() => {
-    if (wrapRef.current) hideCoveredEdges(wrapRef.current);
+    // not on every pointer move of a drag: the edges are checked again when it ends
+    if (wrapRef.current && !drag) hideCoveredEdges(wrapRef.current);
   });
   React.useEffect(() => {
     const el = wrapRef.current;
@@ -387,7 +388,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                 })}
               </tr>
             ) : null}
-            <tr>
+            <tr className="group/hdr">
               {selectable ? (
                 <th scope="col" className={cn('sticky left-0 z-3 w-11 min-w-11 border-b border-line bg-subtle pl-3', hdrH)}>
                   <Checkbox
