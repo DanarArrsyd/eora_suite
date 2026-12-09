@@ -43,7 +43,7 @@ Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger ja
 - Qty tidak boleh melebihi sisa kewajiban.
 
 ### 3.4 Nasib barang retur
-- QC memutus dengan `QC_DISPOSITION` yang sudah ada: **lolos** → FG Receipt kembali ke gudang FG; **rework** → NG_AREA / REWORK (eksekusi rework tetap M8); **reject** → NG_AREA / REJECTED.
+- QC memutus dengan alur HOLD yang sudah ada (D-113): **reject** → NG_AREA / REJECTED diposting langsung oleh inspector (`QC_DISPOSITION`, dalam policy). **Lolos** (→ `QC_RELEASED`, lalu FG Receipt) dan **rework** (→ NG_AREA / REWORK; eksekusi rework tetap M8) dari HOLD berada di luar policy: inspector mengajukan (`quality.inspection.submit`, alasan wajib), **QCS menyetujui** (`quality.disposition_release.approve`, bukan yang mengajukan, D-060). Tidak ada transisi baru. SoD-01 berlaku: yang melaporkan output lot itu tidak memutus QC-nya.
 - Setiap retur tercatat di laporan **Temuan customer per part / customer / bulan** (qty retur, alasan, status ganti).
 
 ### 3.5 Retur material ke pengirim (`RETURN_TO_SENDER`, nomor `RTS-<plant>-<tahun>-NNNN`)
@@ -78,7 +78,7 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 2. Retur lebih dari yang dikirim di shipment/lot itu ditolak.
 3. Kewajiban ganti muncul sebagai demand di MPS dan Daily Recovery; tidak dobel dengan schedule line.
 4. Kirim pengganti 3 lalu 2: kewajiban Partially replaced → Replaced; lebih dari sisa ditolak; shipment pengganti tidak mengubah schedule line mana pun.
-5. QC meloloskan 2 dari 5 retur → bisa FG Receipt lagi; 3 reject → NG_AREA / REJECTED.
+5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED.
 6. Material customer 10 sheet, 4 cacat diretur: stok turun 4, lot dan owner tetap tercatat, receipt pengganti membuat lot baru.
 7. Material milik DPM tidak bisa diretur ke pengirim lain; MAT tidak bisa menyetujui permintaannya sendiri.
 8. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.

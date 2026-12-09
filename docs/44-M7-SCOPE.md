@@ -47,7 +47,7 @@ Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per c
 | M7-D4 | Target uji beban | (a) 15 user aktif bersamaan, respons layar daftar < 2 dtk p95, posting < 3 dtk p95 di profil 4 GB; (b) angka lain dari owner | **(a)** — perkiraan pemakaian pilot Kenco |
 | M7-D5 | O-009 untuk pilot | data awal = import master + opening balance (sudah ada); label barcode/QR → M8; perangkat = Chrome di PC Windows + Chrome Android; offline = tidak ada (online saja) | **seperti di kolom opsi** |
 | M7-D6 | D-B1-12 retensi audit | (a) simpan semua audit selama pilot, tanpa hapus otomatis; aturan retensi ditetapkan sebelum EORA dipakai tenant lain; (b) tetapkan masa simpan sekarang | **(a)** — pilot internal Kenco |
-| M7-D7 | Tenggat O-002 (salvage/toleransi per proses), O-005 (multi-plant, subcontract, consignment, retur), O-006 (stock count), O-014 sisa (Data Correction Center, handling unit) | (a) diputuskan di M8; (b) diputuskan sekarang | **(a)** — tidak dibutuhkan untuk mulai pilot; step-up MFA (bagian O-014) tertutup oleh A4 |
+| M7-D7 | Tenggat O-002 (salvage/toleransi per proses), O-005 sisa (multi-plant, subcontract, consignment; retur masuk M7 lewat A10, D-152), O-006 (stock count), O-014 sisa (Data Correction Center, handling unit) | (a) diputuskan di M8; (b) diputuskan sekarang | **(a)** — tidak dibutuhkan untuk mulai pilot; step-up MFA (bagian O-014) tertutup oleh A4 |
 | M7-D8 | Tempat UAT A8 | (a) tenant demo terpisah di server (data fiktif, tidak masuk ledger `kenco`), dinonaktifkan setelah UAT; (b) di Mac | **(a)** — sekaligus menguji server sungguhan |
 | M7-D9 | Fase B | (a) masuk M7 setelah Fase A, dengan lembar keputusan sendiri; (b) pindah ke M8 | **(a)** |
 
