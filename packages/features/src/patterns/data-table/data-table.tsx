@@ -63,9 +63,26 @@ export type DataTableProps<T extends RowData> = {
   widthKey?: string;
 };
 
-/** Content width (px) of the header cell that holds a resize handle (or of the cell itself). */
-function contentWidth(handle: HTMLElement) {
-  const th = handle.closest('th') ?? handle;
+/** Hides resize edges that a pinned column covers (scrolled sideways); they show again when they scroll into view. */
+function hideCoveredEdges(el: HTMLElement) {
+  // a resize edge under a pinned column (scrolled sideways) cannot be reached there: hide it until it scrolls into view
+  const start = el.querySelector<HTMLElement>('thead [data-pinned="start"]')?.getBoundingClientRect().right ?? -Infinity;
+  const end = el.querySelector<HTMLElement>('thead [data-pinned="end"]')?.getBoundingClientRect().left ?? Infinity;
+  const scrolledBeforeEnd = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  el.querySelectorAll<HTMLElement>('[data-col-resize]').forEach((h) => {
+    // never hide the edge being used from the keyboard
+    if (h === document.activeElement) return;
+    const pinned = h.closest<HTMLElement>('[data-pinned]')?.dataset.pinned;
+    // the last column's edge lives in the pinned actions header: it only borders that column at the scroll end
+    if (pinned === 'end') h.style.visibility = scrolledBeforeEnd ? 'hidden' : '';
+    if (pinned) return;
+    const r = h.getBoundingClientRect();
+    h.style.visibility = r.left < start || r.right > end ? 'hidden' : '';
+  });
+}
+
+/** Content width (px) of a header cell. */
+function contentWidth(th: HTMLElement) {
   const cs = window.getComputedStyle(th);
   return th.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
 }
@@ -159,6 +176,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     menuTimer.current = window.setTimeout(() => setWidthMenu(id), 250);
   };
   const [drag, setDrag] = React.useState<{ id: string; width: number }>();
+  // the column's own header cell (its edge may live in the next cell)
+  const colHead = (id: string) => wrapRef.current!.querySelector<HTMLElement>(`thead th[data-col-id="${id}"]`)!;
   const widthOf = (id: string) => (drag?.id === id ? drag.width : widths[id]);
   const clampWidth = (w: number) => Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, Math.round(w)));
   const startResize = (id: string) => (e: React.PointerEvent<HTMLElement>) => {
@@ -166,7 +185,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     e.preventDefault();
     const handle = e.currentTarget;
     const startX = e.clientX;
-    const startWidth = widthOf(id) ?? contentWidth(handle);
+    const startWidth = widthOf(id) ?? contentWidth(colHead(id));
     let last = startWidth;
     handle.setPointerCapture?.(e.pointerId);
     const move = (ev: PointerEvent) => {
@@ -180,8 +199,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       handle.removeEventListener('pointerup', up);
       handle.removeEventListener('pointercancel', up);
       setDrag(undefined);
-      if (last !== startWidth) setWidth(id, last);
-      // a click without a drag opens the width menu
+      if (dragged.current && last !== startWidth) setWidth(id, last);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
@@ -191,7 +209,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       const step = (e.shiftKey ? 64 : 16) * (e.key === 'ArrowLeft' ? -1 : 1);
-      setWidth(id, clampWidth((widthOf(id) ?? contentWidth(e.currentTarget)) + step));
+      setWidth(id, clampWidth((widthOf(id) ?? contentWidth(colHead(id))) + step));
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       setWidth(id, null);
@@ -211,11 +229,12 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
           onClick={clickEdge(col.id)}
           onDoubleClick={() => {
             window.clearTimeout(menuTimer.current);
+            setWidthMenu(undefined);
             setWidth(col.id, null);
           }}
           onKeyDown={keyResize(col.id)}
           className={cn(
-            'absolute top-0 z-1 h-full w-6 cursor-col-resize touch-none select-none after:absolute after:top-1.5 after:bottom-1.5 after:w-px after:bg-line-strong after:opacity-0 group-hover/th:after:opacity-100 hover:after:w-0.5 hover:after:bg-accent focus-visible:outline-none focus-visible:after:w-0.5 focus-visible:after:bg-accent focus-visible:after:opacity-100',
+            'absolute top-0 z-1 h-full w-6 cursor-col-resize touch-none select-none after:absolute after:top-1.5 after:bottom-1.5 after:w-px after:bg-line-strong after:opacity-0 group-hover/hdr:after:opacity-100 hover:after:w-0.5 hover:after:bg-accent focus-visible:outline-none focus-visible:after:w-0.5 focus-visible:after:bg-accent focus-visible:after:opacity-100',
             placement === 'inside' ? 'right-0 after:right-0' : '-left-3 after:left-1/2',
           )}
         />
@@ -225,7 +244,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(headCell(col.id))) + 64));
+            setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(colHead(col.id))) + 64));
           }}
         >
           Wider
@@ -233,7 +252,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(headCell(col.id))) - 64));
+            setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(colHead(col.id))) - 64));
           }}
         >
           Narrower
@@ -262,25 +281,16 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     }
     return cells;
   })();
-  const headCell = (id: string) => wrapRef.current!.querySelector<HTMLElement>(`[data-col-resize="${id}"]`)!;
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const measure = React.useCallback(() => {
     const el = wrapRef.current;
     if (!el) return;
     setScroll({ start: el.scrollLeft > 0, end: el.scrollLeft + el.clientWidth < el.scrollWidth - 1, overflow: el.scrollWidth > el.clientWidth + 1 });
-    // a resize edge under a pinned column (scrolled sideways) cannot be reached there: hide it until it scrolls into view
-    const start = el.querySelector<HTMLElement>('thead [data-pinned="start"]')?.getBoundingClientRect().right ?? -Infinity;
-    const end = el.querySelector<HTMLElement>('thead [data-pinned="end"]')?.getBoundingClientRect().left ?? Infinity;
-    const scrolledBeforeEnd = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    el.querySelectorAll<HTMLElement>('[data-col-resize]').forEach((h) => {
-      const pinned = h.closest<HTMLElement>('[data-pinned]')?.dataset.pinned;
-      // the last column's edge lives in the pinned actions header: it only borders that column at the scroll end
-      if (pinned === 'end') h.style.visibility = scrolledBeforeEnd ? 'hidden' : '';
-      if (pinned) return;
-      const r = h.getBoundingClientRect();
-      h.style.visibility = r.left < start || r.right > end ? 'hidden' : '';
-    });
+    hideCoveredEdges(el);
   }, []);
+  React.useLayoutEffect(() => {
+    if (wrapRef.current) hideCoveredEdges(wrapRef.current);
+  });
   React.useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -404,10 +414,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                     // the header's name is its text only, not the resize handle inside it
                     aria-label={col.header}
                     data-pinned={col.lead ? 'start' : undefined}
+                    data-col-id={col.id}
                     aria-sort={col.sortable ? (sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none') : undefined}
                     style={col.minWidth ? { minWidth: col.minWidth } : undefined}
                     className={cn(
-                      'group/th sticky top-0 z-2 border-b border-line bg-subtle text-left text-xs font-semibold whitespace-nowrap text-ink-2',
+                      'sticky top-0 z-2 border-b border-line bg-subtle text-left text-xs font-semibold whitespace-nowrap text-ink-2',
                       hdrH,
                       cellPad,
                       groupRow && 'top-[var(--hdr-h)]',
@@ -453,12 +464,17 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                 );
               })}
               {anyWidth ? (
-                <th aria-hidden="true" className={cn('sticky top-0 z-2 w-full border-b border-line bg-subtle p-0', hdrH, groupRow && 'top-[var(--hdr-h)]')} />
+                // takes the leftover width; holds the last column's edge so it stays on that column's border
+                <td className={cn('sticky top-0 z-2 w-full border-b border-line bg-subtle p-0', hdrH, groupRow && 'top-[var(--hdr-h)]')}>
+                  {hasActions && visible.length > 0 && !visible[visible.length - 1]!.col.hideHeader && !visible[visible.length - 1]!.col.lead
+                    ? edge(visible[visible.length - 1]!.col, 'before')
+                    : null}
+                </td>
               ) : null}
               {hasActions ? (
                 <th scope="col" data-pinned="end" className={cn('sticky top-0 right-0 z-3 border-b border-line bg-subtle', hdrH, cellPad, stickyShadowEnd)}>
                   <span className="sr-only">Actions</span>
-                  {visible.length > 0 && !visible[visible.length - 1]!.col.hideHeader && !visible[visible.length - 1]!.col.lead
+                  {!anyWidth && visible.length > 0 && !visible[visible.length - 1]!.col.hideHeader && !visible[visible.length - 1]!.col.lead
                     ? edge(visible[visible.length - 1]!.col, 'before')
                     : null}
                 </th>
