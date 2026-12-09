@@ -49,4 +49,4 @@ Prototype QA at 1920/1440/1024/768/390/375 px (overflow, keyboard, states) recor
   | 1200–1439 px | Compact input when the page declares no topbar context; icon when it does (layout density wins) |
   | < 1200 px | Icon → search dialog |
   `Ctrl+K` / `Cmd+K` everywhere. Permission-aware, tenant-scoped, keyboard accessible, debounced, loading/empty/error states.
-- **Density (D-029):** default Comfortable for new users; Compact may hide secondary descriptions only — never critical information, quantity/UOM or critical status. Secondary info stays reachable through the detail drawer or row expansion; tooltips are supplementary, never the only path. Supersedes the Amendment 1 note "secondary sub-lines move to tooltip".
+- **Density (D-029; default superseded by D-154: Compact, no secondary sub-lines):** default Comfortable for new users; Compact may hide secondary descriptions only — never critical information, quantity/UOM or critical status. Secondary info stays reachable through the detail drawer or row expansion; tooltips are supplementary, never the only path. Supersedes the Amendment 1 note "secondary sub-lines move to tooltip".

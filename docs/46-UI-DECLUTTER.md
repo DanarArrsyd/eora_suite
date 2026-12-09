@@ -25,7 +25,7 @@
 
 | ID | Pertanyaan | Opsi | Usulan |
 |---|---|---|---|
-| U-1 | Baris kedua di sel tabel | (a) dihapus di semua tabel; info penting jadi kolom sendiri, sisanya ke detail/tooltip; kode (nomor dokumen, lot, item) **tidak pernah dipotong** — kolomnya selebar kode terpanjang, teks bebas (nama, catatan) yang dipotong "…" + tooltip; (b) dibiarkan | **(a)** |
+| U-1 | Baris kedua di sel tabel | (a) dihapus di semua tabel; info penting jadi kolom sendiri, sisanya ke detail drawer / row expansion — tooltip pada teks bebas yang terpotong hanya pelengkap (muncul saat hover dan focus), tidak pernah satu-satunya jalan; kode (nomor dokumen, lot, item) **tidak pernah dipotong** — kolomnya selebar kode terpanjang, teks bebas (nama, catatan) yang dipotong "…" + tooltip; (b) dibiarkan | **(a)** |
 | U-2 | Density default | (a) **Compact 34 px** untuk semua user baru; toggle tetap ada; (b) tetap Comfortable | **(a)** — mengganti D-029 |
 | U-3 | Kalimat di bawah judul halaman | (a) dihapus; (b) maks 1 kalimat | **(a)** |
 | U-4 | Dialog konfirmasi | (a) judul = pertanyaan dengan objeknya ("Cancel SPK-P1-2026-0012?"), isi **maks 1 kalimat** tentang akibat, tombol = nama aksinya; (b) tetap | **(a)** |
@@ -41,8 +41,8 @@
 
 1. **Komponen bersama dulu** (`packages/ui`, `packages/features`): `Button` varian `danger-outline`; `DataTable` tanpa baris kedua + default Compact; `EnterprisePage` tanpa deskripsi; `ConfirmDialog` judul-pertanyaan + 1 kalimat; `EmptyState` 1 baris + aksi; `Card` grid/padding/aksi tetap; aturan lint/test yang menolak kembalinya baris kedua dan deskripsi halaman.
 2. **Per modul** (satu PR per kelompok): Admin + Master Data → Inventory + Materials → Production + Quality → PPIC (MPS, MRP, Daily Recovery, SPK) → Delivery.
-3. Docs: `docs/uiux` (Component Standards §5 density, tombol, card), panduan role ikut menerima penjelasan yang dihapus dari layar.
-4. Cek: e2e + axe di 1440 / 1024 / 390 px, tinggi baris 34/44 px terukur, kontras ≥ 4.5:1 untuk teks tombol danger outline (`#DC2626` di putih = 4.83:1).
+3. Docs: `docs/uiux` (density, tombol, page header dan sub-line sudah diperbarui bersama D-154; card menyusul), panduan role ikut menerima penjelasan yang dihapus dari layar.
+4. Cek: e2e + axe di 1440 / 1024 / 390 px, tinggi baris 34/44 px terukur, kontras ≥ 4.5:1 untuk teks tombol danger outline (`#DC2626` di putih = 4.83:1; hover `#B91C1C` di `#FEF2F2` = 5.91:1 — `#DC2626` di `#FEF2F2` 4.41:1 dilarang).
 
 ## 5. Kriteria terima
 

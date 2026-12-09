@@ -28,7 +28,7 @@ Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai p
 | A8 | **UAT alur utama** | owner menjalankan SO → WO → SPK → run → posting → QC → FG → delivery sekali di tenant demo server | D-148 |
 | A9 | **Uji aksesibilitas (O-021)** | satu pass terdokumentasi sebelum pilot: NVDA dan VoiceOver, HP/tablet sentuh sungguhan, Windows High Contrast, zoom 200 % dan 400 %; perbaikan masuk ke komponen bersama | O-021, doc 30 §6 |
 | A10 | **Retur & tukar guling** | retur dari customer ke QC HOLD + kewajiban ganti sebagai demand + shipment Replacement; retur material cacat ke pengirim (MAT minta, INV setuju) — doc 45 | D-152 |
-| A11 | **PWA minimal (bisa diinstal)** | manifest (nama, ikon EORA — bukan logo tenant, warna Corporate Blue, tampil tanpa address bar) + service worker sederhana: bisa "Add to Home Screen" / "Install app", halaman "Tidak ada koneksi" saat offline; **tanpa** data offline, posting offline, push atau scan | D-153 |
+| A11 | **PWA minimal (bisa diinstal)** | manifest (nama, ikon EORA — bukan logo tenant, warna Corporate Blue, tampil tanpa address bar) + service worker sederhana: bisa "Add to Home Screen" / "Install app", halaman "Tidak ada koneksi" saat offline; service worker network-only untuk `/api/*` dan navigasi, cache hanya aset statis berversi + halaman offline, dibersihkan saat activate dan logout; **tanpa** data offline, posting offline, push atau scan | D-153 |
 | A12 | **UI ringkas** | tabel satu baris, default Compact, teks minimal, palet tombol menurut akibat, layout card tetap — doc 46 U-1..U-11, frontend saja, sebelum UAT A8 | D-154 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
