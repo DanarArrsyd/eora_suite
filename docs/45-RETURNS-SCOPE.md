@@ -1,6 +1,6 @@
 # 45 — Retur & Tukar Guling — scope untuk persetujuan owner
 
-**Status:** **APPROVED (D-152, 2026-12-09)** — owner: "Approve, pakai usulan"; R-1..R-8 sesuai usulan. Masuk M7 Fase A sebagai **A10**, dikerjakan setelah A1–A2 (mengubah D-151 untuk bagian retur dari O-005).
+**Status:** **APPROVED (D-152, 2026-12-09)** — owner: "Approve, pakai usulan"; R-1..R-10 sesuai usulan (R-9, R-10 setelah review). Masuk M7 Fase A sebagai **A10**, dikerjakan setelah A1–A2 (mengubah D-151 untuk bagian retur dari O-005).
 
 **Dasar:** owner 2026-12-09 (dua kejadian lapangan di §1), O-005 (retur), D-135 (owner lot tidak berubah), D-062 (material masuk BLOCKED + release manual), D-116 (shipment), BR-DEM-09 (shipment dialokasikan ke schedule line), D-034 (satu identitas demand, tidak dobel hitung), D-024 (selisih bukan otomatis hilang), doc 04 posting matrix.
 
@@ -18,7 +18,7 @@
 | Material keluar kembali ke pengirim | **Tidak** | `RM_RECEIPT` hanya masuk; reversal untuk salah input, bukan retur fisik |
 | Material dari produksi kembali ke gudang | Ada | `MAT_RETURN` (doc 04 #6) |
 | Material ditahan sebelum dipakai | Ada | masuk `BLOCKED` + release manual (D-062) |
-| QC memutus HOLD → lolos / rework / reject | Ada | `QC_DISPOSITION` (doc 04 #9) |
+| QC memutus barang Pending QC → lolos / hold / rework / reject; dari HOLD hanya reject, atau release lewat persetujuan QCS | Ada | `QC_DISPOSITION` (doc 04 #9, D-113) |
 | WO pengganti NG | Ada | alasan WO `NG_REPLACEMENT` |
 
 Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger jadi tidak bisa ditelusuri (lot asal, customer, alasan hilang), jadi fitur ini perlu ada sebelum pilot.
@@ -49,9 +49,10 @@ Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger ja
 - Kode alasan retur (R-7) **terpisah** dari kode alasan QC (D-113: DIMENSION / VISUAL / BURR / CRACK / MATERIAL / OTHER); keduanya tidak saling menggantikan.
 
 ### 3.4a Reversal (tidak boleh dobel hitung)
-- Shipment yang sudah punya retur hanya bisa di-reversal sebesar qty terkirim dikurangi qty retur per lot (`REVERSAL_BLOCKED_BY_DOWNSTREAM`).
+- Reversal selalu satu dokumen utuh (D-101). Shipment yang punya CRT terposting (belum di-reversal) **tidak bisa** di-reversal (`409 REVERSAL_BLOCKED_BY_DOWNSTREAM`): reversal CRT dulu, lalu shipment.
 - CRT tidak bisa di-reversal selama kewajibannya sudah terganti sebagian/penuh; reversal hanya untuk kewajiban yang masih Open penuh.
 - Reversal shipment Replacement membuka kembali sisa kewajibannya.
+- Reversal keputusan QC atas stok retur juga tidak membuka hasil WO asal (R-10).
 
 ### 3.5 Retur material ke pengirim (`RETURN_TO_SENDER`, nomor `RTS-<plant>-<tahun>-NNNN`)
 - Diminta **MAT**: item, **lot**, qty terukur, alasan (kode + catatan), referensi receipt asal (otomatis dari lot). **Tujuan menurut owner lot:** lot milik company → supplier di receipt asal; lot milik customer → **customer pemiliknya** (dicatat sebagai referensi customer di RTS), walaupun yang mengantar dulu supplier/mill lain.
@@ -80,16 +81,16 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 
 ## 5. Pekerjaan dan kriteria terima
 
-**PR (setelah A1–A2):** (0) docs: BR baru/ubah di doc 15 (BR-DEM-07, -09, -12, BR-FG-03, BR-QC-02 bila R-9 berubah), baris posting matrix + movement code `RETURN_FROM_CUSTOMER`, `SHIP_REPLACEMENT`, `RETURN_TO_SENDER` di doc 04, izin di doc 18; (1) migration: doc type `CUSTOMER_RETURN`, `RETURN_TO_SENDER`, tabel kewajiban ganti, allocation demand type `REPLACEMENT`, movement code baru, izin `delivery.customer_return.*`, `materials.return_to_sender.*`, RLS + guard trigger; (2) API + layar Customer Returns, Replacement shipment, Return to Sender (form halaman `EoraFormPage`, D-140); (3) MPS / Daily Recovery / Generate SPK membaca kewajiban ganti sebagai demand; (4) laporan temuan customer + export; (5) panduan role (Indonesia) + skrip UAT.
+**PR (setelah A1–A2):** (0) docs: BR baru/ubah di doc 15 (BR-DEM-07, -09, -12, BR-FG-03, BR-QC-02 bila R-9 berubah), baris posting matrix + movement code `RETURN_FROM_CUSTOMER`, `SHIP_REPLACEMENT`, `RETURN_TO_SENDER` di doc 04, izin di doc 18; (1) migration: doc type `CUSTOMER_RETURN`, `RETURN_TO_SENDER`, tabel kewajiban ganti, allocation demand type `REPLACEMENT`, movement code baru, izin `delivery.customer_return.*`, `materials.return_to_sender.*`, RLS + guard trigger; (2) rekonsiliasi WO dan pencarian pending reversal melewati keputusan QC atas stok yang masuk lewat `RETURN_FROM_CUSTOMER` (R-10); API + layar Customer Returns, Replacement shipment, Return to Sender (form halaman `EoraFormPage`, D-140); (3) MPS / Daily Recovery / Generate SPK membaca kewajiban ganti sebagai demand; (4) laporan temuan customer + export; (5) panduan role (Indonesia) + skrip UAT.
 
 **Kriteria terima:**
 1. Kanban 10 dikirim, retur 5 karat: kanban tetap Fulfilled 10; 5 pcs ada di QC_AREA / HOLD dengan lot asal; kewajiban ganti 5 Open.
 2. Retur lebih dari yang dikirim di shipment/lot itu ditolak.
 3. Kewajiban ganti muncul sebagai demand di MPS dan Daily Recovery; tidak dobel dengan schedule line.
 4. Kirim pengganti 3 lalu 2: kewajiban Partially replaced → Replaced; lebih dari sisa ditolak; shipment pengganti tidak mengubah schedule line mana pun.
-5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED; rework dari HOLD ditolak; hasil rekonsiliasi WO asal dan angka NG produksinya tidak berubah.
+5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED; rework dari HOLD ditolak; hasil rekonsiliasi WO asal dan angka NG produksinya tidak berubah, juga setelah keputusan QC itu di-reversal.
 6. Material customer 10 sheet, 4 cacat diretur: stok turun 4, lot dan owner tetap tercatat, receipt pengganti membuat lot baru.
 7. Material milik DPM tidak bisa diretur ke pengirim lain; MAT tidak bisa menyetujui permintaannya sendiri.
-8. Reversal mengikuti §3.4a (shipment dengan retur, CRT yang sudah terganti, shipment Replacement); pembatalan kewajiban oleh yang meminta ditolak. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.
+8. Reversal mengikuti §3.4a (shipment dengan CRT ditolak sampai CRT di-reversal, CRT yang sudah terganti ditolak, shipment Replacement membuka kewajiban); pembatalan kewajiban oleh yang meminta ditolak. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.
 
 **Pilihan owner:** ☑ Setuju scope · ☑ R-1..R-8 sesuai usulan (2026-12-09) · ☑ R-9, R-10 sesuai usulan setelah review (2026-12-09)
