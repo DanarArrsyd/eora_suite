@@ -43,7 +43,8 @@ Tanpa fitur ini user akan memakai stock adjustment untuk barang retur. Ledger ja
 - Qty tidak boleh melebihi sisa kewajiban.
 
 ### 3.4 Nasib barang retur
-- QC memutus dengan alur HOLD yang sudah ada (D-113): **reject** → NG_AREA / REJECTED diposting langsung oleh inspector (`QC_DISPOSITION`, dalam policy). **Lolos** (→ `QC_RELEASED`, lalu FG Receipt) dan **rework** (→ NG_AREA / REWORK; eksekusi rework tetap M8) dari HOLD berada di luar policy: inspector mengajukan (`quality.inspection.submit`, alasan wajib), **QCS menyetujui** (`quality.disposition_release.approve`, bukan yang mengajukan, D-060). Tidak ada transisi baru. SoD-01 berlaku: yang melaporkan output lot itu tidak memutus QC-nya.
+- QC memutus dengan alur HOLD yang sudah ada (D-113, R-9): **reject** → NG_AREA / REJECTED diposting langsung oleh inspector (`QC_DISPOSITION`, dalam policy); **lolos** (→ `QC_RELEASED`, lalu FG Receipt) di luar policy: inspector mengajukan (`quality.inspection.submit`, alasan wajib), **QCS menyetujui** (`quality.disposition_release.approve`, bukan yang mengajukan, D-060). **Rework dari HOLD tidak ada** sampai eksekusi rework (M8). Tidak ada transisi baru. SoD-01 berlaku: yang melaporkan output lot itu tidak memutus QC-nya.
+- **Tidak mengubah hasil produksi lama (R-10):** keputusan QC atas stok `RETURN_FROM_CUSTOMER` tidak ikut rekonsiliasi WO asal (hasil FINAL tidak dibuka lagi) dan tidak masuk NG produksi / asal NG (Fase B2); hanya tercatat di laporan Temuan customer.
 - Setiap retur tercatat di laporan **Temuan customer per part / customer / bulan** (qty retur, alasan, status ganti).
 - Kode alasan retur (R-7) **terpisah** dari kode alasan QC (D-113: DIMENSION / VISUAL / BURR / CRACK / MATERIAL / OTHER); keduanya tidak saling menggantikan.
 
@@ -73,6 +74,8 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 | R-5 | Batalkan kewajiban ganti (customer tidak minta ganti) | (a) diminta DLV/PPC, disetujui CSA, **tidak pernah oleh yang meminta** (403 `SOD_VIOLATION`, juga ditolak database, D-060); (b) tanpa approval | **(a)** |
 | R-6 | Siapa meretur material ke pengirim | (a) MAT meminta, INV menyetujui (material keluar pabrik); (b) MAT langsung posting | **(a)** — barang keluar pabrik tanpa dijual perlu orang kedua |
 | R-7 | Kode alasan retur | (a) daftar tetap: `RUST` karat, `DENT` penyok/deformasi, `DIMENSION` dimensi/spec, `SURFACE` cacat permukaan, `WRONG_ITEM` salah barang, `QTY_DIFF` selisih jumlah, `OTHER` (catatan wajib); (b) diatur per tenant | **(a)** — reason code per tenant tetap M8 (doc 44 §5, D-151) |
+| R-9 | Barang retur di HOLD boleh di-rework? *(setelah review, owner 2026-12-09)* | (a) hanya release (QCI ajukan, QCS setuju) atau reject; rework bersama eksekusi rework M8; (b) transisi baru HOLD → REWORK | **(a)** — dipilih |
+| R-10 | Keputusan QC barang retur memengaruhi rekonsiliasi WO asal? *(setelah review, owner 2026-12-09)* | (a) tidak: dikecualikan dari rekonsiliasi WO dan NG produksi, hanya di laporan Temuan customer; (b) ya | **(a)** — dipilih |
 | R-8 | Dokumen cetak untuk sopir | (a) nomor dokumen + Excel dulu; PDF bukti retur bersama PDF surat jalan (M8); (b) PDF sekarang | **(a)** |
 
 ## 5. Pekerjaan dan kriteria terima
@@ -84,9 +87,9 @@ Untuk material yang sering bermasalah, tandai item *wajib release* agar masuk **
 2. Retur lebih dari yang dikirim di shipment/lot itu ditolak.
 3. Kewajiban ganti muncul sebagai demand di MPS dan Daily Recovery; tidak dobel dengan schedule line.
 4. Kirim pengganti 3 lalu 2: kewajiban Partially replaced → Replaced; lebih dari sisa ditolak; shipment pengganti tidak mengubah schedule line mana pun.
-5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED.
+5. Inspector mengajukan release 2 dari 5 retur, QCS menyetujui → `QC_RELEASED` → bisa FG Receipt lagi; inspector mengajukan release sendiri ditolak untuk disetujui sendiri; 3 reject diposting inspector → NG_AREA / REJECTED; rework dari HOLD ditolak; hasil rekonsiliasi WO asal dan angka NG produksinya tidak berubah.
 6. Material customer 10 sheet, 4 cacat diretur: stok turun 4, lot dan owner tetap tercatat, receipt pengganti membuat lot baru.
 7. Material milik DPM tidak bisa diretur ke pengirim lain; MAT tidak bisa menyetujui permintaannya sendiri.
 8. Reversal mengikuti §3.4a (shipment dengan retur, CRT yang sudah terganti, shipment Replacement); pembatalan kewajiban oleh yang meminta ditolak. Semua dokumen bisa di-reversal sesuai aturan periode; RLS, audit dan idempotency teruji seperti dokumen inventory lain.
 
-**Pilihan owner:** ☑ Setuju scope · ☑ R-1..R-8 sesuai usulan (2026-12-09)
+**Pilihan owner:** ☑ Setuju scope · ☑ R-1..R-8 sesuai usulan (2026-12-09) · ☑ R-9, R-10 sesuai usulan setelah review (2026-12-09)
