@@ -28,6 +28,8 @@ Fitur R1 lain (stock count, retur, blanket, dll.) tidak dibutuhkan untuk mulai p
 | A8 | **UAT alur utama** | owner menjalankan SO → WO → SPK → run → posting → QC → FG → delivery sekali di tenant demo server | D-148 |
 | A9 | **Uji aksesibilitas (O-021)** | satu pass terdokumentasi sebelum pilot: NVDA dan VoiceOver, HP/tablet sentuh sungguhan, Windows High Contrast, zoom 200 % dan 400 %; perbaikan masuk ke komponen bersama | O-021, doc 30 §6 |
 | A10 | **Retur & tukar guling** | retur dari customer ke QC HOLD + kewajiban ganti sebagai demand + shipment Replacement; retur material cacat ke pengirim (MAT minta, INV setuju) — doc 45 | D-152 |
+| A11 | **PWA minimal (bisa diinstal)** | manifest (nama, ikon EORA — bukan logo tenant, warna Corporate Blue, tampil tanpa address bar) + service worker sederhana: bisa "Add to Home Screen" / "Install app", halaman "Tidak ada koneksi" saat offline; **tanpa** data offline, posting offline, push atau scan | D-153 |
+| A12 | **UI ringkas** | tabel satu baris, default Compact, teks minimal, palet tombol menurut akibat, layout card tetap — doc 46 U-1..U-11, frontend saja, sebelum UAT A8 | D-154 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
@@ -53,7 +55,7 @@ Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per c
 
 ## 4. Urutan PR dan kriteria exit
 
-Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
@@ -65,10 +67,12 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 7. Owner menjalankan UAT alur utama dan UAT owner-aware planning di tenant demo server.
 8. Uji aksesibilitas O-021 terdokumentasi (A9), tanpa temuan yang memblokir pemakaian.
 9. Retur & tukar guling memenuhi doc 45 §5 kriteria 1–8 (A10, D-152).
-10. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+10. EORA bisa diinstal dari Chrome desktop dan Chrome Android, terbuka tanpa address bar, menampilkan halaman "Tidak ada koneksi" saat offline, dan tidak menyimpan data bisnis di perangkat (A11, D-153).
+11. UI memenuhi doc 46 §5 kriteria 1–6 (A12, D-154).
+12. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 
-Stock count / blind count (O-006), transfer antar plant (retur customer dan retur ke pengirim masuk M7 lewat A10, D-152), subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline.
+Stock count / blind count (O-006), transfer antar plant (retur customer dan retur ke pengirim masuk M7 lewat A10, D-152), subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline dan scan (PWA yang bisa diinstal masuk M7 lewat A11, D-153).
 
 **Pilihan owner:** ☑ Setuju scope M7 · ☑ M7-D1..D9 sesuai usulan (2026-12-09)

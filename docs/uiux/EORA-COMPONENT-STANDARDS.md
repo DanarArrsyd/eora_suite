@@ -46,7 +46,7 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 ## 5. EoraDataTable (TanStack Table) — one table for every module
 - `manualPagination`, `manualSorting`, `manualFiltering`; server returns rows + `meta {total|has_more, as_of, timezone}`. Never load all rows for client pagination.
 - Columns from QueryDefinition schema + page column defs (format only). Column visibility, order and width saved per user. Resizing on wide data tables only.
-- **Density presets** (Amendment 1, D-026; default **Comfortable** for new users, D-029) — a per-user preference applied to every table. Compact never hides critical information, quantity/UOM or critical operational status; columns marked `critical` in the column definition are exempt from any compact-mode hiding. Usable with mouse, keyboard and touch, switched from the table toolbar (`Comfortable | Compact`, `aria-pressed`):
+- **Density presets** (Amendment 1, D-026; default **Compact** for new users from D-154 (doc 46 U-2, implemented in M7 A12; was Comfortable, D-029) — a per-user preference applied to every table. Compact never hides critical information, quantity/UOM or critical operational status; columns marked `critical` in the column definition are exempt from any compact-mode hiding. Usable with mouse, keyboard and touch, switched from the table toolbar (`Comfortable | Compact`, `aria-pressed`):
   | Token | Comfortable (default) | Compact |
   |---|---|---|
   | Row height | 44 px | 34 px |

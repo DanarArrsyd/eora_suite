@@ -1,6 +1,6 @@
 # 46 — UI ringkas: tabel satu baris, teks minimal, tombol dan card — lembar keputusan
 
-**Status:** **PROPOSED** (draft 2026-12-09). Belum ada kode sebelum owner menyetujui §3. Contoh sebelum/sesudah: [`design/mockups/06-ui-declutter.html`](../design/mockups/06-ui-declutter.html).
+**Status:** **APPROVED (D-154, 2026-12-09)** — owner: "Approve, pakai usulan"; U-1..U-11 sesuai usulan. M7 **A12**, dikerjakan sebelum UAT A8. Contoh sebelum/sesudah: [`design/mockups/06-ui-declutter.html`](../design/mockups/06-ui-declutter.html).
 
 **Dasar:** permintaan owner 2026-12-09 ("minimal word", tabel tanpa wrap, palet tombol, card lebih rapi dan presisi). Mengubah sebagian ADR-0010 / D-029 (default density Comfortable). Token warna, Inter, dual sidebar dan tema tunggal Modern Corporate Blue **tidak berubah** (D-021).
 
@@ -53,4 +53,4 @@
 5. Card mengikuti U-9 di 1440 / 1024 / 390 px tanpa teks terpotong per huruf.
 6. Semua e2e + axe hijau; tidak ada perubahan API atau data.
 
-**Pilihan owner:** ☐ Setuju · ☐ U-1..U-11 sesuai usulan · ☐ Ubah: …
+**Pilihan owner:** ☑ Setuju · ☑ U-1..U-11 sesuai usulan (2026-12-09)
