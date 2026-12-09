@@ -376,12 +376,13 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                             )}
                           >
                             {sub ? (
-                              // one line on desktop: value · secondary (D-154 U-1); stacked on phone cards
-                              <div className="flex min-w-0 items-baseline gap-1.5 max-md:block">
+                              // stage 1 of D-154 (doc 46 §4): one line on desktop, value · secondary; stacked on phone cards
+                              <div className={cn('flex min-w-0 items-baseline gap-1.5 max-md:block', (col.numeric || col.align === 'end') && 'justify-end')}>
                                 <span className={cn('min-w-0', col.textCol && 'truncate')}>{col.cell(r)}</span>
                                 <span aria-hidden="true" className="text-ink-2 max-md:hidden">
                                   ·
                                 </span>
+                                <span className="sr-only">, </span>
                                 <span
                                   data-sub
                                   className={cn('text-xs text-ink-2 max-md:mt-px max-md:block max-md:whitespace-normal', col.textCol && 'truncate')}

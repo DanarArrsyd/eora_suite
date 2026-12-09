@@ -53,7 +53,7 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
   | Header height | 38 px | 32 px |
   | Cell padding x | 12 px | 10 px |
   | Body text | 13 px | 12.5 px |
-  | Secondary sub-line | no second line in either preset (D-154 U-1): secondary text sits on the same line after `·` (stacked on phone cards); what users filter or compare becomes its own column; a tooltip on truncated free text is only a supplement | same |
+  | Secondary sub-line | none in either preset (D-154 U-1): extra information is its own column or in the detail drawer / row expansion; a tooltip on truncated free text is only a supplement. *Transitional (doc 46 §4 stage 1): until a module's PR moves it, a column's `sub` text renders on the same line after `·` (read as "value, secondary"), stacked on phone cards.* | same |
   | Status badge | 22 px | 20 px |
   | Row action buttons | 32 px | 28 px (spacing keeps ≥ 24 px target rule) |
   Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so preset heights are exact (verified 44/34 px).
@@ -70,7 +70,7 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 `Showing a–b of N` · Items per page (20/50/100, persisted) · Go to page · First / Prev / numbered pages / Next / Last (cursor mode: Prev/Next only). Phones: summary + current page + Prev/Next (44 px). Rendered by one shared component (`eora-table.js` in prototypes) — pages never build their own pager.
 
 ## 7. Other shared patterns
-- `EoraPageHeader`: title, meta line (as-of, scope), primary/secondary actions; no description sentence (D-154 U-3).
+- `EoraPageHeader`: title, meta line (as-of, scope), primary/secondary actions; no description sentence (D-154 U-3). Record context (which record, plant, date) may stay as one short line; explanation sentences are removed (static ones in stage 1, the rest per module, doc 46 §4).
 - `EoraNotificationCenter`: see navigation doc §5 and doc 07.
 - `EoraApprovalPanel`: maker → reviewer → approver cards, SoD note, step-up indicator; actions open review screens.
 - `EoraExportMenu`: Excel/PDF using the same query scope; async job + bell notification; Print uses print CSS.
