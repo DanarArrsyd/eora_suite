@@ -427,7 +427,8 @@ function VersionBody({ version, can, onChanged, onNotice }: { version: BomDetail
 
   const columns: EoraColumn<BomLine>[] = [
     { id: 'lineNo', header: 'Line', lead: true, numeric: true, cell: (l) => l.lineNo },
-    { id: 'component', header: 'Component', textCol: true, cell: (l) => l.componentCode, sub: (l) => l.componentName },
+    { id: 'componentName', header: 'Component name', textCol: true, cell: (l) => l.componentName, title: (l) => l.componentName },
+    { id: 'component', header: 'Component code', cell: (l) => l.componentCode },
     { id: 'qty', header: 'Quantity per piece', numeric: true, critical: true, cell: (l) => `${qty(l.grossQtyPer)} ${l.uomCode}` },
     { id: 'scrap', header: 'Scrap allowance', numeric: true, cell: (l) => (Number(l.scrapAllowance) > 0 ? percent(l.scrapAllowance) : '—') },
     { id: 'purpose', header: 'Purpose', textCol: true, cell: (l) => l.linePurpose ?? '—' },

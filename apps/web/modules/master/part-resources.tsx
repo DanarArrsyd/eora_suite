@@ -204,8 +204,8 @@ export const ITEMS: MasterResource<ItemRow> = {
     { key: 'inspectionRequired', type: 'select', source: 'static', label: 'Inspection', options: YES_NO },
   ],
   columns: [
-    { id: 'code', header: 'Code', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'name', header: 'Name', textCol: true, sortable: true, cell: (r) => r.name, title: (r) => r.name },
+    { id: 'name', header: 'Item name', lead: true, textCol: true, sortable: true, cell: (r) => r.name, title: (r) => r.name },
+    { id: 'code', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'itemType', header: 'Type', sortable: true, cell: (r) => label(ITEM_TYPES, r.itemType) },
     { id: 'baseUomCode', header: 'Base unit', sortable: true, cell: (r) => r.baseUomCode },
     { id: 'drawing', header: 'Drawing', cell: (r) => (r.drawingNo ? (r.drawingRev ? `${r.drawingNo} rev ${r.drawingRev}` : r.drawingNo) : '—') },

@@ -201,7 +201,7 @@ export function DailyRecoveryScreen() {
   const columns: EoraColumn<RecoveryRow>[] = [
     {
       id: 'part',
-      header: 'Part',
+      header: 'Part name',
       lead: true,
       textCol: true,
       critical: true,

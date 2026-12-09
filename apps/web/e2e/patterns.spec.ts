@@ -73,7 +73,7 @@ test.describe('enterprise list example (desktop)', () => {
   test('a column is resized by dragging its header edge, kept after reload, natural again on double-click (D-155)', async ({ page }) => {
     await page.goto(LIST);
     const header = table(page).getByRole('columnheader', { name: 'Material' });
-    const edge = table(page).getByRole('separator', { name: 'Resize Material column' });
+    const edge = table(page).getByRole('button', { name: 'Width of Material column' });
     const before = (await header.boundingBox())!.width;
     const box = (await edge.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -83,7 +83,7 @@ test.describe('enterprise list example (desktop)', () => {
     await expect.poll(async () => (await header.boundingBox())!.width).toBeGreaterThan(before + 100);
     await page.reload();
     await expect.poll(async () => (await table(page).getByRole('columnheader', { name: 'Material' }).boundingBox())!.width).toBeGreaterThan(before + 100);
-    await table(page).getByRole('separator', { name: 'Resize Material column' }).dblclick();
+    await table(page).getByRole('button', { name: 'Width of Material column' }).dblclick();
     await expect
       .poll(async () => Math.round((await table(page).getByRole('columnheader', { name: 'Material' }).boundingBox())!.width))
       .toBe(Math.round(before));

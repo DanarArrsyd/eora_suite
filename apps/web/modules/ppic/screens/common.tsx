@@ -9,6 +9,7 @@ export { PLANT_FIELD };
 export const q = (value: number, uom: string) => <QuantityWithUom value={value} uom={uom} />;
 /** Code · name; a live row brings its own name (D-146), a mock row takes it from the sample world. */
 export const partLabel = (p: string, name?: string) => `${p} · ${name ?? PARTS[p]?.name ?? ''}`;
+export const partName = (p: string, name?: string) => name ?? PARTS[p]?.name ?? '—';
 export const customerLabel = (c: string, name?: string) => (name ? `${c} · ${name}` : (CUSTOMERS[c] ?? c));
 
 export const CUSTOMER_FIELD: FilterField = {
