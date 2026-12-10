@@ -225,8 +225,9 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
+    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
     { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     {
@@ -403,7 +404,7 @@ function AdjustmentPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={label(r)}
-      description={`${r.direction === 'PLUS' ? 'Adds' : 'Removes'} ${formatQty(r.qty, r.uomCode)} of ${r.itemCode} at ${r.locationCode}, ${reason(r.reasonCode).toLowerCase()}.`}
+      description={`${r.direction === 'PLUS' ? '+' : '−'}${formatQty(r.qty, r.uomCode)} ${r.itemCode} · ${r.locationCode} · ${reason(r.reasonCode)}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/adjustments')}>

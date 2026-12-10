@@ -78,7 +78,8 @@ export const FG_RECEIPTS: MasterResource<ReceiptRow> = {
   filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RECEIPT_STATUS }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt), sub: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: 'Receipt', cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'locationCode', header: 'FG location', cell: (r) => r.locationCode ?? '—' },
     { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'received', header: 'Received', cell: (r) => r.parts ?? '—', sub: (r) => r.received ?? undefined },

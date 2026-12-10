@@ -451,8 +451,8 @@ const SKIP_COLUMNS: EoraColumn<Skipped>[] = [
     header: 'Work order or item',
     lead: true,
     cell: (x) => x.workOrderCode ?? x.itemCode ?? '—',
-    sub: (x) => (x.workOrderCode ? x.itemCode : x.customerCode),
   },
+  { id: 'detail', header: 'Item or customer', cell: (x) => (x.workOrderCode ? x.itemCode : x.customerCode) ?? '—' },
   { id: 'opSeq', header: 'Operation', cell: (x) => (x.opSeq ? `Op ${x.opSeq}` : '—') },
   { id: 'reason', header: 'Why it was not planned', cell: (x) => x.reason, minWidth: 280 },
 ];

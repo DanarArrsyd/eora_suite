@@ -154,8 +154,8 @@ export const MATERIAL_ISSUES: MasterResource<IssueRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.postedAt),
-      sub: (r) => <span className="font-mono">{r.code}</span>,
     },
+    { id: 'code', header: 'Issue', cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
     { id: 'itemCode', header: 'Part no.', cell: (r) => r.itemCode },
     { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
@@ -563,8 +563,9 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : (r.requestedByName ?? undefined)),
     },
+    { id: 'docNo', header: 'Document', cell: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
     {
       id: 'workOrderCode',
       header: 'Work order',
@@ -766,7 +767,7 @@ function ReturnPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={returnLabel(r)}
-      description={`${formatQty(r.askedQty, r.uomCode)} of ${r.itemCode} asked back from ${r.workCenterCode} for ${r.workOrderCode}.`}
+      description={`${formatQty(r.askedQty, r.uomCode)} ${r.itemCode} · from ${r.workCenterCode} · ${r.workOrderCode}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -881,8 +882,9 @@ export const MATERIAL_AT_PRODUCTION: MasterResource<AtProductionRow> = {
       lead: true,
       sortable: true,
       cell: (r) => r.workCenterCode,
-      sub: (r) => `${r.plantCode} · ${r.locationCode}`,
     },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'locationCode', header: 'Location', cell: (r) => r.locationCode },
     {
       id: 'workOrderCode',
       header: 'Work order',

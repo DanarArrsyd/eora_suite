@@ -593,7 +593,7 @@ function JobPage({ jobId }: { jobId: string }) {
   return (
     <EnterprisePage
       title={j.fileName}
-      description={`${template?.title ?? j.template} template, version ${j.templateVersion}. ${jobSummary(j, template)}`}
+      description={`${template?.title ?? j.template} v${j.templateVersion} · ${jobSummary(j, template)}`}
       meta={<DomainStatusBadge domain="importJob" status={j.status} />}
       actions={
         <>

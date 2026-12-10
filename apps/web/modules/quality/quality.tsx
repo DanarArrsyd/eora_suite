@@ -356,7 +356,7 @@ function LotPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${r.itemCode}${r.lotNo ? ` · ${r.lotNo}` : ''}`}
-      description={`${formatQty(r.qty, r.uomCode)} at ${r.locationCode}.`}
+      description={`${formatQty(r.qty, r.uomCode)} · ${r.locationCode}`}
       meta={<DomainStatusBadge domain="stock" status={r.stockStatus} />}
       actions={
         <Button onClick={() => router.push('/quality/pending-qc')}>
@@ -592,7 +592,7 @@ function DispositionPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={r.docNo ?? `${r.itemCode} release request`}
-      description={r.outOfPolicy ? 'A release out of policy: a second person decides it.' : 'A quality disposition.'}
+      description={r.outOfPolicy ? 'Out-of-policy release — a second person decides' : undefined}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/quality/inspection-lots')}>

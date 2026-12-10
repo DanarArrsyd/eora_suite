@@ -135,8 +135,9 @@ export const OPENING_BALANCES: MasterResource<OpeningRow & { code: string }> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
+    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
     { id: 'effectiveDate', header: 'Cut-over date', sortable: true, cell: (r) => formatDay(r.effectiveDate) },
     { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => r.lineCount, sub: (r) => `${r.itemCount} item${r.itemCount === 1 ? '' : 's'}` },
@@ -627,7 +628,7 @@ function OpeningPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={label(r)}
-      description={`Stock counted at ${r.plantCode} on ${formatDay(r.effectiveDate)}.`}
+      description={`${r.plantCode} · counted ${formatDay(r.effectiveDate)}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push(BASE)}>

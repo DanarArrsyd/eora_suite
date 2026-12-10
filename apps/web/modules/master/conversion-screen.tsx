@@ -369,7 +369,7 @@ function WeightPage({ itemId }: { itemId: string }) {
   return (
     <EnterprisePage
       title={`${head.itemCode} net weight`}
-      description={`${head.itemName}. The weight of one finished piece; it applies to every plant.`}
+      description={`${head.itemName} · weight of one piece · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/conversion-data?show=net-weights')}>
@@ -385,7 +385,7 @@ function WeightPage({ itemId }: { itemId: string }) {
                   ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                   : undefined
             }
-            note="Starts as a Draft. The current version stays in use until the new one is validated and takes effect."
+            note="Draft — the current version stays in use until this one is validated"
             withWeight
             create={async (v) => {
               const res = (await call(() =>
@@ -599,7 +599,7 @@ function ProfilePage({ profileId }: { profileId: string }) {
   return (
     <EnterprisePage
       title={`${p.itemCode} from ${p.inputItemCode}`}
-      description={`${p.itemName}, made from ${p.inputItemName} (${form.toLowerCase()}). Applies to every plant.`}
+      description={`${p.itemName} · from ${p.inputItemName} (${form.toLowerCase()}) · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/conversion-data?show=profiles')}>
@@ -620,7 +620,7 @@ function ProfilePage({ profileId }: { profileId: string }) {
                     ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                     : undefined
             }
-            note="Starts as a Draft with the inputs of the latest validated version. That version stays in use until the new one is validated and takes effect."
+            note="Draft from the latest validated version — it stays in use until this one is validated"
             create={async (v) => {
               const res = (await call(() =>
                 api.POST('/planning/conversion-profile-versions', {
@@ -818,7 +818,7 @@ function InputsForm({
     <FormLayer
       open={open}
       title={title}
-      description="Enter each value in the unit shown. You can save an incomplete set and finish it later."
+      description="Values in the unit shown — an incomplete set can be saved and finished later"
       back={{ label: `Back to version ${version.versionNo}`, href: back }}
       onClose={onClose}
     >

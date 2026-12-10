@@ -136,7 +136,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
         </>
       }
       mock={source.isMock}
-      description={config.description}
       meta={
         <>
           <span>

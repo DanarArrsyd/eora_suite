@@ -345,11 +345,11 @@ function PeriodPage({ id }: { id: string }) {
     <EnterprisePage
       title={`${month} · ${r.plantCode}`}
       description={
-        r.status === 'OPEN'
-          ? 'Open: postings for this month are taken.'
-          : r.status === 'CLOSING'
-            ? 'Closing: no postings for this month while the close waits for approval.'
-            : 'Closed: no postings for this month. A wrong document is corrected in the open month with its evidence.'
+        r.status === 'CLOSING'
+          ? 'No postings while the close waits for approval'
+          : r.status === 'CLOSED'
+            ? 'No postings — correct a wrong document in the open month'
+            : undefined
       }
       meta={<DomainStatusBadge domain="period" status={r.status} />}
       actions={

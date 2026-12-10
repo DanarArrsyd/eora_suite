@@ -282,7 +282,7 @@ function RoutingPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${r.itemCode} routing ${r.code}`}
-      description={`${r.itemName}. ${kind} routing in plant ${r.plantCode}.`}
+      description={`${r.itemName} · ${kind} routing · plant ${r.plantCode}`}
       meta={<DomainStatusBadge domain="master" status={r.status} />}
       actions={
         <>
@@ -408,8 +408,8 @@ function NewVersionButton({ routing, reason, onCreated }: { routing: RoutingRow;
         title={`New version of ${routing.code}`}
         description={
           routing.currentVersionNo
-            ? `Starts as a Draft with the operations of version ${routing.currentVersionNo}. Version ${routing.currentVersionNo} stays in use until the new version is approved and takes effect.`
-            : 'Starts as a Draft. Add its operations, then submit it for approval.'
+            ? `Draft from version ${routing.currentVersionNo} — version ${routing.currentVersionNo} stays in use until this one is approved`
+            : 'Draft — add its operations, then submit it for approval'
         }
         back={{ label: `Back to routing ${routing.code}`, href: formUrl.closeHref }}
         onClose={formUrl.close}

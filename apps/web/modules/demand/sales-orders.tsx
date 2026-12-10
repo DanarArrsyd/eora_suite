@@ -449,7 +449,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={draft ? 'Nothing counts as demand until confirmed.' : undefined}
+      description={draft ? 'Draft — nothing counts as demand until confirmed' : undefined}
       meta={<DomainStatusBadge domain="document" status={o.status} />}
       actions={
         <div className="flex flex-wrap gap-2">

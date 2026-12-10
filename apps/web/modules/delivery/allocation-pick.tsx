@@ -170,6 +170,8 @@ function LinePage({ id }: { id: string }) {
   const [fgId, setFgId] = React.useState('');
   const [confirm, setConfirm] = React.useState<null | 'allocate' | 'pick' | 'unpick'>(null);
   const [releasing, setReleasing] = React.useState<string | null>(null);
+  // the dialog keeps the row it was opened for, also while a refetch drops it or the dialog closes
+  const [releaseTitle, setReleaseTitle] = React.useState('');
   // one key per attempt: a retried write replays instead of writing twice (ADR-0014)
   const key = React.useRef(`dlv-${crypto.randomUUID()}`);
   const fresh = () => {
@@ -322,7 +324,7 @@ function LinePage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${l.soNo} · ${l.lineNo}/${l.scheduleNo}`}
-      description={`${l.itemCode} for ${l.customerCode}, due ${formatDay(l.requirementDate)} at ${l.plantCode}.`}
+      description={`${l.itemCode} · ${l.customerCode} · due ${formatDay(l.requirementDate)} · ${l.plantCode}`}
       actions={
         <Button onClick={() => router.push('/delivery/allocation-pick')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -470,7 +472,12 @@ function LinePage({ id }: { id: string }) {
                       <div />
                     )}
                     {canAllocate ? (
-                      <Button size="sm" variant="danger-outline" onClick={() => setReleasing(a.id)} aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}>
+                      <Button
+                        size="sm"
+                        variant="danger-outline"
+                        onClick={() => (setReleasing(a.id), setReleaseTitle(`Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?`))}
+                        aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}
+                      >
                         Release
                       </Button>
                     ) : (
@@ -584,10 +591,7 @@ function LinePage({ id }: { id: string }) {
       <ConfirmDialog
         open={releasing !== null}
         onOpenChange={(v) => (v ? undefined : setReleasing(null))}
-        title={(() => {
-          const a = l.allocations.find((x) => x.id === releasing);
-          return a ? `Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?` : '';
-        })()}
+        title={releaseTitle}
         description="The goods become available again; nothing moves."
         confirmLabel="Release"
         tone="danger"

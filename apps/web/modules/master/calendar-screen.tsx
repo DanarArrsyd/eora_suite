@@ -539,8 +539,8 @@ function ShiftVersionForm({
       title="New shift version"
       description={
         base
-          ? `Starts as a copy of ${base.code}. ${base.code} stays in force until the new version's first day.`
-          : 'The shifts this plant runs, each with its times per weekday. A weekday left off means the shift does not run that day.'
+          ? `Copy of ${base.code} — it stays in force until this version's first day`
+          : 'Shifts with their times per weekday — a weekday left off means no shift that day'
       }
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
@@ -803,7 +803,7 @@ function BusinessVersionForm({
     <FormLayer
       open={open}
       title="New production day version"
-      description={`From its first day, a posting before the day start belongs to the previous production day. Now: ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'}).`}
+      description={`Postings before the day start belong to the previous production day · now ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'})`}
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >
@@ -880,7 +880,7 @@ function ExceptionForm({
     <FormLayer
       open={open}
       title={title}
-      description="Planning skips holidays and non-working days, and counts an extra working day (e.g. a Sunday worked)."
+      description="Planning skips non-working days and counts extra working days"
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >

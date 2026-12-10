@@ -242,7 +242,7 @@ function BomPage({ itemId }: { itemId: string }) {
   return (
     <EnterprisePage
       title={`${head.itemCode} BOM`}
-      description={`${head.itemName}. ${type}; the BOM applies to every plant.`}
+      description={`${head.itemName} · ${type} · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/boms')}>
@@ -348,8 +348,8 @@ function NewVersionButton({
         title={`New BOM version of ${itemCode}`}
         description={
           copyFrom
-            ? `Starts as a Draft with the lines of version ${copyFrom}. Version ${copyFrom} stays in use until the new version is approved and takes effect.`
-            : 'Starts as a Draft. Add its lines, then submit it for approval.'
+            ? `Draft from version ${copyFrom} — version ${copyFrom} stays in use until this one is approved`
+            : 'Draft — add its lines, then submit it for approval'
         }
         back={{ label: `Back to the ${itemCode} BOM`, href: formUrl.closeHref }}
         onClose={formUrl.close}
@@ -1040,7 +1040,7 @@ function NewMapForm({
     <FormLayer
       open={open}
       title="New routing map"
-      description={`For version ${version.versionNo} of the ${version.itemCode} BOM. Routing versions that are submitted or approved can be mapped; a draft routing must be submitted first.`}
+      description={`${version.itemCode} BOM v${version.versionNo} — only submitted or approved routing versions can be mapped`}
       back={{ label: `Back to the ${version.itemCode} BOM version ${version.versionNo}`, href: back }}
       onClose={onClose}
     >

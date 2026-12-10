@@ -133,7 +133,7 @@ test('adjustments: an approver without the view permission reads the request and
   await page.getByRole('button', { name: /^Open adjustment request SHEET-SPCC-12/ }).click();
   await expect(page).toHaveURL(new RegExp(`request=${REQUEST.id}`));
   await expect(page.getByRole('heading', { level: 1, name: 'SHEET-SPCC-12 adjustment request' })).toBeVisible();
-  await expect(page.getByText('−15.000 KG')).toBeVisible();
+  await expect(page.getByText('−15.000 KG', { exact: true })).toBeVisible();
   await axe(page);
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Adjustment approved and posted')).toBeVisible();
