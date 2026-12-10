@@ -87,7 +87,6 @@ export const RECON_CASES: MasterResource<CaseRow> = {
   permission: { view: 'recon.case.view', create: 'recon.case.create', label: 'reconciliation cases' },
   noCreate: true,
   title: 'Reconciliation Cases',
-  description: 'Variance cases to explain and decide.',
   itemLabel: 'cases',
   singular: 'case',
   searchPlaceholder: 'Search case or work order…',

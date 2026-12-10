@@ -76,7 +76,6 @@ export const SHIPMENTS: MasterResource<ShipmentRow> = {
   resource: 'delivery.shipments',
   permission: { view: 'delivery.shipment.view', create: 'delivery.shipment.post', label: 'shipments' },
   title: 'Shipments',
-  description: 'Goods shipped to customers.',
   itemLabel: 'shipments',
   singular: 'shipment',
   createLabel: 'Ship',

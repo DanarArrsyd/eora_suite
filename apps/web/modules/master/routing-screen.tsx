@@ -406,11 +406,7 @@ function NewVersionButton({ routing, reason, onCreated }: { routing: RoutingRow;
       <FormLayer
         open={open && !reason}
         title={`New version of ${routing.code}`}
-        description={
-          routing.currentVersionNo
-            ? `Draft from version ${routing.currentVersionNo} — version ${routing.currentVersionNo} stays in use until this one is approved`
-            : 'Draft — add its operations, then submit it for approval'
-        }
+        description={routing.currentVersionNo ? `From version ${routing.currentVersionNo}` : undefined}
         back={{ label: `Back to routing ${routing.code}`, href: formUrl.closeHref }}
         onClose={formUrl.close}
       >

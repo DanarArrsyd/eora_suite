@@ -101,7 +101,6 @@ function salesOrders(base: string): MasterResource<SalesOrderRow> {
     resource: 'demand.sales_orders',
     permission: { view: 'demand.sales_order.view', create: 'demand.sales_order.create', label: 'sales orders' },
     title: 'Sales Orders',
-    description: 'Customer orders and their deliveries.',
     itemLabel: 'sales orders',
     singular: 'sales order',
     searchPlaceholder: 'Search order, customer or customer PO…',
@@ -449,7 +448,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={draft ? 'Draft — nothing counts as demand until confirmed' : undefined}
+
       meta={<DomainStatusBadge domain="document" status={o.status} />}
       actions={
         <div className="flex flex-wrap gap-2">

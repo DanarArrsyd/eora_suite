@@ -67,7 +67,6 @@ export const FG_RECEIPTS: MasterResource<ReceiptRow> = {
   resource: 'warehouse.fg_receipts',
   permission: { view: 'warehouse.fg_receipt.view', create: 'warehouse.fg_receipt.post', label: 'FG receipts' },
   title: 'FG Receipt',
-  description: 'Finished goods received into the FG warehouse.',
   itemLabel: 'receipts',
   singular: 'receipt',
   createLabel: 'Receive FG',

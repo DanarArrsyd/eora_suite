@@ -41,7 +41,7 @@ function skipExpression(text: string, i: number, stop: string): number {
     } else if (c === '(' || c === '[' || c === '{') {
       depth++;
     } else if (c === ')' || c === ']' || c === '}') {
-      if (depth === 0) return stop.includes(c) ? j : j;
+      if (depth === 0) return j;
       depth--;
     } else if (depth === 0 && stop.includes(c)) {
       // an arrow's `=>` is not the end of a JSX tag
@@ -64,6 +64,10 @@ function tags(file: { text: string }, name: string): { index: number; props: str
   return out;
 }
 
+/** True when the value starting at `j` belongs to the prop `name` (not `aria-name` or `subname`). */
+const named = (props: string, j: number, name: string) =>
+  props.slice(Math.max(0, j - name.length - 1), j) === `${name}=` && /^$|[\s{]/.test(props.charAt(j - name.length - 2));
+
 /** The raw value of a prop (`"…"`, `{…}`), or undefined. */
 function prop(props: string, name: string): string | undefined {
   let depth = 0;
@@ -71,10 +75,10 @@ function prop(props: string, name: string): string | undefined {
     const c = props[j]!;
     if (c === '"' || c === "'" || c === '`') {
       const end = skipString(props, j);
-      if (depth === 0 && props.slice(Math.max(0, j - name.length - 1), j) === `${name}=`) return props.slice(j, end);
+      if (depth === 0 && named(props, j, name)) return props.slice(j, end);
       j = end - 1;
     } else if (c === '{') {
-      if (depth === 0 && props.slice(Math.max(0, j - name.length - 1), j) === `${name}=`) return props.slice(j, skipExpression(props, j + 1, '}') + 1);
+      if (depth === 0 && named(props, j, name)) return props.slice(j, skipExpression(props, j + 1, '}') + 1);
       depth++;
     } else if (c === '}') depth--;
   }
@@ -88,20 +92,35 @@ function staticText(value: string): string {
     const c = value[j]!;
     if (c === '"' || c === "'" || c === '`') {
       const end = skipString(value, j);
-      out += ` ${value.slice(j + 1, end - 1).replace(/\$\{[\s\S]*?\}/g, ' ')}`;
+      // template parts: the literal text, then the text of each `${…}` part checked on its own
+      let k = j + 1;
+      while (k < end - 1) {
+        if (c === '`' && value[k] === '$' && value[k + 1] === '{') {
+          const close = skipExpression(value, k + 2, '}');
+          out += ` · ${staticText(value.slice(k + 2, close))} · `;
+          k = close + 1;
+        } else {
+          if (value[k] === '\\') k++;
+          out += value[k] ?? '';
+          k++;
+        }
+      }
+      out += ' · ';
       j = end - 1;
     }
   }
   return out.trim();
 }
 
-/** A sentence: words ending with a full stop or joined by a semicolon. */
-const SENTENCE = /[a-z]{2,}[^.;]*[.;](\s|$)/;
+/** An explanation: a full stop or semicolon after words, or a run of more than five words (record context is short `·` parts). */
+const SENTENCE = {
+  test: (text: string) => /[a-z]{2,}[^.;]*[.;](\s|$)/.test(text) || text.split('·').some((part) => (part.match(/[A-Za-z][\w'-]*/g) ?? []).length > 5),
+};
 
 describe('UI declutter (D-154, doc 46)', () => {
   it('U-4: confirm titles name their object as a question, never "Verb this thing"', () => {
     const hits: string[] = [];
-    const old = /^\s*[A-Z][a-z]+ this [a-z]/;
+    const old = /^\s*[A-Z][a-z]+ this\b/;
     for (const f of files) {
       for (const t of tags(f, 'ConfirmDialog')) {
         const v = prop(t.props, 'title');
@@ -140,7 +159,7 @@ describe('UI declutter (D-154, doc 46)', () => {
 
   it('U-1: identity facts are their own column, not a secondary line', () => {
     const identity =
-      /\b\w+\.(?:plantCode|warehouseCode|locationCode|lotNo|itemName|itemCode|partNo|partName|customerName|customerCode|customer|supplierName|createdByName|postedByName|approvedByName|calculatedByName|releasedByName|requestedByName|decidedByName|code|docNo|email|fileName)\b/;
+      /\b\w+\.(?:plantCode|warehouseCode|locationCode|lotNo|itemName|itemCode|partNo|partName|customerName|customerCode|customer|supplierName|createdByName|postedByName|approvedByName|calculatedByName|releasedByName|requestedByName|decidedByName|code|docNo|email|fileName|wo|part|item|lot|outputLot|inputLot|parentLot|parentLotNo|supplierLotNo|primaryPart|workCenter|workCenterCode|workOrderCode|cpoNo|scheduleRef|customerPart)\b/;
     const hits: string[] = [];
     for (const f of files) {
       for (const m of f.text.matchAll(/\bsub: /g)) {
@@ -163,8 +182,9 @@ describe('UI declutter (D-154, doc 46)', () => {
     for (const f of files) {
       for (const t of tags(f, 'Button')) {
         if (!/variant="ghost"/.test(t.props)) continue;
-        const after = f.text.slice(t.index + t.props.length, t.index + t.props.length + 240);
-        const label = after.slice(after.indexOf('>') + 1, after.indexOf('</Button>')).replace(/<[^>]*>/g, ' ');
+        if (t.props.trimEnd().endsWith('/')) continue;
+        const end = t.index + '<Button'.length + t.props.length + 1;
+        const label = f.text.slice(end, f.text.indexOf('</Button>', end)).replace(/<[^>]*>/g, ' ');
         if (/\b(?:Cancel|Reject|Revoke|Remove|Delete|Refuse|Suspend|Void)\b/.test(label)) hits.push(where(f, t.index, `<Button ${t.props}>${label}`));
       }
     }

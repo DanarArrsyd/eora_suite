@@ -346,11 +346,7 @@ function NewVersionButton({
       <FormLayer
         open={open && !reason}
         title={`New BOM version of ${itemCode}`}
-        description={
-          copyFrom
-            ? `Draft from version ${copyFrom} — version ${copyFrom} stays in use until this one is approved`
-            : 'Draft — add its lines, then submit it for approval'
-        }
+        description={copyFrom ? `From version ${copyFrom}` : undefined}
         back={{ label: `Back to the ${itemCode} BOM`, href: formUrl.closeHref }}
         onClose={formUrl.close}
       >
@@ -1040,7 +1036,7 @@ function NewMapForm({
     <FormLayer
       open={open}
       title="New routing map"
-      description={`${version.itemCode} BOM v${version.versionNo} — only submitted or approved routing versions can be mapped`}
+      description={`${version.itemCode} BOM v${version.versionNo}`}
       back={{ label: `Back to the ${version.itemCode} BOM version ${version.versionNo}`, href: back }}
       onClose={onClose}
     >

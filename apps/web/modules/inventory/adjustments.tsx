@@ -205,7 +205,6 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
     alsoView: ['inventory.adjustment.approve'],
   },
   title: 'Adjustments',
-  description: 'Stock corrections, approved by a second person.',
   itemLabel: 'adjustments',
   singular: 'adjustment request',
   searchPlaceholder: 'Search item…',

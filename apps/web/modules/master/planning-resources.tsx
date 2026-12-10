@@ -50,7 +50,6 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
   resource: 'planning.plan_parameters',
   permission: { view: 'planning.plan_parameter.view', create: 'planning.plan_parameter.create', label: 'planning parameters' },
   title: 'Planning Parameters',
-  description: 'Lead time and safety stock per item and plant.',
   itemLabel: 'parameter sets',
   singular: 'parameter set',
   searchPlaceholder: 'Search item…',

@@ -94,7 +94,6 @@ export const PERIODS: MasterResource<PeriodRow> = {
   resource: 'inventory.periods',
   permission: { view: READ[0], create: 'inventory.period_close.post', label: 'inventory periods', alsoView: READ.slice(1) },
   title: 'Period Close',
-  description: 'Monthly inventory periods per plant.',
   itemLabel: 'periods',
   singular: 'period',
   createLabel: 'New close request',
@@ -344,13 +343,6 @@ function PeriodPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${month} · ${r.plantCode}`}
-      description={
-        r.status === 'CLOSING'
-          ? 'No postings while the close waits for approval'
-          : r.status === 'CLOSED'
-            ? 'No postings — correct a wrong document in the open month'
-            : undefined
-      }
       meta={<DomainStatusBadge domain="period" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/period-close')}>

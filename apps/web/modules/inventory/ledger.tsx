@@ -97,7 +97,6 @@ export const MOVEMENT_LEDGER: MasterResource<MovementRow> = {
   // the stock side of every posting: the legs at physical locations (the supplier and adjustment counter-legs are left out)
   fixedFilters: { stockSide: 'true' },
   title: 'Movement Ledger',
-  description: 'Every stock movement, newest first.',
   itemLabel: 'movements',
   singular: 'movement',
   searchPlaceholder: 'Search document or item…',

@@ -100,7 +100,6 @@ export const REVERSALS: MasterResource<ReversalRow> = {
   resource: 'inventory.reversals',
   permission: { view: READ[0], create: 'inventory.reversal.request_correction', label: 'reversals', alsoView: READ.slice(1) },
   title: 'Reversals',
-  description: 'Undo a posted document, approved by a second person.',
   itemLabel: 'reversals',
   singular: 'reversal request',
   searchPlaceholder: 'Search reversal…',

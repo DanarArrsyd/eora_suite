@@ -247,7 +247,7 @@ function NewVersionButton({
 }: {
   title: string;
   reason: string | undefined;
-  note: string;
+  note?: string;
   withWeight?: boolean;
   create: (v: { effectiveFrom: string; changeReason: string; netWeightKg?: string }) => Promise<void>;
 }) {
@@ -385,7 +385,6 @@ function WeightPage({ itemId }: { itemId: string }) {
                   ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                   : undefined
             }
-            note="Draft — the current version stays in use until this one is validated"
             withWeight
             create={async (v) => {
               const res = (await call(() =>
@@ -620,7 +619,7 @@ function ProfilePage({ profileId }: { profileId: string }) {
                     ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                     : undefined
             }
-            note="Draft from the latest validated version — it stays in use until this one is validated"
+            note="From the latest validated version"
             create={async (v) => {
               const res = (await call(() =>
                 api.POST('/planning/conversion-profile-versions', {
@@ -815,13 +814,7 @@ function InputsForm({
   const schema = z.object(Object.fromEntries(version.inputs.map((i) => [i.key, number])));
   const title = `Inputs of version ${version.versionNo}`;
   return (
-    <FormLayer
-      open={open}
-      title={title}
-      description="Values in the unit shown — an incomplete set can be saved and finished later"
-      back={{ label: `Back to version ${version.versionNo}`, href: back }}
-      onClose={onClose}
-    >
+    <FormLayer open={open} title={title} back={{ label: `Back to version ${version.versionNo}`, href: back }} onClose={onClose}>
       {(guard) => (
         <EoraForm
           label={title}

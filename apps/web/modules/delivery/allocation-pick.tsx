@@ -104,7 +104,6 @@ export const OPEN_DEMAND: MasterResource<OpenLine> = {
   permission: { view: 'delivery.shipment.view', create: 'delivery.shipment.create', label: 'deliveries' },
   noCreate: true,
   title: 'Allocation & Pick',
-  description: 'Allocate finished goods to deliveries and pick them to staging.',
   itemLabel: 'schedule lines',
   singular: 'schedule line',
   searchPlaceholder: 'Search sales order…',
@@ -475,7 +474,10 @@ function LinePage({ id }: { id: string }) {
                       <Button
                         size="sm"
                         variant="danger-outline"
-                        onClick={() => (setReleasing(a.id), setReleaseTitle(`Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?`))}
+                        onClick={() => {
+                          setReleasing(a.id);
+                          setReleaseTitle(`Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?`);
+                        }}
                         aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}
                       >
                         Release

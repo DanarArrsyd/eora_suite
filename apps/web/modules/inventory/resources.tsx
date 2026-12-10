@@ -77,7 +77,6 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
     needs: [{ permission: 'master.org.view', reason: 'Transfers choose a destination from the locations list, which your roles cannot read.' }],
   },
   title: 'Stock Overview',
-  description: 'Stock on hand per location, lot and status.',
   itemLabel: 'stock lines',
   singular: 'stock line',
   searchPlaceholder: 'Search item…',
@@ -100,8 +99,8 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
       header: 'Lot',
       sortable: true,
       cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot'),
-      sub: (r) => (r.supplierLotNo ? `Supplier ${r.supplierLotNo}` : undefined),
     },
+    { id: 'supplierLotNo', header: 'Supplier lot', cell: (r) => r.supplierLotNo ?? '—' },
     {
       id: 'locationCode',
       header: 'Location',

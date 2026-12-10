@@ -47,7 +47,6 @@ export const WO_CLOSE_EXCEPTIONS: MasterResource<ExceptionRow> = {
   },
   noCreate: true,
   title: 'WO Close Exceptions',
-  description: 'Leftover material sent to scrap so a work order can close.',
   itemLabel: 'exceptions',
   singular: 'exception',
   searchPlaceholder: 'Search exception…',

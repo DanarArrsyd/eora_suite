@@ -57,7 +57,6 @@ function todayIn(timezone: string): string {
 export type CtScreenConfig<T extends CtRow> = {
   code: string;
   title: string;
-  description: string;
   /** QueryDefinition resource of this screen. */
   source: (s: ControlTowerSources) => ListSource<T>;
   /** Stable id for element ids and query keys. */

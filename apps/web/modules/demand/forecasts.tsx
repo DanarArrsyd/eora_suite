@@ -93,7 +93,6 @@ export const FORECASTS: MasterResource<ForecastRow> = {
   resource: 'demand.forecast_versions',
   permission: { view: 'demand.forecast.view', create: 'demand.forecast.create', label: 'forecasts' },
   title: 'Forecast',
-  description: 'Expected demand per customer part and week.',
   itemLabel: 'forecast versions',
   singular: 'forecast version',
   createLabel: 'New forecast version',

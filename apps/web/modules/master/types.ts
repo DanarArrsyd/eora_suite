@@ -93,7 +93,6 @@ export type MasterResource<T extends MasterRow> = {
   /** Records are added but never edited (e.g. versions); the drawer only shows them. */
   appendOnly?: string;
   title: string;
-  description: string;
   /** The create button when it is not "New <singular>" (e.g. "New close request" on a list of periods). */
   createLabel?: string;
   /** The create button opens this page instead of the built-in form page (a record with several lines, e.g. a material issue). */

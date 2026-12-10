@@ -537,11 +537,7 @@ function ShiftVersionForm({
       open={open}
       width="wide"
       title="New shift version"
-      description={
-        base
-          ? `Copy of ${base.code} — it stays in force until this version's first day`
-          : 'Shifts with their times per weekday — a weekday left off means no shift that day'
-      }
+      description={base ? `Copy of ${base.code}` : undefined}
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >
@@ -803,7 +799,7 @@ function BusinessVersionForm({
     <FormLayer
       open={open}
       title="New production day version"
-      description={`Postings before the day start belong to the previous production day · now ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'})`}
+      description={`Now ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'})`}
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >
@@ -877,13 +873,7 @@ function ExceptionForm({
   });
   const title = exception ? `Exception day ${fmtDate(exception.date)}` : 'Add exception day';
   return (
-    <FormLayer
-      open={open}
-      title={title}
-      description="Planning skips non-working days and counts extra working days"
-      back={{ label: 'Back to calendars', href: back }}
-      onClose={onClose}
-    >
+    <FormLayer open={open} title={title} back={{ label: 'Back to calendars', href: back }} onClose={onClose}>
       {(guard) => (
         <EoraForm
           key={exception?.id ?? 'new'}

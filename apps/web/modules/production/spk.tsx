@@ -218,7 +218,6 @@ function listConfig(mode: Mode): MasterResource<SpkRow> {
       permissions: ['production.spk.create', 'planning.wo.create', 'planning.wo.submit'],
     },
     title: 'SPK Line',
-    description: mode === 'plan' ? 'Daily production plan per line, released to production.' : 'The plan per line and day released by PPIC.',
     itemLabel: 'SPKs',
     singular: 'SPK',
     searchPlaceholder: 'Search SPK number or line…',
@@ -420,8 +419,9 @@ const OT_COLUMNS: EoraColumn<Overtime>[] = [
     header: 'Machine',
     lead: true,
     cell: (o) => o.machineCode,
-    sub: (o) => `${o.workCenterCode}${o.shiftCode ? ` · shift ${o.shiftCode}` : ''}`,
   },
+  { id: 'workCenterCode', header: 'Work center', cell: (o) => o.workCenterCode },
+  { id: 'shiftCode', header: 'Shift', cell: (o) => o.shiftCode ?? '—' },
   { id: 'hours', header: 'Overtime', numeric: true, critical: true, cell: (o) => `${o.hours} h`, sub: (o) => `Day total ${o.machineDayHours} h` },
   {
     id: 'workOrderCode',

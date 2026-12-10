@@ -176,7 +176,6 @@ export const MPS: MasterResource<MpsRow> = {
   resource: 'planning.mps_versions',
   permission: { view: 'planning.mps.view', create: 'planning.mps.create', label: 'master production schedules' },
   title: 'Master Production Schedule',
-  description: 'What each plant must produce per week.',
   itemLabel: 'schedules',
   singular: 'schedule',
   createLabel: 'Calculate MPS',

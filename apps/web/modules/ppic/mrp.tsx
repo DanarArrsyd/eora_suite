@@ -104,7 +104,6 @@ export const MRP_RUNS: MasterResource<RunRow> = {
   permission: { view: 'planning.mrp.view', create: 'planning.mrp.create', label: 'MRP runs' },
   noCreate: true,
   title: 'MRP Results',
-  description: 'What to make and what to buy for the approved MPS.',
   itemLabel: 'runs',
   singular: 'run',
   searchPlaceholder: 'Search MRP run…',

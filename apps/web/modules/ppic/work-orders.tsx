@@ -182,7 +182,6 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     resource: 'planning.work_orders',
     permission: { view: 'planning.wo.view', create: 'planning.wo.create', label: 'work orders', alsoView: ['planning.wo.approve'] },
     title: 'Work Orders',
-    description: 'Work orders, from the plan or with a reason.',
     itemLabel: 'work orders',
     singular: 'work order',
     createLabel: 'New work order',

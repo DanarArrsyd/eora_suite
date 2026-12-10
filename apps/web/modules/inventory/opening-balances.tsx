@@ -117,7 +117,6 @@ export const OPENING_BALANCES: MasterResource<OpeningRow & { code: string }> = {
     alsoView: ['inventory.opening.approve'],
   },
   title: 'Opening Balance',
-  description: 'Stock on hand at go-live, approved by a second person.',
   itemLabel: 'opening balances',
   singular: 'opening balance',
   createLabel: 'New opening balance',
