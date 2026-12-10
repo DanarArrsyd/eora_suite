@@ -227,7 +227,8 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
       cell: (r) => when(r.submittedAt),
       sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
-    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.lotNo ?? 'No lot' },
+    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     {
       id: 'locationCode',
       header: 'Location',
@@ -372,8 +373,7 @@ function AdjustmentPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Adjustment not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Adjustment not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/inventory/adjustments')}>
                 Back to adjustments

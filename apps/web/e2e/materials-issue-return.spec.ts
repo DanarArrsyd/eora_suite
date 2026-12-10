@@ -112,7 +112,10 @@ test('material issue: materials issues lots of a released work order to a work c
   await page.getByRole('textbox', { name: 'COIL-SPCC-12 quantity 1 (KG)' }).fill('400');
   await axe(page);
   await page.getByRole('button', { name: 'Issue material' }).last().click();
-  await page.getByRole('alertdialog', { name: 'Issue this material' }).getByRole('button', { name: 'Issue material' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Issue \d+ lines? to .+ for .+\?$/ })
+    .getByRole('button', { name: 'Issue material' })
+    .click();
   await expect(page.getByText('ISS-P1-2026-0001 issued to PRS-01')).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]!.key).toBeTruthy();

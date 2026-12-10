@@ -960,7 +960,9 @@ function MapsSection({ version, can, onNotice }: { version: BomDetail; can: Can;
         sort={[]}
         onSortChange={() => undefined}
         density="comfortable"
-        empty={<EmptyState title={locked ? 'No routing maps yet' : 'No routing maps yet — submit this version first'} />}
+        empty={
+          <EmptyState title={['DRAFT', 'REJECTED'].includes(version.status) ? 'No routing maps yet — submit this version first' : 'No routing maps yet'} />
+        }
         rowActions={{ primary: (m) => ({ id: 'open', label: 'Open', icon: FolderOpen, onSelect: () => setMap(m.id) }) }}
       />
       <NewMapForm

@@ -157,7 +157,8 @@ export const MATERIAL_ISSUES: MasterResource<IssueRow> = {
       sub: (r) => <span className="font-mono">{r.code}</span>,
     },
     { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span>, sub: (r) => r.itemCode },
-    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode, sub: (r) => r.plantCode },
+    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
     { id: 'postedByName', header: 'By', cell: (r) => r.postedByName ?? '—' },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
@@ -503,17 +504,14 @@ function IssuePage({ initialWo }: { initialWo: string }) {
       ) : woId && order.isPending ? (
         <LoadingState title="Loading work order" />
       ) : (
-        <EmptyState
-          title="Choose a work order"
-          description="Only released work orders take material. Their material lines come from the BOM copied at release."
-        />
+        <EmptyState title="Choose a released work order" />
       )}
 
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Issue this material"
-        description={`${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${wc?.code ?? 'the work center'} for ${o?.code ?? 'the work order'}. A posted issue is corrected only by its reversal.`}
+        title={`Issue ${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${wc?.code ?? 'the work center'} for ${o?.code ?? 'the work order'}?`}
+        description="A posted issue is corrected only by its reversal."
         confirmLabel="Issue material"
         onConfirm={async () => {
           try {
@@ -573,7 +571,8 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
       cell: (r) => <span className="font-mono">{r.workOrderCode}</span>,
       sub: (r) => r.workCenterCode,
     },
-    { id: 'itemCode', header: 'Material', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.lotNo ?? 'No lot' },
+    { id: 'itemCode', header: 'Material', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     { id: 'askedQty', header: 'Asked', numeric: true, cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} /> },
     { id: 'receivedQty', header: 'Received', numeric: true, critical: true, cell: (r) => (r.receivedQty ? `${formatQty(r.receivedQty, r.uomCode)}` : '—') },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
@@ -682,8 +681,7 @@ function ReturnPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Return not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Return not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/materials/material-return')}>
                 Back to returns
@@ -773,7 +771,9 @@ function ReturnPage({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           {r.status === 'SUBMITTED' && canReceive && !mine ? (
             <>
-              <Button onClick={() => setRefusing(true)}>Refuse</Button>
+              <Button variant="danger-outline" onClick={() => setRefusing(true)}>
+                Refuse
+              </Button>
               <Button variant="primary" onClick={() => setReceiving(true)}>
                 Receive
               </Button>
@@ -834,8 +834,8 @@ function ReturnPage({ id }: { id: string }) {
       <ConfirmDialog
         open={refusing}
         onOpenChange={setRefusing}
-        title="Refuse this return"
-        description="Nothing moves. Production sees your reason and can ask again."
+        title={`Refuse ${returnLabel(r)}?`}
+        description="Nothing moves; production sees your reason and can ask again."
         confirmLabel="Refuse"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

@@ -194,7 +194,8 @@ const LEG_COLUMNS: EoraColumn<Leg>[] = [
     cell: (l) => l.locationCode,
     sub: (l) => (l.locationType.startsWith('V_') ? 'Outside stock' : undefined),
   },
-  { id: 'itemCode', header: 'Item', cell: (l) => <span className="font-mono">{l.itemCode}</span>, sub: (l) => l.lotNo ?? 'No lot' },
+  { id: 'itemCode', header: 'Item', cell: (l) => <span className="font-mono">{l.itemCode}</span> },
+  { id: 'lotNo', header: 'Lot', cell: (l) => l.lotNo ?? 'No lot' },
   { id: 'stockStatus', header: 'Status', cell: (l) => <DomainStatusBadge domain="stock" status={l.stockStatus} /> },
   { id: 'qty', header: 'Posted', numeric: true, cell: (l) => <Quantity value={l.qty} uom={l.uomCode} /> },
   {
@@ -273,8 +274,7 @@ function ReversalPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Reversal not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Reversal not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/inventory/reversals')}>
                 Back to reversals
@@ -376,7 +376,7 @@ function ReversalPage({ id }: { id: string }) {
                   sort={[]}
                   onSortChange={() => undefined}
                   density="compact"
-                  empty={<EmptyState title="No legs" description="This document posted no legs." />}
+                  empty={<EmptyState title="This document posted no legs" />}
                 />
               )}
             </CardContent>
