@@ -198,7 +198,8 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
       { id: 'code', header: 'Work order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
-      { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.itemName },
+      { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+      { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
       { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
       { id: 'dueDate', header: 'Due', sortable: true, cell: (r) => formatDay(r.dueDate) },
       {
@@ -402,7 +403,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     ...(o.closedAt ? [{ label: 'Closed', value: `${when(o.closedAt)}${o.closedByName ? ` · ${o.closedByName}` : ''}` }] : []),
   ];
   const materialColumns: EoraColumn<Material>[] = [
-    { id: 'itemCode', header: 'Material', lead: true, cell: (m) => <span className="font-mono">{m.itemCode}</span>, sub: (m) => m.itemName },
+    { id: 'itemName', header: 'Material name', lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
+    { id: 'itemCode', header: 'Material code', cell: (m) => <span className="font-mono">{m.itemCode}</span> },
     { id: 'grossQtyPer', header: 'Per piece', numeric: true, cell: (m) => <Quantity value={m.grossQtyPer} uom={m.uomCode} /> },
     { id: 'requiredQty', header: 'Required', numeric: true, critical: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
     { id: 'issuedQty', header: 'Issued', numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },

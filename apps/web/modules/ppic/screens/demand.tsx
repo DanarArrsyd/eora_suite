@@ -67,7 +67,8 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
   });
   const weeklyCols: EoraColumn<WeeklyDemandRow>[] = [
     { id: 'bucket', header: 'Week', lead: true, cell: (r) => <span className="font-medium">{r.bucket}</span>, sub: (r) => `from ${fmtDate(r.bucketStart)}` },
-    { id: 'part', header: 'Part', cell: (r) => r.part, sub: (r) => r.partName },
+    { id: 'partName', header: 'Part name', textCol: true, cell: (r) => r.partName, title: (r) => r.partName ?? undefined },
+    { id: 'part', header: 'Part no.', cell: (r) => r.part },
     {
       id: 'customer',
       header: 'Customer',

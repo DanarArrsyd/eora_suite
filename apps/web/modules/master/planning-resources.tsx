@@ -74,7 +74,8 @@ export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {
     },
   ],
   columns: [
-    { id: 'code', header: 'Item', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'code', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
     {
       id: 'leadTime',

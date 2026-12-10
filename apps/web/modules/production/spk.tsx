@@ -408,7 +408,8 @@ const SPK_COLUMNS: EoraColumn<Generated['spks'][number]>[] = [
 ];
 const WO_COLUMNS: EoraColumn<Generated['workOrders'][number]>[] = [
   { id: 'code', header: 'Work order', lead: true, cell: (w) => <span className="font-mono">{w.code}</span> },
-  { id: 'itemCode', header: 'Item', cell: (w) => w.itemCode, sub: (w) => w.itemName },
+  { id: 'itemName', header: 'Item name', textCol: true, cell: (w) => w.itemName, title: (w) => w.itemName ?? undefined },
+  { id: 'itemCode', header: 'Item code', cell: (w) => w.itemCode },
   { id: 'customerCode', header: 'Customer', cell: (w) => w.customerCode },
   { id: 'qty', header: 'Quantity', numeric: true, cell: (w) => formatNumber(w.qty, 'PCS') },
 ];
@@ -435,7 +436,8 @@ const OT_COLUMNS: EoraColumn<Overtime>[] = [
   },
 ];
 const SHORT_COLUMNS: EoraColumn<Short>[] = [
-  { id: 'itemCode', header: 'Item', lead: true, cell: (m) => m.itemCode, sub: (m) => m.itemName },
+  { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
+  { id: 'itemCode', header: 'Item code', cell: (m) => m.itemCode },
   { id: 'customerCode', header: 'Customer', cell: (m) => m.customerCode },
   { id: 'needQty', header: 'Needed', numeric: true, cell: (m) => formatNumber(m.needQty, 'PCS') },
   { id: 'plannedQty', header: 'Planned', numeric: true, cell: (m) => formatNumber(m.plannedQty, 'PCS') },
@@ -925,8 +927,10 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
     header: 'Work order',
     lead: true,
     cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
-    sub: (l) => `${l.itemCode} · ${l.itemName}${l.carriedFromSpk ? ` · carried over from ${l.carriedFromSpk}` : ''}`,
+    sub: (l) => (l.carriedFromSpk ? `carried over from ${l.carriedFromSpk}` : undefined),
   },
+  { id: 'itemName', header: 'Part name', textCol: true, cell: (l) => l.itemName, title: (l) => l.itemName },
+  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode },
   { id: 'processName', header: 'Process', cell: (l) => l.processName, sub: (l) => `Op ${l.opSeq} · ${l.opCount} operations in the routing` },
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => l.machineName },
   { id: 'shiftCode', header: 'Shift', cell: (l) => l.shiftCode ?? '—' },
@@ -1283,8 +1287,9 @@ const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
     header: 'Work order',
     lead: true,
     cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
-    sub: (l) => `${l.itemCode} · ${l.itemName}`,
   },
+  { id: 'itemName', header: 'Part name', textCol: true, cell: (l) => l.itemName, title: (l) => l.itemName },
+  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode },
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => `Op ${l.opSeq} · ${l.processName}` },
   { id: 'plannedQty', header: 'Planned', numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
   { id: 'doneQty', header: 'Made', numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },

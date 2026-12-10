@@ -106,7 +106,7 @@ test('calendars: a planner adds an exception day', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Add exception day' })).toBeVisible();
   await page.getByRole('button', { name: /^Day: not set/ }).click();
   await page.getByRole('button', { name: 'Today', exact: true }).click();
-  await page.getByLabel('Description').fill('Company outing');
+  await page.getByRole('textbox', { name: 'Description' }).fill('Company outing');
   await page.getByRole('button', { name: 'Add day' }).click();
   await expect(page.getByRole('table').nth(1)).toContainText('Company outing');
   expect(posted).toMatchObject({ kind: 'HOLIDAY', description: 'Company outing' });

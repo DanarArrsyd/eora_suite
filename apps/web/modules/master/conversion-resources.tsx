@@ -94,7 +94,8 @@ export const NET_WEIGHTS: MasterResource<ItemWeightRow> = {
   defaultSort: [{ id: 'itemCode', desc: false }],
   filters: [{ key: 'status', type: 'select', source: 'static', label: 'Status', options: CONVERSION_STATUSES }],
   columns: [
-    { id: 'itemCode', header: 'Item', lead: true, sortable: true, cell: (r) => r.itemCode, sub: (r) => r.itemName },
+    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
     {
       id: 'versionNo',
       header: 'Version',
@@ -165,8 +166,10 @@ export const CONVERSION_PROFILES: MasterResource<ConversionProfileRow> = {
     },
   ],
   columns: [
-    { id: 'itemCode', header: 'Part', lead: true, sortable: true, cell: (r) => r.itemCode, sub: (r) => r.itemName },
-    { id: 'inputItemCode', header: 'Material', sortable: true, cell: (r) => r.inputItemCode, sub: (r) => r.inputItemName },
+    { id: 'itemName', header: 'Part name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => r.itemCode },
+    { id: 'inputItemName', header: 'Material name', textCol: true, cell: (r) => r.inputItemName, title: (r) => r.inputItemName ?? undefined },
+    { id: 'inputItemCode', header: 'Material code', sortable: true, cell: (r) => r.inputItemCode },
     { id: 'inputForm', header: 'Form', cell: (r) => label(INPUT_FORMS, r.inputForm) },
     {
       id: 'inUse',

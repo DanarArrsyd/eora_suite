@@ -71,15 +71,46 @@ function TableHarness(props: {
 }
 
 describe('DataTable', () => {
+  it('columns resize like Excel: arrows on the header edge, a click opens Wider / Narrower / Natural width, Delete and double-click reset (D-155)', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    // the header keeps its own name; the edge is a button named after the column
+    expect(screen.getByRole('columnheader', { name: 'Lot' })).toBeInTheDocument();
+    const edge = screen.getByRole('button', { name: 'Width of Lot column' });
+    const stored = () => {
+      const key = Object.keys(window.localStorage).find((k) => k.startsWith('eora.pref.column-widths.'));
+      return (key ? JSON.parse(window.localStorage.getItem(key)!) : {}) as Record<string, number>;
+    };
+    edge.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    // jsdom has no layout: 0 + 16 is held at the 48 px minimum, the second step adds 16
+    expect(stored().lot).toBe(64);
+    await user.keyboard('{Delete}');
+    expect(stored().lot).toBeUndefined();
+    await user.keyboard('{ArrowRight}');
+    expect(stored().lot).toBe(48);
+    await user.dblClick(edge);
+    expect(stored().lot).toBeUndefined();
+    // single-pointer way (WCAG 2.5.7): a click opens the width menu
+    await user.click(edge);
+    await user.click(await screen.findByRole('menuitem', { name: 'Wider' }));
+    // natural width + 64 (jsdom has no layout, so only its presence is checked)
+    expect(stored().lot).toBeGreaterThanOrEqual(48);
+    await user.click(edge);
+    await user.click(await screen.findByRole('menuitem', { name: 'Natural width' }));
+    expect(stored().lot).toBeUndefined();
+  });
+
   it('exposes caption, aria-sort and server sort changes', async () => {
     const onSort = vi.fn();
     render(<TableHarness onSort={onSort} />);
     const table = screen.getByRole('table', { name: 'Sample lots' });
     const lotHeader = within(table).getByRole('columnheader', { name: /Lot/ });
     expect(lotHeader).toHaveAttribute('aria-sort', 'ascending');
-    await userEvent.click(within(lotHeader).getByRole('button'));
+    await userEvent.click(within(lotHeader).getByRole('button', { name: 'Lot' }));
     expect(onSort).toHaveBeenLastCalledWith([{ id: 'lot', desc: true }]);
-    await userEvent.click(within(lotHeader).getByRole('button'));
+    await userEvent.click(within(lotHeader).getByRole('button', { name: 'Lot' }));
     expect(onSort).toHaveBeenLastCalledWith([{ id: 'lot', desc: false }]);
   });
 

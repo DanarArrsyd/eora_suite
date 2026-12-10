@@ -17,7 +17,7 @@ import type {
 import { CtScreen, type CtScreenConfig } from '../components/ct-screen';
 import { IndicatorCell, MethodLabel } from '../components/badges';
 import { fmtDate, fmtDateTime, fmtDay, fmtQty, fmtSigned } from '../components/format';
-import { HREF, LIVE_PART_FIELD, LIVE_PLANT_FIELD, PART_FIELD, PLANT_FIELD, SHIFT_FIELD, partLabel, q } from './common';
+import { HREF, LIVE_PART_FIELD, LIVE_PLANT_FIELD, PART_FIELD, PLANT_FIELD, SHIFT_FIELD, partLabel, partName, q } from './common';
 
 const DATE_FIELD: FilterField = { key: 'date', type: 'daterange', label: 'Production date' };
 
@@ -52,8 +52,9 @@ const WO: CtScreenConfig<WoProgressRow> = {
       lead: true,
       sortable: true,
       cell: (r) => <span className="font-medium">{r.wo}</span>,
-      sub: (r) => partLabel(r.part, r.partName),
     },
+    { id: 'partName', header: 'Part name', textCol: true, cell: (r) => partName(r.part, r.partName), title: (r) => partName(r.part, r.partName) },
+    { id: 'partNo', header: 'Part no.', cell: (r) => r.part },
     { id: 'dueDate', header: 'Due', sortable: true, cell: (r) => fmtDay(r.dueDate) },
     {
       id: 'status',
@@ -386,13 +387,14 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
   groups: [{ id: 'stock', label: 'FG stock (pcs)', title: 'On hand = allocated + available' }],
   columns: [
     {
-      id: 'part',
-      header: 'Part',
+      id: 'partName',
+      header: 'Part name',
       lead: true,
-      sortable: true,
-      cell: (r) => <span className="font-medium">{r.part}</span>,
-      sub: (r) => r.partName ?? partLabel(r.part).split(' · ')[1],
+      textCol: true,
+      cell: (r) => <span className="font-medium">{partName(r.part, r.partName)}</span>,
+      title: (r) => partName(r.part, r.partName),
     },
+    { id: 'part', header: 'Part no.', sortable: true, cell: (r) => r.part },
     { id: 'location', header: 'Location · lot', cell: (r) => r.location || 'Not in FG yet', sub: (r) => (r.location ? r.lot || 'No lot' : undefined) },
     { id: 'onHand', header: 'On hand (unrestricted)', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.onHand, 'pcs') },
     { id: 'allocated', header: 'Allocated', numeric: true, critical: true, group: 'stock', cell: (r) => q(r.allocated, 'pcs') },

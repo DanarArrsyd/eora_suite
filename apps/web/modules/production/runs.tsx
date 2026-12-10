@@ -600,7 +600,8 @@ function RunPage({ id }: { id: string }) {
     });
 
   const atColumns: EoraColumn<AtWorkCenter>[] = [
-    { id: 'itemCode', header: 'Material', lead: true, cell: (m) => <span className="font-mono">{m.itemCode}</span>, sub: (m) => m.itemName },
+    { id: 'itemName', header: 'Material name', lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
+    { id: 'itemCode', header: 'Material code', cell: (m) => <span className="font-mono">{m.itemCode}</span> },
     { id: 'lotNo', header: 'Lot', cell: (m) => m.lotNo ?? 'No lot' },
     { id: 'qty', header: 'At the work center', numeric: true, critical: true, cell: (m) => <Quantity value={m.qty} uom={m.uomCode} /> },
   ];
