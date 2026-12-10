@@ -75,6 +75,14 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-4hy6-m98j-dz9f": "CVE-2026-114508: Packagist range \">=12.45.0|<13.27.0\" matches every Laravel version; fixed since 13.27.0, we run >=13.46. Remove when Packagist corrects the range.",
+                    "PKSA-8qx3-n5y5-vvnd": "CVE-2025-27515: Packagist range \"<11.44.1|>=12|<12.1.1\" matches every Laravel version; fixed since 12.1.1, we run 13.x. Remove when Packagist corrects the range."
+                }
+            }
         }
     },
     "minimum-stability": "stable",
