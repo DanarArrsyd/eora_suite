@@ -102,7 +102,7 @@ export function CompanyLogoField({ company }: { company: Company }) {
             {busy ? 'Saving…' : hasLogo ? 'Replace logo' : 'Upload logo'}
           </Button>
           {hasLogo ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>
+            <Button size="sm" variant="danger-outline" disabled={busy} onClick={() => void remove()}>
               <Trash2 aria-hidden="true" className="size-4" />
               Remove
             </Button>

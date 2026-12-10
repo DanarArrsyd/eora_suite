@@ -29,8 +29,8 @@ export const MEMBER_ACTIONS: Record<
     label: 'Suspend',
     done: (n) => `${n} is suspended.`,
     confirm: {
-      title: 'Suspend member?',
-      body: 'The member loses all access to this workspace on the next request. Role assignments are kept and come back on reactivation.',
+      title: 'Suspend',
+      body: 'Access ends on the next request; roles come back on reactivation.',
       label: 'Suspend member',
       tone: 'danger',
     },
@@ -39,8 +39,8 @@ export const MEMBER_ACTIONS: Record<
     label: 'Reactivate',
     done: (n) => `${n} is reactivated.`,
     confirm: {
-      title: 'Reactivate member?',
-      body: 'The member regains the roles still assigned. A member who never accepted the invitation returns to Invited.',
+      title: 'Reactivate',
+      body: 'The roles still assigned apply again.',
       label: 'Reactivate member',
       tone: 'primary',
     },
@@ -70,12 +70,8 @@ export function useMemberAction(onNotice: (n: { tone: 'success' | 'danger'; titl
     <ConfirmDialog
       open={!!pending}
       onOpenChange={(o) => (o ? undefined : setPending(null))}
-      title={confirm?.title ?? ''}
-      description={
-        <p className="m-0">
-          <b className="font-semibold text-ink">{pending?.member.displayName}</b> ({pending?.member.email}). {confirm?.body}
-        </p>
-      }
+      title={confirm && pending ? `${confirm.title} ${pending.member.displayName}?` : ''}
+      description={confirm?.body ?? ''}
       confirmLabel={confirm?.label ?? 'Confirm'}
       tone={confirm?.tone}
       onConfirm={async () => {
@@ -131,7 +127,7 @@ function AssignmentItem({
           </Button>
         </Tooltip>
       ) : (
-        <Button size="sm" variant="ghost" onClick={() => onRevoke(a)} aria-label={`Revoke ${a.roleCode}, ${scopeText(a, ctx.plants)}`}>
+        <Button size="sm" variant="danger-outline" onClick={() => onRevoke(a)} aria-label={`Revoke ${a.roleCode}, ${scopeText(a, ctx.plants)}`}>
           Revoke
         </Button>
       )}
@@ -213,7 +209,7 @@ export function MemberDrawer({
                     <Button
                       key={action}
                       size="sm"
-                      variant={action === 'suspend' ? 'destructive' : 'secondary'}
+                      variant={action === 'suspend' ? 'danger-outline' : 'secondary'}
                       onClick={() => memberActions.start(action, member)}
                     >
                       <Icon aria-hidden="true" className="size-4" />
@@ -272,11 +268,7 @@ export function MemberDrawer({
                 </div>
               ) : null}
               {member.assignments.length === 0 ? (
-                <EmptyState
-                  className="py-4"
-                  title="No role in your scope"
-                  description="Without a role the member can sign in but cannot open any module. Assign a role to give access."
-                />
+                <EmptyState className="py-4" title="No role in your scope — assign one to give access" />
               ) : (
                 <ul className="m-0 list-none p-0" aria-label={`Roles of ${member.displayName}`}>
                   {member.assignments.map((a) => (
@@ -291,13 +283,8 @@ export function MemberDrawer({
           <ConfirmDialog
             open={!!revoking}
             onOpenChange={(o) => (o ? undefined : setRevoking(null))}
-            title="Revoke role?"
-            description={
-              <p className="m-0">
-                {member.displayName} loses <b className="font-semibold text-ink">{revoking?.roleCode}</b> ({revoking ? scopeText(revoking, ctx.plants) : ''}) on
-                the next request. The assignment stays in the history with your name, the time and the reason.
-              </p>
-            }
+            title={revoking ? `Revoke ${revoking.roleCode} (${scopeText(revoking, ctx.plants)}) from ${member.displayName}?` : ''}
+            description="Access ends on the next request; the history keeps your reason."
             confirmLabel="Revoke role"
             tone="danger"
             reason={{ label: 'Reason', minLength: 3 }}

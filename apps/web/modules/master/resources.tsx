@@ -192,7 +192,8 @@ export const PLANTS: MasterResource<PlantRow> = {
   columns: [
     { id: 'code', header: 'Code', lead: true, sortable: true, cell: (r) => r.code },
     { id: 'name', header: 'Name', textCol: true, sortable: true, cell: (r) => r.name, title: (r) => r.name },
-    { id: 'companyCode', header: 'Company', sortable: true, cell: (r) => r.companyCode, sub: (r) => r.companyName },
+    { id: 'companyName', header: 'Company name', textCol: true, cell: (r) => r.companyName, title: (r) => r.companyName },
+    { id: 'companyCode', header: 'Company code', sortable: true, cell: (r) => r.companyCode },
     { id: 'timezone', header: 'Time zone', cell: (r) => r.timezone },
   ],
   fields: [

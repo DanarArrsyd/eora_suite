@@ -123,7 +123,8 @@ export function ExportsScreen() {
 
   const columns = React.useMemo<EoraColumn<ExportJob>[]>(
     () => [
-      { id: 'title', header: 'List', lead: true, cell: (r) => r.title ?? r.resource, sub: (r) => r.fileName ?? '' },
+      { id: 'title', header: 'List', lead: true, cell: (r) => r.title ?? r.resource },
+      { id: 'fileName', header: 'File', textCol: true, cell: (r) => r.fileName ?? '—', title: (r) => r.fileName ?? undefined },
       { id: 'status', header: 'Status', critical: true, cell: (r) => <DomainStatusBadge domain="exportJob" status={shownStatus(r)} /> },
       { id: 'rowCount', header: 'Rows', numeric: true, cell: (r) => (r.rowCount === null ? '—' : r.rowCount.toLocaleString('en-US')) },
       { id: 'createdAt', header: 'Requested', sortable: true, cell: (r) => when(r.createdAt) },
@@ -203,7 +204,7 @@ export function ExportsScreen() {
           onSortChange={list.setSort}
           density={density}
           skeletonRows={6}
-          empty={<EmptyState title="No exports yet" description="Use Export on any Master Data list; the file appears here when it is written." />}
+          empty={<EmptyState title="No exports yet — use Export on a list" />}
           rowActions={{
             primary: (r) => ({
               id: 'download',

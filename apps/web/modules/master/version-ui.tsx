@@ -152,11 +152,12 @@ export function ApprovalPanel({
           ) : null}
           {status === 'SUBMITTED' && can.approve ? (
             <>
+              {/* the main action stays rightmost (D-154 U-8); reject starts a destructive action */}
+              <Button variant="danger-outline" disabled={!!busy} onClick={() => setRejecting(true)}>
+                Reject
+              </Button>
               <Button variant="primary" disabled={!!busy} onClick={() => void run('approve', `${label} ${words.past}`)}>
                 {busy === 'approve' ? words.busy : words.button}
-              </Button>
-              <Button disabled={!!busy} onClick={() => setRejecting(true)}>
-                Reject
               </Button>
             </>
           ) : null}

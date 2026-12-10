@@ -623,7 +623,8 @@ export const DIE_ITEMS: MasterResource<DieItemRow> = {
   ],
   filters: [STATUS_FILTER],
   columns: [
-    { id: 'code', header: 'Die', lead: true, sortable: true, cell: (r) => r.code, sub: (r) => r.dieName },
+    { id: 'dieName', header: 'Die name', lead: true, textCol: true, cell: (r) => r.dieName, title: (r) => r.dieName ?? undefined },
+    { id: 'code', header: 'Die code', sortable: true, cell: (r) => r.code },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
     { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },

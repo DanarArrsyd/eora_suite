@@ -109,7 +109,7 @@ export function useUnsavedGuard({ active, backHref, onClose }: { active: boolean
       open={leaveTo !== null}
       onOpenChange={(open) => (open ? undefined : setLeaveTo(null))}
       title="Leave without saving?"
-      description="Your changes on this form are not saved yet. Leaving discards them."
+      description="Your changes are discarded."
       confirmLabel="Discard changes"
       tone="danger"
       onConfirm={async () => discard()}

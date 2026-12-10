@@ -152,8 +152,7 @@ function PageGate({
         />
       ) : empty ? (
         <EmptyState
-          title="Nothing to show"
-          description="This record has no version, or it is not one you can see."
+          title="No version you can see"
           action={
             <Button size="sm" onClick={() => router.push('/master/conversion-data')}>
               Back to conversion data

@@ -192,7 +192,7 @@ test('users: revoking a role needs a written reason', async ({ page }) => {
   await page.goto('/admin/users');
   await page.getByRole('button', { name: 'Manage Rina Wulandari' }).click();
   await page.getByRole('button', { name: 'Revoke QCI, Plant P1 · Plant 1' }).click();
-  const confirm = page.getByRole('alertdialog', { name: 'Revoke role?' });
+  const confirm = page.getByRole('alertdialog', { name: /^Revoke QCI \(.+\) from Rina Wulandari\?$/ });
   await confirm.getByRole('button', { name: 'Revoke role' }).click();
   await expect(confirm.getByText('Enter at least 3 characters')).toBeVisible();
   await confirm.getByLabel(/^Reason/).fill('moved to another team');
@@ -211,7 +211,7 @@ test('users: suspending asks for confirmation first', async ({ page }) => {
   await page.goto('/admin/users');
   await page.getByRole('button', { name: 'More actions for Rina Wulandari' }).click();
   await page.getByRole('menuitem', { name: 'Suspend', exact: true }).click();
-  const confirm = page.getByRole('alertdialog', { name: 'Suspend member?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Suspend Rina Wulandari?' });
   expect(called).toBe(false);
   await confirm.getByRole('button', { name: 'Suspend member' }).click();
   await expect(page.getByRole('main').getByText('Rina Wulandari is suspended.')).toBeVisible();
