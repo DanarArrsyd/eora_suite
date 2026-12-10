@@ -513,7 +513,7 @@ function MpsPage({ id }: { id: string }) {
         open={action === 'submit'}
         onOpenChange={(o) => setAction(o ? 'submit' : null)}
         title={`Submit ${m.code} for approval?`}
-        description="Another approver decides; nothing can be changed while it waits."
+        description="An approver who did not prepare it decides; nothing can be changed while it waits."
         confirmLabel="Submit for approval"
         onConfirm={() => act('submit')}
       />

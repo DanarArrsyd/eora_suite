@@ -663,7 +663,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
         open={ask === 'release'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
         title={`Release ${o.code}: ${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}?`}
-        description="Today's approved BOM and routing are copied onto it with the materials it needs."
+        description="The approved BOM and routing in force today are copied onto it with its materials."
         confirmLabel="Release"
         onConfirm={async () => {
           await act('release');
