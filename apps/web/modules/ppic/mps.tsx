@@ -196,7 +196,8 @@ export const MPS: MasterResource<MpsRow> = {
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'MPS', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
+    { id: 'code', header: 'MPS', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     {
       id: 'horizonStart',
       header: 'Horizon',
@@ -206,8 +207,10 @@ export const MPS: MasterResource<MpsRow> = {
     },
     { id: 'plannedOrderCount', header: 'Planned orders', numeric: true, cell: (r) => String(r.plannedOrderCount), sub: (r) => `${r.itemCount} items` },
     { id: 'plannedQty', header: 'Planned qty', numeric: true, cell: (r) => r.plannedQty },
-    { id: 'calculatedAt', header: 'Calculated', sortable: true, cell: (r) => when(r.calculatedAt), sub: (r) => r.calculatedByName ?? undefined },
-    { id: 'approvedAt', header: 'Approved', sortable: true, cell: (r) => (r.approvedAt ? when(r.approvedAt) : '—'), sub: (r) => r.approvedByName ?? undefined },
+    { id: 'calculatedAt', header: 'Calculated', sortable: true, cell: (r) => when(r.calculatedAt) },
+    { id: 'calculatedByName', header: 'Calculated by', cell: (r) => r.calculatedByName ?? '—' },
+    { id: 'approvedAt', header: 'Approved', sortable: true, cell: (r) => (r.approvedAt ? when(r.approvedAt) : '—') },
+    { id: 'approvedByName', header: 'Approved by', cell: (r) => r.approvedByName ?? '—' },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => statusBadge(r.status) },
   ],
   fields: [
@@ -266,8 +269,7 @@ function MpsPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {query.error instanceof ApiError && [403, 404].includes(query.error.status) ? (
           <EmptyState
-            title="MPS not found"
-            description="It does not exist or is outside the plants you can see."
+            title="MPS not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
                 Back to schedules
@@ -338,7 +340,9 @@ function MpsPage({ id }: { id: string }) {
           </Button>
           {draft && canCreate ? (
             <>
-              <Button onClick={() => setAction('cancel')}>Cancel draft</Button>
+              <Button variant="danger-outline" onClick={() => setAction('cancel')}>
+                Cancel draft
+              </Button>
               <Button onClick={() => setAction('recalculate')}>
                 <RefreshCw aria-hidden="true" className="size-4" />
                 Recalculate
@@ -414,7 +418,7 @@ function MpsPage({ id }: { id: string }) {
       {m.items.length === 0 ? (
         <Card>
           <CardContent>
-            <EmptyState title="No demand in the horizon" description="No firm order or net forecast is due at this plant in the next 12 weeks." />
+            <EmptyState title="No firm order or net forecast due in the next 12 weeks" />
           </CardContent>
         </Card>
       ) : (
@@ -500,24 +504,24 @@ function MpsPage({ id }: { id: string }) {
       <ConfirmDialog
         open={action === 'recalculate'}
         onOpenChange={(o) => setAction(o ? 'recalculate' : null)}
-        title="Recalculate this MPS"
-        description="It is calculated again from today’s demand, stock, work orders and parameters. Adjusted planned orders are replaced by the new calculation."
+        title={`Recalculate ${m.code}?`}
+        description="Adjusted planned orders are replaced."
         confirmLabel="Recalculate"
         onConfirm={() => act('recalculate')}
       />
       <ConfirmDialog
         open={action === 'submit'}
         onOpenChange={(o) => setAction(o ? 'submit' : null)}
-        title="Submit for approval"
-        description="An approver who did not prepare it decides it. While it waits, nothing in it can be changed."
+        title={`Submit ${m.code} for approval?`}
+        description="Another approver decides; nothing can be changed while it waits."
         confirmLabel="Submit for approval"
         onConfirm={() => act('submit')}
       />
       <ConfirmDialog
         open={action === 'cancel'}
         onOpenChange={(o) => setAction(o ? 'cancel' : null)}
-        title="Cancel this draft"
-        description={`${m.code} stays in the history as Cancelled; you can calculate a new MPS for ${m.plantCode}.`}
+        title={`Cancel ${m.code}?`}
+        description={`It stays as Cancelled; you can calculate a new MPS for ${m.plantCode}.`}
         confirmLabel="Cancel draft"
         tone="danger"
         onConfirm={() => act('cancel')}
@@ -525,16 +529,16 @@ function MpsPage({ id }: { id: string }) {
       <ConfirmDialog
         open={action === 'approve'}
         onOpenChange={(o) => setAction(o ? 'approve' : null)}
-        title="Approve this MPS"
-        description={`${m.code} becomes the plan of ${m.plantCode}; the approved MPS before it becomes Superseded.${m.adjustedCount > 0 ? ` ${m.adjustedCount} planned order(s) were adjusted by the planner.` : ''}`}
+        title={`Approve ${m.code} as the plan of ${m.plantCode}?`}
+        description={`The approved MPS before it becomes Superseded${m.adjustedCount > 0 ? `; ${m.adjustedCount} planned order(s) were adjusted by the planner` : ''}.`}
         confirmLabel="Approve"
         onConfirm={() => act('approve')}
       />
       <ConfirmDialog
         open={action === 'return'}
         onOpenChange={(o) => setAction(o ? 'return' : null)}
-        title="Return to the planner"
-        description="It goes back to draft with your reason; the planner recalculates or adjusts it and submits again."
+        title={`Return ${m.code} to the planner?`}
+        description="It goes back to draft with your reason."
         confirmLabel="Return"
         reason={{ label: 'Reason', minLength: 3 }}
         onConfirm={(reason) => act('return', reason)}
