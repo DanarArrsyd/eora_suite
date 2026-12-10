@@ -40,7 +40,7 @@ export const MEMBER_ACTIONS: Record<
     done: (n) => `${n} is reactivated.`,
     confirm: {
       title: 'Reactivate',
-      body: 'The roles still assigned apply again.',
+      body: 'Remaining roles apply again; a member who never accepted returns to Invited.',
       label: 'Reactivate member',
       tone: 'primary',
     },

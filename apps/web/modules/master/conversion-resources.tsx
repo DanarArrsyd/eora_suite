@@ -175,8 +175,8 @@ export const CONVERSION_PROFILES: MasterResource<ConversionProfileRow> = {
       id: 'inUse',
       header: 'Version in use',
       cell: (r) => (r.versionInUseNo ? `Version ${r.versionInUseNo}` : 'None validated yet'),
-      sub: (r) => `${r.versionCount} ${r.versionCount === 1 ? 'version' : 'versions'}`,
     },
+    { id: 'versionCount', header: 'Versions', numeric: true, cell: (r) => r.versionCount },
     { id: 'status', header: 'Status', critical: true, cell: (r) => <DomainStatusBadge domain="master" status={r.status} /> },
   ],
   fields: [

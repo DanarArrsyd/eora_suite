@@ -160,7 +160,7 @@ export function UsersScreen() {
           empty={
             query.search || view !== 'all' ? (
               <EmptyState
-                title="No users match the search"
+                title={query.search ? 'No users match the search' : 'No users in this view'}
                 action={
                   <Button
                     size="sm"
@@ -174,7 +174,7 @@ export function UsersScreen() {
                 }
               />
             ) : (
-              <EmptyState title="No users yet" action={inviteButton} />
+              <EmptyState title="No users yet — invite the first colleague" />
             )
           }
           rowActions={{

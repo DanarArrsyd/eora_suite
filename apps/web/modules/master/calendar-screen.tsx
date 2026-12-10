@@ -256,7 +256,7 @@ function StatusChip({ status }: { status: VersionStatus }) {
 
 function ShiftsTab({ cal, onRemove }: { cal: Calendars; onRemove: (a: RemoveAsk) => void; refresh: (v: Calendars) => void }) {
   if (cal.shiftCalendars.length === 0) {
-    return <EmptyState title="No shifts yet — capacity shows Not configured" />;
+    return <EmptyState title="No shifts yet — capacity shows Not configured and postings carry no shift" />;
   }
   return (
     <>
@@ -421,7 +421,7 @@ function BusinessTab({
                         icon: Trash2,
                         onSelect: () =>
                           onRemove({
-                            title: `Remove the version from ${fmtDate(v.effectiveFrom)}?`,
+                            title: `Remove the business calendar version starting ${fmtDate(v.effectiveFrom)}?`,
                             description: 'Its exception days go with it.',
                             run: () => api.DELETE('/core/business-calendars/{calendar}', { params: { path: { calendar: v.id } } }),
                           }),
