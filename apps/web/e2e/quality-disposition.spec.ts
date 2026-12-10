@@ -79,7 +79,7 @@ test('pending QC: the inspector releases, holds and rejects parts of a lot; the 
   await axe(page);
   await page.getByRole('button', { name: 'Post decision' }).click();
   await page
-    .getByRole('alertdialog', { name: /^Post .+\?$/ })
+    .getByRole('alertdialog', { name: /^Post release 900, hold 20, reject 10 PCS for .+\?$/ })
     .getByRole('button', { name: 'Post decision' })
     .click();
   await expect(page.getByText('QCD-P1-2026-0001 posted')).toBeVisible();
@@ -142,7 +142,7 @@ test('QC releases a semi-finished lot to the selected materials location', async
   await choose(page, page.getByRole('combobox', { name: 'Semi-finished destination' }), 'SF-01 · Blank shelf');
   await page.getByRole('button', { name: 'Post decision' }).click();
   await page
-    .getByRole('alertdialog', { name: /^Post .+\?$/ })
+    .getByRole('alertdialog', { name: /^Post release 650 [A-Z]+ for .+\?$/ })
     .getByRole('button', { name: 'Post decision' })
     .click();
   await expect(page.getByText('QCD-P1-2026-0001 posted')).toBeVisible();

@@ -501,7 +501,7 @@ function LotPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm === 'decide'}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title={`Post ${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label} ${d.qty}`).join(', ')} ${r.uomCode}?`}
+        title={`Post ${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label.toLowerCase()} ${d.qty}`).join(', ')} ${r.uomCode} for ${r.itemCode} · ${r.lotNo ?? 'no lot'}?`}
         description="A posted disposition is corrected only by its reversal."
         confirmLabel="Post decision"
         onConfirm={async () => {

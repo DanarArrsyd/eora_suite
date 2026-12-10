@@ -681,16 +681,16 @@ function RunPage({ id }: { id: string }) {
       meta={<DomainStatusBadge domain="document" status={runStatus(r.status)} />}
       actions={
         <div className="flex flex-wrap gap-2">
-          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>Close run</Button> : null}
-          {r.status === 'OPEN' && canRun && r.postings === 0 ? (
-            <Button variant="ghost" onClick={() => setAsk('cancel')}>
-              Cancel run
-            </Button>
-          ) : null}
           <Button onClick={() => router.push('/production/runs')}>
             <ArrowLeft aria-hidden="true" className="size-4" />
             All runs
           </Button>
+          {r.status === 'OPEN' && canRun && r.postings === 0 ? (
+            <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
+              Cancel run
+            </Button>
+          ) : null}
+          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>Close run</Button> : null}
         </div>
       }
     >

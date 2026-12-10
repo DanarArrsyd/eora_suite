@@ -717,6 +717,17 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         <Download aria-hidden="true" className="size-4" />
         {downloading ? 'Preparing…' : 'Download Excel'}
       </Button>
+      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.create') ? (
+        <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
+          Cancel SPK
+        </Button>
+      ) : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
+      {mode === 'plan' && s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
+        <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
+      ) : null}
+      {/* the main action stays rightmost (D-154 U-8) */}
       {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.release') ? (
         <Button
           variant="primary"
@@ -726,12 +737,6 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         >
           Release to production
         </Button>
-      ) : null}
-      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.create') ? <Button onClick={() => setAsk('cancel')}>Cancel SPK</Button> : null}
-      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
-      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
-      {mode === 'plan' && s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
-        <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
       ) : null}
     </div>
   );
@@ -825,7 +830,7 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         open={ask === 'revise'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
         title={`Revise ${title}?`}
-        description="A draft revision opens; the released SPK stays in force until you release the revision."
+        description="A draft revision opens; the released SPK stays in force, and production is told only when you release the revision."
         confirmLabel="Draft revision"
         reason={{ label: 'Why it changes', minLength: 3 }}
         onConfirm={async (reason) => {
@@ -1361,11 +1366,7 @@ function CarryOverSpk({ id }: { id: string }) {
   };
   if (done) {
     return (
-      <FormPage
-        title={`Carry over ${s.code ?? 'SPK'}`}
-        description="Part of the remaining was carried over. Check what stayed behind before you release the draft."
-        back={back}
-      >
+      <FormPage title={`Carry over ${s.code ?? 'SPK'}`} back={back}>
         <div className="flex flex-col gap-4">
           <InlineAlert tone="success" title={`${done.carried} line${done.carried === 1 ? '' : 's'} carried over to the draft SPK of ${formatDay(done.day)}`} />
           <InlineAlert tone="warning" title={`${done.skipped.length} line${done.skipped.length === 1 ? ' was' : 's were'} not carried over`}>
@@ -1390,11 +1391,7 @@ function CarryOverSpk({ id }: { id: string }) {
     );
   }
   return (
-    <FormPage
-      title={`Carry over ${s.code ?? 'SPK'}`}
-      description={`What ${s.workCenterCode} did not make on ${formatDay(s.productionDate)} goes to a draft SPK of a later day. You review and release it there.`}
-      back={back}
-    >
+    <FormPage title={`Carry over ${s.code ?? 'SPK'}`} back={back}>
       <form onSubmit={submit} aria-label="Carry over remaining" className="flex flex-col gap-4">
         {s.status !== 'CLOSED' ? (
           <InlineAlert tone="info" title="Close the SPK first">
