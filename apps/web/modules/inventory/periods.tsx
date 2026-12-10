@@ -106,7 +106,6 @@ export const PERIODS: MasterResource<PeriodRow> = {
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
     { id: 'code', header: 'Month', lead: true, sortable: true, cell: (r) => monthName(r.code) },
-    { id: 'codeText', header: 'Code', cell: (r) => r.code },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="period" status={r.status} /> },
     {
@@ -163,6 +162,8 @@ type Asking = {
   minimum: number;
   run: (text: string) => Promise<unknown>;
   done: string;
+  /** a destructive decision (rejecting a request): its button is danger-outline (D-154 U-7) */
+  danger?: boolean;
 };
 
 function PeriodPage({ id }: { id: string }) {
@@ -276,6 +277,7 @@ function PeriodPage({ id }: { id: string }) {
         title: `Reject the close of ${month}?`,
         description: 'The month opens again for postings; the requester sees your reason.',
         submitLabel: 'Reject close',
+        danger: true,
         field: 'Reason',
         minimum: 3,
         run: (reason) => call(() => api.POST('/inventory/periods/{period}/close-return', { ...path, body: { reason } })),
@@ -315,6 +317,7 @@ function PeriodPage({ id }: { id: string }) {
         title: `Reject the reopen of ${month}?`,
         description: 'The month stays closed; the requester sees your reason.',
         submitLabel: 'Reject reopen',
+        danger: true,
         field: 'Reason',
         minimum: 3,
         run: (reason) => call(() => api.POST('/inventory/periods/{period}/reopen-return', { ...path, body: { reason } })),
@@ -407,7 +410,7 @@ function PeriodPage({ id }: { id: string }) {
               </Button>
             ))}
             {asks.map((a) => (
-              <Button key={a.title} disabled={busy} onClick={() => setAsking(a)}>
+              <Button key={a.title} variant={a.danger ? 'danger-outline' : undefined} disabled={busy} onClick={() => setAsking(a)}>
                 {a.submitLabel}
               </Button>
             ))}

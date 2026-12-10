@@ -83,7 +83,10 @@ test('material lots: lot-tracked stock with its parent; Split posts one child lo
   await drawer.getByRole('textbox', { name: 'Child lot quantity' }).fill('80');
   await drawer.getByRole('textbox', { name: 'Width (mm)' }).fill('1219');
   await drawer.getByRole('button', { name: 'Split' }).click();
-  await page.getByRole('alertdialog', { name: 'Split this lot' }).getByRole('button', { name: 'Split' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Split .+ off lot .+\?$/ })
+    .getByRole('button', { name: 'Split' })
+    .click();
   await expect(page.getByText('SPL-P1-2026-0001 split off lot L2611-0001-02')).toBeVisible();
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toEqual({

@@ -347,12 +347,7 @@ function NewOpeningBalance() {
   const filled = rows.filter((l) => l.item).length;
 
   return (
-    <FormPage
-      title="New opening balance"
-      description="Enter the stock counted at go-live, one line per lot, coil or bundle. A second person approves it; only then is the stock posted and each lot-tracked line given a new lot."
-      back={{ href: BASE, label: 'All opening balances' }}
-      width="wide"
-    >
+    <FormPage title="New opening balance" back={{ href: BASE, label: 'All opening balances' }} width="wide">
       <form
         aria-label="New opening balance"
         noValidate

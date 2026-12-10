@@ -75,7 +75,7 @@ test('FG receipt: the FG warehouse receives counted quantities of several lots i
   await axe(page);
   await page.getByRole('button', { name: 'Receive FG', exact: true }).click();
   await page
-    .getByRole('alertdialog', { name: /^Receive \d+ lots? into .+\?$/ })
+    .getByRole('alertdialog', { name: /^Receive \d+ lines? into .+\?$/ })
     .getByRole('button', { name: 'Receive FG' })
     .click();
   await expect(page.getByText('FGR-P1-2026-0001 received into FG-A01')).toBeVisible();

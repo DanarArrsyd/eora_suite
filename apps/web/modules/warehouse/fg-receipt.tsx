@@ -265,7 +265,7 @@ function ReceivePage() {
             {released.isPending ? (
               <LoadingState title="Loading released goods" />
             ) : rows.length === 0 ? (
-              <EmptyState title="Nothing waits to be received — goods appear after quality release" />
+              <EmptyState title="Nothing waits to be received" />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {rows.map((r) => (
@@ -313,7 +313,7 @@ function ReceivePage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
-        title={`Receive ${chosen.length} lot${chosen.length === 1 ? '' : 's'} into ${location?.code ?? 'the FG location'}?`}
+        title={`Receive ${chosen.length} line${chosen.length === 1 ? '' : 's'} into ${location?.code ?? 'the FG location'}?`}
         description={`${chosen.map((r) => `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} ${qty[r.id]} ${r.uomCode}`).join(', ')}; a posted receipt is corrected only by its reversal.`}
         confirmLabel="Receive FG"
         onConfirm={async () => {

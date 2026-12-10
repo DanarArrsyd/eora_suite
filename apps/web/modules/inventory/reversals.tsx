@@ -163,8 +163,8 @@ export const REVERSALS: MasterResource<ReversalRow> = {
     return problems;
   },
   confirm: () => ({
-    title: 'Request this reversal',
-    description: 'Every leg of the document will be undone once a second person approves it. Nothing changes in stock until then.',
+    title: 'Request a reversal of the whole document?',
+    description: 'Every leg is undone only after a second person approves it.',
     confirmLabel: 'Request reversal',
   }),
   savedMessage: (result) =>

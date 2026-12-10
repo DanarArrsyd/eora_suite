@@ -233,8 +233,9 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
       id: 'locationCode',
       header: 'Location',
       cell: (r) => r.locationCode,
-      sub: (r) => `${r.plantCode} · ${STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus}`,
     },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'stockStatus', header: 'Stock status', cell: (r) => STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus },
     { id: 'qty', header: 'Change', numeric: true, critical: true, cell: signed },
     { id: 'reasonCode', header: 'Reason', cell: (r) => reason(r.reasonCode) },
     {
@@ -284,8 +285,8 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
     return problems;
   },
   confirm: (v) => ({
-    title: 'Request this adjustment',
-    description: `${v.direction === 'PLUS' ? 'Add' : 'Remove'} ${v.qty ?? ''} in the item’s base unit once a second person approves it. Nothing changes in stock until then.`,
+    title: `Request to ${v.direction === 'PLUS' ? 'add' : 'remove'} ${v.qty ?? ''} (base unit)?`,
+    description: 'Stock changes only after a second person approves it.',
     confirmLabel: 'Request adjustment',
   }),
   savedMessage: (result) =>

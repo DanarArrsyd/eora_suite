@@ -215,10 +215,8 @@ export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
     return problems;
   },
   confirm: (v) => ({
-    title: 'Post this receipt',
-    description: v.qty
-      ? `${v.qty} goes into stock now. A posted receipt is never edited; a wrong one is reversed with a second person's approval.`
-      : 'The quantity goes into stock now.',
+    title: v.qty ? `Receive ${v.qty} into stock?` : 'Post the receipt?',
+    description: "It goes into stock now; a wrong receipt is reversed with a second person's approval.",
     confirmLabel: 'Post receipt',
   }),
   savedMessage: posted('posted'),
@@ -298,8 +296,8 @@ export const INCOMING_RELEASE: MasterResource<StockRow> = {
     return error ? { qty: error } : {};
   },
   confirm: (v, r) => ({
-    title: 'Release this material',
-    description: `${v.qty ?? ''} ${r ? r.uomCode : ''} becomes Unrestricted at ${r?.locationCode ?? 'its location'} and can be issued to production.`,
+    title: `Release ${v.qty ?? ''} ${r ? r.uomCode : ''} at ${r?.locationCode ?? 'its location'}?`,
+    description: 'It becomes Unrestricted and can be issued to production.',
     confirmLabel: 'Release',
   }),
   savedMessage: posted('released'),
@@ -459,8 +457,8 @@ export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
     return {};
   },
   confirm: (v, r) => ({
-    title: 'Split this lot',
-    description: `${v.qty ?? ''} ${r?.uomCode ?? ''} of lot ${r?.lotNo ?? ''} becomes a new child lot at ${r?.locationCode ?? 'its location'}, with the same status. A posted split is corrected by its reversal.`,
+    title: `Split ${v.qty ?? ''} ${r?.uomCode ?? ''} off lot ${r?.lotNo ?? ''}?`,
+    description: 'It becomes a new child lot at the same place and status; a posted split is corrected by its reversal.',
     confirmLabel: 'Split',
   }),
   savedMessage: (result) => {
@@ -560,7 +558,7 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
       sub: (r) => <span className="font-mono">{r.code}</span>,
     },
     { id: 'supplierCode', header: 'Supplier', sortable: true, cell: (r) => r.supplierCode },
-    { id: 'supplierName', header: 'Supplier name', cell: (r) => r.supplierName ?? '—' },
+    { id: 'supplierName', header: 'Supplier name', cell: (r) => r.supplierName },
     { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'qty', header: 'Scheduled', numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },

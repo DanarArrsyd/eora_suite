@@ -609,8 +609,8 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
     return {};
   },
   confirm: (v) => ({
-    title: 'Ask for this return',
-    description: `${v.qty ?? ''} goes back once materials receives it. Nothing moves until then.`,
+    title: `Ask to return ${v.qty ?? ''}?`,
+    description: 'Nothing moves until materials receives it.',
     confirmLabel: 'Ask for return',
   }),
   savedMessage: (result) =>
@@ -728,8 +728,8 @@ function ReturnPage({ id }: { id: string }) {
       return precision ? { qty: precision } : {};
     },
     confirm: (v) => ({
-      title: 'Receive this return',
-      description: `${v.qty ?? ''} ${r.uomCode} of ${r.itemCode} goes back to the rack as UNRESTRICTED stock. A received return is corrected only by its reversal.`,
+      title: `Receive ${v.qty ?? ''} ${r.uomCode} of ${r.itemCode} back to the rack?`,
+      description: 'It becomes Unrestricted stock; a received return is corrected only by its reversal.',
       confirmLabel: 'Receive',
     }),
     savedMessage: (result) => {
@@ -769,6 +769,10 @@ function ReturnPage({ id }: { id: string }) {
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => router.push('/materials/material-return')}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All returns
+          </Button>
           {r.status === 'SUBMITTED' && canReceive && !mine ? (
             <>
               <Button variant="danger-outline" onClick={() => setRefusing(true)}>
@@ -779,10 +783,6 @@ function ReturnPage({ id }: { id: string }) {
               </Button>
             </>
           ) : null}
-          <Button onClick={() => router.push('/materials/material-return')}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            All returns
-          </Button>
         </div>
       }
     >
@@ -836,7 +836,7 @@ function ReturnPage({ id }: { id: string }) {
         onOpenChange={setRefusing}
         title={`Refuse ${returnLabel(r)}?`}
         description="Nothing moves; production sees your reason and can ask again."
-        confirmLabel="Refuse"
+        confirmLabel="Refuse return"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}
         onConfirm={async (why) => {

@@ -192,7 +192,10 @@ test('material return: production asks, materials receives what it weighed into 
   await choose(page, drawer.getByRole('combobox', { name: 'Into rack' }), 'P1 / RM-A02 · Coil rack A02');
   await drawer.getByRole('textbox', { name: 'Received quantity (KG)' }).fill('14.5');
   await drawer.getByRole('button', { name: 'Receive' }).click();
-  await page.getByRole('alertdialog', { name: 'Receive this return' }).getByRole('button', { name: 'Receive' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Receive .+ back to the rack\?$/ })
+    .getByRole('button', { name: 'Receive' })
+    .click();
   await expect(page.getByText('RTN-P1-2026-0001 received')).toBeVisible();
   expect(writes[0]!.url).toMatch(/\/material-returns\/.+\/receive$/);
   expect(writes[0]!.body).toEqual({ toLocationId: ID(52), qty: '14.5' });

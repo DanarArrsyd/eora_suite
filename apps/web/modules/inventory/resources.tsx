@@ -164,8 +164,8 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
     return problems;
   },
   confirm: (v, r) => ({
-    title: 'Transfer this stock',
-    description: `${v.qty ?? ''} ${r?.uomCode ?? ''} moves from ${r?.locationCode ?? 'its location'} now, with its status unchanged. A posted transfer is corrected by its reversal.`,
+    title: `Transfer ${v.qty ?? ''} ${r?.uomCode ?? ''} from ${r?.locationCode ?? 'its location'}?`,
+    description: 'It moves now with its status unchanged; a posted transfer is corrected by its reversal.',
     confirmLabel: 'Transfer',
   }),
   savedMessage: (result) => {
