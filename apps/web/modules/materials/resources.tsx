@@ -621,12 +621,12 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
   confirm: (v, row) =>
     row && v.cancelReason
       ? {
-          title: 'Cancel this inbound line',
-          description: `What is still expected of ${row.code} is no longer counted as supply. What was received stays received.`,
+          title: `Cancel the rest of ${row.code}?`,
+          description: 'What is still expected stops counting as supply; what was received stays.',
           confirmLabel: 'Cancel the rest',
         }
       : {
-          title: row ? 'Save this inbound line' : 'Add this inbound line',
+          title: row ? `Save ${row.code}?` : 'Add the inbound line?',
           description: 'Planning counts it as projected supply from the expected day.',
           confirmLabel: row ? 'Save' : 'Add line',
         },
