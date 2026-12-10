@@ -109,7 +109,10 @@ test('M3 ledger end to end on the real stack', async ({ browser }) => {
     await choose(materials, drawer.getByRole('combobox', { name: 'To location' }), /^P1 \/ RM-A02 · /);
     await drawer.getByRole('textbox', { name: 'Quantity' }).fill('300');
     await drawer.getByRole('button', { name: 'Transfer' }).click();
-    await materials.getByRole('alertdialog', { name: 'Transfer this stock' }).getByRole('button', { name: 'Transfer' }).click();
+    await materials
+      .getByRole('alertdialog', { name: /^Transfer .+ from .+\?$/ })
+      .getByRole('button', { name: 'Transfer' })
+      .click();
     await expect(materials.getByText(/^TRF-P1-\d{4}-0001 transferred$/)).toBeVisible();
   });
 
@@ -120,7 +123,10 @@ test('M3 ledger end to end on the real stack', async ({ browser }) => {
     await drawer.getByRole('textbox', { name: 'Child lot quantity' }).fill('100');
     await drawer.getByRole('textbox', { name: 'Width (mm)' }).fill('120');
     await drawer.getByRole('button', { name: 'Split' }).click();
-    await leader.getByRole('alertdialog', { name: 'Split this lot' }).getByRole('button', { name: 'Split' }).click();
+    await leader
+      .getByRole('alertdialog', { name: /^Split .+ off lot .+\?$/ })
+      .getByRole('button', { name: 'Split' })
+      .click();
     await expect(leader.getByText(new RegExp(`^SPL-P1-\\d{4}-0001 split off lot ${released}-01$`))).toBeVisible();
   });
 
@@ -134,7 +140,10 @@ test('M3 ledger end to end on the real stack', async ({ browser }) => {
     await choose(inventory, drawer.getByRole('combobox', { name: 'Reason' }), 'Damage');
     await drawer.getByRole('textbox', { name: 'Note' }).fill('Edge damaged when the coil was cut');
     await drawer.getByRole('button', { name: 'Request adjustment' }).click();
-    await inventory.getByRole('alertdialog', { name: 'Request this adjustment' }).getByRole('button', { name: 'Request adjustment' }).click();
+    await inventory
+      .getByRole('alertdialog', { name: /^Request to (add|remove) .+\?$/ })
+      .getByRole('button', { name: 'Request adjustment' })
+      .click();
     await expect(inventory.getByText('Adjustment requested; it waits for a second person to approve it')).toBeVisible();
 
     await admin.goto('/inventory/adjustments');
@@ -154,7 +163,7 @@ test('M3 ledger end to end on the real stack', async ({ browser }) => {
     await drawer.getByRole('textbox', { name: 'Document number' }).fill(adjustment.toLowerCase());
     await drawer.getByRole('textbox', { name: 'Reason' }).fill('The damage was on another coil');
     await drawer.getByRole('button', { name: 'Request reversal' }).click();
-    await materials.getByRole('alertdialog', { name: 'Request this reversal' }).getByRole('button', { name: 'Request reversal' }).click();
+    await materials.getByRole('alertdialog', { name: 'Request a reversal of the whole document?' }).getByRole('button', { name: 'Request reversal' }).click();
     await expect(materials.getByText('Reversal requested; it waits for a second person to approve it')).toBeVisible();
 
     await inventory.goto('/inventory/reversals');
