@@ -448,7 +448,6 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-
       meta={<DomainStatusBadge domain="document" status={o.status} />}
       actions={
         <div className="flex flex-wrap gap-2">

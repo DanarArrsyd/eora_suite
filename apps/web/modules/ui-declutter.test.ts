@@ -97,7 +97,8 @@ function staticText(value: string): string {
       while (k < end - 1) {
         if (c === '`' && value[k] === '$' && value[k + 1] === '{') {
           const close = skipExpression(value, k + 2, '}');
-          out += ` · ${staticText(value.slice(k + 2, close))} · `;
+          // an interpolation reads as one word, so a sentence around it stays one part
+          out += ` ${staticText(value.slice(k + 2, close)) || 'x'} `;
           k = close + 1;
         } else {
           if (value[k] === '\\') k++;
@@ -127,7 +128,7 @@ describe('UI declutter (D-154, doc 46)', () => {
         if (v && old.test(staticText(v))) hits.push(where(f, t.index, `title=${v}`));
       }
       // confirm configs of master-style forms: `confirm: (…) => ({ title: '…' })`
-      for (const m of f.text.matchAll(/\btitle: (['"`])([A-Z][a-z]+ this [a-z][^'"`]*)\1/g)) hits.push(where(f, m.index, m[0]));
+      for (const m of f.text.matchAll(/\btitle: (['"`])([A-Z][a-z]+ this\b[^'"`]*)\1/g)) hits.push(where(f, m.index, m[0]));
     }
     expect(hits).toEqual([]);
   });
@@ -159,7 +160,7 @@ describe('UI declutter (D-154, doc 46)', () => {
 
   it('U-1: identity facts are their own column, not a secondary line', () => {
     const identity =
-      /\b\w+\.(?:plantCode|warehouseCode|locationCode|lotNo|itemName|itemCode|partNo|partName|customerName|customerCode|customer|supplierName|createdByName|postedByName|approvedByName|calculatedByName|releasedByName|requestedByName|decidedByName|code|docNo|email|fileName|wo|part|item|lot|outputLot|inputLot|parentLot|parentLotNo|supplierLotNo|primaryPart|workCenter|workCenterCode|workOrderCode|cpoNo|scheduleRef|customerPart)\b/;
+      /\b\w+\??\.(?:plantCode|warehouseCode|locationCode|lotNo|itemName|itemCode|partNo|partName|customerName|customerCode|customer|supplierName|createdByName|postedByName|approvedByName|calculatedByName|releasedByName|requestedByName|decidedByName|code|docNo|email|fileName|wo|part|item|lot|outputLot|inputLot|parentLot|parentLotNo|supplierLotNo|primaryPart|workCenter|workCenterCode|workOrderCode|cpoNo|scheduleRef|customerPart|bomRef)\b|\b(?:place|lotPlace)\(\b/;
     const hits: string[] = [];
     for (const f of files) {
       for (const m of f.text.matchAll(/\bsub: /g)) {

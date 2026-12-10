@@ -160,7 +160,8 @@ const CONVERSION: CtScreenConfig<ConversionRow> = {
       cell: (r) => <span className="font-medium">{r.lot}</span>,
       sub: (r) => (r.form === 'COIL' ? 'Coil' : 'Sheet'),
     },
-    { id: 'part', header: 'Part', cell: (r) => r.part, sub: (r) => r.bomRef ?? '—' },
+    { id: 'part', header: 'Part', cell: (r) => r.part },
+    { id: 'bomRef', header: 'BOM', cell: (r) => r.bomRef ?? '—' },
     { id: 'availableQty', header: 'Material basis', numeric: true, critical: true, cell: (r) => q(r.availableQty, r.uom) },
     {
       id: 'basis',
