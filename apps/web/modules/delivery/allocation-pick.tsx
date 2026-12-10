@@ -560,13 +560,15 @@ function LinePage({ id }: { id: string }) {
             ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.soNo} ${l.lineNo}/${l.scheduleNo}?`
             : confirm === 'pick'
               ? `Pick ${pickLines.length} lot${pickLines.length === 1 ? '' : 's'} to ${staging?.code ?? 'staging'}?`
-              : `Put ${backLines.length} lot${backLines.length === 1 ? '' : 's'} back into ${fgRack?.code ?? 'the FG rack'}?`
+              : confirm
+                ? `Put ${backLines.length} lot${backLines.length === 1 ? '' : 's'} back into ${fgRack?.code ?? 'the FG rack'}?`
+                : ''
         }
         description={
           confirm === 'allocate'
             ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for this line; on-hand stays.`
             : confirm === 'pick'
-              ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit} to ${staging?.code ?? ''}. A posted pick is corrected by putting it back.`
+              ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit}; a posted pick is corrected by putting it back.`
               : `${backLines.map((s) => `${lotOf(s.lotNo)} ${backQty[s.stockLineId]}`).join(', ')} ${unit} back to ${fgRack?.code ?? ''}, unallocated.`
         }
         confirmLabel={confirm === 'allocate' ? 'Allocate' : confirm === 'pick' ? 'Pick to staging' : 'Put back'}

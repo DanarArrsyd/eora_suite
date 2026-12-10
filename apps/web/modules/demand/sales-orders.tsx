@@ -399,19 +399,19 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       cell: (s) =>
         confirmed && canPost && (s.status === 'FIRM' || s.status === 'PARTIALLY_FULFILLED') ? (
           <div className="flex flex-wrap gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setRevise({ line, schedule: s })}>
-              Revise
-            </Button>
             {s.status === 'FIRM' ? (
               <Button size="sm" variant="danger-outline" onClick={() => setAsk({ kind: 'cancelDelivery', line, schedule: s })}>
                 Cancel delivery
               </Button>
             ) : null}
+            <Button size="sm" onClick={() => setRevise({ line, schedule: s })}>
+              Revise
+            </Button>
           </div>
         ) : draft && canDraft && line.schedules.length > 1 ? (
           <Button
             size="sm"
-            variant="ghost"
+            variant="danger-outline"
             onClick={() =>
               void putLines(
                 draftLines(o).map((l, i) =>
@@ -422,7 +422,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                 .catch((e: unknown) => setNotice(e instanceof ApiError ? (e.problem?.detail ?? e.message) : 'The delivery could not be removed.'))
             }
           >
-            Remove
+            Remove delivery
           </Button>
         ) : null,
     },
@@ -449,10 +449,14 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={`${o.customerCode} · ${o.customerName} at ${o.plantCode}${draft ? ' · nothing counts as demand until confirmed' : ''}`}
+      description={draft ? 'Nothing counts as demand until confirmed.' : undefined}
       meta={<DomainStatusBadge domain="document" status={o.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => router.push(base)}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All sales orders
+          </Button>
           {draft && canDraft ? (
             <Button variant="danger-outline" onClick={() => setAsk({ kind: 'cancel' })}>
               Cancel draft
@@ -469,10 +473,6 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
               Confirm order
             </Button>
           ) : null}
-          <Button onClick={() => router.push(base)}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            All sales orders
-          </Button>
         </div>
       }
     >
