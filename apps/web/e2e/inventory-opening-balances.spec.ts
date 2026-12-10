@@ -125,7 +125,10 @@ test('opening balance: inventory control enters several lines and sends them for
   expect(calls).toHaveLength(0);
   await form.getByRole('textbox', { name: 'Quantity 1 (PCS)' }).fill('480');
   await form.getByRole('button', { name: 'Send for approval' }).click();
-  await page.getByRole('alertdialog', { name: 'Send this opening balance' }).getByRole('button', { name: 'Send for approval' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Send .+ counted on .+\?$/ })
+    .getByRole('button', { name: 'Send for approval' })
+    .click();
 
   await expect(page).toHaveURL(new RegExp(`request=${REQUEST.id}`));
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);

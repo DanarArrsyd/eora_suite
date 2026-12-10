@@ -104,7 +104,6 @@ export const MRP_RUNS: MasterResource<RunRow> = {
   permission: { view: 'planning.mrp.view', create: 'planning.mrp.create', label: 'MRP runs' },
   noCreate: true,
   title: 'MRP Results',
-  description: 'What to make and what to buy for the approved MPS.',
   itemLabel: 'runs',
   singular: 'run',
   searchPlaceholder: 'Search MRP run…',
@@ -114,7 +113,8 @@ export const MRP_RUNS: MasterResource<RunRow> = {
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'MRP run', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
+    { id: 'code', header: 'MRP run', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     {
       id: 'mpsNo',
       header: 'From MPS',
@@ -123,7 +123,8 @@ export const MRP_RUNS: MasterResource<RunRow> = {
     },
     { id: 'plannedOrderCount', header: 'Planned work orders', numeric: true, cell: (r) => String(r.plannedOrderCount) },
     { id: 'shortItemCount', header: 'Materials short', numeric: true, cell: (r) => String(r.shortItemCount), sub: (r) => `${r.shortageCount} lines` },
-    { id: 'createdAt', header: 'Run', sortable: true, cell: (r) => when(r.createdAt), sub: (r) => r.createdByName ?? undefined },
+    { id: 'createdAt', header: 'Run', sortable: true, cell: (r) => when(r.createdAt) },
+    { id: 'createdByName', header: 'Run by', cell: (r) => r.createdByName ?? '—' },
   ],
   fields: [],
   blank: {},
@@ -169,8 +170,7 @@ function RunPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {query.error instanceof ApiError && [403, 404].includes(query.error.status) ? (
           <EmptyState
-            title="MRP run not found"
-            description="It does not exist or is outside the plants you can see."
+            title="MRP run not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
                 Back to MRP runs
@@ -469,8 +469,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Release ${picked.length} planned ${picked.length === 1 ? 'order' : 'orders'} to work orders`}
-        description="Each becomes a work order Draft with the planned quantity and due date (reason: from the plan). From then on it counts as supply in the MPS and MRP."
+        title={`Release ${picked.length} planned ${picked.length === 1 ? 'order' : 'orders'} to work orders?`}
+        description="Each becomes a Draft work order that counts as supply in the MPS and MRP."
         confirmLabel="Release to WO"
         onConfirm={release}
       />

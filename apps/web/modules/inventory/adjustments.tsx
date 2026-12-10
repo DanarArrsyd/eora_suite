@@ -205,7 +205,6 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
     alsoView: ['inventory.adjustment.approve'],
   },
   title: 'Adjustments',
-  description: 'Stock corrections, approved by a second person.',
   itemLabel: 'adjustments',
   singular: 'adjustment request',
   searchPlaceholder: 'Search item…',
@@ -225,15 +224,18 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
-    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.lotNo ?? 'No lot' },
+    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
+    { id: 'itemCode', header: 'Item', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     {
       id: 'locationCode',
       header: 'Location',
       cell: (r) => r.locationCode,
-      sub: (r) => `${r.plantCode} · ${STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus}`,
     },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'stockStatus', header: 'Stock status', cell: (r) => STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus },
     { id: 'qty', header: 'Change', numeric: true, critical: true, cell: signed },
     { id: 'reasonCode', header: 'Reason', cell: (r) => reason(r.reasonCode) },
     {
@@ -283,8 +285,8 @@ export const ADJUSTMENTS: MasterResource<AdjustmentRow & { code: string }> = {
     return problems;
   },
   confirm: (v) => ({
-    title: 'Request this adjustment',
-    description: `${v.direction === 'PLUS' ? 'Add' : 'Remove'} ${v.qty ?? ''} in the item’s base unit once a second person approves it. Nothing changes in stock until then.`,
+    title: `Request to ${v.direction === 'PLUS' ? 'add' : 'remove'} ${v.qty ?? ''} (base unit)?`,
+    description: 'Stock changes only after a second person approves it.',
     confirmLabel: 'Request adjustment',
   }),
   savedMessage: (result) =>
@@ -372,8 +374,7 @@ function AdjustmentPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Adjustment not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Adjustment not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/inventory/adjustments')}>
                 Back to adjustments
@@ -402,7 +403,7 @@ function AdjustmentPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={label(r)}
-      description={`${r.direction === 'PLUS' ? 'Adds' : 'Removes'} ${formatQty(r.qty, r.uomCode)} of ${r.itemCode} at ${r.locationCode}, ${reason(r.reasonCode).toLowerCase()}.`}
+      description={`${r.direction === 'PLUS' ? '+' : '−'}${formatQty(r.qty, r.uomCode)} ${r.itemCode} · ${r.locationCode} · ${reason(r.reasonCode)}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/adjustments')}>

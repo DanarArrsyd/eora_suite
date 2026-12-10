@@ -101,7 +101,6 @@ function salesOrders(base: string): MasterResource<SalesOrderRow> {
     resource: 'demand.sales_orders',
     permission: { view: 'demand.sales_order.view', create: 'demand.sales_order.create', label: 'sales orders' },
     title: 'Sales Orders',
-    description: 'Customer orders and their deliveries.',
     itemLabel: 'sales orders',
     singular: 'sales order',
     searchPlaceholder: 'Search order, customer or customer PO…',
@@ -111,12 +110,15 @@ function salesOrders(base: string): MasterResource<SalesOrderRow> {
     filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS }],
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
-      { id: 'code', header: 'Sales order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
-      { id: 'customerCode', header: 'Customer', sortable: true, cell: (r) => r.customerCode, sub: (r) => r.customerName },
+      { id: 'code', header: 'Sales order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+      { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+      { id: 'customerName', header: 'Customer name', textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
+      { id: 'customerCode', header: 'Customer code', sortable: true, cell: (r) => r.customerCode },
       { id: 'customerPoNos', header: 'Customer PO', cell: (r) => r.customerPoNos ?? '—' },
       { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => String(r.lineCount) },
       { id: 'nextDueDate', header: 'Next delivery', cell: (r) => formatDay(r.nextDueDate) },
-      { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt), sub: (r) => r.createdByName ?? undefined },
+      { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt) },
+      { id: 'createdByName', header: 'Created by', cell: (r) => r.createdByName ?? '—' },
       { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
     ],
     fields: [
@@ -251,8 +253,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Sales order not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Sales order not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(base)}>
                 Back to sales orders
@@ -397,19 +398,19 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       cell: (s) =>
         confirmed && canPost && (s.status === 'FIRM' || s.status === 'PARTIALLY_FULFILLED') ? (
           <div className="flex flex-wrap gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setRevise({ line, schedule: s })}>
-              Revise
-            </Button>
             {s.status === 'FIRM' ? (
-              <Button size="sm" variant="ghost" onClick={() => setAsk({ kind: 'cancelDelivery', line, schedule: s })}>
+              <Button size="sm" variant="danger-outline" onClick={() => setAsk({ kind: 'cancelDelivery', line, schedule: s })}>
                 Cancel delivery
               </Button>
             ) : null}
+            <Button size="sm" onClick={() => setRevise({ line, schedule: s })}>
+              Revise
+            </Button>
           </div>
         ) : draft && canDraft && line.schedules.length > 1 ? (
           <Button
             size="sm"
-            variant="ghost"
+            variant="danger-outline"
             onClick={() =>
               void putLines(
                 draftLines(o).map((l, i) =>
@@ -420,7 +421,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                 .catch((e: unknown) => setNotice(e instanceof ApiError ? (e.problem?.detail ?? e.message) : 'The delivery could not be removed.'))
             }
           >
-            Remove
+            Remove delivery
           </Button>
         ) : null,
     },
@@ -447,18 +448,15 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={
-        draft
-          ? 'Draft: add the lines and their deliveries, then confirm. Nothing counts as demand before the order is confirmed.'
-          : confirmed
-            ? 'Confirmed: its deliveries are firm demand. Add lines or deliveries, or cancel a delivery with a reason; firm deliveries are never edited.'
-            : 'Cancelled: kept for the record; it carries no demand.'
-      }
       meta={<DomainStatusBadge domain="document" status={o.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => router.push(base)}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All sales orders
+          </Button>
           {draft && canDraft ? (
-            <Button variant="ghost" onClick={() => setAsk({ kind: 'cancel' })}>
+            <Button variant="danger-outline" onClick={() => setAsk({ kind: 'cancel' })}>
               Cancel draft
             </Button>
           ) : null}
@@ -473,10 +471,6 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
               Confirm order
             </Button>
           ) : null}
-          <Button onClick={() => router.push(base)}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            All sales orders
-          </Button>
         </div>
       }
     >
@@ -503,8 +497,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
             <Card>
               <CardContent>
                 <EmptyState
-                  title="No lines yet"
-                  description="Add a line for each customer PO line: the customer part, its PO number and line, and the first delivery."
+                  title="No lines yet — add one per customer PO line"
                   action={
                     mayChange ? (
                       <Button size="sm" onClick={() => formUrl.open('line')}>
@@ -532,7 +525,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                   {mayChange && line.status === 'ACTIVE' ? (
                     <div className="flex gap-2">
                       {draft ? (
-                        <Button size="sm" variant="ghost" onClick={() => setAsk({ kind: 'removeLine', line })}>
+                        <Button size="sm" variant="danger-outline" onClick={() => setAsk({ kind: 'removeLine', line })}>
                           Remove line
                         </Button>
                       ) : null}
@@ -553,7 +546,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                     sort={[]}
                     onSortChange={() => undefined}
                     density="compact"
-                    empty={<EmptyState title="No deliveries" description="Every line has at least one delivery." />}
+                    empty={<EmptyState title="No deliveries" />}
                   />
                 </CardContent>
               </Card>
@@ -594,8 +587,8 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask?.kind === 'confirm'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Confirm this order"
-        description={`${o.lines.length === 1 ? 'Its line becomes' : `Its ${o.lines.length} lines become`} firm demand. After this, deliveries are only added or cancelled with a reason, never edited.`}
+        title={`Confirm ${o.code} with ${o.lines.length} line${o.lines.length === 1 ? '' : 's'} as firm demand?`}
+        description="After this, deliveries are only added or cancelled with a reason, never edited."
         confirmLabel="Confirm order"
         onConfirm={async () => {
           await call(() => api.POST('/demand/sales-orders/{order}/actions/confirm', { params: { path: { order: id } }, headers: ifMatch(o.version) }));
@@ -606,8 +599,8 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask?.kind === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this draft"
-        description="The draft stays in the list as Cancelled and its customer PO lines are free for another order. Its number is not reused."
+        title={`Cancel ${o.code}?`}
+        description="It stays as Cancelled and its customer PO lines are free for another order."
         confirmLabel="Cancel draft"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}
@@ -626,8 +619,8 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask?.kind === 'removeLine'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Remove this line"
-        description="The line and its deliveries leave the draft. Nothing was firm yet."
+        title={ask?.kind === 'removeLine' ? `Remove line ${ask.line.lineNo} and its deliveries?` : ''}
+        description="Nothing was firm yet."
         confirmLabel="Remove line"
         tone="danger"
         onConfirm={async () => {
@@ -640,12 +633,10 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask?.kind === 'cancelDelivery'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this delivery"
-        description={
-          ask?.kind === 'cancelDelivery'
-            ? `${formatQty(ask.schedule.qty, ask.line.uomCode)} on ${ask.schedule.requirementDate} stops counting as demand. It stays on the order as Cancelled with your reason.`
-            : ''
+        title={
+          ask?.kind === 'cancelDelivery' ? `Cancel the delivery of ${formatQty(ask.schedule.qty, ask.line.uomCode)} on ${ask.schedule.requirementDate}?` : ''
         }
+        description="It stops counting as demand and stays on the order as Cancelled with your reason."
         confirmLabel="Cancel delivery"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

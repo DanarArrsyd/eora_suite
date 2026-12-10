@@ -160,7 +160,10 @@ test('work orders: a planner drafts a manual work order with its reason and asks
   await axe(page);
 
   await page.getByRole('button', { name: 'Ask for release' }).click();
-  await page.getByRole('alertdialog', { name: 'Ask for release' }).getByRole('button', { name: 'Ask for release' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Ask to release .+\?$/ })
+    .getByRole('button', { name: 'Ask for release' })
+    .click();
   await expect(page.getByText('Release of WO-P1-2026-0001 asked; it waits for a second person')).toBeVisible();
   expect(writes[1]).toMatchObject({ ifMatch: '"2"' });
   expect(writes[1]!.url).toMatch(/\/actions\/submit$/);
@@ -208,7 +211,10 @@ test('work orders: a second person releases it (materials fixed) or returns it w
   await page.goto(`/ppic/work-orders?order=${ID(1)}`);
   await expect(page.getByRole('heading', { level: 1, name: 'WO-P1-2026-0001' })).toBeVisible();
   await page.getByRole('button', { name: 'Release', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Release this work order' }).getByRole('button', { name: 'Release' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Release .+: .+ due .+\?$/ })
+    .getByRole('button', { name: 'Release' })
+    .click();
   await expect(page.getByText('WO-P1-2026-0001 released')).toBeVisible();
   expect(writes[0]).toMatchObject({ ifMatch: '"3"' });
   await expect(page.getByRole('table', { name: 'Materials of WO-P1-2026-0001' })).toContainText('384.000 KG');
@@ -219,7 +225,7 @@ test('work orders: a second person releases it (materials fixed) or returns it w
   wo = { ...WO, version: 3, status: 'SUBMITTED', submittedById: ID(90), submittedByName: 'Planner', submittedAt: '2026-11-12T07:05:00Z' };
   await page.reload();
   await page.getByRole('button', { name: 'Return', exact: true }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Return to the planner' });
+  const dialog = page.getByRole('alertdialog', { name: /^Return .+ to the planner\?$/ });
   await dialog.getByRole('textbox', { name: 'Reason' }).fill('Use next week MPS run');
   await dialog.getByRole('button', { name: 'Return' }).click();
   await expect(page.getByText('WO-P1-2026-0001 returned to the planner')).toBeVisible();

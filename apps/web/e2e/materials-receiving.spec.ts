@@ -96,15 +96,18 @@ test('RM receipts: a receipt is confirmed before it posts, with one idempotency 
 
   // declined: nothing is sent
   await drawer.getByRole('button', { name: 'Post receipt' }).click();
-  const ask = page.getByRole('alertdialog', { name: 'Post this receipt' });
-  await expect(ask).toContainText('A posted receipt is never edited');
+  const ask = page.getByRole('alertdialog', { name: /^(Receive .+ into stock|Post the receipt)\?$/ });
+  await expect(ask).toContainText("a wrong receipt is reversed with a second person's approval");
   await axe(page);
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(drawer).toContainText('Nothing was posted');
   expect(calls).toHaveLength(0);
 
   await drawer.getByRole('button', { name: 'Post receipt' }).click();
-  await page.getByRole('alertdialog', { name: 'Post this receipt' }).getByRole('button', { name: 'Post receipt' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^(Receive .+ into stock|Post the receipt)\?$/ })
+    .getByRole('button', { name: 'Post receipt' })
+    .click();
   await expect(page.getByText('RCV-P1-2026-0001 posted, lot L2610-0001')).toBeVisible();
   expect(calls).toHaveLength(1);
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
@@ -159,7 +162,10 @@ test('incoming release: blocked lines only; Release posts the quantity in place'
   expect(calls).toHaveLength(0);
   await drawer.getByRole('textbox', { name: 'Quantity to release' }).fill('2000');
   await drawer.getByRole('button', { name: 'Release' }).click();
-  await page.getByRole('alertdialog', { name: 'Release this material' }).getByRole('button', { name: 'Release' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Release .+ at .+\?$/ })
+    .getByRole('button', { name: 'Release' })
+    .click();
   await expect(page.getByText('REL-P1-2026-0001 released, lot L2610-0001')).toBeVisible();
   expect(calls[0]!.body).toEqual({
     plantId: PLANT.id,
@@ -211,7 +217,10 @@ test('customer material: select an owner independently from the sender and keep 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: '/tmp/eora-material-ownership-receipt.png', fullPage: true });
   await form.getByRole('button', { name: 'Post receipt' }).click();
-  await page.getByRole('alertdialog', { name: 'Post this receipt' }).getByRole('button', { name: 'Post receipt' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^(Receive .+ into stock|Post the receipt)\?$/ })
+    .getByRole('button', { name: 'Post receipt' })
+    .click();
   await expect(page.getByText('RCV-P1-2026-0001 posted, lot RM-DPM-181126-0001')).toBeVisible();
   expect(calls[0]!.body).toMatchObject({ supplierId: SUPPLIER.id, ownerCustomerId: ID(40), qty: '100' });
 });

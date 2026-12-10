@@ -136,7 +136,6 @@ export const MATERIAL_ISSUES: MasterResource<IssueRow> = {
   resource: 'materials.issues',
   permission: { view: 'materials.issue.view', create: 'materials.issue.post', label: 'material issues' },
   title: 'Material Issue',
-  description: 'Material issued to a work center for a work order.',
   itemLabel: 'issues',
   singular: 'issue',
   createLabel: 'Issue material',
@@ -154,10 +153,12 @@ export const MATERIAL_ISSUES: MasterResource<IssueRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.postedAt),
-      sub: (r) => <span className="font-mono">{r.code}</span>,
     },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span>, sub: (r) => r.itemCode },
-    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode, sub: (r) => r.plantCode },
+    { id: 'code', header: 'Issue', cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'itemCode', header: 'Part no.', cell: (r) => r.itemCode },
+    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
     { id: 'postedByName', header: 'By', cell: (r) => r.postedByName ?? '—' },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
@@ -503,17 +504,14 @@ function IssuePage({ initialWo }: { initialWo: string }) {
       ) : woId && order.isPending ? (
         <LoadingState title="Loading work order" />
       ) : (
-        <EmptyState
-          title="Choose a work order"
-          description="Only released work orders take material. Their material lines come from the BOM copied at release."
-        />
+        <EmptyState title="Choose a released work order" />
       )}
 
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Issue this material"
-        description={`${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${wc?.code ?? 'the work center'} for ${o?.code ?? 'the work order'}. A posted issue is corrected only by its reversal.`}
+        title={`Issue ${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${wc?.code ?? 'the work center'} for ${o?.code ?? 'the work order'}?`}
+        description="A posted issue is corrected only by its reversal."
         confirmLabel="Issue material"
         onConfirm={async () => {
           try {
@@ -547,7 +545,6 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
   resource: 'materials.returns',
   permission: { view: 'materials.return.view', create: 'materials.return.submit', label: 'material returns' },
   title: 'Material Return',
-  description: 'Material returned from production to the warehouse.',
   itemLabel: 'returns',
   singular: 'return',
   createLabel: 'Ask for a return',
@@ -564,16 +561,18 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : (r.requestedByName ?? undefined)),
     },
+    { id: 'docNo', header: 'Document', cell: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
     {
       id: 'workOrderCode',
       header: 'Work order',
       sortable: true,
       cell: (r) => <span className="font-mono">{r.workOrderCode}</span>,
-      sub: (r) => r.workCenterCode,
     },
-    { id: 'itemCode', header: 'Material', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.lotNo ?? 'No lot' },
+    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
+    { id: 'itemCode', header: 'Material', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     { id: 'askedQty', header: 'Asked', numeric: true, cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} /> },
     { id: 'receivedQty', header: 'Received', numeric: true, critical: true, cell: (r) => (r.receivedQty ? `${formatQty(r.receivedQty, r.uomCode)}` : '—') },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
@@ -610,8 +609,8 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
     return {};
   },
   confirm: (v) => ({
-    title: 'Ask for this return',
-    description: `${v.qty ?? ''} goes back once materials receives it. Nothing moves until then.`,
+    title: `Ask to return ${v.qty ?? ''}?`,
+    description: 'Nothing moves until materials receives it.',
     confirmLabel: 'Ask for return',
   }),
   savedMessage: (result) =>
@@ -682,8 +681,7 @@ function ReturnPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Return not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Return not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/materials/material-return')}>
                 Back to returns
@@ -730,8 +728,8 @@ function ReturnPage({ id }: { id: string }) {
       return precision ? { qty: precision } : {};
     },
     confirm: (v) => ({
-      title: 'Receive this return',
-      description: `${v.qty ?? ''} ${r.uomCode} of ${r.itemCode} goes back to the rack as UNRESTRICTED stock. A received return is corrected only by its reversal.`,
+      title: `Receive ${v.qty ?? ''} ${r.uomCode} of ${r.itemCode} back to the rack?`,
+      description: 'It becomes Unrestricted stock; a received return is corrected only by its reversal.',
       confirmLabel: 'Receive',
     }),
     savedMessage: (result) => {
@@ -767,22 +765,24 @@ function ReturnPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={returnLabel(r)}
-      description={`${formatQty(r.askedQty, r.uomCode)} of ${r.itemCode} asked back from ${r.workCenterCode} for ${r.workOrderCode}.`}
+      description={`${formatQty(r.askedQty, r.uomCode)} ${r.itemCode} · from ${r.workCenterCode} · ${r.workOrderCode}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => router.push('/materials/material-return')}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All returns
+          </Button>
           {r.status === 'SUBMITTED' && canReceive && !mine ? (
             <>
-              <Button onClick={() => setRefusing(true)}>Refuse</Button>
+              <Button variant="danger-outline" onClick={() => setRefusing(true)}>
+                Refuse
+              </Button>
               <Button variant="primary" onClick={() => setReceiving(true)}>
                 Receive
               </Button>
             </>
           ) : null}
-          <Button onClick={() => router.push('/materials/material-return')}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            All returns
-          </Button>
         </div>
       }
     >
@@ -834,9 +834,9 @@ function ReturnPage({ id }: { id: string }) {
       <ConfirmDialog
         open={refusing}
         onOpenChange={setRefusing}
-        title="Refuse this return"
-        description="Nothing moves. Production sees your reason and can ask again."
-        confirmLabel="Refuse"
+        title={`Refuse ${returnLabel(r)}?`}
+        description="Nothing moves; production sees your reason and can ask again."
+        confirmLabel="Refuse return"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}
         onConfirm={async (why) => {
@@ -864,7 +864,6 @@ export const MATERIAL_AT_PRODUCTION: MasterResource<AtProductionRow> = {
   },
   noCreate: true,
   title: 'Material at Production',
-  description: 'Material at work centers, not yet used or returned.',
   itemLabel: 'lines',
   singular: 'line',
   searchPlaceholder: 'Search work order or material…',
@@ -880,8 +879,9 @@ export const MATERIAL_AT_PRODUCTION: MasterResource<AtProductionRow> = {
       lead: true,
       sortable: true,
       cell: (r) => r.workCenterCode,
-      sub: (r) => `${r.plantCode} · ${r.locationCode}`,
     },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'locationCode', header: 'Location', cell: (r) => r.locationCode },
     {
       id: 'workOrderCode',
       header: 'Work order',

@@ -93,7 +93,10 @@ test('adjustments: inventory control requests one stock line with a reason; noth
   await choose(page, drawer.getByRole('combobox', { name: 'Reason' }), 'Damage');
   await drawer.getByRole('textbox', { name: 'Note' }).fill('Sheet edge bent by forklift');
   await drawer.getByRole('button', { name: 'Request adjustment' }).click();
-  await page.getByRole('alertdialog', { name: 'Request this adjustment' }).getByRole('button', { name: 'Request adjustment' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Request to (add|remove) .+\?$/ })
+    .getByRole('button', { name: 'Request adjustment' })
+    .click();
   await expect(page.getByText('Adjustment requested; it waits for a second person to approve it')).toBeVisible();
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toEqual({
@@ -130,7 +133,7 @@ test('adjustments: an approver without the view permission reads the request and
   await page.getByRole('button', { name: /^Open adjustment request SHEET-SPCC-12/ }).click();
   await expect(page).toHaveURL(new RegExp(`request=${REQUEST.id}`));
   await expect(page.getByRole('heading', { level: 1, name: 'SHEET-SPCC-12 adjustment request' })).toBeVisible();
-  await expect(page.getByText('−15.000 KG')).toBeVisible();
+  await expect(page.getByText('−15.000 KG', { exact: true })).toBeVisible();
   await axe(page);
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Adjustment approved and posted')).toBeVisible();
@@ -205,7 +208,10 @@ test('adjustments: found stock where none is recorded is added by naming locatio
   await expect(drawer).toContainText('This item is tracked by lot: choose one of its lots.');
   await choose(page, drawer.getByRole('combobox', { name: 'Lot (new line)' }), 'L2611-0001 · SHEET-SPCC-12');
   await drawer.getByRole('button', { name: 'Request adjustment' }).click();
-  await page.getByRole('alertdialog', { name: 'Request this adjustment' }).getByRole('button', { name: 'Request adjustment' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Request to (add|remove) .+\?$/ })
+    .getByRole('button', { name: 'Request adjustment' })
+    .click();
   await expect(page.getByText('Adjustment requested; it waits for a second person to approve it')).toBeVisible();
   expect(calls[0]).toEqual({
     plantId: LINE.plantId,

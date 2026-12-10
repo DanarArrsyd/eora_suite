@@ -108,7 +108,7 @@ test('reversals: a correction requester picks a posted document and gives the re
   expect(decodeURIComponent((await docsUrl).url())).toContain('filter[code]=ADJ-P1-2026-0009');
   await drawer.getByRole('textbox', { name: 'Reason' }).fill('Damage was on another sheet');
   await drawer.getByRole('button', { name: 'Request reversal' }).click();
-  await page.getByRole('alertdialog', { name: 'Request this reversal' }).getByRole('button', { name: 'Request reversal' }).click();
+  await page.getByRole('alertdialog', { name: 'Request a reversal of the whole document?' }).getByRole('button', { name: 'Request reversal' }).click();
   await expect(page.getByText('Reversal requested; it waits for a second person to approve it')).toBeVisible();
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toEqual({ documentId: DOCUMENT.id, reason: 'Damage was on another sheet', evidence: null });

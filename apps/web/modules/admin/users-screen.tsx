@@ -80,9 +80,9 @@ export function UsersScreen() {
       lead: true,
       textCol: true,
       cell: (m) => m.displayName,
-      sub: (m) => m.email,
-      title: (m) => `${m.displayName} · ${m.email}`,
+      title: (m) => m.displayName,
     },
+    { id: 'email', header: 'E-mail', textCol: true, cell: (m) => m.email, title: (m) => m.email },
     { id: 'status', header: 'Status', critical: true, cell: (m) => <DomainStatusBadge domain="membership" status={m.status} /> },
     {
       id: 'roles',
@@ -160,8 +160,7 @@ export function UsersScreen() {
           empty={
             query.search || view !== 'all' ? (
               <EmptyState
-                title="No users match"
-                description="Nobody in this view matches the search."
+                title={query.search ? 'No users match the search' : 'No users in this view'}
                 action={
                   <Button
                     size="sm"
@@ -175,7 +174,7 @@ export function UsersScreen() {
                 }
               />
             ) : (
-              <EmptyState title="No users yet" description="Invite the first colleague, then assign a role so they can open a module." />
+              <EmptyState title="No users yet — invite the first colleague" />
             )
           }
           rowActions={{

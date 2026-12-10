@@ -256,16 +256,7 @@ function StatusChip({ status }: { status: VersionStatus }) {
 
 function ShiftsTab({ cal, onRemove }: { cal: Calendars; onRemove: (a: RemoveAsk) => void; refresh: (v: Calendars) => void }) {
   if (cal.shiftCalendars.length === 0) {
-    return (
-      <EmptyState
-        title="No shift calendar yet"
-        description={
-          cal.canManage
-            ? 'Add the shifts this plant runs, with their times per weekday. Until then capacity shows Not configured and postings carry no shift.'
-            : 'No shifts are set up for this plant. Capacity shows Not configured until a planner adds them.'
-        }
-      />
-    );
+    return <EmptyState title="No shifts yet — capacity shows Not configured and postings carry no shift" />;
   }
   return (
     <>
@@ -284,10 +275,11 @@ function ShiftsTab({ cal, onRemove }: { cal: Calendars; onRemove: (a: RemoveAsk)
             </div>
             {v.removable ? (
               <Button
+                variant="danger-outline"
                 onClick={() =>
                   onRemove({
                     title: `Remove shift version ${v.code}?`,
-                    description: `It has not started yet (from ${fmtDate(v.effectiveFrom)}). The version in force stays.`,
+                    description: 'The version in force stays.',
                     run: () => api.DELETE('/core/shift-calendars/{calendar}', { params: { path: { calendar: v.id } } }),
                   })
                 }
@@ -379,7 +371,8 @@ function BusinessTab({
   onEditException: (id: string) => void;
 }) {
   const versionColumns: EoraColumn<BusinessVersion>[] = [
-    { id: 'from', header: 'From', lead: true, cell: (v) => fmtDate(v.effectiveFrom), sub: (v) => (v.scope === 'TENANT' ? 'Company default' : 'This plant') },
+    { id: 'from', header: 'From', lead: true, cell: (v) => fmtDate(v.effectiveFrom) },
+    { id: 'scope', header: 'Scope', cell: (v) => (v.scope === 'TENANT' ? 'Company default' : 'This plant') },
     { id: 'start', header: 'Production day starts', cell: (v) => v.productionDayStartsAt },
     { id: 'zone', header: 'Time zone', cell: (v) => v.timezone },
     { id: 'status', header: 'Status', cell: (v) => <StatusChip status={v.status} /> },
@@ -416,7 +409,7 @@ function BusinessTab({
             sort={[]}
             onSortChange={() => undefined}
             density="comfortable"
-            empty={<EmptyState title="No business calendar" description="Ask your administrator to set up the company calendar." />}
+            empty={<EmptyState title="No business calendar — ask your administrator" />}
             rowActions={{
               primary: () => undefined,
               menu: (v) =>
@@ -428,8 +421,8 @@ function BusinessTab({
                         icon: Trash2,
                         onSelect: () =>
                           onRemove({
-                            title: 'Remove this version?',
-                            description: `It has not started yet (from ${fmtDate(v.effectiveFrom)}). Its exception days go with it.`,
+                            title: `Remove the business calendar version starting ${fmtDate(v.effectiveFrom)}?`,
+                            description: 'Its exception days go with it.',
                             run: () => api.DELETE('/core/business-calendars/{calendar}', { params: { path: { calendar: v.id } } }),
                           }),
                       },
@@ -454,12 +447,7 @@ function BusinessTab({
             sort={[]}
             onSortChange={() => undefined}
             density="comfortable"
-            empty={
-              <EmptyState
-                title="No exception days"
-                description="Add holidays, a Saturday off or a Sunday worked. Planning skips non-working days and counts extra working days."
-              />
-            }
+            empty={<EmptyState title="No exception days" />}
             rowActions={{
               primary: (e) => (e.editable ? { id: 'edit', label: 'Edit', icon: Pencil, onSelect: () => onEditException(e.id) } : undefined),
               menu: (e) =>
@@ -549,11 +537,7 @@ function ShiftVersionForm({
       open={open}
       width="wide"
       title="New shift version"
-      description={
-        base
-          ? `Starts as a copy of ${base.code}. ${base.code} stays in force until the new version's first day.`
-          : 'The shifts this plant runs, each with its times per weekday. A weekday left off means the shift does not run that day.'
-      }
+      description={base ? `Copy of ${base.code}` : undefined}
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >
@@ -815,7 +799,7 @@ function BusinessVersionForm({
     <FormLayer
       open={open}
       title="New production day version"
-      description={`From its first day, a posting before the day start belongs to the previous production day. Now: ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'}).`}
+      description={`Now ${current?.productionDayStartsAt ?? '—'} (${current?.timezone ?? '—'})`}
       back={{ label: 'Back to calendars', href: back }}
       onClose={onClose}
     >
@@ -889,13 +873,7 @@ function ExceptionForm({
   });
   const title = exception ? `Exception day ${fmtDate(exception.date)}` : 'Add exception day';
   return (
-    <FormLayer
-      open={open}
-      title={title}
-      description="Planning skips holidays and non-working days, and counts an extra working day (e.g. a Sunday worked)."
-      back={{ label: 'Back to calendars', href: back }}
-      onClose={onClose}
-    >
+    <FormLayer open={open} title={title} back={{ label: 'Back to calendars', href: back }} onClose={onClose}>
       {(guard) => (
         <EoraForm
           key={exception?.id ?? 'new'}

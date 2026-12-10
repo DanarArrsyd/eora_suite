@@ -125,7 +125,8 @@ test('Pending QC vs FG available stay separate (doc 14 #50, CT-A2, CT-A3)', asyn
   await page.goto('/ppic/fg-availability');
   const fg = row(page, 'Finished Goods Availability', 'FG-02');
   await expect(fg).toContainText('300'); // incoming from QC, not available
-  await expect(fg.locator('td').nth(5)).toContainText('zero'); // Part name, Part no. are separate columns (D-155)
+  // each cell carries its column label, so a new column never moves the check
+  await expect(fg.locator('td[data-label^="Available"]')).toContainText('zero');
 });
 
 test('CT-6: indicators match ADR-0005 sample, finality shown, no total loss figure', async ({ page }) => {

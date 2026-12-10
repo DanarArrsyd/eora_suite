@@ -172,7 +172,6 @@ export const PRODUCTION_RUNS: MasterResource<RunRow> = {
   resource: 'production.runs',
   permission: { view: 'production.run.view', create: 'production.run.post', label: 'production runs' },
   title: 'Production Runs',
-  description: 'Production runs per work order and work center.',
   itemLabel: 'runs',
   singular: 'run',
   createLabel: 'Open run',
@@ -184,9 +183,13 @@ export const PRODUCTION_RUNS: MasterResource<RunRow> = {
   filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RUN_STATUS }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'openedAt', header: 'Opened', lead: true, sortable: true, cell: (r) => when(r.openedAt), sub: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span>, sub: (r) => r.itemCode },
-    { id: 'workCenterCode', header: 'Work center', sortable: true, cell: (r) => r.workCenterCode, sub: (r) => r.machineCode ?? r.plantCode },
+    { id: 'openedAt', header: 'Opened', lead: true, sortable: true, cell: (r) => when(r.openedAt) },
+    { id: 'code', header: 'Run', cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'itemCode', header: 'Part no.', cell: (r) => r.itemCode },
+    { id: 'workCenterCode', header: 'Work center', sortable: true, cell: (r) => r.workCenterCode },
+    { id: 'machineCode', header: 'Machine', cell: (r) => r.machineCode ?? '—' },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'goodQty', header: 'Good', numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
     { id: 'ngQty', header: 'NG', numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={runStatus(r.status)} /> },
@@ -205,7 +208,6 @@ export const PRODUCTION_POSTINGS: MasterResource<PostingRow> = {
   permission: { view: 'production.posting.view', create: 'production.posting.post', label: 'production postings' },
   noCreate: true,
   title: 'Production Postings',
-  description: 'What each run consumed, made and scrapped.',
   itemLabel: 'postings',
   singular: 'posting',
   searchPlaceholder: 'Search posting, run or work order…',
@@ -215,7 +217,8 @@ export const PRODUCTION_POSTINGS: MasterResource<PostingRow> = {
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Posted', lead: true, sortable: true, cell: (r) => when(r.postedAt), sub: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'postedAt', header: 'Posted', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: 'Posting', cell: (r) => <span className="font-mono">{r.code}</span> },
     {
       id: 'productionDate',
       header: 'Production date',
@@ -223,7 +226,8 @@ export const PRODUCTION_POSTINGS: MasterResource<PostingRow> = {
       cell: (r) => formatDay(r.productionDate),
       sub: (r) => (r.shiftCode ? `Shift ${r.shiftCode}` : undefined),
     },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span>, sub: (r) => r.runCode },
+    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'runCode', header: 'Run', cell: (r) => <span className="font-mono">{r.runCode}</span> },
     { id: 'goodQty', header: 'Good', numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
     { id: 'ngQty', header: 'NG', numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
     { id: 'scrapSummary', header: 'Scrap', numeric: true, cell: (r) => r.scrapSummary ?? '—' },
@@ -454,8 +458,7 @@ function RunPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Run not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Run not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/production/runs')}>
                 Back to runs
@@ -676,16 +679,16 @@ function RunPage({ id }: { id: string }) {
       meta={<DomainStatusBadge domain="document" status={runStatus(r.status)} />}
       actions={
         <div className="flex flex-wrap gap-2">
-          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>Close run</Button> : null}
-          {r.status === 'OPEN' && canRun && r.postings === 0 ? (
-            <Button variant="ghost" onClick={() => setAsk('cancel')}>
-              Cancel run
-            </Button>
-          ) : null}
           <Button onClick={() => router.push('/production/runs')}>
             <ArrowLeft aria-hidden="true" className="size-4" />
             All runs
           </Button>
+          {r.status === 'OPEN' && canRun && r.postings === 0 ? (
+            <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
+              Cancel run
+            </Button>
+          ) : null}
+          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>Close run</Button> : null}
         </div>
       }
     >
@@ -723,9 +726,7 @@ function RunPage({ id }: { id: string }) {
                 sort={[]}
                 onSortChange={() => undefined}
                 density="compact"
-                empty={
-                  <EmptyState title="Nothing here" description="Issue the work order’s material to this work center first (Materials → Material Issue)." />
-                }
+                empty={<EmptyState title="No material here — issue it to this work center first" />}
               />
             </CardContent>
           </Card>
@@ -960,7 +961,7 @@ function RunPage({ id }: { id: string }) {
                 sort={[]}
                 onSortChange={() => undefined}
                 density="compact"
-                empty={<EmptyState title="Nothing posted yet" description="Post what was consumed, made and scrapped above." />}
+                empty={<EmptyState title="Nothing posted yet" />}
               />
             </CardContent>
           </Card>
@@ -985,8 +986,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'post'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Post this production"
-        description={`Consumes ${consumptions.length} measured line${consumptions.length === 1 ? '' : 's'} and records good ${good || 0}, NG ${Number(ngRework || 0) + Number(ngReject || 0)} ${r.uomCode}${scrap.length ? ` and ${scrap.length} scrap line${scrap.length === 1 ? '' : 's'}` : ''}. A posted production is corrected only by its reversal.`}
+        title={`Post good ${good || 0}, NG ${Number(ngRework || 0) + Number(ngReject || 0)} ${r.uomCode} for ${r.code}?`}
+        description={`${consumptions.length} consumed line${consumptions.length === 1 ? '' : 's'}${scrap.length ? `, ${scrap.length} scrap line${scrap.length === 1 ? '' : 's'}` : ''}; a posted production is corrected only by its reversal.`}
         confirmLabel="Post production"
         onConfirm={async () => {
           try {
@@ -1003,8 +1004,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Close this run"
-        description="Nothing more is posted to it. Material left at the work center stays with the work order: return it or use it in a next run."
+        title={`Close ${r.code}?`}
+        description="Nothing more is posted to it; material left stays with the work order for a return or a next run."
         confirmLabel="Close run"
         onConfirm={async () => {
           await act('close');
@@ -1015,8 +1016,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this run"
-        description="It has no posting that stands (none, or all reversed). It stays in the list as Cancelled with your reason."
+        title={`Cancel ${r.code}?`}
+        description="It stays in the list as Cancelled with your reason."
         confirmLabel="Cancel run"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

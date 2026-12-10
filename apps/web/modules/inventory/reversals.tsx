@@ -100,7 +100,6 @@ export const REVERSALS: MasterResource<ReversalRow> = {
   resource: 'inventory.reversals',
   permission: { view: READ[0], create: 'inventory.reversal.request_correction', label: 'reversals', alsoView: READ.slice(1) },
   title: 'Reversals',
-  description: 'Undo a posted document, approved by a second person.',
   itemLabel: 'reversals',
   singular: 'reversal request',
   searchPlaceholder: 'Search reversal…',
@@ -120,8 +119,9 @@ export const REVERSALS: MasterResource<ReversalRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
+    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
     {
       id: 'originalCode',
       header: 'Reverses',
@@ -163,8 +163,8 @@ export const REVERSALS: MasterResource<ReversalRow> = {
     return problems;
   },
   confirm: () => ({
-    title: 'Request this reversal',
-    description: 'Every leg of the document will be undone once a second person approves it. Nothing changes in stock until then.',
+    title: 'Request a reversal of the whole document?',
+    description: 'Every leg is undone only after a second person approves it.',
     confirmLabel: 'Request reversal',
   }),
   savedMessage: (result) =>
@@ -194,7 +194,8 @@ const LEG_COLUMNS: EoraColumn<Leg>[] = [
     cell: (l) => l.locationCode,
     sub: (l) => (l.locationType.startsWith('V_') ? 'Outside stock' : undefined),
   },
-  { id: 'itemCode', header: 'Item', cell: (l) => <span className="font-mono">{l.itemCode}</span>, sub: (l) => l.lotNo ?? 'No lot' },
+  { id: 'itemCode', header: 'Item', cell: (l) => <span className="font-mono">{l.itemCode}</span> },
+  { id: 'lotNo', header: 'Lot', cell: (l) => l.lotNo ?? 'No lot' },
   { id: 'stockStatus', header: 'Status', cell: (l) => <DomainStatusBadge domain="stock" status={l.stockStatus} /> },
   { id: 'qty', header: 'Posted', numeric: true, cell: (l) => <Quantity value={l.qty} uom={l.uomCode} /> },
   {
@@ -273,8 +274,7 @@ function ReversalPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Reversal not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Reversal not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/inventory/reversals')}>
                 Back to reversals
@@ -376,7 +376,7 @@ function ReversalPage({ id }: { id: string }) {
                   sort={[]}
                   onSortChange={() => undefined}
                   density="compact"
-                  empty={<EmptyState title="No legs" description="This document posted no legs." />}
+                  empty={<EmptyState title="This document posted no legs" />}
                 />
               )}
             </CardContent>

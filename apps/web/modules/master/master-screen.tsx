@@ -188,7 +188,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
         <div className="p-6 max-md:p-4">
           <EmptyState
             title={`This ${config.singular} is not in your scope`}
-            description="It may have been removed, or your roles do not cover it."
             action={
               <Button size="sm" onClick={closeEditor}>
                 {back.label}
@@ -215,7 +214,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   return (
     <EnterprisePage
       title={heading?.title ?? config.title}
-      description={config.description}
       actions={
         config.secondaryAction && config.secondaryAction.permissions.every((p) => permissions.includes(p)) ? (
           <div className="flex flex-wrap gap-2">
@@ -328,7 +326,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
             hasFilters ? (
               <EmptyState
                 title={`No ${config.itemLabel} match these filters`}
-                description="Nothing in your scope matches the current search and filters."
                 action={
                   <Button size="sm" onClick={list.clearFilters}>
                     Clear filters
@@ -336,10 +333,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
                 }
               />
             ) : (
-              <EmptyState
-                title={`No ${config.itemLabel} yet`}
-                description={canCreate ? `Create the first ${config.singular} with ${createLabel}.` : `Nothing has been set up in your scope yet.`}
-              />
+              <EmptyState title={`No ${config.itemLabel} yet`} />
             )
           }
           rowActions={{

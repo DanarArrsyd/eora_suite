@@ -182,7 +182,6 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     resource: 'planning.work_orders',
     permission: { view: 'planning.wo.view', create: 'planning.wo.create', label: 'work orders', alsoView: ['planning.wo.approve'] },
     title: 'Work Orders',
-    description: 'Work orders, from the plan or with a reason.',
     itemLabel: 'work orders',
     singular: 'work order',
     createLabel: 'New work order',
@@ -197,7 +196,8 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     ],
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
-      { id: 'code', header: 'Work order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
+      { id: 'code', header: 'Work order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+      { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
       { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
       { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
       { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
@@ -206,8 +206,9 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
         id: 'salesOrderCode',
         header: 'For delivery',
         cell: (r) => r.salesOrderCode ?? '—',
-        sub: (r) => (r.customerCode ? (r.scheduleDate ? `${r.customerCode} · ${formatDay(r.scheduleDate)}` : r.customerCode) : undefined),
       },
+      { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode ?? '—' },
+      { id: 'scheduleDate', header: 'Delivery date', cell: (r) => (r.scheduleDate ? formatDay(r.scheduleDate) : '—') },
       { id: 'reasonCode', header: 'Reason', cell: (r) => reason(r.reasonCode) },
       {
         id: 'status',
@@ -304,8 +305,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Work order not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Work order not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(base)}>
                 Back to work orders
@@ -440,26 +440,34 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={
-        o.status === 'DRAFT'
-          ? 'Draft: complete it, then ask for its release. A second person releases it.'
-          : o.status === 'SUBMITTED'
-            ? 'Waiting for release by a second person.'
-            : o.status === 'RELEASED'
-              ? 'Released: its BOM and routing versions and material lines are fixed on the work order.'
-              : o.status === 'IN_PROGRESS'
-                ? 'In production: runs post what is consumed and made.'
-                : o.status === 'CLOSED'
-                  ? 'Closed: kept for the record. Nothing more is issued or produced for it.'
-                  : 'Cancelled: kept for the record.'
-      }
+      description={`${o.itemCode} · ${formatQty(o.qty, o.uomCode)} · due ${formatDay(o.dueDate)}`}
       meta={<DomainStatusBadge domain="document" status={status} />}
       actions={
         <div className="flex flex-wrap gap-2">
+          {/* back first, destructive next, the main action of the status last (D-154 U-7, U-8) */}
+          <Button onClick={() => router.push(base)}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All work orders
+          </Button>
+          {((o.status === 'DRAFT' || o.status === 'SUBMITTED') && canCreate) || (o.status === 'RELEASED' && canPost) ? (
+            <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
+              Cancel work order
+            </Button>
+          ) : null}
           {o.status === 'DRAFT' && canCreate ? (
             <Button onClick={() => formUrl.open('edit')}>
               <Pencil aria-hidden="true" className="size-4" />
               Edit
+            </Button>
+          ) : null}
+          {o.status === 'SUBMITTED' && mine && canSubmit ? <Button onClick={() => setAsk('withdraw')}>Withdraw request</Button> : null}
+          {o.status === 'SUBMITTED' && canApprove && !mine ? <Button onClick={() => setAsk('return')}>Return</Button> : null}
+          {(o.status === 'RELEASED' || o.status === 'IN_PROGRESS') && canRun ? (
+            <Button onClick={() => router.push(`/production/runs?wo=${o.id}`)}>Open run</Button>
+          ) : null}
+          {closable && canPost ? (
+            <Button onClick={() => setAsk('close')} disabled={blockers.length > 0}>
+              Close work order
             </Button>
           ) : null}
           {o.status === 'DRAFT' && canSubmit ? (
@@ -467,37 +475,16 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
               Ask for release
             </Button>
           ) : null}
-          {o.status === 'SUBMITTED' && mine && canSubmit ? <Button onClick={() => setAsk('withdraw')}>Withdraw request</Button> : null}
           {o.status === 'SUBMITTED' && canApprove && !mine ? (
-            <>
-              <Button onClick={() => setAsk('return')}>Return</Button>
-              <Button variant="primary" onClick={() => setAsk('release')}>
-                Release
-              </Button>
-            </>
-          ) : null}
-          {(o.status === 'RELEASED' || o.status === 'IN_PROGRESS') && canRun ? (
-            <Button onClick={() => router.push(`/production/runs?wo=${o.id}`)}>Open run</Button>
+            <Button variant="primary" onClick={() => setAsk('release')}>
+              Release
+            </Button>
           ) : null}
           {(o.status === 'RELEASED' || o.status === 'IN_PROGRESS') && canIssue ? (
             <Button variant="primary" onClick={() => router.push(`/materials/material-issue?wo=${o.id}`)}>
               Issue material
             </Button>
           ) : null}
-          {closable && canPost ? (
-            <Button onClick={() => setAsk('close')} disabled={blockers.length > 0}>
-              Close work order
-            </Button>
-          ) : null}
-          {((o.status === 'DRAFT' || o.status === 'SUBMITTED') && canCreate) || (o.status === 'RELEASED' && canPost) ? (
-            <Button variant="ghost" onClick={() => setAsk('cancel')}>
-              Cancel work order
-            </Button>
-          ) : null}
-          <Button onClick={() => router.push(base)}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            All work orders
-          </Button>
         </div>
       }
     >
@@ -531,10 +518,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           </CardHeader>
           <CardContent>
             {o.materials.length === 0 ? (
-              <EmptyState
-                title="Materials are copied at release"
-                description="When the work order is released, the lines of its approved BOM version and the quantity they need are fixed here."
-              />
+              <EmptyState title="Materials are copied at release" />
             ) : (
               <DataTable
                 label={`Materials of ${o.code}`}
@@ -546,7 +530,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
                 sort={[]}
                 onSortChange={() => undefined}
                 density="compact"
-                empty={<EmptyState title="No materials" description="The BOM version has no lines." />}
+                empty={<EmptyState title="The BOM version has no lines" />}
               />
             )}
           </CardContent>
@@ -653,8 +637,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'submit'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Ask for release"
-        description="A second person releases it or returns it to you. It cannot be edited while it waits."
+        title={`Ask to release ${o.code}?`}
+        description="A second person decides; it cannot be edited while it waits."
         confirmLabel="Ask for release"
         onConfirm={async () => {
           await act('submit');
@@ -665,8 +649,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'withdraw'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Withdraw the request"
-        description="The work order goes back to draft so you can change it."
+        title={`Withdraw the release request of ${o.code}?`}
+        description="It goes back to draft so you can change it."
         confirmLabel="Withdraw request"
         onConfirm={async () => {
           await act('withdraw');
@@ -677,8 +661,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'release'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Release this work order"
-        description={`${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}. The approved BOM and routing in force today are copied onto it with the materials it needs.`}
+        title={`Release ${o.code}: ${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}?`}
+        description="The approved BOM and routing in force today are copied onto it with its materials."
         confirmLabel="Release"
         onConfirm={async () => {
           await act('release');
@@ -689,8 +673,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'return'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Return to the planner"
-        description="The work order goes back to draft with your reason."
+        title={`Return ${o.code} to the planner?`}
+        description="It goes back to draft with your reason."
         confirmLabel="Return"
         reason={{ label: 'Reason', minLength: 3 }}
         onConfirm={async (why) => {
@@ -702,8 +686,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Close this work order"
-        description="Nothing more is issued or produced for it; it stays in the list as Closed."
+        title={`Close ${o.code}?`}
+        description="Nothing more is issued or produced for it."
         confirmLabel="Close work order"
         onConfirm={async () => {
           await act('close');
@@ -714,8 +698,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'exception'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Ask close exception"
-        description={`${atProduction.map((m) => `${m.itemCode} ${formatQty(m.qty, m.uomCode)}`).join(', ')} go to the scrap yard once a second person approves it. Nothing moves until then.`}
+        title={`Ask to close ${o.code} with ${atProduction.map((m) => `${m.itemCode} ${formatQty(m.qty, m.uomCode)}`).join(', ')} to scrap?`}
+        description="Nothing moves until a second person approves it."
         confirmLabel="Ask close exception"
         reason={{ label: 'Reason', minLength: 3 }}
         onConfirm={async (why) => {
@@ -735,8 +719,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this work order"
-        description="It stays in the list as Cancelled with your reason. Its number is not reused."
+        title={`Cancel ${o.code}?`}
+        description="It stays as Cancelled with your reason; its number is not reused."
         confirmLabel="Cancel work order"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

@@ -121,7 +121,6 @@ export const PENDING_QC: MasterResource<QcLineRow> = {
   noCreate: true,
   fixedFilters: { stockStatus: ['PENDING_QC', 'HOLD', 'REJECTED'], locationType: ['QC_AREA', 'NG_AREA'] },
   title: 'Pending QC Queue',
-  description: 'Output waiting for a quality decision.',
   itemLabel: 'lots',
   singular: 'lot',
   searchPlaceholder: 'Search item…',
@@ -134,7 +133,8 @@ export const PENDING_QC: MasterResource<QcLineRow> = {
     { id: 'itemName', header: 'Part name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'lotNo', header: 'Lot', sortable: true, cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot') },
-    { id: 'locationCode', header: 'Place', sortable: true, cell: (r) => r.locationCode, sub: (r) => r.plantCode },
+    { id: 'locationCode', header: 'Place', sortable: true, cell: (r) => r.locationCode },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'stockStatus', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
     { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
     { id: 'updatedAt', header: 'Waiting since', sortable: true, cell: (r) => when(r.updatedAt) },
@@ -158,7 +158,6 @@ export const DISPOSITIONS: MasterResource<DispositionRow> = {
   },
   noCreate: true,
   title: 'Dispositions',
-  description: 'Quality decisions on output lots.',
   itemLabel: 'dispositions',
   singular: 'disposition',
   searchPlaceholder: 'Search disposition…',
@@ -174,9 +173,10 @@ export const DISPOSITIONS: MasterResource<DispositionRow> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.at),
-      sub: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : 'Release request'),
     },
-    { id: 'itemCode', header: 'Part', cell: (r) => <span className="font-mono">{r.itemCode}</span>, sub: (r) => r.lotNo ?? 'No lot' },
+    { id: 'docNo', header: 'Document', cell: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : 'Release request') },
+    { id: 'itemCode', header: 'Part no.', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
     {
       id: 'outcome',
       header: 'Decision',
@@ -279,8 +279,7 @@ function LotPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Nothing waits here any more"
-            description="This quantity was decided, moved or is outside the plants you can see."
+            title="Nothing waits here any more — decided, moved or outside your plants"
             action={
               <Button size="sm" onClick={() => router.push('/quality/pending-qc')}>
                 Back to the queue
@@ -355,7 +354,7 @@ function LotPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${r.itemCode}${r.lotNo ? ` · ${r.lotNo}` : ''}`}
-      description={`${formatQty(r.qty, r.uomCode)} at ${r.locationCode}.`}
+      description={`${formatQty(r.qty, r.uomCode)} · ${r.locationCode}`}
       meta={<DomainStatusBadge domain="stock" status={r.stockStatus} />}
       actions={
         <Button onClick={() => router.push('/quality/pending-qc')}>
@@ -500,8 +499,8 @@ function LotPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm === 'decide'}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title="Post this decision"
-        description={`${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label} ${d.qty}`).join(', ')} ${r.uomCode}. A posted disposition is corrected only by its reversal.`}
+        title={`Post ${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label.toLowerCase()} ${d.qty}`).join(', ')} ${r.uomCode} for ${r.itemCode} · ${r.lotNo ?? 'no lot'}?`}
+        description="A posted disposition is corrected only by its reversal."
         confirmLabel="Post decision"
         onConfirm={async () => {
           try {
@@ -515,8 +514,8 @@ function LotPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm === 'ask'}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title="Ask this release"
-        description={`${formatQty(askQty, r.uomCode)} back to released once a second person approves it. Nothing moves until then.`}
+        title={`Ask to release ${formatQty(askQty, r.uomCode)}?`}
+        description="Nothing moves until a second person approves it."
         confirmLabel="Ask release"
         onConfirm={async () => {
           try {
@@ -562,8 +561,7 @@ function DispositionPage({ id }: { id: string }) {
     return (
       <div className="p-6 max-md:p-4">
         <EmptyState
-          title="Disposition not found"
-          description="It does not exist or is outside the plants you can see."
+          title="Disposition not found in your plants"
           action={
             <Button size="sm" onClick={() => router.push('/quality/inspection-lots')}>
               Back to dispositions
@@ -592,7 +590,7 @@ function DispositionPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={r.docNo ?? `${r.itemCode} release request`}
-      description={r.outOfPolicy ? 'A release out of policy: a second person decides it.' : 'A quality disposition.'}
+      description={r.outOfPolicy ? 'Out-of-policy release' : undefined}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/quality/inspection-lots')}>

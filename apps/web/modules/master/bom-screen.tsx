@@ -219,8 +219,7 @@ function BomPage({ itemId }: { itemId: string }) {
           />
         ) : (
           <EmptyState
-            title="No BOM for this item"
-            description="It has no BOM version, or it is not an item you can see."
+            title="No BOM you can see for this item"
             action={
               <Button size="sm" onClick={() => router.push('/master/boms')}>
                 Back to BOMs
@@ -243,7 +242,7 @@ function BomPage({ itemId }: { itemId: string }) {
   return (
     <EnterprisePage
       title={`${head.itemCode} BOM`}
-      description={`${head.itemName}. ${type}; the BOM applies to every plant.`}
+      description={`${head.itemName} · ${type} · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/boms')}>
@@ -347,11 +346,7 @@ function NewVersionButton({
       <FormLayer
         open={open && !reason}
         title={`New BOM version of ${itemCode}`}
-        description={
-          copyFrom
-            ? `Starts as a Draft with the lines of version ${copyFrom}. Version ${copyFrom} stays in use until the new version is approved and takes effect.`
-            : 'Starts as a Draft. Add its lines, then submit it for approval.'
-        }
+        description={copyFrom ? `From version ${copyFrom}` : undefined}
         back={{ label: `Back to the ${itemCode} BOM`, href: formUrl.closeHref }}
         onClose={formUrl.close}
       >
@@ -521,12 +516,7 @@ function VersionBody({ version, can, onChanged, onNotice }: { version: BomDetail
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={
-            <EmptyState
-              title="No lines yet"
-              description={editable ? 'Add the first line. A version needs at least one before it can be submitted.' : 'This version has no lines.'}
-            />
-          }
+          empty={<EmptyState title={editable ? 'No lines yet — add one before submitting' : 'No lines'} />}
           rowActions={
             editable
               ? {
@@ -906,7 +896,8 @@ function MapsSection({ version, can, onNotice }: { version: BomDetail; can: Can;
       : undefined;
 
   const columns: EoraColumn<MapRow>[] = [
-    { id: 'routing', header: 'Routing', lead: true, cell: (m) => m.routingCode, sub: (m) => `Plant ${m.plantCode}` },
+    { id: 'routing', header: 'Routing', lead: true, cell: (m) => m.routingCode },
+    { id: 'plant', header: 'Plant', cell: (m) => m.plantCode },
     {
       id: 'routingVersion',
       header: 'Routing version',
@@ -965,7 +956,9 @@ function MapsSection({ version, can, onNotice }: { version: BomDetail; can: Can;
         sort={[]}
         onSortChange={() => undefined}
         density="comfortable"
-        empty={<EmptyState title="No routing maps yet" description={createReason ?? 'Create a map for each routing this BOM is used with.'} />}
+        empty={
+          <EmptyState title={['DRAFT', 'REJECTED'].includes(version.status) ? 'No routing maps yet — submit this version first' : 'No routing maps yet'} />
+        }
         rowActions={{ primary: (m) => ({ id: 'open', label: 'Open', icon: FolderOpen, onSelect: () => setMap(m.id) }) }}
       />
       <NewMapForm
@@ -1043,7 +1036,7 @@ function NewMapForm({
     <FormLayer
       open={open}
       title="New routing map"
-      description={`For version ${version.versionNo} of the ${version.itemCode} BOM. Routing versions that are submitted or approved can be mapped; a draft routing must be submitted first.`}
+      description={`${version.itemCode} BOM v${version.versionNo}`}
       back={{ label: `Back to the ${version.itemCode} BOM version ${version.versionNo}`, href: back }}
       onClose={onClose}
     >

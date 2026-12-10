@@ -80,7 +80,10 @@ test('stock overview: ledger stock with available quantity; Transfer moves it to
   await choose(page, drawer.getByRole('combobox', { name: 'To location' }), 'P1 / RM-A02 · Coil rack A02');
   await drawer.getByRole('textbox', { name: 'Quantity' }).fill('800');
   await drawer.getByRole('button', { name: 'Transfer' }).click();
-  await page.getByRole('alertdialog', { name: 'Transfer this stock' }).getByRole('button', { name: 'Transfer' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Transfer .+ from .+\?$/ })
+    .getByRole('button', { name: 'Transfer' })
+    .click();
   await expect(page.getByText('TRF-P1-2026-0001 transferred')).toBeVisible();
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toEqual({

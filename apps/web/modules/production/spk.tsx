@@ -218,7 +218,6 @@ function listConfig(mode: Mode): MasterResource<SpkRow> {
       permissions: ['production.spk.create', 'planning.wo.create', 'planning.wo.submit'],
     },
     title: 'SPK Line',
-    description: mode === 'plan' ? 'Daily production plan per line, released to production.' : 'The plan per line and day released by PPIC.',
     itemLabel: 'SPKs',
     singular: 'SPK',
     searchPlaceholder: 'Search SPK number or line…',
@@ -236,7 +235,8 @@ function listConfig(mode: Mode): MasterResource<SpkRow> {
         cell: (r) => <span className="font-mono">{r.code ?? 'Draft'}</span>,
         sub: (r) => (r.revision > 1 ? `Revision ${r.revision}` : undefined),
       },
-      { id: 'workCenterCode', header: 'Line', sortable: true, cell: (r) => r.workCenterCode, sub: (r) => r.workCenterName },
+      { id: 'workCenterCode', header: 'Line', sortable: true, cell: (r) => r.workCenterCode },
+      { id: 'workCenterName', header: 'Line name', textCol: true, cell: (r) => r.workCenterName, title: (r) => r.workCenterName },
       { id: 'productionDate', header: 'Production date', sortable: true, cell: (r) => formatDay(r.productionDate) },
       { id: 'status', header: 'Status', sortable: true, critical: true, cell: (r) => statusBadge(r.status) },
       { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => String(r.lineCount) },
@@ -245,8 +245,8 @@ function listConfig(mode: Mode): MasterResource<SpkRow> {
         header: 'Released',
         sortable: true,
         cell: (r) => (r.releasedAt ? formatMoment(r.releasedAt) : '—'),
-        sub: (r) => r.releasedByName ?? undefined,
       },
+      { id: 'releasedByName', header: 'Released by', cell: (r) => r.releasedByName ?? '—' },
     ],
     openHref: (r) => `${BASE[mode]}?spk=${r.id}`,
     fields: [],
@@ -419,8 +419,9 @@ const OT_COLUMNS: EoraColumn<Overtime>[] = [
     header: 'Machine',
     lead: true,
     cell: (o) => o.machineCode,
-    sub: (o) => `${o.workCenterCode}${o.shiftCode ? ` · shift ${o.shiftCode}` : ''}`,
   },
+  { id: 'workCenterCode', header: 'Work center', cell: (o) => o.workCenterCode },
+  { id: 'shiftCode', header: 'Shift', cell: (o) => o.shiftCode ?? '—' },
   { id: 'hours', header: 'Overtime', numeric: true, critical: true, cell: (o) => `${o.hours} h`, sub: (o) => `Day total ${o.machineDayHours} h` },
   {
     id: 'workOrderCode',
@@ -428,7 +429,8 @@ const OT_COLUMNS: EoraColumn<Overtime>[] = [
     cell: (o) => <span className="font-mono">{o.workOrderCode}</span>,
     sub: (o) => `Op ${o.opSeq} · ${formatNumber(o.qty, 'PCS')}`,
   },
-  { id: 'itemCode', header: 'Item', cell: (o) => o.itemCode, sub: (o) => o.customerCode ?? undefined },
+  { id: 'itemCode', header: 'Item', cell: (o) => o.itemCode },
+  { id: 'customerCode', header: 'Customer', cell: (o) => o.customerCode ?? '—' },
   {
     id: 'overLimit',
     header: 'Plant limit',
@@ -449,8 +451,8 @@ const SKIP_COLUMNS: EoraColumn<Skipped>[] = [
     header: 'Work order or item',
     lead: true,
     cell: (x) => x.workOrderCode ?? x.itemCode ?? '—',
-    sub: (x) => (x.workOrderCode ? x.itemCode : x.customerCode),
   },
+  { id: 'detail', header: 'Item or customer', cell: (x) => (x.workOrderCode ? x.itemCode : x.customerCode) ?? '—' },
   { id: 'opSeq', header: 'Operation', cell: (x) => (x.opSeq ? `Op ${x.opSeq}` : '—') },
   { id: 'reason', header: 'Why it was not planned', cell: (x) => x.reason, minWidth: 280 },
 ];
@@ -533,12 +535,7 @@ function GenerateSpk() {
   const nothing =
     result && !result.spks.length && !result.workOrders.length && !result.overtime.length && !result.materialShort.length && !result.skipped.length;
   return (
-    <FormPage
-      title="Generate SPK"
-      description="Plans the Daily Recovery shortfall plus safety stock for one production day. Work orders it needs are created and released in your name, and each line's draft SPK gets its lines over the preferred, then the alternative machines. Production sees nothing until you release each SPK."
-      back={BACK}
-      width="wide"
-    >
+    <FormPage title="Generate SPK" back={BACK} width="wide">
       <div className="flex flex-col gap-6">
         <form
           aria-label="Generate SPK"
@@ -618,8 +615,8 @@ function GenerateSpk() {
       <ConfirmDialog
         open={ask}
         onOpenChange={setAsk}
-        title="Generate SPK"
-        description={`Work orders the plan needs for ${formatDay(date)} are created and released in your name, and lines are added to each line's draft SPK. Nothing is released to production.`}
+        title={`Generate SPK for ${formatDay(date)}?`}
+        description="Needed work orders are created and released in your name; each line's SPK stays a draft until you release it."
         confirmLabel="Generate"
         onConfirm={run}
       />
@@ -720,6 +717,17 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         <Download aria-hidden="true" className="size-4" />
         {downloading ? 'Preparing…' : 'Download Excel'}
       </Button>
+      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.create') ? (
+        <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
+          Cancel SPK
+        </Button>
+      ) : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
+      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
+      {mode === 'plan' && s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
+        <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
+      ) : null}
+      {/* the main action stays rightmost (D-154 U-8) */}
       {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.release') ? (
         <Button
           variant="primary"
@@ -729,12 +737,6 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
         >
           Release to production
         </Button>
-      ) : null}
-      {mode === 'plan' && s.status === 'DRAFT' && may('production.spk.create') ? <Button onClick={() => setAsk('cancel')}>Cancel SPK</Button> : null}
-      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.create') ? <Button onClick={() => setAsk('revise')}>Revise</Button> : null}
-      {mode === 'plan' && s.status === 'RELEASED' && may('production.spk.close') ? <Button onClick={() => setAsk('close')}>Close SPK</Button> : null}
-      {mode === 'plan' && s.status === 'CLOSED' && may('production.spk.create') && s.lines.some((l) => Number(l.progress.remainingQty) > 0) ? (
-        <Button onClick={() => router.push(`${BASE.plan}?carry=${s.id}`)}>Carry over remaining</Button>
       ) : null}
     </div>
   );
@@ -802,8 +804,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'release'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Release to production"
-        description={`Production of ${s.workCenterCode} sees this SPK and is told. Changes after release make a revision.`}
+        title={`Release ${title} to ${s.workCenterCode}?`}
+        description="Production is told; later changes make a revision."
         confirmLabel="Release"
         onConfirm={async () => {
           const r = await act('release');
@@ -814,8 +816,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this SPK"
-        description={s.previousId ? 'The released SPK it would replace stays in force.' : 'The draft is kept as cancelled and cannot be released.'}
+        title={`Cancel ${title}?`}
+        description={s.previousId ? 'The released SPK it would replace stays in force.' : 'It is kept as cancelled and cannot be released.'}
         confirmLabel="Cancel SPK"
         tone="danger"
         onConfirm={async () => {
@@ -827,8 +829,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'revise'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Revise the released SPK"
-        description="A draft revision with the same lines opens. The released SPK stays in force until you release the revision; production is told then."
+        title={`Revise ${title}?`}
+        description="A draft revision opens; the released SPK stays in force, and production is told only when you release the revision."
         confirmLabel="Draft revision"
         reason={{ label: 'Why it changes', minLength: 3 }}
         onConfirm={async (reason) => {
@@ -840,8 +842,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Close this SPK"
-        description="The day's plan is finished. A closed SPK cannot be revised; its remaining quantity can be carried over to a later day."
+        title={`Close ${title}?`}
+        description="It cannot be revised after closing; what remains can be carried over to a later day."
         confirmLabel="Close SPK"
         onConfirm={async () => {
           await act('close');
@@ -932,7 +934,8 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
   { id: 'itemName', header: 'Part name', textCol: true, cell: (l) => l.itemName, title: (l) => l.itemName },
   { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode },
   { id: 'processName', header: 'Process', cell: (l) => l.processName, sub: (l) => `Op ${l.opSeq} · ${l.opCount} operations in the routing` },
-  { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => l.machineName },
+  { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode },
+  { id: 'machineName', header: 'Machine name', textCol: true, cell: (l) => l.machineName, title: (l) => l.machineName ?? undefined },
   { id: 'shiftCode', header: 'Shift', cell: (l) => l.shiftCode ?? '—' },
   { id: 'plannedQty', header: 'Planned', numeric: true, critical: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
   {
@@ -1030,7 +1033,7 @@ function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; ca
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={<EmptyState title="No lines" description="The planner has not planned any work on this line yet." />}
+          empty={<EmptyState title="No work planned on this line yet" />}
         />
       </CardContent>
     </Card>
@@ -1363,11 +1366,7 @@ function CarryOverSpk({ id }: { id: string }) {
   };
   if (done) {
     return (
-      <FormPage
-        title={`Carry over ${s.code ?? 'SPK'}`}
-        description="Part of the remaining was carried over. Check what stayed behind before you release the draft."
-        back={back}
-      >
+      <FormPage title={`Carry over ${s.code ?? 'SPK'}`} back={back}>
         <div className="flex flex-col gap-4">
           <InlineAlert tone="success" title={`${done.carried} line${done.carried === 1 ? '' : 's'} carried over to the draft SPK of ${formatDay(done.day)}`} />
           <InlineAlert tone="warning" title={`${done.skipped.length} line${done.skipped.length === 1 ? ' was' : 's were'} not carried over`}>
@@ -1392,11 +1391,7 @@ function CarryOverSpk({ id }: { id: string }) {
     );
   }
   return (
-    <FormPage
-      title={`Carry over ${s.code ?? 'SPK'}`}
-      description={`What ${s.workCenterCode} did not make on ${formatDay(s.productionDate)} goes to a draft SPK of a later day. You review and release it there.`}
-      back={back}
-    >
+    <FormPage title={`Carry over ${s.code ?? 'SPK'}`} back={back}>
       <form onSubmit={submit} aria-label="Carry over remaining" className="flex flex-col gap-4">
         {s.status !== 'CLOSED' ? (
           <InlineAlert tone="info" title="Close the SPK first">
@@ -1423,7 +1418,7 @@ function CarryOverSpk({ id }: { id: string }) {
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={<EmptyState title="Nothing left" description="Every line of this SPK made its planned quantity." />}
+          empty={<EmptyState title="Nothing left — every line made its plan" />}
         />
         <p className="m-0 text-xs text-ink-2">
           Remaining = planned − (good + NG) posted on the line. A line whose work order no longer runs, or that was carried over before, stays behind.

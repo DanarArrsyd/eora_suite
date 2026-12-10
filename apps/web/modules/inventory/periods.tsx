@@ -94,7 +94,6 @@ export const PERIODS: MasterResource<PeriodRow> = {
   resource: 'inventory.periods',
   permission: { view: READ[0], create: 'inventory.period_close.post', label: 'inventory periods', alsoView: READ.slice(1) },
   title: 'Period Close',
-  description: 'Monthly inventory periods per plant.',
   itemLabel: 'periods',
   singular: 'period',
   createLabel: 'New close request',
@@ -105,7 +104,7 @@ export const PERIODS: MasterResource<PeriodRow> = {
   filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'Month', lead: true, sortable: true, cell: (r) => monthName(r.code), sub: (r) => r.code },
+    { id: 'code', header: 'Month', lead: true, sortable: true, cell: (r) => monthName(r.code) },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="period" status={r.status} /> },
     {
@@ -120,7 +119,8 @@ export const PERIODS: MasterResource<PeriodRow> = {
               ? `${r.pendingRequests} request(s) to decide`
               : '—',
     },
-    { id: 'closedAt', header: 'Closed', cell: (r) => (r.closedAt ? when(r.closedAt) : '—'), sub: (r) => r.closedByName ?? undefined },
+    { id: 'closedAt', header: 'Closed', cell: (r) => (r.closedAt ? when(r.closedAt) : '—') },
+    { id: 'closedByName', header: 'Closed by', cell: (r) => r.closedByName ?? '—' },
   ],
   fields: [
     { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants' },
@@ -136,8 +136,8 @@ export const PERIODS: MasterResource<PeriodRow> = {
   blank: { plantId: '', period: '' },
   toForm: () => ({ plantId: '', period: '' }),
   confirm: (v) => ({
-    title: 'Ask to close this month',
-    description: `${v.period ? monthName(v.period) : 'The month'} takes no more postings from now on. A second person closes it, or rejects the request and it opens again.`,
+    title: `Ask to close ${v.period ? monthName(v.period) : 'this month'}?`,
+    description: 'Postings stop now; a second person closes the month or opens it again.',
     confirmLabel: 'Ask to close',
   }),
   savedMessage: (result) => `Close of ${monthName((result as Answer).data.period)} asked; it waits for a second person`,
@@ -161,6 +161,8 @@ type Asking = {
   minimum: number;
   run: (text: string) => Promise<unknown>;
   done: string;
+  /** a destructive decision (rejecting a request): its button is danger-outline (D-154 U-7) */
+  danger?: boolean;
 };
 
 function PeriodPage({ id }: { id: string }) {
@@ -209,8 +211,7 @@ function PeriodPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Period not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Period not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/inventory/period-close')}>
                 Back to periods
@@ -272,9 +273,10 @@ function PeriodPage({ id }: { id: string }) {
         done: `${month} closed`,
       });
       asks.push({
-        title: `Reject the close of ${month}`,
-        description: 'The month opens again for postings. The requester sees the reason.',
+        title: `Reject the close of ${month}?`,
+        description: 'The month opens again for postings; the requester sees your reason.',
         submitLabel: 'Reject close',
+        danger: true,
         field: 'Reason',
         minimum: 3,
         run: (reason) => call(() => api.POST('/inventory/periods/{period}/close-return', { ...path, body: { reason } })),
@@ -284,9 +286,8 @@ function PeriodPage({ id }: { id: string }) {
   }
   if (r.status === 'CLOSED' && !r.reopenRequestedById && can('inventory.period_reopen.request_correction')) {
     asks.push({
-      title: `Ask to reopen ${month}`,
-      description:
-        'Reopening a closed month is an exceptional event: another approver decides it, and it is recorded with your reason. A single wrong document is corrected in the open month instead (Reversals).',
+      title: `Ask to reopen ${month}?`,
+      description: 'Another approver decides; for a single wrong document use a reversal in the open month.',
       submitLabel: 'Ask to reopen',
       field: 'Reason',
       minimum: 3,
@@ -312,9 +313,10 @@ function PeriodPage({ id }: { id: string }) {
         done: `${month} reopened`,
       });
       asks.push({
-        title: `Reject the reopen of ${month}`,
-        description: 'The month stays closed. The requester sees the reason.',
+        title: `Reject the reopen of ${month}?`,
+        description: 'The month stays closed; the requester sees your reason.',
         submitLabel: 'Reject reopen',
+        danger: true,
         field: 'Reason',
         minimum: 3,
         run: (reason) => call(() => api.POST('/inventory/periods/{period}/reopen-return', { ...path, body: { reason } })),
@@ -341,13 +343,6 @@ function PeriodPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${month} · ${r.plantCode}`}
-      description={
-        r.status === 'OPEN'
-          ? 'Open: postings for this month are taken.'
-          : r.status === 'CLOSING'
-            ? 'Closing: no postings for this month while the close waits for approval.'
-            : 'Closed: no postings for this month. A wrong document is corrected in the open month with its evidence.'
-      }
       meta={<DomainStatusBadge domain="period" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/period-close')}>
@@ -407,7 +402,7 @@ function PeriodPage({ id }: { id: string }) {
               </Button>
             ))}
             {asks.map((a) => (
-              <Button key={a.title} disabled={busy} onClick={() => setAsking(a)}>
+              <Button key={a.title} variant={a.danger ? 'danger-outline' : undefined} disabled={busy} onClick={() => setAsking(a)}>
                 {a.submitLabel}
               </Button>
             ))}

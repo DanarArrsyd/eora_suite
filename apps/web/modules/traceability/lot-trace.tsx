@@ -92,17 +92,14 @@ type TraceAnswer =
 const ORIGIN: Record<TraceNode['origin'], string> = { RECEIPT: 'Received', OUTPUT: 'Made', SPLIT: 'Split' };
 const DOC: Record<string, string> = { PRODUCTION_POSTING: 'Production posting', LOT_SPLIT: 'Lot split', REWORK_POSTING: 'Rework posting' };
 
-const COPY: Record<Direction, { title: string; description: string; empty: string; hint: string }> = {
+const COPY: Record<Direction, { title: string; empty: string; hint: string }> = {
   backward: {
     title: 'Backward Trace',
-    description:
-      'From a shipment or a lot back to everything it was made of: production postings with run and work order, and the material lots received from suppliers.',
     empty: 'Enter a lot number or a shipment number (SHP-…) to see what it was made of.',
     hint: 'Lot or shipment number',
   },
   forward: {
     title: 'Forward Trace',
-    description: 'From a lot to every lot made of it and every shipment that carried it — the customers to contact for a recall.',
     empty: 'Enter a lot number to see where it went.',
     hint: 'Lot number',
   },
@@ -162,7 +159,6 @@ export function LotTraceScreen({ direction }: { direction: Direction }) {
   return (
     <EnterprisePage
       title={copy.title}
-      description={copy.description}
       actions={
         <Button
           onClick={() =>
@@ -183,7 +179,7 @@ export function LotTraceScreen({ direction }: { direction: Direction }) {
       </Card>
 
       {q === '' ? (
-        <EmptyState title="Nothing traced yet" description={copy.empty} />
+        <EmptyState title={copy.empty} />
       ) : trace.isPending ? (
         <LoadingState title={`Tracing ${q}`} />
       ) : trace.isError ? (

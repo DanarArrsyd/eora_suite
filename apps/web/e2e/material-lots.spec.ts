@@ -70,7 +70,18 @@ test('material lots: lot-tracked stock with its parent; Split posts one child lo
   await expect(page.locator('#main').getByText('Mock data')).toHaveCount(0);
   expect(decodeURIComponent((await listUrl).url())).toContain('filter[lotTracked]=true');
   const table = page.getByRole('table', { name: 'Material Lots' });
-  await expect(table.getByRole('row', { name: /L2611-0001-01/ })).toContainText('Split from L2611-0001');
+  // the parent lot has its own 'Split from' column (D-154 U-1)
+  const splitCol = await table
+    .getByRole('columnheader')
+    .allTextContents()
+    .then((h) => h.findIndex((t) => t.includes('Split from')));
+  expect(splitCol).toBeGreaterThan(-1);
+  await expect(
+    table
+      .getByRole('row', { name: /L2611-0001-01/ })
+      .locator('td, th')
+      .nth(splitCol),
+  ).toHaveText('L2611-0001');
   await axe(page);
 
   await page.getByRole('button', { name: 'Split SHEET-SPCC-12 L2611-0001 at RM-A01 Unrestricted' }).click();
@@ -83,7 +94,10 @@ test('material lots: lot-tracked stock with its parent; Split posts one child lo
   await drawer.getByRole('textbox', { name: 'Child lot quantity' }).fill('80');
   await drawer.getByRole('textbox', { name: 'Width (mm)' }).fill('1219');
   await drawer.getByRole('button', { name: 'Split' }).click();
-  await page.getByRole('alertdialog', { name: 'Split this lot' }).getByRole('button', { name: 'Split' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Split .+ off lot .+\?$/ })
+    .getByRole('button', { name: 'Split' })
+    .click();
   await expect(page.getByText('SPL-P1-2026-0001 split off lot L2611-0001-02')).toBeVisible();
   expect(calls[0]!.key).toMatch(/^[A-Za-z0-9._:-]{8,}$/);
   expect(calls[0]!.body).toEqual({

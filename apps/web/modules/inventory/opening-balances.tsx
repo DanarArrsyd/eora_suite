@@ -117,7 +117,6 @@ export const OPENING_BALANCES: MasterResource<OpeningRow & { code: string }> = {
     alsoView: ['inventory.opening.approve'],
   },
   title: 'Opening Balance',
-  description: 'Stock on hand at go-live, approved by a second person.',
   itemLabel: 'opening balances',
   singular: 'opening balance',
   createLabel: 'New opening balance',
@@ -135,9 +134,11 @@ export const OPENING_BALANCES: MasterResource<OpeningRow & { code: string }> = {
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
-      sub: (r) => (r.code ? <span className="font-mono">{r.code}</span> : (r.requestedByName ?? undefined)),
     },
-    { id: 'effectiveDate', header: 'Cut-over date', sortable: true, cell: (r) => formatDay(r.effectiveDate), sub: (r) => r.plantCode },
+    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
+    { id: 'effectiveDate', header: 'Cut-over date', sortable: true, cell: (r) => formatDay(r.effectiveDate) },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => r.lineCount, sub: (r) => `${r.itemCount} item${r.itemCount === 1 ? '' : 's'}` },
     { id: 'note', header: 'Note', cell: (r) => r.note ?? '—' },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
@@ -346,12 +347,7 @@ function NewOpeningBalance() {
   const filled = rows.filter((l) => l.item).length;
 
   return (
-    <FormPage
-      title="New opening balance"
-      description="Enter the stock counted at go-live, one line per lot, coil or bundle. A second person approves it; only then is the stock posted and each lot-tracked line given a new lot."
-      back={{ href: BASE, label: 'All opening balances' }}
-      width="wide"
-    >
+    <FormPage title="New opening balance" back={{ href: BASE, label: 'All opening balances' }} width="wide">
       <form
         aria-label="New opening balance"
         noValidate
@@ -526,8 +522,8 @@ function NewOpeningBalance() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Send this opening balance"
-        description={`${lines(filled)} counted on ${formatDay(date)}. Nothing changes in stock until a second person approves it.`}
+        title={`Send ${lines(filled)} counted on ${formatDay(date)}?`}
+        description="Stock changes only after a second person approves it."
         confirmLabel="Send for approval"
         onConfirm={submit}
       />
@@ -607,8 +603,7 @@ function OpeningPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Opening balance not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Opening balance not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
                 Back to opening balances
@@ -632,7 +627,7 @@ function OpeningPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={label(r)}
-      description={`Stock counted at ${r.plantCode} on ${formatDay(r.effectiveDate)}.`}
+      description={`${r.plantCode} · counted ${formatDay(r.effectiveDate)}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push(BASE)}>

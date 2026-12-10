@@ -174,13 +174,14 @@ function JobList() {
         textCol: true,
         cell: (r) => r.fileName,
         title: (r) => r.fileName,
-        sub: (r) => titles.get(r.template) ?? r.template,
       },
+      { id: 'template', header: 'Template', textCol: true, cell: (r) => titles.get(r.template) ?? r.template },
       { id: 'status', header: 'Status', critical: true, sortable: true, cell: (r) => <DomainStatusBadge domain="importJob" status={r.status} /> },
       { id: 'totalRows', header: 'Rows', numeric: true, cell: (r) => r.totalRows.toLocaleString('en-US') },
       { id: 'errorRows', header: 'With errors', numeric: true, cell: (r) => r.errorRows.toLocaleString('en-US') },
       { id: 'committedRows', header: 'Committed', numeric: true, cell: (r) => r.committedRows.toLocaleString('en-US') },
-      { id: 'createdAt', header: 'Uploaded', sortable: true, cell: (r) => when(r.createdAt), sub: (r) => r.uploadedByName ?? '' },
+      { id: 'createdAt', header: 'Uploaded', sortable: true, cell: (r) => when(r.createdAt) },
+      { id: 'uploadedBy', header: 'Uploaded by', cell: (r) => r.uploadedByName ?? '—' },
     ],
     [titles],
   );
@@ -265,7 +266,7 @@ function JobList() {
                 }
               />
             ) : (
-              <EmptyState title="No imports yet" description="Start with New import: pick a template, fill it in Excel and upload it." />
+              <EmptyState title="No imports yet" />
             )
           }
           rowActions={{ primary: (r) => ({ id: 'open', label: 'Open', icon: FolderOpen, onSelect: () => router.push(`/master/import?job=${r.id}`) }) }}
@@ -592,7 +593,7 @@ function JobPage({ jobId }: { jobId: string }) {
   return (
     <EnterprisePage
       title={j.fileName}
-      description={`${template?.title ?? j.template} template, version ${j.templateVersion}. ${jobSummary(j, template)}`}
+      description={`${template?.title ?? j.template} v${j.templateVersion} · ${jobSummary(j, template)}`}
       meta={<DomainStatusBadge domain="importJob" status={j.status} />}
       actions={
         <>
@@ -615,7 +616,7 @@ function JobPage({ jobId }: { jobId: string }) {
             </Button>
           ) : null}
           {canReject ? (
-            <Button onClick={() => setRejecting(true)} disabled={busy}>
+            <Button variant="danger-outline" onClick={() => setRejecting(true)} disabled={busy}>
               Reject
             </Button>
           ) : null}
@@ -661,8 +662,8 @@ function JobPage({ jobId }: { jobId: string }) {
       <ConfirmDialog
         open={rejecting}
         onOpenChange={setRejecting}
-        title="Reject this import"
-        description="Nothing from this file is saved. The uploader can fix the file and upload it again."
+        title={`Reject ${j.fileName}?`}
+        description="Nothing is saved; the uploader can upload a fixed file."
         confirmLabel="Reject import"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

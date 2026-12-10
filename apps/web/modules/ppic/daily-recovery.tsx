@@ -268,7 +268,7 @@ export function DailyRecoveryScreen() {
   if (!plant)
     return (
       <div className="p-6">
-        <EmptyState title="No plant available" description="Ask your administrator for access to a plant." />
+        <EmptyState title="No plant available — ask your administrator" />
       </div>
     );
 
@@ -387,7 +387,6 @@ export function DailyRecoveryScreen() {
             filtersApplied || search ? (
               <EmptyState
                 title="No parts match these filters"
-                description="Nothing in this plant matches the search and filters for the target date."
                 action={
                   <Button size="sm" onClick={() => setParams({ customerId: '', status: '', q: '' })}>
                     Clear filters
@@ -395,7 +394,7 @@ export function DailyRecoveryScreen() {
                 }
               />
             ) : (
-              <EmptyState title="No parts to plan" description="Add an active customer part and a delivery schedule for this plant." />
+              <EmptyState title="No parts to plan — add a customer part and a delivery schedule" />
             )
           }
           rowActions={{ primary: (r) => ({ id: 'review', label: 'Review', icon: ClipboardList, onSelect: () => review(r.id) }) }}

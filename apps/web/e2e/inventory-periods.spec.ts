@@ -65,7 +65,10 @@ test('period close: inventory control asks to close a month that has ended', asy
   await expect(page.getByRole('option', { name: 'November 2026' })).toHaveCount(0);
   await page.getByRole('option', { name: 'October 2026' }).click();
   await drawer.getByRole('button', { name: 'Ask to close' }).click();
-  await page.getByRole('alertdialog', { name: 'Ask to close this month' }).getByRole('button', { name: 'Ask to close' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Ask to close .+\?$/ })
+    .getByRole('button', { name: 'Ask to close' })
+    .click();
   await expect(page).toHaveURL(new RegExp(`period=${ID(1)}`));
   expect(calls[0]).toEqual({ plantId: PLANT.id, period: '2026-10' });
 });

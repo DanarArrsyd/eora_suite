@@ -102,7 +102,10 @@ test('allocation: delivery confirms the FIFO proposal, never more than the line 
   await page.getByRole('textbox', { name: 'Allocate from FG-A02 L2611-0002 (PCS)' }).fill('50');
   await axe(page);
   await page.getByRole('button', { name: 'Allocate', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Allocate these goods' }).getByRole('button', { name: 'Allocate' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Allocate \d+ lots? to .+\?$/ })
+    .getByRole('button', { name: 'Allocate' })
+    .click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]!.key).toBeTruthy();
   expect(writes[0]!.body).toEqual({
@@ -159,7 +162,10 @@ test('pick: the FG warehouse picks part of an allocation to staging and cannot r
   await page.getByRole('textbox', { name: 'Pick from FG-A01 L2611-0001 (PCS)' }).fill('200');
   await axe(page);
   await page.getByRole('button', { name: 'Pick to staging' }).click();
-  await page.getByRole('alertdialog', { name: 'Pick to staging' }).getByRole('button', { name: 'Pick to staging' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Pick \d+ lots? to .+\?$/ })
+    .getByRole('button', { name: 'Pick to staging' })
+    .click();
   await expect(page.getByText('PCK-P1-2026-0001 picked to STG-01')).toBeVisible();
   expect(writes).toEqual([{ plantId: ID(2), stagingLocationId: ID(50), note: null, lines: [{ allocationId: ID(40), qty: '200' }] }]);
 });

@@ -78,7 +78,10 @@ test('ship: what is staged for one customer, partly, with the vehicle and driver
   await page.getByRole('textbox', { name: 'Driver' }).fill('Budi');
   await axe(page);
   await page.getByRole('button', { name: 'Ship', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Ship these goods' }).getByRole('button', { name: 'Ship' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Ship \d+ lines? to .+\?$/ })
+    .getByRole('button', { name: 'Ship' })
+    .click();
   await expect(page.getByText('SHP-P1-2026-0001 shipped')).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]!.key).toBeTruthy();

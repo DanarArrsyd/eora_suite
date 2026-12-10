@@ -57,7 +57,6 @@ function todayIn(timezone: string): string {
 export type CtScreenConfig<T extends CtRow> = {
   code: string;
   title: string;
-  description: string;
   /** QueryDefinition resource of this screen. */
   source: (s: ControlTowerSources) => ListSource<T>;
   /** Stable id for element ids and query keys. */
@@ -136,7 +135,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
         </>
       }
       mock={source.isMock}
-      description={config.description}
       meta={
         <>
           <span>
@@ -268,7 +266,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
             hasFilters ? (
               <EmptyState
                 title={`No ${config.itemLabel} match these filters`}
-                description="Nothing in this scope matches the current view, search and filters."
                 action={
                   <Button size="sm" onClick={list.clearFilters}>
                     Clear filters
@@ -276,7 +273,7 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
                 }
               />
             ) : (
-              <EmptyState title={`No ${config.itemLabel} yet`} description="Records appear here once the source transactions are posted." />
+              <EmptyState title={`No ${config.itemLabel} yet`} />
             )
           }
           rowActions={{ primary: (r) => ({ id: 'view', label: 'View', icon: Eye, onSelect: () => setDetail(config.detail(r)) }) }}

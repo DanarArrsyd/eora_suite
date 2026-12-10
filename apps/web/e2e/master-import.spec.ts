@@ -207,7 +207,7 @@ test('a committer commits a submitted job, or rejects it with a reason', async (
   await expect(page.getByText('Waiting for someone allowed to commit imports.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Reject' }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Reject this import' });
+  const dialog = page.getByRole('alertdialog', { name: /^Reject .+\?$/ });
   await dialog.getByRole('textbox', { name: 'Reason' }).fill('Wrong period');
   await dialog.getByRole('button', { name: 'Reject import' }).click();
   await expect(page.getByText('Import rejected')).toBeVisible();

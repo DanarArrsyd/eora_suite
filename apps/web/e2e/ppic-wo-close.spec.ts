@@ -108,7 +108,7 @@ test('the planner sees what keeps a work order open and asks a close exception f
   await expect(page.getByText('COIL-SPCC-12')).toBeVisible();
   await axe(page);
   await page.getByRole('button', { name: 'Ask close exception' }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Ask close exception' });
+  const dialog = page.getByRole('alertdialog', { name: /^Ask to close .+ to scrap\?$/ });
   await dialog.getByRole('textbox', { name: 'Reason' }).fill('Coil end too short to use');
   await dialog.getByRole('button', { name: 'Ask close exception' }).click();
   await expect(page.getByText('Close exception asked; it waits for a second person')).toBeVisible();
@@ -170,7 +170,10 @@ test('the approver decides the exception; the planner then closes the work order
   });
   await page.reload();
   await page.getByRole('button', { name: 'Close work order' }).click();
-  await page.getByRole('alertdialog', { name: 'Close this work order' }).getByRole('button', { name: 'Close work order' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Close .+\?$/ })
+    .getByRole('button', { name: 'Close work order' })
+    .click();
   await expect(page.getByText('WO-P1-2026-0002 closed')).toBeVisible();
   expect(closes).toEqual(['"5"']);
 });

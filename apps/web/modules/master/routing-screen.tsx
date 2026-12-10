@@ -259,8 +259,7 @@ function RoutingPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Routing not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Routing not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/master/routings')}>
                 Back to routings
@@ -283,7 +282,7 @@ function RoutingPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${r.itemCode} routing ${r.code}`}
-      description={`${r.itemName}. ${kind} routing in plant ${r.plantCode}.`}
+      description={`${r.itemName} · ${kind} routing · plant ${r.plantCode}`}
       meta={<DomainStatusBadge domain="master" status={r.status} />}
       actions={
         <>
@@ -374,7 +373,7 @@ function RoutingPage({ id }: { id: string }) {
           }
         />
       ) : (
-        <EmptyState title="No version yet" description="Create the first version with New version." />
+        <EmptyState title="No version yet" />
       )}
     </EnterprisePage>
   );
@@ -407,11 +406,7 @@ function NewVersionButton({ routing, reason, onCreated }: { routing: RoutingRow;
       <FormLayer
         open={open && !reason}
         title={`New version of ${routing.code}`}
-        description={
-          routing.currentVersionNo
-            ? `Starts as a Draft with the operations of version ${routing.currentVersionNo}. Version ${routing.currentVersionNo} stays in use until the new version is approved and takes effect.`
-            : 'Starts as a Draft. Add its operations, then submit it for approval.'
-        }
+        description={routing.currentVersionNo ? `From version ${routing.currentVersionNo}` : undefined}
         back={{ label: `Back to routing ${routing.code}`, href: formUrl.closeHref }}
         onClose={formUrl.close}
       >
@@ -638,12 +633,7 @@ function VersionBody({
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={
-            <EmptyState
-              title="No operations yet"
-              description={editable ? 'Add the first operation. A version needs at least one before it can be submitted.' : 'This version has no operations.'}
-            />
-          }
+          empty={<EmptyState title={editable ? 'No operations yet — add one before submitting' : 'No operations'} />}
           rowActions={
             editable
               ? {

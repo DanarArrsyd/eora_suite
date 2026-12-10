@@ -435,7 +435,6 @@ export function MasterEditor<T extends MasterRow>({
     <>
       <FormPage
         title={title}
-        description={editing ? undefined : `Fields marked * are required. ${config.description}`}
         back={{
           label: back.label,
           href: back.href,

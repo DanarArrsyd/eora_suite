@@ -133,7 +133,7 @@ function RoleDrawer({
                 }
               />
             ) : holders.length === 0 ? (
-              <EmptyState className="py-4" title="Nobody holds this role in your scope" description="Assign it to a member to give them its permissions." />
+              <EmptyState className="py-4" title="Nobody holds this role in your scope" />
             ) : (
               <ul className="m-0 list-none p-0" aria-label={`Members with ${role.code}`}>
                 {holders.map(({ member, assignments }) => (
@@ -191,7 +191,8 @@ export function RolesScreen() {
   const status = roles.isError ? 'error' : roles.isPending ? 'loading' : 'ready';
 
   const columns: EoraColumn<Role>[] = [
-    { id: 'role', header: 'Role', lead: true, textCol: true, cell: (r) => r.name, sub: (r) => r.code },
+    { id: 'role', header: 'Role', lead: true, textCol: true, cell: (r) => r.name, title: (r) => r.name },
+    { id: 'code', header: 'Code', cell: (r) => r.code },
     {
       id: 'scope',
       header: 'Suggested scope',
@@ -239,8 +240,7 @@ export function RolesScreen() {
           empty={
             q ? (
               <EmptyState
-                title="No roles match"
-                description="No role name, code or permission matches the search."
+                title="No roles match the search"
                 action={
                   <Button size="sm" onClick={list.clearFilters}>
                     Clear search
@@ -248,7 +248,7 @@ export function RolesScreen() {
                 }
               />
             ) : (
-              <EmptyState title="No roles in this workspace" description="Roles are created when the workspace is provisioned. Contact EORA support." />
+              <EmptyState title="No roles in this workspace — contact EORA support" />
             )
           }
           rowActions={{ primary: (r) => ({ id: 'view', label: 'View', icon: Eye, onSelect: () => setOpenId(r.id) }) }}

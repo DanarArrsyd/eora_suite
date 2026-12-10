@@ -152,8 +152,7 @@ function PageGate({
         />
       ) : empty ? (
         <EmptyState
-          title="Nothing to show"
-          description="This record has no version, or it is not one you can see."
+          title="No version you can see"
           action={
             <Button size="sm" onClick={() => router.push('/master/conversion-data')}>
               Back to conversion data
@@ -248,7 +247,7 @@ function NewVersionButton({
 }: {
   title: string;
   reason: string | undefined;
-  note: string;
+  note?: string;
   withWeight?: boolean;
   create: (v: { effectiveFrom: string; changeReason: string; netWeightKg?: string }) => Promise<void>;
 }) {
@@ -370,7 +369,7 @@ function WeightPage({ itemId }: { itemId: string }) {
   return (
     <EnterprisePage
       title={`${head.itemCode} net weight`}
-      description={`${head.itemName}. The weight of one finished piece; it applies to every plant.`}
+      description={`${head.itemName} · weight of one piece · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/conversion-data?show=net-weights')}>
@@ -386,7 +385,6 @@ function WeightPage({ itemId }: { itemId: string }) {
                   ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                   : undefined
             }
-            note="Starts as a Draft. The current version stays in use until the new one is validated and takes effect."
             withWeight
             create={async (v) => {
               const res = (await call(() =>
@@ -600,7 +598,7 @@ function ProfilePage({ profileId }: { profileId: string }) {
   return (
     <EnterprisePage
       title={`${p.itemCode} from ${p.inputItemCode}`}
-      description={`${p.itemName}, made from ${p.inputItemName} (${form.toLowerCase()}). Applies to every plant.`}
+      description={`${p.itemName} · from ${p.inputItemName} (${form.toLowerCase()}) · all plants`}
       actions={
         <>
           <Button onClick={() => router.push('/master/conversion-data?show=profiles')}>
@@ -621,7 +619,7 @@ function ProfilePage({ profileId }: { profileId: string }) {
                     ? `Version ${open.versionNo} is still open. Finish or withdraw it first.`
                     : undefined
             }
-            note="Starts as a Draft with the inputs of the latest validated version. That version stays in use until the new one is validated and takes effect."
+            note="From the latest validated version"
             create={async (v) => {
               const res = (await call(() =>
                 api.POST('/planning/conversion-profile-versions', {
@@ -816,13 +814,7 @@ function InputsForm({
   const schema = z.object(Object.fromEntries(version.inputs.map((i) => [i.key, number])));
   const title = `Inputs of version ${version.versionNo}`;
   return (
-    <FormLayer
-      open={open}
-      title={title}
-      description="Enter each value in the unit shown. You can save an incomplete set and finish it later."
-      back={{ label: `Back to version ${version.versionNo}`, href: back }}
-      onClose={onClose}
-    >
+    <FormLayer open={open} title={title} back={{ label: `Back to version ${version.versionNo}`, href: back }} onClose={onClose}>
       {(guard) => (
         <EoraForm
           label={title}

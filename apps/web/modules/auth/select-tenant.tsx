@@ -42,11 +42,7 @@ export function SelectTenant() {
       }
     >
       {me.data.tenants.length === 0 ? (
-        <EmptyState
-          className="py-4"
-          title="No active workspace"
-          description="Your account has no active membership. Ask your administrator to invite you or to reactivate your access."
-        />
+        <EmptyState className="py-4" title="No active workspace — ask your administrator to invite or reactivate you" />
       ) : (
         <div className="flex flex-col gap-3">
           {error ? <InlineAlert tone="danger" title={error} /> : null}

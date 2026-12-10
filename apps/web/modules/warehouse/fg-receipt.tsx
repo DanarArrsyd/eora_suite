@@ -67,7 +67,6 @@ export const FG_RECEIPTS: MasterResource<ReceiptRow> = {
   resource: 'warehouse.fg_receipts',
   permission: { view: 'warehouse.fg_receipt.view', create: 'warehouse.fg_receipt.post', label: 'FG receipts' },
   title: 'FG Receipt',
-  description: 'Finished goods received into the FG warehouse.',
   itemLabel: 'receipts',
   singular: 'receipt',
   createLabel: 'Receive FG',
@@ -78,8 +77,10 @@ export const FG_RECEIPTS: MasterResource<ReceiptRow> = {
   filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RECEIPT_STATUS }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt), sub: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'locationCode', header: 'FG location', cell: (r) => r.locationCode ?? '—', sub: (r) => r.plantCode },
+    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: 'Receipt', cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'locationCode', header: 'FG location', cell: (r) => r.locationCode ?? '—' },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     { id: 'received', header: 'Received', cell: (r) => r.parts ?? '—', sub: (r) => r.received ?? undefined },
     { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
     { id: 'postedByName', header: 'By', cell: (r) => r.postedByName ?? '—' },
@@ -264,10 +265,7 @@ function ReceivePage() {
             {released.isPending ? (
               <LoadingState title="Loading released goods" />
             ) : rows.length === 0 ? (
-              <EmptyState
-                title="Nothing waits to be received"
-                description="Finished goods appear here once quality releases them (or when they need no inspection)."
-              />
+              <EmptyState title="Nothing waits to be received" />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {rows.map((r) => (
@@ -315,8 +313,8 @@ function ReceivePage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
-        title="Receive these goods"
-        description={`${chosen.map((r) => `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} ${qty[r.id]} ${r.uomCode}`).join(', ')} into ${location?.code ?? ''}. A posted receipt is corrected only by its reversal.`}
+        title={`Receive ${chosen.length} line${chosen.length === 1 ? '' : 's'} into ${location?.code ?? 'the FG location'}?`}
+        description={`${chosen.map((r) => `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} ${qty[r.id]} ${r.uomCode}`).join(', ')}; a posted receipt is corrected only by its reversal.`}
         confirmLabel="Receive FG"
         onConfirm={async () => {
           try {

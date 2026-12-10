@@ -158,7 +158,10 @@ test('sales orders: delivery drafts an order, adds a line with its delivery and 
   await expect(page.getByRole('table', { name: 'Deliveries of line 1' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirm order' }).click();
-  await page.getByRole('alertdialog', { name: 'Confirm this order' }).getByRole('button', { name: 'Confirm order' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Confirm .+ with \d+ lines? as firm demand\?$/ })
+    .getByRole('button', { name: 'Confirm order' })
+    .click();
   await expect(page.getByText('SO-P1-2026-0001 confirmed; its deliveries are firm demand')).toBeVisible();
   expect(writes[2]).toMatchObject({ method: 'POST', ifMatch: '"4"' });
   expect(writes[2]!.url).toMatch(/\/actions\/confirm$/);
@@ -198,7 +201,7 @@ test('sales orders: a firm delivery is cancelled only with a reason; a viewer on
   await page.goto(`/ppic/sales-orders?order=${ID(1)}`);
   await expect(page.getByRole('heading', { level: 1, name: 'SO-P1-2026-0001' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel delivery' }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Cancel this delivery' });
+  const dialog = page.getByRole('alertdialog', { name: /^Cancel the delivery of .+\?$/ });
   await dialog.getByRole('button', { name: 'Cancel delivery' }).click();
   await expect(dialog.getByText('Enter at least 3 characters')).toBeVisible();
   expect(writes).toHaveLength(0);

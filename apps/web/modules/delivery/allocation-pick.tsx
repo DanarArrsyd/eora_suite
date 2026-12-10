@@ -104,7 +104,6 @@ export const OPEN_DEMAND: MasterResource<OpenLine> = {
   permission: { view: 'delivery.shipment.view', create: 'delivery.shipment.create', label: 'deliveries' },
   noCreate: true,
   title: 'Allocation & Pick',
-  description: 'Allocate finished goods to deliveries and pick them to staging.',
   itemLabel: 'schedule lines',
   singular: 'schedule line',
   searchPlaceholder: 'Search sales order…',
@@ -114,14 +113,15 @@ export const OPEN_DEMAND: MasterResource<OpenLine> = {
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'requirementDate', header: 'Due', lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate), sub: (r) => r.plantCode },
+    { id: 'requirementDate', header: 'Due', lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate) },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     {
       id: 'code',
       header: 'Sales order',
       sortable: true,
       cell: (r) => <span className="font-mono">{`${r.code} · ${r.lineNo}/${r.scheduleNo}`}</span>,
-      sub: (r) => r.customerCode,
     },
+    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
     { id: 'itemName', header: 'Part name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Part no.', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'requiredQty', header: 'Required', numeric: true, cell: (r) => <Quantity value={r.requiredQty} uom={r.uomCode} /> },
@@ -169,6 +169,8 @@ function LinePage({ id }: { id: string }) {
   const [fgId, setFgId] = React.useState('');
   const [confirm, setConfirm] = React.useState<null | 'allocate' | 'pick' | 'unpick'>(null);
   const [releasing, setReleasing] = React.useState<string | null>(null);
+  // the dialog keeps the row it was opened for, also while a refetch drops it or the dialog closes
+  const [releaseTitle, setReleaseTitle] = React.useState('');
   // one key per attempt: a retried write replays instead of writing twice (ADR-0014)
   const key = React.useRef(`dlv-${crypto.randomUUID()}`);
   const fresh = () => {
@@ -321,7 +323,7 @@ function LinePage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={`${l.soNo} · ${l.lineNo}/${l.scheduleNo}`}
-      description={`${l.itemCode} for ${l.customerCode}, due ${formatDay(l.requirementDate)} at ${l.plantCode}.`}
+      description={`${l.itemCode} · ${l.customerCode} · due ${formatDay(l.requirementDate)} · ${l.plantCode}`}
       actions={
         <Button onClick={() => router.push('/delivery/allocation-pick')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -382,7 +384,7 @@ function LinePage({ id }: { id: string }) {
             {proposal.isPending ? (
               <LoadingState title="Loading available FG" />
             ) : proposed.length === 0 ? (
-              <EmptyState title="No FG available" description="Receive finished goods into the FG warehouse first, or release them from another line." />
+              <EmptyState title="No FG available — receive FG or release it from another line" />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {proposed.map((p) => (
@@ -469,7 +471,15 @@ function LinePage({ id }: { id: string }) {
                       <div />
                     )}
                     {canAllocate ? (
-                      <Button size="sm" onClick={() => setReleasing(a.id)} aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}>
+                      <Button
+                        size="sm"
+                        variant="danger-outline"
+                        onClick={() => {
+                          setReleasing(a.id);
+                          setReleaseTitle(`Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?`);
+                        }}
+                        aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}
+                      >
                         Release
                       </Button>
                     ) : (
@@ -554,12 +564,20 @@ function LinePage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title={confirm === 'allocate' ? 'Allocate these goods' : confirm === 'pick' ? 'Pick to staging' : 'Put back into the FG rack'}
+        title={
+          confirm === 'allocate'
+            ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.soNo} ${l.lineNo}/${l.scheduleNo}?`
+            : confirm === 'pick'
+              ? `Pick ${pickLines.length} lot${pickLines.length === 1 ? '' : 's'} to ${staging?.code ?? 'staging'}?`
+              : confirm
+                ? `Put ${backLines.length} lot${backLines.length === 1 ? '' : 's'} back into ${fgRack?.code ?? 'the FG rack'}?`
+                : ''
+        }
         description={
           confirm === 'allocate'
             ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for this line; on-hand stays.`
             : confirm === 'pick'
-              ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit} to ${staging?.code ?? ''}. A posted pick is corrected by putting it back.`
+              ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit}; a posted pick is corrected by putting it back.`
               : `${backLines.map((s) => `${lotOf(s.lotNo)} ${backQty[s.stockLineId]}`).join(', ')} ${unit} back to ${fgRack?.code ?? ''}, unallocated.`
         }
         confirmLabel={confirm === 'allocate' ? 'Allocate' : confirm === 'pick' ? 'Pick to staging' : 'Put back'}
@@ -575,7 +593,7 @@ function LinePage({ id }: { id: string }) {
       <ConfirmDialog
         open={releasing !== null}
         onOpenChange={(v) => (v ? undefined : setReleasing(null))}
-        title="Release this allocation"
+        title={releaseTitle}
         description="The goods become available again; nothing moves."
         confirmLabel="Release"
         tone="danger"
