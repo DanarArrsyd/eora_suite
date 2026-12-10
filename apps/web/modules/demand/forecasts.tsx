@@ -113,11 +113,14 @@ export const FORECASTS: MasterResource<ForecastRow> = {
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'Forecast', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span>, sub: (r) => r.plantCode },
-    { id: 'customerCode', header: 'Customer', sortable: true, cell: (r) => r.customerCode, sub: (r) => r.customerName },
+    { id: 'code', header: 'Forecast', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'customerName', header: 'Customer name', textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
+    { id: 'customerCode', header: 'Customer code', sortable: true, cell: (r) => r.customerCode },
     { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => String(r.lineCount) },
     { id: 'firstWeek', header: 'Weeks', cell: (r) => (r.firstWeek ? `${r.firstWeek} – ${r.lastWeek}` : '—') },
-    { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt), sub: (r) => r.createdByName ?? undefined },
+    { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt) },
+    { id: 'createdByName', header: 'Created by', cell: (r) => r.createdByName ?? '—' },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => statusBadge(r.status) },
   ],
   fields: [
@@ -205,8 +208,7 @@ function ForecastPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {forecast.error instanceof ApiError && forecast.error.status === 404 ? (
           <EmptyState
-            title="Forecast not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Forecast not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
                 Back to forecasts
@@ -255,7 +257,7 @@ function ForecastPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={f.code}
-      description={`${f.customerCode} · ${f.customerName} at ${f.plantCode}. One quantity per customer part and week; firm orders of that week consume it.`}
+      description={`${f.customerCode} · ${f.customerName} at ${f.plantCode}`}
       meta={statusBadge(f.status)}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -338,7 +340,7 @@ function ForecastPage({ id }: { id: string }) {
                   </li>
                 ))}
               </ul>
-              {editing.length === 0 ? <EmptyState title="No weeks yet" description="Add a line per customer part and week." /> : null}
+              {editing.length === 0 ? <EmptyState title="No weeks yet — add a line per customer part and week" /> : null}
               <div className="mt-4 flex flex-wrap justify-between gap-2">
                 <Button size="sm" onClick={() => setRows([...editing, { customerItemId: '', weekStart: '', qty: '' }])}>
                   <Plus aria-hidden="true" className="size-4" />
@@ -366,7 +368,7 @@ function ForecastPage({ id }: { id: string }) {
           {!draft || !dirty ? (
             f.lines.length === 0 ? (
               draft ? null : (
-                <EmptyState title="No weeks" description="This version has no lines." />
+                <EmptyState title="This version has no weeks" />
               )
             ) : (
               <table
@@ -403,8 +405,8 @@ function ForecastPage({ id }: { id: string }) {
       <ConfirmDialog
         open={activating}
         onOpenChange={setActivating}
-        title="Activate this forecast"
-        description={`Planning uses ${f.code} for ${f.customerCode} at ${f.plantCode} from now on; the active version becomes Superseded.`}
+        title={`Activate ${f.code} for ${f.customerCode} at ${f.plantCode}?`}
+        description="Planning uses it from now on; the active version becomes Superseded."
         confirmLabel="Activate"
         onConfirm={async () => {
           await call(() =>

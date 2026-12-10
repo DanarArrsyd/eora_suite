@@ -114,14 +114,15 @@ export const OPEN_DEMAND: MasterResource<OpenLine> = {
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'requirementDate', header: 'Due', lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate), sub: (r) => r.plantCode },
+    { id: 'requirementDate', header: 'Due', lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate) },
+    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
     {
       id: 'code',
       header: 'Sales order',
       sortable: true,
       cell: (r) => <span className="font-mono">{`${r.code} · ${r.lineNo}/${r.scheduleNo}`}</span>,
-      sub: (r) => r.customerCode,
     },
+    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
     { id: 'itemName', header: 'Part name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Part no.', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'requiredQty', header: 'Required', numeric: true, cell: (r) => <Quantity value={r.requiredQty} uom={r.uomCode} /> },
@@ -382,7 +383,7 @@ function LinePage({ id }: { id: string }) {
             {proposal.isPending ? (
               <LoadingState title="Loading available FG" />
             ) : proposed.length === 0 ? (
-              <EmptyState title="No FG available" description="Receive finished goods into the FG warehouse first, or release them from another line." />
+              <EmptyState title="No FG available — receive FG or release it from another line" />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {proposed.map((p) => (
@@ -554,7 +555,13 @@ function LinePage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title={confirm === 'allocate' ? 'Allocate these goods' : confirm === 'pick' ? 'Pick to staging' : 'Put back into the FG rack'}
+        title={
+          confirm === 'allocate'
+            ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.soNo} ${l.lineNo}/${l.scheduleNo}?`
+            : confirm === 'pick'
+              ? `Pick ${pickLines.length} lot${pickLines.length === 1 ? '' : 's'} to ${staging?.code ?? 'staging'}?`
+              : `Put ${backLines.length} lot${backLines.length === 1 ? '' : 's'} back into ${fgRack?.code ?? 'the FG rack'}?`
+        }
         description={
           confirm === 'allocate'
             ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for this line; on-hand stays.`

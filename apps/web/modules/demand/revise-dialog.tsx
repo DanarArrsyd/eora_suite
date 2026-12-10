@@ -43,7 +43,7 @@ export function ReviseDialog({
   if (!schedule) return null;
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
-      <ModalContent title="Revise this delivery" closeLabel="Close" size="lg">
+      <ModalContent title="Revise the delivery" closeLabel="Close" size="lg">
         <ReviseForm
           key={`${schedule.id}:${String(open)}`}
           orderId={orderId}

@@ -87,9 +87,12 @@ export const SHIPMENTS: MasterResource<ShipmentRow> = {
   filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: SHIPMENT_STATUS }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Shipped', lead: true, sortable: true, cell: (r) => when(r.postedAt), sub: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode, sub: (r) => r.orders ?? undefined },
-    { id: 'vehicleNo', header: 'Vehicle', cell: (r) => r.vehicleNo ?? '—', sub: (r) => r.driverName ?? undefined },
+    { id: 'postedAt', header: 'Shipped', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: 'Shipment', cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
+    { id: 'orders', header: 'Orders', textCol: true, cell: (r) => r.orders ?? '—', title: (r) => r.orders ?? undefined },
+    { id: 'vehicleNo', header: 'Vehicle', cell: (r) => r.vehicleNo ?? '—' },
+    { id: 'driverName', header: 'Driver', cell: (r) => r.driverName ?? '—' },
     { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
     { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
@@ -295,10 +298,7 @@ function ShipPage() {
             {staged.isPending ? (
               <LoadingState title="Loading staged goods" />
             ) : rows.length === 0 ? (
-              <EmptyState
-                title="Nothing is staged for this customer"
-                description="Allocate and pick finished goods for its schedule lines first (Allocation & Pick)."
-              />
+              <EmptyState title="Nothing is staged for this customer — allocate and pick first" />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {rows.map((r) => (
@@ -350,8 +350,8 @@ function ShipPage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
-        title="Ship these goods"
-        description={`${chosen.map((r) => `${r.soNo} ${r.lineNo}/${r.scheduleNo} ${values[keyOf(r)]} ${r.uomCode}`).join(', ')} to ${customer?.code ?? 'the customer'}${vehicle.trim() ? ` on ${vehicle.trim()}` : ''}. A posted shipment is corrected only by its reversal.`}
+        title={`Ship ${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${customer?.code ?? 'the customer'}${vehicle.trim() ? ` on ${vehicle.trim()}` : ''}?`}
+        description={`${chosen.map((r) => `${r.soNo} ${r.lineNo}/${r.scheduleNo} ${values[keyOf(r)]} ${r.uomCode}`).join(', ')}; a posted shipment is corrected only by its reversal.`}
         confirmLabel="Ship"
         onConfirm={async () => {
           try {
