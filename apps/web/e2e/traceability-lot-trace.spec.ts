@@ -108,7 +108,7 @@ test('backward: a shipment back to the coil, with run, WO, receipt and a lot out
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/traceability/backward-trace');
   await expect(page.getByRole('heading', { level: 1, name: 'Backward Trace' })).toBeVisible();
-  await expect(page.getByText('Nothing traced yet')).toBeVisible();
+  await expect(page.getByText('Enter a lot number or a shipment number (SHP-…) to see what it was made of.')).toBeVisible();
   await expect(page.locator('#main').getByText('Mock data')).toHaveCount(0);
 
   await page.getByRole('textbox', { name: 'Lot or shipment number' }).fill('shp-p1-2026-0002');

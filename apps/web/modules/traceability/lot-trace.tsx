@@ -183,7 +183,7 @@ export function LotTraceScreen({ direction }: { direction: Direction }) {
       </Card>
 
       {q === '' ? (
-        <EmptyState title="Nothing traced yet" description={copy.empty} />
+        <EmptyState title={copy.empty} />
       ) : trace.isPending ? (
         <LoadingState title={`Tracing ${q}`} />
       ) : trace.isError ? (

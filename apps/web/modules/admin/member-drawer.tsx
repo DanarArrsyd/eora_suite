@@ -122,7 +122,7 @@ function AssignmentItem({
       </div>
       {block ? (
         <Tooltip content={block}>
-          <Button size="sm" variant="ghost" aria-disabled="true" aria-label={`Revoke ${a.roleCode}. ${block}`} onClick={(e) => e.preventDefault()}>
+          <Button size="sm" variant="danger-outline" aria-disabled="true" aria-label={`Revoke ${a.roleCode}. ${block}`} onClick={(e) => e.preventDefault()}>
             Revoke
           </Button>
         </Tooltip>

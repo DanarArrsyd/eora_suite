@@ -470,7 +470,7 @@ function LinePage({ id }: { id: string }) {
                       <div />
                     )}
                     {canAllocate ? (
-                      <Button size="sm" onClick={() => setReleasing(a.id)} aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}>
+                      <Button size="sm" variant="danger-outline" onClick={() => setReleasing(a.id)} aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}>
                         Release
                       </Button>
                     ) : (
@@ -584,7 +584,10 @@ function LinePage({ id }: { id: string }) {
       <ConfirmDialog
         open={releasing !== null}
         onOpenChange={(v) => (v ? undefined : setReleasing(null))}
-        title="Release this allocation"
+        title={(() => {
+          const a = l.allocations.find((x) => x.id === releasing);
+          return a ? `Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?` : '';
+        })()}
         description="The goods become available again; nothing moves."
         confirmLabel="Release"
         tone="danger"
