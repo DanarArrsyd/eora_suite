@@ -454,8 +454,7 @@ function RunPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Run not found"
-            description="It does not exist or is outside the plants you can see."
+            title="Run not found in your plants"
             action={
               <Button size="sm" onClick={() => router.push('/production/runs')}>
                 Back to runs
@@ -723,9 +722,7 @@ function RunPage({ id }: { id: string }) {
                 sort={[]}
                 onSortChange={() => undefined}
                 density="compact"
-                empty={
-                  <EmptyState title="Nothing here" description="Issue the work order’s material to this work center first (Materials → Material Issue)." />
-                }
+                empty={<EmptyState title="No material here — issue it to this work center first" />}
               />
             </CardContent>
           </Card>
@@ -960,7 +957,7 @@ function RunPage({ id }: { id: string }) {
                 sort={[]}
                 onSortChange={() => undefined}
                 density="compact"
-                empty={<EmptyState title="Nothing posted yet" description="Post what was consumed, made and scrapped above." />}
+                empty={<EmptyState title="Nothing posted yet" />}
               />
             </CardContent>
           </Card>
@@ -985,8 +982,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'post'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Post this production"
-        description={`Consumes ${consumptions.length} measured line${consumptions.length === 1 ? '' : 's'} and records good ${good || 0}, NG ${Number(ngRework || 0) + Number(ngReject || 0)} ${r.uomCode}${scrap.length ? ` and ${scrap.length} scrap line${scrap.length === 1 ? '' : 's'}` : ''}. A posted production is corrected only by its reversal.`}
+        title={`Post good ${good || 0}, NG ${Number(ngRework || 0) + Number(ngReject || 0)} ${r.uomCode} for ${r.code}?`}
+        description={`${consumptions.length} consumed line${consumptions.length === 1 ? '' : 's'}${scrap.length ? `, ${scrap.length} scrap line${scrap.length === 1 ? '' : 's'}` : ''}; a posted production is corrected only by its reversal.`}
         confirmLabel="Post production"
         onConfirm={async () => {
           try {
@@ -1003,8 +1000,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Close this run"
-        description="Nothing more is posted to it. Material left at the work center stays with the work order: return it or use it in a next run."
+        title={`Close ${r.code}?`}
+        description="Nothing more is posted to it; material left stays with the work order for a return or a next run."
         confirmLabel="Close run"
         onConfirm={async () => {
           await act('close');
@@ -1015,8 +1012,8 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this run"
-        description="It has no posting that stands (none, or all reversed). It stays in the list as Cancelled with your reason."
+        title={`Cancel ${r.code}?`}
+        description="It stays in the list as Cancelled with your reason."
         confirmLabel="Cancel run"
         tone="danger"
         reason={{ label: 'Reason', minLength: 3 }}

@@ -533,12 +533,7 @@ function GenerateSpk() {
   const nothing =
     result && !result.spks.length && !result.workOrders.length && !result.overtime.length && !result.materialShort.length && !result.skipped.length;
   return (
-    <FormPage
-      title="Generate SPK"
-      description="Plans the Daily Recovery shortfall plus safety stock for one production day. Work orders it needs are created and released in your name, and each line's draft SPK gets its lines over the preferred, then the alternative machines. Production sees nothing until you release each SPK."
-      back={BACK}
-      width="wide"
-    >
+    <FormPage title="Generate SPK" back={BACK} width="wide">
       <div className="flex flex-col gap-6">
         <form
           aria-label="Generate SPK"
@@ -618,8 +613,8 @@ function GenerateSpk() {
       <ConfirmDialog
         open={ask}
         onOpenChange={setAsk}
-        title="Generate SPK"
-        description={`Work orders the plan needs for ${formatDay(date)} are created and released in your name, and lines are added to each line's draft SPK. Nothing is released to production.`}
+        title={`Generate SPK for ${formatDay(date)}?`}
+        description="Needed work orders are created and released in your name; each line's SPK stays a draft until you release it."
         confirmLabel="Generate"
         onConfirm={run}
       />
@@ -802,8 +797,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'release'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Release to production"
-        description={`Production of ${s.workCenterCode} sees this SPK and is told. Changes after release make a revision.`}
+        title={`Release ${title} to ${s.workCenterCode}?`}
+        description="Production is told; later changes make a revision."
         confirmLabel="Release"
         onConfirm={async () => {
           const r = await act('release');
@@ -814,8 +809,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Cancel this SPK"
-        description={s.previousId ? 'The released SPK it would replace stays in force.' : 'The draft is kept as cancelled and cannot be released.'}
+        title={`Cancel ${title}?`}
+        description={s.previousId ? 'The released SPK it would replace stays in force.' : 'It is kept as cancelled and cannot be released.'}
         confirmLabel="Cancel SPK"
         tone="danger"
         onConfirm={async () => {
@@ -827,8 +822,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'revise'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Revise the released SPK"
-        description="A draft revision with the same lines opens. The released SPK stays in force until you release the revision; production is told then."
+        title={`Revise ${title}?`}
+        description="A draft revision opens; the released SPK stays in force until you release the revision."
         confirmLabel="Draft revision"
         reason={{ label: 'Why it changes', minLength: 3 }}
         onConfirm={async (reason) => {
@@ -840,8 +835,8 @@ function SpkPage({ id, mode }: { id: string; mode: Mode }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title="Close this SPK"
-        description="The day's plan is finished. A closed SPK cannot be revised; its remaining quantity can be carried over to a later day."
+        title={`Close ${title}?`}
+        description="It cannot be revised after closing; what remains can be carried over to a later day."
         confirmLabel="Close SPK"
         onConfirm={async () => {
           await act('close');
@@ -1030,7 +1025,7 @@ function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; ca
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={<EmptyState title="No lines" description="The planner has not planned any work on this line yet." />}
+          empty={<EmptyState title="No work planned on this line yet" />}
         />
       </CardContent>
     </Card>
@@ -1423,7 +1418,7 @@ function CarryOverSpk({ id }: { id: string }) {
           sort={[]}
           onSortChange={() => undefined}
           density="comfortable"
-          empty={<EmptyState title="Nothing left" description="Every line of this SPK made its planned quantity." />}
+          empty={<EmptyState title="Nothing left — every line made its plan" />}
         />
         <p className="m-0 text-xs text-ink-2">
           Remaining = planned − (good + NG) posted on the line. A line whose work order no longer runs, or that was carried over before, stays behind.

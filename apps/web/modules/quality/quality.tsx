@@ -279,8 +279,7 @@ function LotPage({ id }: { id: string }) {
           />
         ) : (
           <EmptyState
-            title="Nothing waits here any more"
-            description="This quantity was decided, moved or is outside the plants you can see."
+            title="Nothing waits here any more — decided, moved or outside your plants"
             action={
               <Button size="sm" onClick={() => router.push('/quality/pending-qc')}>
                 Back to the queue
@@ -500,8 +499,8 @@ function LotPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm === 'decide'}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title="Post this decision"
-        description={`${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label} ${d.qty}`).join(', ')} ${r.uomCode}. A posted disposition is corrected only by its reversal.`}
+        title={`Post ${asked.map(([o, d]) => `${OUTCOMES.find((x) => x.value === o)!.label} ${d.qty}`).join(', ')} ${r.uomCode}?`}
+        description="A posted disposition is corrected only by its reversal."
         confirmLabel="Post decision"
         onConfirm={async () => {
           try {
@@ -515,8 +514,8 @@ function LotPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirm === 'ask'}
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
-        title="Ask this release"
-        description={`${formatQty(askQty, r.uomCode)} back to released once a second person approves it. Nothing moves until then.`}
+        title={`Ask to release ${formatQty(askQty, r.uomCode)}?`}
+        description="Nothing moves until a second person approves it."
         confirmLabel="Ask release"
         onConfirm={async () => {
           try {
@@ -562,8 +561,7 @@ function DispositionPage({ id }: { id: string }) {
     return (
       <div className="p-6 max-md:p-4">
         <EmptyState
-          title="Disposition not found"
-          description="It does not exist or is outside the plants you can see."
+          title="Disposition not found in your plants"
           action={
             <Button size="sm" onClick={() => router.push('/quality/inspection-lots')}>
               Back to dispositions
