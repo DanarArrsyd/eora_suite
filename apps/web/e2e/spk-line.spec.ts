@@ -176,7 +176,10 @@ test('spk line: the planner plans a released WO operation on a machine, sees the
   await axe(page);
 
   await page.getByRole('button', { name: 'Release to production' }).click();
-  await page.getByRole('alertdialog', { name: 'Release to production' }).getByRole('button', { name: 'Release' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Release .+ to .+\?$/ })
+    .getByRole('button', { name: 'Release' })
+    .click();
   await expect(page.getByText('SPK-STP-191126-0001 released to production')).toBeVisible();
   expect(writes[2]).toMatchObject({ method: 'POST', ifMatch: '"2"' });
   expect(writes[2]!.url).toContain('/actions/release');
@@ -442,7 +445,10 @@ test('spk line: the planner generates the day from Daily Recovery and sees what 
   await expect(page.getByRole('heading', { level: 1, name: 'Generate SPK' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to SPK Line' })).toBeVisible();
   await page.getByRole('form', { name: 'Generate SPK' }).getByRole('button', { name: 'Generate SPK' }).click();
-  await page.getByRole('alertdialog', { name: 'Generate SPK' }).getByRole('button', { name: 'Generate' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Generate SPK for .+\?$/ })
+    .getByRole('button', { name: 'Generate' })
+    .click();
   const result = page.getByLabel('Generate result');
   await expect(result.getByRole('table', { name: 'Draft SPKs' })).toContainText('PRS-200');
   await expect(result.getByRole('table', { name: 'Draft SPKs' })).toContainText('New draft');

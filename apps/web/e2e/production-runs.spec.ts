@@ -101,7 +101,10 @@ test('production runs: the leader posts measured consumption, output and scrap o
   await choose(page, page.getByRole('combobox', { name: 'Reason 1' }), 'Skeleton / web');
   await axe(page);
   await page.getByRole('button', { name: 'Post production', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post good .+ for .+\?$/ })
+    .getByRole('button', { name: 'Post production' })
+    .click();
   await expect(page.getByText('PRD-P1-2026-0001 posted, output lot L2611-0001')).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]!.key).toBeTruthy();
@@ -183,7 +186,10 @@ test('production runs: material not measured is consumed in full with a reason; 
   await page.getByRole('textbox', { name: 'Reason 1' }).fill('Scale broken this shift');
   await axe(page);
   await page.getByRole('button', { name: 'Post production', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post good .+ for .+\?$/ })
+    .getByRole('button', { name: 'Post production' })
+    .click();
   await expect(page.getByText('PRD-P1-2026-0003 posted, output lot L2611-0003')).toBeVisible();
   expect(writes[0]).toMatchObject({
     consumptions: [{ itemId: ID(20), lotId: ID(30), method: 'UNMEASURED_BY_DIFFERENCE', evidence: 'Scale broken this shift' }],
@@ -283,12 +289,18 @@ test('production runs: more pieces than the material allows ask for a reason; in
   await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('2000');
   await page.getByRole('checkbox', { name: /No scrap from this run/ }).check();
   await page.getByRole('button', { name: 'Post production', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post good .+ for .+\?$/ })
+    .getByRole('button', { name: 'Post production' })
+    .click();
   await expect(page.getByText('2000 pcs reported, but the consumed material allows 1688 pcs.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Why more pieces than the material allows' }).fill('Counter reset mid-shift');
   await axe(page);
   await page.getByRole('button', { name: 'Post production', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post good .+ for .+\?$/ })
+    .getByRole('button', { name: 'Post production' })
+    .click();
   await expect(page.getByText('PRD-P1-2026-0005 posted, output lot L2611-0005')).toBeVisible();
   expect(writes[0]).toMatchObject({ noScrap: true });
   expect(writes[0]).not.toHaveProperty('overReportReason');
@@ -347,7 +359,10 @@ for (const paired of [false, true]) {
     await expect(page.getByText('Choose where the semi-finished lot was put.')).toBeVisible();
     await choose(page, page.getByRole('combobox', { name: 'Semi-finished destination' }), 'SF-01 · Blank shelf');
     await page.getByRole('button', { name: 'Post production', exact: true }).click();
-    await page.getByRole('alertdialog', { name: 'Post this production' }).getByRole('button', { name: 'Post production' }).click();
+    await page
+      .getByRole('alertdialog', { name: /^Post good .+ for .+\?$/ })
+      .getByRole('button', { name: 'Post production' })
+      .click();
     await expect(
       page.getByText(
         paired ? `PRD-P1-2026-0001 posted, output lots ${RUN.itemCode} · L2611-0001, BLANK-LH · L2611-0002` : 'PRD-P1-2026-0001 posted, output lot L2611-0001',

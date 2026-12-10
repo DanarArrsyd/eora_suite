@@ -78,7 +78,10 @@ test('pending QC: the inspector releases, holds and rejects parts of a lot; the 
   await page.getByRole('textbox', { name: 'Reject (PCS)' }).fill('10');
   await axe(page);
   await page.getByRole('button', { name: 'Post decision' }).click();
-  await page.getByRole('alertdialog', { name: 'Post this decision' }).getByRole('button', { name: 'Post decision' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post .+\?$/ })
+    .getByRole('button', { name: 'Post decision' })
+    .click();
   await expect(page.getByText('QCD-P1-2026-0001 posted')).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]!.key).toBeTruthy();
@@ -115,7 +118,10 @@ test('a held quantity: only reject in policy; its release is asked of a second p
   await page.getByRole('textbox', { name: 'Reason' }).fill('Customer accepted the deviation');
   await axe(page);
   await page.getByRole('button', { name: 'Ask release' }).click();
-  await page.getByRole('alertdialog', { name: 'Ask this release' }).getByRole('button', { name: 'Ask release' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Ask to release .+\?$/ })
+    .getByRole('button', { name: 'Ask release' })
+    .click();
   await expect(page.getByText('Release asked; it waits for a second person (Dispositions)')).toBeVisible();
   expect(asked).toEqual([{ stockLineId: ID(1), qty: '20', reason: 'Customer accepted the deviation', qcLocationId: null }]);
 });
@@ -135,7 +141,10 @@ test('QC releases a semi-finished lot to the selected materials location', async
   await expect(page.getByText('Choose the destination for the released semi-finished lot.')).toBeVisible();
   await choose(page, page.getByRole('combobox', { name: 'Semi-finished destination' }), 'SF-01 · Blank shelf');
   await page.getByRole('button', { name: 'Post decision' }).click();
-  await page.getByRole('alertdialog', { name: 'Post this decision' }).getByRole('button', { name: 'Post decision' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Post .+\?$/ })
+    .getByRole('button', { name: 'Post decision' })
+    .click();
   await expect(page.getByText('QCD-P1-2026-0001 posted')).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ semiFinishedLocationId: ID(52) })]);
 });
