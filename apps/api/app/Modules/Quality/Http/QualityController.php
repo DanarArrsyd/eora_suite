@@ -143,22 +143,34 @@ final class QualityController
         }
         // one lock per item and lot: its QC and NG stock lines are decided one after the other
         $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->item_id.':'.($line->lot_id ?? '')]);
-        $left = self::num((string) $db->selectOne(
-            "select trim_scale(
-                coalesce((select sum(m.qty_signed) from inventory_movements m join inventory_documents d on d.id = m.document_id
-                           where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = ?
-                             and (m.movement_code = 'RETURN_FROM_CUSTOMER'
-                                  or d.id in (select document_id from customer_return_dispositions)
-                                  or d.reverses_document_id in (select document_id from customer_return_dispositions))), 0)
-              -- a request's first leg leaves the stock line (negative): what it asks is no longer left
-              + coalesce((select sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric) from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
-                           where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
-                             and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?), 0))::text as q",
-            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status, $line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
-        )->q);
-        // never more than the stock line holds now (returned goods may have left it otherwise, e.g. scrapped)
-        $held = self::num((string) $db->selectOne('select trim_scale(qty)::text as q from stock_balances where id = ?', [$line->id])->q);
-        $left = bccomp($left, $held, 6) > 0 ? $held : $left;
+        // the returned pool as a running cap, movement by movement in posting order: marked movements (the return, marked
+        // decisions and their reversals) move the pool; any other movement leaves it at most what the line then holds, so
+        // goods leaving the line otherwise (e.g. scrapped) take the returned pool first (BR-RET-05)
+        $pool = '0';
+        $balance = '0';
+        foreach ($db->select(
+            "select trim_scale(m.qty_signed)::text as qty,
+                    (m.movement_code = 'RETURN_FROM_CUSTOMER' or d.id in (select document_id from customer_return_dispositions)
+                     or d.reverses_document_id in (select document_id from customer_return_dispositions)) as returned
+               from inventory_movements m join inventory_documents d on d.id = m.document_id
+              where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = ?
+              order by d.posted_at, m.document_id, m.leg_no",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
+        ) as $m) {
+            $moved = self::num((string) $m->qty);
+            $balance = bcadd($balance, $moved, 6);
+            $pool = (bool) $m->returned ? bcadd($pool, $moved, 6) : $pool;
+            $pool = bccomp($pool, $balance, 6) > 0 ? $balance : $pool;
+            $pool = bccomp($pool, '0', 6) < 0 ? '0' : $pool;
+        }
+        // a marked request's first leg leaves the line (negative): what it asks is no longer left
+        $left = bcadd($pool, self::num((string) $db->selectOne(
+            "select trim_scale(coalesce(sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric), 0))::text as q
+               from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
+              where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
+                and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
+        )->q), 6);
         if (bccomp($left, '0', 6) <= 0) {
             return false;
         }

@@ -150,6 +150,9 @@ it('R-9 / R-10: QC decides returned goods through the hold flow, marked so the w
     // R-9: from hold only reject in policy; the release is asked of QCS
     spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'REWORK', 'qty' => '1', 'reasonCode' => 'VISUAL']]],
         ['Idempotency-Key' => 'cr-qc-0001'])->assertStatus(422);
+    // more than the 5 returned at once is refused: returned goods are decided on their own
+    spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'REJECT', 'qty' => '6', 'reasonCode' => 'VISUAL']]],
+        ['Idempotency-Key' => 'cr-qc-0005'])->assertStatus(422);
     $reject = spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'REJECT', 'qty' => '3', 'reasonCode' => 'VISUAL']]],
         ['Idempotency-Key' => 'cr-qc-0002'])->assertCreated()->json('data.documentId');
     $release = spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $held, 'qty' => '2', 'reason' => 'Rust wiped off, within limits'],
