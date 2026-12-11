@@ -128,30 +128,32 @@ final class QualityController
     }
 
     /**
-     * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — what came back to this QC area for
-     * the lot and is not decided (or asked for) yet. It decides returned goods on their own: more than is left of them
-     * at once is refused, so a decision is never part production stock, part returned.
+     * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — the returned pool of this stock line:
+     * what came back to this QC area (on hold), and what marked decisions moved on from there (e.g. rejected into an NG
+     * area), less what marked decisions or requests took from it. Returned goods are decided on their own: more than is
+     * left of them at once is refused, so a decision is never part production stock, part returned. Decisions on one stock
+     * line are counted one after the other.
      *
      * @param  numeric-string  $qty
      */
     private function returnedDecision(EoraPostgresConnection $db, stdClass $line, string $qty): bool
     {
-        if ($line->location_type !== 'QC_AREA' || $line->stock_status !== 'HOLD') {
+        if (! (($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED'))) {
             return false;
         }
+        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->location_id.':'.$line->item_id.':'.($line->lot_id ?? '')]);
         $left = self::num((string) $db->selectOne(
             "select trim_scale(
-                coalesce((select sum(m.qty_signed) from inventory_movements m where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ?
-                            and m.movement_code = 'RETURN_FROM_CUSTOMER'), 0)
-              + coalesce((select sum(m.qty_signed) from inventory_movements m join inventory_documents d on d.id = m.document_id
-                           where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = 'HOLD'
-                             and (d.id in (select document_id from customer_return_dispositions)
+                coalesce((select sum(m.qty_signed) from inventory_movements m join inventory_documents d on d.id = m.document_id
+                           where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = ?
+                             and (m.movement_code = 'RETURN_FROM_CUSTOMER'
+                                  or d.id in (select document_id from customer_return_dispositions)
                                   or d.reverses_document_id in (select document_id from customer_return_dispositions))), 0)
-              -- a request's first leg leaves the hold (negative): what it asks is no longer left
+              -- a request's first leg leaves the stock line (negative): what it asks is no longer left
               + coalesce((select sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric) from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
                            where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
-                             and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text), 0))::text as q",
-            [$line->location_id, $line->item_id, $line->lot_id, $line->location_id, $line->item_id, $line->lot_id, $line->location_id, $line->item_id, $line->lot_id],
+                             and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?), 0))::text as q",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status, $line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
         )->q);
         if (bccomp($left, '0', 6) <= 0) {
             return false;

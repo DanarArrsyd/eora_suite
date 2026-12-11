@@ -132,6 +132,16 @@ return new class extends Migration
                       SELECT 1 FROM public.replacement_obligations o WHERE o.tenant_id = NEW.tenant_id AND o.return_document_id = NEW.id
                          AND o.status NOT IN ('OPEN', 'CANCELLED')) THEN
                 RAISE EXCEPTION 'a customer return whose replacement was shipped is not reversed' USING ERRCODE = '23514';
+              ELSIF OLD.status = 'POSTED' AND NEW.status = 'REVERSED' AND EXISTS (
+                      SELECT 1 FROM public.inventory_movements c
+                        JOIN public.customer_return_dispositions x ON x.tenant_id = c.tenant_id
+                        JOIN public.inventory_documents q ON q.tenant_id = x.tenant_id AND q.id = x.document_id AND q.status IN ('POSTED', 'SUBMITTED')
+                       WHERE c.tenant_id = NEW.tenant_id AND c.document_id = NEW.id AND c.qty_signed > 0 AND q.created_at >= OLD.posted_at
+                         AND (EXISTS (SELECT 1 FROM public.inventory_movements m WHERE m.tenant_id = q.tenant_id AND m.document_id = q.id
+                                        AND m.location_id = c.location_id AND m.item_id = c.item_id AND m.lot_id IS NOT DISTINCT FROM c.lot_id)
+                              OR (q.request -> 'legs' -> 0 ->> 'locationId' = c.location_id::text AND q.request -> 'legs' -> 0 ->> 'itemId' = c.item_id::text
+                                  AND q.request -> 'legs' -> 0 ->> 'lotId' IS NOT DISTINCT FROM c.lot_id::text))) THEN
+                RAISE EXCEPTION 'a customer return whose goods QC decided since is not reversed' USING ERRCODE = '23514';
               END IF;
               RETURN NEW;
             END
@@ -169,8 +179,12 @@ return new class extends Migration
                                      ELSE l.location_type = 'QC_AREA' AND m.stock_status = 'HOLD' END, false))
                  OR (SELECT count(DISTINCT m.item_id) FROM public.inventory_movements m WHERE m.tenant_id = NEW.tenant_id AND m.document_id = NEW.id) <> 1
                  OR NOT EXISTS (SELECT 1 FROM public.customer_returns r WHERE r.tenant_id = NEW.tenant_id AND r.document_id = NEW.id)
-                 OR NOT EXISTS (SELECT 1 FROM public.replacement_obligations o WHERE o.tenant_id = NEW.tenant_id AND o.return_document_id = NEW.id)
-                 -- BR-RET-01: per item and lot, the posted returns of a shipment never exceed what it delivered
+                 OR NOT EXISTS (SELECT 1 FROM public.replacement_obligations o JOIN public.customer_returns r ON r.tenant_id = o.tenant_id AND r.document_id = o.return_document_id
+                                 WHERE o.tenant_id = NEW.tenant_id AND o.return_document_id = NEW.id AND o.item_id = r.item_id
+                                   AND o.qty = (SELECT sum(m.qty_signed) FROM public.inventory_movements m WHERE m.tenant_id = NEW.tenant_id AND m.document_id = NEW.id AND m.qty_signed > 0)
+                                   AND NOT EXISTS (SELECT 1 FROM public.inventory_movements m WHERE m.tenant_id = NEW.tenant_id AND m.document_id = NEW.id AND m.item_id <> r.item_id))
+                 -- BR-RET-01: per item and lot, the posted returns of a shipment never exceed what it delivered (a backstop: concurrent
+                 -- returns are serialized by the service's advisory lock per shipment)
                  OR EXISTS (SELECT 1 FROM public.customer_returns r
                               JOIN public.inventory_movements x ON x.tenant_id = r.tenant_id AND x.document_id = r.document_id AND x.qty_signed < 0
                               JOIN public.inventory_documents rd ON rd.tenant_id = r.tenant_id AND rd.id = r.document_id AND rd.status = 'POSTED'
@@ -261,25 +275,30 @@ return new class extends Migration
                 END IF;
                 RETURN NEW;
               END IF;
-              IF NEW.cancel_decided_by IS DISTINCT FROM OLD.cancel_decided_by THEN
-                -- the decision: by a second person allowed to approve; cancelled, or refused (the request cleared)
-                IF NEW.cancel_decided_by IS NOT NULL AND (NEW.cancel_decided_by <> a OR a = OLD.cancel_requested_by OR OLD.cancel_requested_by IS NULL
-                                                          OR NOT public.eora_actor_may('delivery.replacement.approve', NEW.plant_id)) THEN
+              -- replacement shipments arrive with A10 PR-2; until then nothing replaces an obligation
+              IF NEW.status IN ('PARTIALLY_REPLACED', 'REPLACED') THEN
+                RAISE EXCEPTION 'an obligation is replaced only by its replacement shipments' USING ERRCODE = '23514';
+              END IF;
+              IF NEW.status = 'CANCELLED' OR NEW.cancel_decided_by IS DISTINCT FROM OLD.cancel_decided_by THEN
+                -- the decision, in one statement: cancelled by a second person allowed to approve, as asked
+                IF NEW.status <> 'CANCELLED' OR OLD.status <> 'OPEN' OR OLD.cancel_decided_by IS NOT NULL OR NEW.cancel_decided_by IS DISTINCT FROM a
+                   OR OLD.cancel_requested_by IS NULL OR a = OLD.cancel_requested_by OR NOT public.eora_actor_may('delivery.replacement.approve', NEW.plant_id)
+                   OR (NEW.cancel_reason, NEW.cancel_requested_by, NEW.need_date) IS DISTINCT FROM (OLD.cancel_reason, OLD.cancel_requested_by, OLD.need_date) THEN
                   RAISE EXCEPTION 'a cancellation is decided by a second person' USING ERRCODE = '42501';
                 END IF;
               ELSIF NEW.cancel_requested_by IS NULL AND OLD.cancel_requested_by IS NOT NULL THEN
                 -- a refused cancellation: the request cleared by a second person allowed to approve
-                IF a = OLD.cancel_requested_by OR NOT public.eora_actor_may('delivery.replacement.approve', NEW.plant_id) OR NEW.need_date IS DISTINCT FROM OLD.need_date THEN
+                IF a = OLD.cancel_requested_by OR NOT public.eora_actor_may('delivery.replacement.approve', NEW.plant_id)
+                   OR NEW.need_date IS DISTINCT FROM OLD.need_date OR NEW.cancel_reason IS NOT NULL OR NEW.cancel_requested_at IS NOT NULL THEN
                   RAISE EXCEPTION 'a cancellation is refused by a second person' USING ERRCODE = '42501';
                 END IF;
-              ELSIF NEW.cancel_requested_by IS DISTINCT FROM OLD.cancel_requested_by OR NEW.need_date IS DISTINCT FROM OLD.need_date THEN
+              ELSIF (NEW.cancel_requested_by, NEW.cancel_requested_at, NEW.cancel_reason, NEW.need_date)
+                    IS DISTINCT FROM (OLD.cancel_requested_by, OLD.cancel_requested_at, OLD.cancel_reason, OLD.need_date) THEN
                 IF NOT public.eora_actor_may('delivery.replacement.create', NEW.plant_id)
-                   OR (NEW.cancel_requested_by IS NOT NULL AND NEW.cancel_requested_by IS DISTINCT FROM OLD.cancel_requested_by AND NEW.cancel_requested_by <> a) THEN
+                   OR (NEW.cancel_requested_by IS DISTINCT FROM OLD.cancel_requested_by AND (OLD.cancel_requested_by IS NOT NULL OR NEW.cancel_requested_by <> a))
+                   OR (OLD.cancel_requested_by IS NOT NULL AND (NEW.cancel_reason, NEW.cancel_requested_at) IS DISTINCT FROM (OLD.cancel_reason, OLD.cancel_requested_at)) THEN
                   RAISE EXCEPTION 'delivery or planning of its plant changes an obligation or asks to cancel it' USING ERRCODE = '42501';
                 END IF;
-              END IF;
-              IF NEW.status = 'CANCELLED' AND (OLD.status <> 'OPEN' OR NEW.cancel_decided_by IS NULL) THEN
-                RAISE EXCEPTION 'only an open obligation is cancelled, by its decision' USING ERRCODE = '23514';
               END IF;
               RETURN NEW;
             END

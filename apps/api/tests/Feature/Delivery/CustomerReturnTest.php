@@ -144,7 +144,7 @@ it('R-5: a cancelled obligation is decided by a second person and then never cha
 it('R-9 / R-10: QC decides returned goods through the hold flow, marked so the work orders that made them are not reopened', function () {
     $f = crShipped($this, $this->t);
     [$a] = $f['lots'];
-    crReturn($this, $f)->assertCreated();
+    $return = crReturn($this, $f)->assertCreated()->json('data.documentId');
     $held = crHeld($this->t, $f, $a);
     rtSwitch($this, $this->t, 'QCI');
     // R-9: from hold only reject in policy; the release is asked of QCS
@@ -154,7 +154,39 @@ it('R-9 / R-10: QC decides returned goods through the hold flow, marked so the w
         ['Idempotency-Key' => 'cr-qc-0002'])->assertCreated()->json('data.documentId');
     $release = spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $held, 'qty' => '2', 'reason' => 'Rust wiped off, within limits'],
         ['Idempotency-Key' => 'cr-qc-0003'])->assertCreated()->json('data.documentId');
+    // the rejected returned goods stay returned goods at the NG area: their release request is marked too
+    $rejected = (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "select b.id from stock_balances b join locations l on l.id = b.location_id
+          where l.location_type = 'NG_AREA' and b.stock_status = 'REJECTED' and b.lot_id = ? and b.plant_id = ?", [$a, $f['plant']])->id);
+    $again = spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $rejected, 'qty' => '1', 'reason' => 'Re-checked, usable'],
+        ['Idempotency-Key' => 'cr-qc-0004'])->assertCreated()->json('data.documentId');
     $marked = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => array_map(static fn ($r) => (string) $r->document_id,
         $db->select('select document_id from customer_return_dispositions order by created_at, document_id')));
-    expect($marked)->toEqualCanonicalizing([$reject, $release]);
+    expect($marked)->toEqualCanonicalizing([$reject, $release, $again])
+        ->and(spa($this)->getJson("/api/v1/query/quality.dispositions?filter[id]={$reject}")->json('data.0.fromCustomerReturn'))->toBeTrue();
+
+    // QC decided its goods: the return is no longer reversed (the decision first)
+    rtSwitch($this, $this->t, 'INV');
+    spa($this)->postJson('/api/v1/inventory/reversals', ['documentId' => $return, 'reason' => 'Entered twice'], ['Idempotency-Key' => 'cr-rev-0010'])
+        ->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
+})->group('integration', 'delivery');
+
+it('R-5 in the database: nothing replaces an obligation yet, and a cancellation is one decision by a second person', function () {
+    $f = crShipped($this, $this->t);
+    $return = crReturn($this, $f)->assertCreated()->json('data.documentId');
+    $o = spa($this)->getJson("/api/v1/delivery/customer-returns/{$return}")->json('data.obligation');
+    $csa = rtSwitch($this, $this->t, 'CSA');
+    $refused = function (string $sql, string $state) use ($csa, $o) {
+        try {
+            asApp($this->t, (string) $csa['id'], fn (EoraPostgresConnection $db) => $db->update($sql, [$o['id']]));
+            $this->fail('changed the obligation: '.$sql);
+        } catch (QueryException $e) {
+            expect($e->getCode())->toBe($state);
+        }
+    };
+    $refused("update replacement_obligations set status = 'REPLACED' where id = ?", '23514');
+    // no request to decide
+    $refused("update replacement_obligations set status = 'CANCELLED', cancel_decided_by = (select c.actor from ctx_api.context() c), cancel_decided_at = now() where id = ?", '42501');
+    // a decision without cancelling
+    $refused('update replacement_obligations set cancel_decided_by = (select c.actor from ctx_api.context() c), cancel_decided_at = now() where id = ?', '42501');
 })->group('integration', 'delivery');

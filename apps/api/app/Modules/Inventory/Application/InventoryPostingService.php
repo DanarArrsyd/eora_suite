@@ -533,6 +533,20 @@ final class InventoryPostingService
             throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Replacement shipped',
                 "A replacement was shipped for {$original->doc_no}; it is no longer reversed.");
         }
+        // QC decided (or was asked to decide) returned goods of its lots at its QC area since: their decision comes first
+        if ($original->doc_type === 'CUSTOMER_RETURN' && $db->selectOne(
+            "select 1 as ok from inventory_movements c join inventory_documents r on r.id = c.document_id
+              join customer_return_dispositions x on true join inventory_documents q on q.id = x.document_id and q.status in ('POSTED', 'SUBMITTED')
+             where c.document_id = ? and c.qty_signed > 0 and q.created_at >= r.posted_at
+               and (exists (select 1 from inventory_movements m where m.document_id = q.id and m.location_id = c.location_id and m.item_id = c.item_id and m.lot_id is not distinct from c.lot_id)
+                    or (q.request -> 'legs' -> 0 ->> 'locationId' = c.location_id::text and q.request -> 'legs' -> 0 ->> 'itemId' = c.item_id::text
+                        and q.request -> 'legs' -> 0 ->> 'lotId' is not distinct from c.lot_id::text))
+             limit 1",
+            [$original->id],
+        ) !== null) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'QC decided it',
+                "QC decided goods of {$original->doc_no} since it was posted. Reverse that decision first.");
+        }
     }
 
     /** Rejects a submitted request with the reason (D-060); nothing moves. Rejecting it again changes nothing. */
