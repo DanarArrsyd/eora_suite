@@ -113,7 +113,7 @@ services:
     image: nginx:1.31.10-alpine
     restart: unless-stopped
     configs:
-      - source: api-nginx
+      - source: api-nginx-v2
         target: /etc/nginx/conf.d/default.conf
     depends_on:
       api:
@@ -151,7 +151,8 @@ services:
         condition: service_healthy
 
 configs:
-  api-nginx:
+  # an edit to this text does not reach a running api-web: give the config a new name (v2 → v3) so `up -d` recreates it
+  api-nginx-v2:
     content: |
       # the client: Cloudflare's CF-Connecting-IP through the tunnel; the direct peer on a local check (no header)
       map $$http_cf_connecting_ip $$eora_client_ip {
