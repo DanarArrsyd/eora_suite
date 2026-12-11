@@ -102,6 +102,8 @@ final class CustomerReturnController
         }
         // held until commit: two returns of one shipment are counted one after the other, and it is not reversed meanwhile
         $s = $this->shipment($db, $data['shipmentId'], self::POST, true);
+        // returns of one shipment are counted one after the other (the database checks the cap again at commit)
+        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['customer-return:'.$s->id]);
         $plant = (string) $s->plant_id;
         $item = strtolower($data['itemId']);
         $reasonNote = self::optionalText($data['reasonNote'] ?? null);

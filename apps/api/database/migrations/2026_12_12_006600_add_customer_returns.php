@@ -169,8 +169,19 @@ return new class extends Migration
                                      ELSE l.location_type = 'QC_AREA' AND m.stock_status = 'HOLD' END, false))
                  OR (SELECT count(DISTINCT m.item_id) FROM public.inventory_movements m WHERE m.tenant_id = NEW.tenant_id AND m.document_id = NEW.id) <> 1
                  OR NOT EXISTS (SELECT 1 FROM public.customer_returns r WHERE r.tenant_id = NEW.tenant_id AND r.document_id = NEW.id)
-                 OR NOT EXISTS (SELECT 1 FROM public.replacement_obligations o WHERE o.tenant_id = NEW.tenant_id AND o.return_document_id = NEW.id) THEN
-                RAISE EXCEPTION 'a customer return moves one item from the customer into a QC area on hold, with its details and obligation' USING ERRCODE = '23514';
+                 OR NOT EXISTS (SELECT 1 FROM public.replacement_obligations o WHERE o.tenant_id = NEW.tenant_id AND o.return_document_id = NEW.id)
+                 -- BR-RET-01: per item and lot, the posted returns of a shipment never exceed what it delivered
+                 OR EXISTS (SELECT 1 FROM public.customer_returns r
+                              JOIN public.inventory_movements x ON x.tenant_id = r.tenant_id AND x.document_id = r.document_id AND x.qty_signed < 0
+                              JOIN public.inventory_documents rd ON rd.tenant_id = r.tenant_id AND rd.id = r.document_id AND rd.status = 'POSTED'
+                             WHERE r.tenant_id = NEW.tenant_id AND r.shipment_document_id = (SELECT cr.shipment_document_id FROM public.customer_returns cr
+                                                                                             WHERE cr.tenant_id = NEW.tenant_id AND cr.document_id = NEW.id)
+                             GROUP BY r.shipment_document_id, x.item_id, x.lot_id
+                            HAVING -sum(x.qty_signed) > coalesce((SELECT sum(m.qty_signed) FROM public.inventory_movements m
+                                     JOIN public.locations l ON l.tenant_id = m.tenant_id AND l.id = m.location_id AND l.location_type = 'V_CUSTOMER'
+                                    WHERE m.tenant_id = NEW.tenant_id AND m.document_id = r.shipment_document_id AND m.qty_signed > 0
+                                      AND m.item_id = x.item_id AND m.lot_id IS NOT DISTINCT FROM x.lot_id), 0)) THEN
+                RAISE EXCEPTION 'a customer return moves one item from the customer into a QC area on hold, with its details and obligation, never more than its shipment delivered' USING ERRCODE = '23514';
               END IF;
               RETURN NULL;
             END
