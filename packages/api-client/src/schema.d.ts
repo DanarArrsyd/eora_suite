@@ -22023,7 +22023,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22036,7 +22036,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -22298,7 +22298,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22311,7 +22311,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -22536,7 +22536,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22549,7 +22549,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -23454,7 +23454,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION, MPS_INPUTS_CHANGED */
+            /** @description INVALID_STATE_TRANSITION, MPS_INPUTS_CHANGED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23467,7 +23467,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION" | "MPS_INPUTS_CHANGED";
+                        code: "INVALID_STATE_TRANSITION" | "MPS_INPUTS_CHANGED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;

@@ -6,8 +6,8 @@ namespace App\Modules\Planning\Mps;
 
 /**
  * What the MPS netting did with one owner's stock of an item (D-156): its opening (company: after safety stock), what
- * arrived, its customer's demand, covered from its own stock and from company stock (for the company: what it gave to
- * customers), what stayed short, and its closing. Quantities are decimal strings (scale 6).
+ * arrived, its customer's demand, covered from its own stock (for the company: what its stock served, to anyone) and from
+ * company stock (customers only), what stayed short (for the company: safety stock to restore), and its closing. Quantities are decimal strings (scale 6).
  */
 final class MpsOwnerPosition
 {

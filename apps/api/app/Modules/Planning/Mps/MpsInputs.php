@@ -24,7 +24,8 @@ use stdClass;
  *   an FG / semi-finished item with a safety stock is planned even without demand in the horizon;
  * - owners (D-141, D-156): every demand carries its customer (the sales order's, the forecast's), every stock and supply
  *   its owner: the lot's owner customer, else the company; a WO's remaining output belongs to its production customer,
- *   else the customer of its delivery or of its Daily Recovery plan (as Daily Recovery binds it), else the company.
+ *   else the company (D-156: a WO cut from a delivery but made from company material makes company stock, as the
+ *   posting records it).
  * The fingerprint hashes all of it (and the plan date): approval compares it with a fresh read (D-123 (2)).
  */
 final class MpsInputs
@@ -152,11 +153,8 @@ final class MpsInputs
         // remaining output of released work orders: good posted has left it and sits in its stage class (F-6)
         foreach ($db->select(
             "select w.id, w.item_id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as qty,
-                    coalesce(w.production_customer_id, h.customer_id, (select dp.customer_id from daily_recovery_plans dp where dp.work_order_id = w.id limit 1)) as owner_customer_id
+                    w.production_customer_id as owner_customer_id
                from work_orders w
-               left join delivery_schedule_lines s on s.tenant_id = w.tenant_id and s.id = w.schedule_line_id
-               left join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
-               left join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as good from inventory_movements m
                                      join inventory_documents d on d.tenant_id = m.tenant_id and d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                      join production_runs r on r.tenant_id = d.tenant_id and r.id = d.source_id

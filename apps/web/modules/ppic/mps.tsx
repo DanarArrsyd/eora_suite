@@ -788,7 +788,8 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
 
 /**
  * Who covered what (D-141, D-156): a customer's demand takes its own stock first, then company stock; what neither covers
- * is planned. The company row's "Company stock used" is what it gave to customers; its opening already holds the safety stock.
+ * is planned. On the company row "Own stock used" is what company stock served (to any customer) and "Short, planned" the
+ * safety stock it restores; its opening already holds the safety stock.
  */
 function OwnerTable({ item, unit }: { item: MpsItem; unit: string }) {
   const cell = (v: string, danger = false) => (
@@ -814,14 +815,14 @@ function OwnerTable({ item, unit }: { item: MpsItem; unit: string }) {
           <tbody>
             {(item.owners ?? []).map((o) => (
               <tr key={o.ownerCode ?? 'COMPANY'} className="border-b border-line">
-                <th scope="row" className="px-2 py-1.5 text-left font-medium whitespace-nowrap" title={o.ownerName ?? undefined}>
+                <th scope="row" className="px-2 py-1.5 text-left font-medium whitespace-nowrap">
                   {o.ownerCode ?? 'Company'}
                 </th>
                 {cell(o.opening, Number(o.opening) < 0)}
                 {cell(o.receipts)}
                 {cell(o.demand)}
-                {o.ownerCode === null ? <td className="px-2 py-1.5 text-right text-ink-2">—</td> : cell(o.fromOwn)}
-                {cell(o.fromCompany)}
+                {cell(o.fromOwn)}
+                {o.ownerCode === null ? <td className="px-2 py-1.5 text-right text-ink-2">—</td> : cell(o.fromCompany)}
                 {cell(o.shortfall, true)}
                 {cell(o.closing)}
               </tr>

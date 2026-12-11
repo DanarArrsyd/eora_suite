@@ -50,8 +50,9 @@ final readonly class MpsEngine
     {
         $end = (new DateTimeImmutable($horizonStart))->modify('+'.(7 * $weeks - 1).' days')->format('Y-m-d');
         $demands = self::inside($item['demands'], $today, $end);
-        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['kind'] === 'FIRM' ? 0 : 1, $a['customerCode'] ?? '', $a['key']]
-            <=> [$b['date'], $b['kind'] === 'FIRM' ? 0 : 1, $b['customerCode'] ?? '', $b['key']]);
+        // past due first (its original date), then firm before forecast, then customer code (D-2)
+        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['originalDate'], $a['kind'] === 'FIRM' ? 0 : 1, $a['customerCode'] ?? '', $a['key']]
+            <=> [$b['date'], $b['originalDate'], $b['kind'] === 'FIRM' ? 0 : 1, $b['customerCode'] ?? '', $b['key']]);
         $supplies = self::inside($item['supplies'], $today, $end);
         usort($supplies, static fn (array $a, array $b) => [$a['date'], $a['key']] <=> [$b['date'], $b['key']]);
 
@@ -91,6 +92,7 @@ final readonly class MpsEngine
                 }
                 // a negative company opening (safety stock above stock) not covered by the day's receipts is short on the plan's first day
                 if ($day === $today && bccomp($pool[self::COMPANY], '0', self::SCALE) < 0) {
+                    $owners[self::COMPANY]->short = bcsub($owners[self::COMPANY]->short, $pool[self::COMPANY], self::SCALE);
                     [$order, $pool[self::COMPANY]] = $this->cover($order, $day, $pool[self::COMPANY], null, $decimals);
                 }
                 for (; $di < count($demands) && $demands[$di]['date'] === $day; $di++) {
@@ -106,7 +108,8 @@ final readonly class MpsEngine
                     if ($customer !== self::COMPANY) {
                         $shared = $this->take($pool, self::COMPANY, $left);
                         $owners[$customer]->fromCompany = bcadd($owners[$customer]->fromCompany, $shared, self::SCALE);
-                        $owners[self::COMPANY]->fromCompany = bcadd($owners[self::COMPANY]->fromCompany, $shared, self::SCALE);
+                        // the company row counts what its own stock served
+                        $owners[self::COMPANY]->fromOwn = bcadd($owners[self::COMPANY]->fromOwn, $shared, self::SCALE);
                     }
                     if (bccomp($left, '0', self::SCALE) > 0) {
                         $owners[$customer]->short = bcadd($owners[$customer]->short, $left, self::SCALE);

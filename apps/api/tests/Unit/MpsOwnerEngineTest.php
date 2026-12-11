@@ -76,7 +76,7 @@ it('acceptance 1 / D-2: two customers share company stock earliest due first, th
     expect((float) $plan['owners']['DPM']['fromCompany'])->toBe(30.0)
         ->and((float) $plan['owners']['SJM']['fromCompany'])->toBe(70.0)
         ->and((float) $plan['owners']['SJM']['short'])->toBe(20.0)
-        ->and((float) $plan['owners']['COMPANY']['fromCompany'])->toBe(100.0)
+        ->and((float) $plan['owners']['COMPANY']['fromOwn'])->toBe(100.0)
         ->and(weekly($plan))->toBe(['2026-10-05' => 20.0])
         ->and($plan['plannedOrders'][0]['pegs'])->toBe([['demand' => 'sjm-1', 'qty' => '20.000000']]);
 });
@@ -111,7 +111,8 @@ it('D-5: safety stock is held in company stock only, never in a customer\'s', fu
     expect(weekly($plan))->toBe(['2026-10-05' => 30.0])
         ->and($plan['plannedOrders'][0]['pegs'][0]['demand'])->toBeNull()
         ->and((float) $plan['owners']['DPM']['closing'])->toBe(80.0)
-        ->and((float) $plan['owners']['COMPANY']['opening'])->toBe(-30.0);
+        ->and((float) $plan['owners']['COMPANY']['opening'])->toBe(-30.0)
+        ->and((float) $plan['owners']['COMPANY']['short'])->toBe(30.0);
 });
 
 it('supply arrives in its owner\'s pool: a customer-bound WO output covers only that customer', function () {
@@ -141,13 +142,27 @@ it('without customer stock the owner plan equals the aggregate plan', function (
         'onHand' => '240',
         'owners' => ['COMPANY' => stockOf('240')],
         'demands' => [demandOf('DPM', 'a', '2026-10-06', '200'), demandOf('SJM', 'b', '2026-10-13', '300')],
+        // a WO cut from DPM's delivery without a production customer is company supply (D-156)
+        'supplies' => [['key' => 'WO-1', 'kind' => 'WORK_ORDER', 'date' => '2026-10-12', 'qty' => '100', 'owner' => 'COMPANY']],
     ]);
     $aggregate = (new MpsEngine(new WorkingDays))->plan(ownerItem([
         'onHand' => '240',
         'owners' => null,
         'demands' => [['key' => 'a', 'kind' => 'FIRM', 'date' => '2026-10-06', 'qty' => '200'], ['key' => 'b', 'kind' => 'FIRM', 'date' => '2026-10-13', 'qty' => '300']],
+        'supplies' => [['key' => 'WO-1', 'kind' => 'WORK_ORDER', 'date' => '2026-10-12', 'qty' => '100']],
     ]), '2026-10-05', 12, '2026-10-05');
 
     expect(weekly($owned))->toBe(weekly($aggregate))
         ->and(array_column($owned['buckets'], 'closing'))->toBe(array_column($aggregate['buckets'], 'closing'));
+});
+
+it('D-2: past-due demand is served before newer demand of an earlier customer code', function () {
+    $plan = ownerPlan([
+        'onHand' => '50',
+        'owners' => ['COMPANY' => stockOf('50')],
+        'demands' => [demandOf('DPM', 'dpm-today', '2026-10-05', '50'), demandOf('SJM', 'sjm-late', '2026-10-01', '50')],
+    ]);
+
+    expect((float) $plan['owners']['SJM']['fromCompany'])->toBe(50.0)
+        ->and((float) $plan['owners']['DPM']['short'])->toBe(50.0);
 });

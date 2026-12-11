@@ -39951,7 +39951,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION",
+                        "description": "INVALID_STATE_TRANSITION",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -39973,7 +39973,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION"
                                             ]
                                         },
@@ -40532,7 +40531,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION",
+                        "description": "INVALID_STATE_TRANSITION",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -40554,7 +40553,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION"
                                             ]
                                         },
@@ -41062,7 +41060,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION",
+                        "description": "INVALID_STATE_TRANSITION",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -41084,7 +41082,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION"
                                             ]
                                         },
@@ -43047,7 +43044,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION, MPS_INPUTS_CHANGED",
+                        "description": "INVALID_STATE_TRANSITION, MPS_INPUTS_CHANGED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -43069,7 +43066,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION",
                                                 "MPS_INPUTS_CHANGED"
                                             ]

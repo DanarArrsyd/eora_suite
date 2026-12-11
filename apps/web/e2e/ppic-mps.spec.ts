@@ -135,7 +135,7 @@ test('an item with customer-owned stock shows who covered what, per owner (A1, D
       {
         ...base.items[0],
         owners: [
-          { ownerCode: null, ownerName: null, opening: '30', receipts: '0', demand: '0', fromOwn: '0', fromCompany: '30', shortfall: '0', closing: '0' },
+          { ownerCode: null, ownerName: null, opening: '30', receipts: '0', demand: '0', fromOwn: '30', fromCompany: '0', shortfall: '0', closing: '0' },
           {
             ownerCode: 'OEM-A',
             ownerName: 'OEM A',
@@ -159,7 +159,12 @@ test('an item with customer-owned stock shows who covered what, per owner (A1, D
   await page.goto(`/ppic/mps?version=${ID(1)}`);
   const owners = page.getByRole('table', { name: 'BRK-A100 stock per owner' });
   await expect(owners.getByRole('row')).toHaveCount(4);
-  await expect(owners.getByRole('row', { name: /^Company/ })).toContainText('30');
+  await expect(
+    owners
+      .getByRole('row', { name: /^Company/ })
+      .getByRole('cell')
+      .nth(3),
+  ).toHaveText('30');
   const oem = owners.getByRole('row', { name: /^OEM-A/ });
   await expect(oem.getByRole('cell').nth(5)).toHaveText('250');
   await expect(owners.getByRole('row', { name: /^SJM/ }).getByRole('cell').nth(4)).toHaveText('30');
