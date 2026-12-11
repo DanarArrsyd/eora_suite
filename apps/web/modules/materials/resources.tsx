@@ -504,6 +504,9 @@ export type InboundRow = MasterRow & {
   itemId: string;
   itemCode: string;
   itemName: string;
+  ownerCustomerId: string | null;
+  ownerCode: string | null;
+  ownerName: string | null;
   qty: string;
   receivedQty: string;
   outstandingQty: string;
@@ -561,6 +564,7 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
     { id: 'supplierName', header: 'Supplier name', cell: (r) => r.supplierName },
     { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'ownerCode', header: 'Owner', cell: (r) => r.ownerCode ?? 'Company', title: (r) => r.ownerName ?? undefined },
     { id: 'qty', header: 'Scheduled', numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
     {
       id: 'outstandingQty',
@@ -585,6 +589,15 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
       createOnly: true,
       hint: 'Raw material or consumables. Type a code or name.',
     },
+    {
+      key: 'ownerCustomerId',
+      label: 'Material owner',
+      kind: 'select',
+      required: true,
+      options: 'customers',
+      leadOptions: [{ value: COMPANY_OWNER, label: 'Company (purchased material)' }],
+      hint: 'Choose the customer when the customer supplies this material.',
+    },
     { key: 'qty', label: 'Quantity', kind: 'number', required: true, decimals: 6, positive: true, hint: "In the item's base unit." },
     { key: 'expectedDate', label: 'Expected on', kind: 'date', required: true },
     { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
@@ -597,22 +610,34 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
       hint: 'Fill in only to cancel what is still expected; what was received stays received.',
     },
   ],
-  blank: { plantId: '', supplierId: '', itemId: '', qty: '', expectedDate: '', note: '' },
-  toForm: (r) => ({ qty: r.qty, expectedDate: r.expectedDate, note: r.note ?? '', cancelReason: '' }),
+  blank: { plantId: '', supplierId: '', itemId: '', ownerCustomerId: COMPANY_OWNER, qty: '', expectedDate: '', note: '' },
+  toForm: (r) => ({
+    ownerCustomerId: r.ownerCustomerId ?? COMPANY_OWNER,
+    qty: r.qty,
+    expectedDate: r.expectedDate,
+    note: r.note ?? '',
+    cancelReason: '',
+  }),
   facts: (r) => [
     { label: 'Inbound', value: `${r.code} · ${r.plantCode}` },
     { label: 'Supplier', value: `${r.supplierCode} · ${r.supplierName}` },
     { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
+    { label: 'Owner', value: r.ownerCode ? `${r.ownerCode} (customer)` : 'Company' },
     { label: 'Received', value: `${r.receivedQty} of ${formatQty(r.qty, r.uomCode)} (${r.receipts} ${r.receipts === 1 ? 'receipt' : 'receipts'})` },
     { label: 'Status', value: inboundBadge(r.status) },
     ...(r.cancelReason ? [{ label: 'Cancelled', value: `${r.cancelReason}${r.cancelledByName ? ` — ${r.cancelledByName}` : ''}` }] : []),
   ],
   readOnly: (r) => (r.status === 'CANCELLED' ? 'A cancelled inbound line is history.' : undefined),
   check: async (v, row): Promise<Record<string, string>> => {
-    const [item] = await queryAll<{ baseUomCode: string; baseUomDecimals: number }>('core.items', { id: row ? row.itemId : v.itemId! });
+    const [item] = await queryAll<{ baseUomCode: string; baseUomDecimals: number; lotControlled: boolean }>('core.items', { id: row ? row.itemId : v.itemId! });
     if (!item || !v.qty) return {};
     const qty = unitPrecisionError(v.qty, item.baseUomCode, item.baseUomDecimals);
     const problems: Record<string, string> = qty ? { qty } : {};
+    const owner = v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER ? v.ownerCustomerId : null;
+    // customer material lives in lots (D-4): an item without lots cannot carry it
+    if (!item.lotControlled && owner) problems.ownerCustomerId = 'Customer material needs a lot-tracked item. Choose Company or another item.';
+    if (row && row.receipts > 0 && owner !== row.ownerCustomerId)
+      problems.ownerCustomerId = 'Something was received against this line: its owner stays. Cancel the rest and add a new line instead.';
     if (row && row.receipts > 0 && (v.qty !== row.qty || v.expectedDate !== row.expectedDate))
       problems.qty = 'Something was received against this line: its quantity and date stay. Cancel the rest and add a new line instead.';
     if (v.cancelReason && v.cancelReason.trim().length < 3) problems.cancelReason = 'Give the reason in at least 3 characters.';
@@ -633,7 +658,15 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
   create: (v) =>
     call(() =>
       api.POST('/inventory/inbound-lines', {
-        body: { plantId: v.plantId!, supplierId: v.supplierId!, itemId: v.itemId!, qty: v.qty!, expectedDate: v.expectedDate!, note: v.note || null },
+        body: {
+          plantId: v.plantId!,
+          supplierId: v.supplierId!,
+          itemId: v.itemId!,
+          ownerCustomerId: v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER ? v.ownerCustomerId : null,
+          qty: v.qty!,
+          expectedDate: v.expectedDate!,
+          note: v.note || null,
+        },
       }),
     ),
   update: (r, v) => {
@@ -648,6 +681,8 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
     const body: Record<string, unknown> = {};
     if (v.qty !== r.qty) body.qty = v.qty;
     if (v.expectedDate !== r.expectedDate) body.expectedDate = v.expectedDate;
+    const owner = v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER ? v.ownerCustomerId : null;
+    if (owner !== r.ownerCustomerId) body.ownerCustomerId = owner;
     if ((v.note || null) !== r.note) body.note = v.note || null;
     return call(() => api.PATCH('/inventory/inbound-lines/{line}', { params: { path: { line: r.id } }, headers: ifMatch(r.version), body: body as never }));
   },

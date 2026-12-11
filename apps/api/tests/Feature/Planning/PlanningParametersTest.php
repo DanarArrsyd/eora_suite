@@ -128,3 +128,28 @@ it('makes a receipt naming an inbound line wait for a cancel in flight, then ref
     rcReceive($this, $f, ['qty' => '10', 'inboundLineId' => $a['id']], 'inb-race-0001')->assertStatus(422)->assertJsonValidationErrors(['inboundLineId']);
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select count(*) as n from inbound_receipts')->n))->toBe(0);
 })->group('integration', 'inventory');
+
+it('D-4: an inbound line names the customer who will own the material; a receipt against it takes that owner', function () {
+    $f = rcFixture($this->t);
+    rtSwitch($this, $this->t, 'MAT');
+    $dpm = (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'DPM', 'Customer DPM') returning id", [$this->t['tenant']])->id);
+    $line = fn (array $body = []) => spa($this)->postJson('/api/v1/inventory/inbound-lines', $body + [
+        'plantId' => $f['plant'], 'supplierId' => $f['supplier'], 'itemId' => $f['coil'], 'qty' => '100', 'expectedDate' => $f['today'], 'ownerCustomerId' => $dpm,
+    ]);
+    // customer material lives in lots: an item without lots cannot carry it
+    $line(['itemId' => $f['oil']])->assertStatus(422)->assertJsonValidationErrors(['ownerCustomerId']);
+    $a = $line()->assertCreated()->assertJsonPath('data.ownerCustomerId', $dpm)->assertJsonPath('data.ownerCode', 'DPM')->json('data');
+    $company = $line(['ownerCustomerId' => null])->assertCreated()->assertJsonPath('data.ownerCode', null)->json('data');
+
+    // the receipt keeps the announced owner, either way round
+    rcReceive($this, $f, ['qty' => '40', 'inboundLineId' => $a['id']], 'inb-owner-0001')->assertStatus(422)->assertJsonValidationErrors(['ownerCustomerId']);
+    rcReceive($this, $f, ['qty' => '40', 'inboundLineId' => $company['id'], 'ownerCustomerId' => $dpm], 'inb-owner-0002')->assertStatus(422)->assertJsonValidationErrors(['ownerCustomerId']);
+    $lot = rcReceive($this, $f, ['qty' => '40', 'inboundLineId' => $a['id'], 'ownerCustomerId' => $dpm], 'inb-owner-0003')->assertCreated()->json('data.lotId');
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne('select owner_customer_id from lots where id = ?', [$lot])->owner_customer_id))->toBe($dpm);
+
+    // the owner changes while nothing was received against the line, then stays
+    $read = fn (string $id) => spa($this)->getJson("/api/v1/query/materials.inbound_schedule?filter[id]={$id}")->assertOk()->json('data.0');
+    spa($this)->patchJson("/api/v1/inventory/inbound-lines/{$company['id']}", ['ownerCustomerId' => $dpm], ['If-Match' => '"'.$read($company['id'])['version'].'"'])
+        ->assertOk()->assertJsonPath('data.ownerCode', 'DPM');
+    spa($this)->patchJson("/api/v1/inventory/inbound-lines/{$a['id']}", ['ownerCustomerId' => null], ['If-Match' => '"'.$read($a['id'])['version'].'"'])->assertStatus(409);
+})->group('integration', 'planning');

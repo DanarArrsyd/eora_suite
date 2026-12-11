@@ -110,7 +110,7 @@ const PICKERS: Record<
   inboundLines: {
     resource: 'materials.inbound_schedule',
     label: (r) =>
-      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${formatDay(String(r.expectedDate))} · ${formatQty(String(r.outstandingQty), String(r.uomCode))} outstanding`,
+      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${r.ownerCode ? `${String(r.ownerCode)} (customer)` : 'Company'} · ${formatDay(String(r.expectedDate))} · ${formatQty(String(r.outstandingQty), String(r.uomCode))} outstanding`,
     filters: { status: ['OPEN', 'PARTIALLY_RECEIVED'] },
     sortBy: 'expectedDate',
   },

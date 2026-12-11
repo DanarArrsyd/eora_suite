@@ -45,6 +45,7 @@ final class InboundScheduleQuery extends QueryDefinition
                      join inventory_documents d on d.tenant_id = r.tenant_id and d.id = r.document_id and d.status = 'POSTED'
                      join inventory_movements m on m.tenant_id = d.tenant_id and m.document_id = d.id and m.qty_signed > 0
                     where r.tenant_id = l.tenant_id and r.inbound_line_id = l.id) rc
+                 left join customers oc on oc.tenant_id = l.tenant_id and oc.id = l.owner_customer_id
                  left join users uc on uc.id = l.cancelled_by
                  left join users ub on ub.id = l.created_by";
     }
@@ -78,6 +79,9 @@ final class InboundScheduleQuery extends QueryDefinition
             new Field('itemId', 'l.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix'),
             new Field('itemName', 'i.name', search: 'contains'),
+            new Field('ownerCustomerId', 'l.owner_customer_id', Field::UUID, filterable: true),
+            new Field('ownerCode', 'oc.code'),
+            new Field('ownerName', 'oc.name'),
             new Field('qty', 'trim_scale(l.qty)::text'),
             new Field('receivedQty', 'trim_scale(rc.received)::text'),
             new Field('outstandingQty', 'trim_scale(greatest(l.qty - rc.received, 0))::text'),
@@ -106,6 +110,7 @@ final class InboundScheduleQuery extends QueryDefinition
             new ExportColumn('Plant', 'plantCode'),
             new ExportColumn('Supplier', 'supplierCode'),
             new ExportColumn('Item', 'itemCode'),
+            new ExportColumn('Owner', 'ownerCode'),
             new ExportColumn('Expected', 'expectedDate'),
             new ExportColumn('Scheduled', 'qty'),
             new ExportColumn('Received', 'receivedQty'),

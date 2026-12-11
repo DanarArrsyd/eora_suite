@@ -92,9 +92,14 @@ final class ReceiptController
             ?? throw ValidationException::withMessages(['supplierId' => 'Unknown or inactive supplier.']);
         $location = $this->rmLocation($db, $plant, $locationId, 'locationId');
         // held until commit: a cancel in flight finishes first, then this reads the line as committed (D-121)
-        if ($inbound !== null && $db->selectOne('select l.cancelled_at is null and l.plant_id = ? and l.supplier_id = ? and l.item_id = ? as ok from supplier_inbound_lines l where l.id = ? for share',
-            [$plant, $supplier->id, $item->id, $inbound])?->ok !== true) {
+        $line = $inbound === null ? null : $db->selectOne('select l.cancelled_at is null and l.plant_id = ? and l.supplier_id = ? and l.item_id = ? as ok, l.owner_customer_id from supplier_inbound_lines l where l.id = ? for share',
+            [$plant, $supplier->id, $item->id, $inbound]);
+        if ($inbound !== null && $line?->ok !== true) {
             throw ValidationException::withMessages(['inboundLineId' => 'Choose an open inbound line of this supplier and item at this plant.']);
+        }
+        // the owner announced on the line is the owner received (D-4)
+        if ($line !== null && ($line->owner_customer_id === null ? null : (string) $line->owner_customer_id) !== $owner) {
+            throw ValidationException::withMessages(['ownerCustomerId' => 'Choose the material owner of the inbound line.']);
         }
         // the day the receipt belongs to, resolved once: its lot number and its posting use the same day
         $day = $data['effectiveDate'] ?? $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;

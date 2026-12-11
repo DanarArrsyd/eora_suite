@@ -18,7 +18,7 @@ final class MaterialCapacity
 {
     public const string COMPANY = 'COMPANY';
 
-    /** @var array<string,array<string,true>> customer => materials it supplies (owns a lot of) */
+    /** @var array<string,array<string,true>> customer => materials it supplies (owns a lot of, or announced inbound of) */
     private array $supplied = [];
 
     /** @var array<string,bool> customer => company may top up */
@@ -38,14 +38,29 @@ final class MaterialCapacity
     /** Who supplies which material and who may be topped up, read once per calculation. */
     public function loadOwners(EoraPostgresConnection $db): void
     {
-        $this->supplied = [];
-        foreach ($db->select('select distinct owner_customer_id, item_id from lots where owner_customer_id is not null order by 1, 2') as $row) {
-            $this->supplied[(string) $row->owner_customer_id][(string) $row->item_id] = true;
+        ['supplied' => $this->supplied, 'topUp' => $this->topUp] = self::ownerRules($db);
+    }
+
+    /**
+     * The owner rules of planning (D-141): a customer supplies a material once it owns a lot of it or announced an inbound
+     * of it (D-4); company material tops a customer up only when the customer is marked *company may top up* (D-3).
+     *
+     * @return array{supplied: array<string,array<string,true>>, topUp: array<string,bool>}
+     */
+    public static function ownerRules(EoraPostgresConnection $db): array
+    {
+        $supplied = [];
+        foreach ($db->select('select owner_customer_id, item_id from lots where owner_customer_id is not null
+                               union select owner_customer_id, item_id from supplier_inbound_lines where owner_customer_id is not null and cancelled_at is null
+                               order by 1, 2') as $row) {
+            $supplied[(string) $row->owner_customer_id][(string) $row->item_id] = true;
         }
-        $this->topUp = [];
-        foreach ($db->select('select id, company_material_topup from customers where company_material_topup order by id') as $row) {
-            $this->topUp[(string) $row->id] = true;
+        $topUp = [];
+        foreach ($db->select('select id from customers where company_material_topup order by id') as $row) {
+            $topUp[(string) $row->id] = true;
         }
+
+        return ['supplied' => $supplied, 'topUp' => $topUp];
     }
 
     /** @return array{supplied: array<string,array<string,true>>, topUp: array<string,bool>} what the owner rules were read from (fingerprinted) */
