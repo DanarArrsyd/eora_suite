@@ -162,9 +162,13 @@ configs:
         listen 8080;
         server_tokens off;
         client_max_body_size 14m;
+        # look api up through Docker's DNS on every request (cached 10 s): a recreated api container gets a new
+        # address, and a name fixed at nginx start would keep pointing at the old one (502 after an update)
+        resolver 127.0.0.11 valid=10s ipv6=off;
         location / {
           include fastcgi_params;
-          fastcgi_pass api:9000;
+          set $$eora_php api:9000;
+          fastcgi_pass $$eora_php;
           fastcgi_param SCRIPT_FILENAME /app/public/index.php;
           fastcgi_param SCRIPT_NAME /index.php;
           fastcgi_param DOCUMENT_ROOT /app/public;
