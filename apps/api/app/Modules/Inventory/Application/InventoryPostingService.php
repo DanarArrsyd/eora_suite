@@ -75,6 +75,8 @@ final class InventoryPostingService
         'PICK' => ['PICK'],
         // M4 step 7b (D-115, D-116): staged goods shipped to the customer
         'SHIPMENT' => ['SHIP'],
+        // A10 (D-152, doc 45 §3.1): goods of one shipment back from the customer, held at a QC area
+        'CUSTOMER_RETURN' => ['RETURN_FROM_CUSTOMER'],
     ];
 
     /** Asked by one role and received by another with what was measured (D-110): a return, asked by production. */
@@ -96,7 +98,7 @@ final class InventoryPostingService
     private const array PREFIX = [
         'RM_RECEIPT' => 'RCV', 'INCOMING_RELEASE' => 'REL', 'MAT_ISSUE' => 'ISS', 'CUSTODY_ACCEPT' => 'CUS', 'MAT_TRANSFER' => 'TRF',
         'MAT_RETURN' => 'RTN', 'LOT_SPLIT' => 'SPL', 'PRODUCTION_POSTING' => 'PRD', 'QC_DISPOSITION' => 'QCD', 'FG_RECEIPT' => 'FGR',
-        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB',
+        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT',
     ];
 
     public function __construct(
@@ -239,6 +241,9 @@ final class InventoryPostingService
                 // doc 04 row 11, BR-FG-03: UNRESTRICTED goods of a schedule line from staging to the customer
                 'SHIPMENT' => ($leg->woId === null && $leg->scheduleLineId !== null && $leg->stockStatus === 'UNRESTRICTED' && $type === ($out ? 'STAGING' : 'V_CUSTOMER'))
                     || $refuse('A shipment moves unrestricted goods of a schedule line from staging to the customer.'),
+                // doc 45 §3.1, R-2/R-3: back from the customer into a QC area on hold; the schedule line keeps what it delivered
+                'CUSTOMER_RETURN' => ($leg->woId === null && ($out ? $type === 'V_CUSTOMER' && $leg->stockStatus === 'UNRESTRICTED' : $type === 'QC_AREA' && $leg->stockStatus === 'HOLD'))
+                    || $refuse('A customer return moves goods from the customer into a QC area on hold.'),
                 'PRODUCTION_POSTING' => ($leg->movementCode === 'CONSUME'
                         ? ($out ? $type === 'MAT_AT_PROD' && $leg->woId !== null && $leg->measurementMethod !== null : $type === 'V_CONSUMED' && $leg->woId === null)
                         : ($out ? $type === 'V_PRODUCED' : ! str_starts_with($type, 'V_')) && $leg->woId === null)
@@ -252,7 +257,7 @@ final class InventoryPostingService
             if ($command->docType === 'MAT_TRANSFER') {
                 $places[$line][$out ? 'from' : 'to'][$leg->locationId] = true;
             }
-            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'FG_RECEIPT'], true)) {
+            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'FG_RECEIPT', 'CUSTOMER_RETURN'], true)) {
                 // consumption and output change place and status by design (ADR-0004); the database checks each category
                 continue;
             }
@@ -371,6 +376,7 @@ final class InventoryPostingService
         if ($db->selectOne("select 1 as pending from inventory_documents where reverses_document_id = ? and status <> 'REJECTED'", [$documentId]) !== null) {
             throw new DomainProblem(409, 'REVERSAL_PENDING', 'Reversal already requested', "A reversal of {$original->doc_no} is already waiting for approval.");
         }
+        self::requireReturnsReversible($db, $original);
         $legs = array_map(static fn (stdClass $m) => [
             'movementCode' => $m->movement_code, 'locationId' => $m->location_id, 'itemId' => $m->item_id, 'lotId' => $m->lot_id,
             'stockStatus' => $m->stock_status, 'qty' => $m->qty, 'reversesMovementId' => $m->id, 'woId' => $m->wo_id, 'scheduleLineId' => $m->schedule_line_id,
@@ -478,12 +484,15 @@ final class InventoryPostingService
                 throw new DomainProblem(409, 'CORRECTION_REQUIRED', 'Month closed since the request',
                     "The month of {$original->doc_no} has been closed since this request. Reject it and request the reversal again with its evidence.");
             }
+            self::requireReturnsReversible($db, $db->selectOne('select id, doc_type, doc_no from inventory_documents where id = ?', [$reversed]));
         }
         $db->statement("set local statement_timeout = '10s'");
         try {
             $result = $this->write($db, $command, $requestId);
             if ($reversed !== null) {
                 $db->update("update inventory_documents set status = 'REVERSED' where id = ?", [$reversed]);
+                // a reversed customer return owes nothing any more (doc 45 §3.4a)
+                $db->update("update replacement_obligations set status = 'VOIDED' where return_document_id = ? and status = 'OPEN'", [$reversed]);
             }
             $db->statement('set constraints all immediate');
         } catch (QueryException $e) {
@@ -500,6 +509,44 @@ final class InventoryPostingService
         self::tellRequester($db, (string) $doc->doc_type, $requestId, 'approved');
 
         return $result;
+    }
+
+    /**
+     * Doc 45 §3.4a: a shipment with a posted customer return is reversed after the return; a return is reversed only while
+     * nothing of its replacement obligation was shipped (the database holds both too).
+     */
+    private static function requireReturnsReversible(EoraPostgresConnection $db, stdClass $original): void
+    {
+        if ($original->doc_type === 'SHIPMENT') {
+            $return = $db->selectOne(
+                "select string_agg(d.doc_no, ', ' order by d.doc_no) as docs from customer_returns r join inventory_documents d on d.id = r.document_id
+                  where r.shipment_document_id = ? and d.status = 'POSTED'",
+                [$original->id],
+            )?->docs;
+            if ($return !== null) {
+                throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Returned goods first',
+                    "Goods of {$original->doc_no} came back on {$return}. Reverse the customer return first.");
+            }
+        }
+        if ($original->doc_type === 'CUSTOMER_RETURN'
+            && $db->selectOne("select 1 as ok from replacement_obligations where return_document_id = ? and status not in ('OPEN', 'CANCELLED')", [$original->id]) !== null) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Replacement shipped',
+                "A replacement was shipped for {$original->doc_no}; it is no longer reversed.");
+        }
+        // QC decided (or was asked to decide) returned goods of its lots at its QC area since: their decision comes first
+        if ($original->doc_type === 'CUSTOMER_RETURN' && $db->selectOne(
+            "select 1 as ok from inventory_movements c join inventory_documents r on r.id = c.document_id
+              join customer_return_dispositions x on true join inventory_documents q on q.id = x.document_id and q.status in ('POSTED', 'SUBMITTED')
+             where c.document_id = ? and c.qty_signed > 0 and q.created_at >= r.posted_at
+               and (exists (select 1 from inventory_movements m where m.document_id = q.id and m.location_id = c.location_id and m.item_id = c.item_id and m.lot_id is not distinct from c.lot_id)
+                    or (q.request -> 'legs' -> 0 ->> 'locationId' = c.location_id::text and q.request -> 'legs' -> 0 ->> 'itemId' = c.item_id::text
+                        and q.request -> 'legs' -> 0 ->> 'lotId' is not distinct from c.lot_id::text))
+             limit 1",
+            [$original->id],
+        ) !== null) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'QC decided it',
+                "QC decided goods of {$original->doc_no} since it was posted. Reverse that decision first.");
+        }
     }
 
     /** Rejects a submitted request with the reason (D-060); nothing moves. Rejecting it again changes nothing. */

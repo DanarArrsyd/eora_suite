@@ -13,6 +13,7 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -120,8 +121,73 @@ final class QualityController
             $legs[] = new PostingLeg($code, $to, (string) $line->item_id, $line->lot_id, $status, $l['qty'], reasonCode: $reason, reasonNote: $note);
         }
 
+        $returned = $this->returnedDecision($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
+
         return $this->posted($this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
-            note: self::text($data['note'] ?? null), requestHash: $hash)));
+            note: self::text($data['note'] ?? null), requestHash: $hash), $returned ? self::markReturned($db) : null));
+    }
+
+    /**
+     * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — the returned pool of this stock line:
+     * what came back to this QC area (on hold), and what marked decisions moved on from there (e.g. rejected into an NG
+     * area), less what marked decisions or requests took from it, never more than the line holds. Returned goods are decided on their own: more than is
+     * left of them at once is refused, so a decision is never part production stock, part returned. Decisions on one stock
+     * line are counted one after the other.
+     *
+     * @param  numeric-string  $qty
+     */
+    private function returnedDecision(EoraPostgresConnection $db, stdClass $line, string $qty): bool
+    {
+        if (! (($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED'))) {
+            return false;
+        }
+        // one lock per item and lot: its QC and NG stock lines are decided one after the other
+        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->item_id.':'.($line->lot_id ?? '')]);
+        // the returned pool as a running cap, movement by movement in posting order: marked movements (the return, marked
+        // decisions and their reversals) move the pool; any other movement leaves it at most what the line then holds — goods
+        // leaving the line otherwise (e.g. scrapped) are taken from production stock first, from returned goods only once the
+        // line holds less than the pool (one lot, not told apart; BR-RET-05)
+        $pool = '0';
+        $balance = '0';
+        foreach ($db->select(
+            "select trim_scale(m.qty_signed)::text as qty,
+                    (m.movement_code = 'RETURN_FROM_CUSTOMER' or d.id in (select document_id from customer_return_dispositions)
+                     or d.reverses_document_id in (select document_id from customer_return_dispositions)) as returned
+               from inventory_movements m join inventory_documents d on d.id = m.document_id
+              where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = ?
+              order by d.posted_at, m.document_id, m.leg_no",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
+        ) as $m) {
+            $moved = self::num((string) $m->qty);
+            $balance = bcadd($balance, $moved, 6);
+            $pool = (bool) $m->returned ? bcadd($pool, $moved, 6) : $pool;
+            $pool = bccomp($pool, $balance, 6) > 0 ? $balance : $pool;
+            $pool = bccomp($pool, '0', 6) < 0 ? '0' : $pool;
+        }
+        // a marked request's first leg leaves the line (negative): what it asks is no longer left
+        $left = bcadd($pool, self::num((string) $db->selectOne(
+            "select trim_scale(coalesce(sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric), 0))::text as q
+               from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
+              where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
+                and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
+        )->q), 6);
+        if (bccomp($left, '0', 6) <= 0) {
+            return false;
+        }
+        if (bccomp($qty, $left, 6) > 0) {
+            throw ValidationException::withMessages(['stockLineId' => 'Decide the '.$this->plain($left)." {$line->uom} returned by the customer on their own first."]);
+        }
+
+        return true;
+    }
+
+    /** @return Closure(string): void marks the decision as one on goods back from the customer (R-10) */
+    private static function markReturned(EoraPostgresConnection $db): Closure
+    {
+        return static function (string $document) use ($db): void {
+            $db->insert('insert into customer_return_dispositions (tenant_id, document_id) values ((select c.tenant from ctx_api.context() c), ?)', [$document]);
+        };
     }
 
     /**
@@ -159,10 +225,14 @@ final class QualityController
         $to = $semiFinished
             ? $this->semiFinishedDestination($db, (string) $line->plant_id, $data['semiFinishedLocationId'] ?? null)
             : ($line->location_type === 'QC_AREA' ? (string) $line->location_id : $this->area($db, (string) $line->plant_id, 'QC_AREA', $data['qcLocationId'] ?? null, 'qcLocationId'));
+        $returned = $this->returnedDecision($db, $line, self::num($data['qty']));
         $result = $this->postings->submit($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, [
             new PostingLeg('QC_RELEASE', (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, '-'.$data['qty']),
             new PostingLeg('QC_RELEASE', $to, (string) $line->item_id, $line->lot_id, $semiFinished ? 'UNRESTRICTED' : 'QC_RELEASED', $data['qty']),
         ], note: trim($data['reason']), requestHash: $hash), 'OUT_OF_POLICY');
+        if ($returned && ! $result['replayed']) {
+            self::markReturned($db)($result['documentId']);
+        }
 
         return response()->json(['data' => $result + ['status' => 'SUBMITTED']], $result['replayed'] ? 200 : 201);
     }

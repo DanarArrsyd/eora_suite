@@ -335,6 +335,14 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
         'v1.traceability.recon-settings.update' => self::TENANT_WRITE + self::MASTER_403 + [412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
         'v1.delivery.shipments.store' => [409 => [...self::POSTING[409], 'NO_VIRTUAL_LOCATION']] + self::POSTING,
+        // A10 (doc 45): customer returns and replacement obligations
+        'v1.delivery.shipments.returnable' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION']],
+        'v1.delivery.customer-returns.store' => [404 => ['NOT_FOUND'], 409 => [...self::POSTING[409], 'NO_VIRTUAL_LOCATION', 'INVALID_STATE_TRANSITION']] + self::POSTING,
+        'v1.delivery.customer-returns.show' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND']],
+        'v1.delivery.replacement-obligations.update' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
+        'v1.delivery.replacement-obligations.request-cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
+        'v1.delivery.replacement-obligations.approve-cancel' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
+        'v1.delivery.replacement-obligations.reject-cancel' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
         // D-114: FG receipt of QC-released finished goods, posted by the FG warehouse
         'v1.warehouse.fg-receipts.store' => self::POSTING,
         // D-110: issue to a released WO; return asked by production, received (measured) or refused by materials
@@ -355,7 +363,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
     private const array POSTINGS = ['v1.inventory.receipts.store', 'v1.inventory.incoming-releases.store', 'v1.inventory.transfers.store', 'v1.inventory.lot-splits.store',
         'v1.inventory.adjustments.approve', 'v1.inventory.opening-balances.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store',
         'v1.quality.dispositions.store', 'v1.quality.release-requests.approve', 'v1.warehouse.fg-receipts.store',
-        'v1.delivery.picks.store', 'v1.delivery.unpicks.store', 'v1.delivery.shipments.store',
+        'v1.delivery.picks.store', 'v1.delivery.unpicks.store', 'v1.delivery.shipments.store', 'v1.delivery.customer-returns.store',
         'v1.planning.wo-close-exceptions.approve'];
 
     /** Other writes taking the Idempotency-Key header (ADR-0014), answering with their own body: an allocation (D-115). */
