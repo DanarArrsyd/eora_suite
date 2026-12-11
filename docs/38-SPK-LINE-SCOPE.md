@@ -2,6 +2,8 @@
 
 **Status:** DECIDED decisions S-1..S-8 (owner 2026-11-19, D-138) and G-1..G-5 (owner 2026-11-20, D-139, §12); slice 1 implemented (owner go 2026-11-19: "SPK slice 1 dulu"); slice 2 (Generate SPK, §12) approved 2026-11-20 and implemented (backend, Generate SPK on PPIC → SPK Line → New SPK); slice 3 (execution link, §13) implemented on the owner's go 2026-12-07 ("SPK slice 3"); automatic close S-6 implemented 2026-12-07 (§14, owner: closed by the system); slice 4 Excel part implemented 2026-12-07 (§15, owner: "Excel SPK"); its PDF implemented 2026-12-08 after O-010 was decided (D-150, §16). Asked by the owner after trying the Production module: when a planner makes an SPK/WO, production should see it in its own menu, shaped like `docs/MASTER_SPK_HOURS_PROD.xlsx` (SPK LINE A / B / C…), editable by the planner and released to production.
 
+**Owner-aware (D-141, doc 39 slice 2):** Generate SPK takes the owner-aware Daily Recovery result; every generated WO carries the production customer of the plan line it covers, and an SPK row never mixes owners (BR-OWN-03, BR-OWN-05).
+
 **Basis:** D-109 (WO release), D-130 (Standard Good Output = good pcs per running hour), D-134 (Daily Recovery), D-135 (material owner), D-136 (UI English, guides Indonesian), D-049 (numbering), ADR-0014 (idempotency), doc 16 (state machines), doc 18 (RBAC), doc 22 (frontend gates).
 
 ## 1. What exists today

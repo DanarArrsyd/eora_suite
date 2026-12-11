@@ -43,7 +43,11 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
 3. Master Data → Planning Parameters → lead time dan safety stock per item.
 4. PPIC → Master Production Schedule → **Calculate MPS** → periksa planned order (boleh **Adjust** dengan alasan) → **Submit for approval**.
    - Di **Capacity load**, operasi dengan **Standard Good Output** memakai target good dibagi rate per jam, lalu ditambah setup. Contoh 1.200 good pcs pada 600 pcs/jam dengan setup 15 menit membebani work center selama 2,25 jam.
+   - MPS menghitung per pemilik (D-156): FG milik customer hanya menutup kebutuhan customer itu; stok Company dipakai bersama (tanggal kirim paling awal dulu). Safety stock hanya dari stok Company. Bila ada FG milik customer, item menampilkan tabel **Stock per owner**.
 5. Setelah MPS Approved: **Run MRP** → PPIC → MRP Results → lihat kekurangan bahan → centang planned order → **Release to WO**.
+   - MRP menghitung per pemilik (D-157). Planned WO dipecah per customer **hanya** bila customer itu mengirim bahan untuk item tersebut (kolom **Customer**); sisanya satu order **Company**.
+   - **Material shortages**: **Customer to supply** = bahan customer kurang dan customer tidak ditandai *Company material may top up* (diatur Supervisor di Master Data → Customers); **Company to buy** = dibeli perusahaan.
+   - **Release to WO** mengisi **Production customer** WO dari planned order; WO Semi-Finished ikut customer induknya. Bila customer sudah nonaktif, rilis ditolak.
 6. PPIC → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
    - Isi **Production customer** bila WO memakai bahan milik customer. Bahan customer hanya bisa dipakai untuk WO customer itu. Bila WO untuk delivery, customer-nya harus sama.
 
