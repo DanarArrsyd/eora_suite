@@ -241,7 +241,7 @@ final class MrpPlanner
         $row = $this->insertItem($db, $item, $kind, $level, $in);
         $unreleased = [];
         foreach ($orders as $o) {
-            $parts = $this->split($item, 'MAKE', $o['qty'], $o['customers']);
+            $parts = $this->split($item, 'MAKE', $o['qty'], $o['customers'], $this->decimals($db, $item));
             foreach ($parts as $customer => $qty) {
                 $customer = $customer === MpsEngine::COMPANY ? null : (string) $customer;
                 // an MPS order (its part for this customer) already released to a live work order (from any run of this
@@ -274,17 +274,24 @@ final class MrpPlanner
      * of the item's BOM; BUY: it supplies this material and may not be topped up) gets what the order covers for it; the
      * rest (company demand, other customers, safety stock, rounding) is one company part.
      *
+     * A work order counts in its unit's decimals ($decimals): each customer part is rounded up to them (the rounding the
+     * order already carries), so no part is fractional and no rounding remainder becomes an order of its own.
+     *
      * @param  numeric-string  $qty
      * @param  array<string, numeric-string>  $covered  customer => what the order covers of that customer's demand
      * @return array<string, numeric-string> `COMPANY` or a customer id => quantity (> 0), company first
      */
-    private function split(string $item, string $kind, string $qty, array $covered): array
+    private function split(string $item, string $kind, string $qty, array $covered, ?int $decimals = null): array
     {
         $parts = [];
         $rest = $qty;
         ksort($covered);
         foreach ($covered as $customer => $part) {
             if (bccomp($part, '0', 6) > 0 && ($kind === 'MAKE' ? $this->usesOwnMaterial($customer, $item) : in_array($customer, $this->noTopUp($item), true))) {
+                if ($decimals !== null) {
+                    $down = bcadd($part, '0', $decimals);
+                    $part = bccomp($down, $part, 6) < 0 ? bcadd($down, bcpow('10', (string) -$decimals, $decimals), 6) : bcadd($down, '0', 6);
+                }
                 $part = bccomp($part, $rest, 6) > 0 ? $rest : $part;
                 $parts[$customer] = $part;
                 $rest = bcsub($rest, $part, 6);
@@ -383,7 +390,7 @@ final class MrpPlanner
                     $covered[$customer] = bcadd($covered[$customer] ?? '0', $p['qty'], 6);
                 }
             }
-            $parts = $this->split($item, $kind, $o['qty'], $covered);
+            $parts = $this->split($item, $kind, $o['qty'], $covered, $kind === 'MAKE' ? $this->decimals($db, $item) : null);
             foreach ($parts as $part => $qty) {
                 $customer = $part === MpsEngine::COMPANY ? null : (string) $part;
                 $id = $kind === 'MAKE'
@@ -428,8 +435,8 @@ final class MrpPlanner
     private function recordPegs(EoraPostgresConnection $db, string $id, array $pegs): void
     {
         foreach ($pegs as $p) {
-            if ($p['demand'] !== null && (str_starts_with($p['demand'], 'mps:') || str_starts_with($p['demand'], 'wo:'))) {
-                continue; // the MPS's own demand, or a work order's need: pegged there, not to a requirement of this run
+            if ($p['demand'] !== null && (str_starts_with($p['demand'], 'mps:') || str_starts_with($p['demand'], 'wo:') || str_starts_with($p['demand'], 'rel:'))) {
+                continue; // the MPS's own demand, or a (released) work order's need: pegged there, not to a requirement of this run
             }
             $db->insert(
                 'insert into mrp_pegs (tenant_id, mrp_run_id, order_id, requirement_id, qty) values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?)',
@@ -481,7 +488,7 @@ final class MrpPlanner
                             $covered[$customer] = bcadd($covered[$customer] ?? '0', $peg['qty'], 6);
                         }
                     }
-                    $parts = $this->split($primary, 'MAKE', $o['qty'], $covered);
+                    $parts = $this->split($primary, 'MAKE', $o['qty'], $covered, 0);
                     foreach ($parts as $part => $qty) {
                         $need[$part] = bccomp($need[$part] ?? '0', $qty, 6) < 0 ? $qty : $need[$part];
                     }
@@ -653,9 +660,10 @@ final class MrpPlanner
             $in->demands[] = ['key' => 'wo:'.$d->id.':'.count($in->demands), 'kind' => 'FIRM', 'date' => $start, 'qty' => $need,
                 'customer' => $customer, 'customerCode' => $customer === null ? null : ($this->codes[$customer] ?? null)];
         }
-        // a work order of a customer takes that customer's stock first, the rest is the company's (as its issue would, D-1)
+        // a work order of a customer takes that customer's stock first (D-1); the rest is the company's, unless company
+        // material may not top that customer up (D-3): then it is the customer's still to supply, needed today
         ksort($byOrder);
-        foreach ($byOrder as [$required, $issued, $owner]) {
+        foreach ($byOrder as $wo => [$required, $issued, $owner]) {
             $open = bcsub($required, $issued, 6);
             if (bccomp($open, '0', 6) <= 0) {
                 continue;
@@ -669,7 +677,10 @@ final class MrpPlanner
                     $open = bcsub($open, $own, 6);
                 }
             }
-            if (bccomp($open, '0', 6) > 0) {
+            if (bccomp($open, '0', 6) > 0 && in_array($owner, $in->noTopUp, true)) {
+                $in->demands[] = ['key' => 'rel:'.$wo, 'kind' => 'FIRM', 'date' => $this->today, 'qty' => $open,
+                    'customer' => $owner, 'customerCode' => $this->codes[$owner] ?? null];
+            } elseif (bccomp($open, '0', 6) > 0) {
                 $in->addStock(MpsEngine::COMPANY, 'outOfScope', $open);
             }
         }

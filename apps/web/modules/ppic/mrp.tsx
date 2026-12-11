@@ -316,8 +316,7 @@ function RunPage({ id }: { id: string }) {
             </div>
           )}
           <p className="mt-3 mb-0 text-[13px] text-ink-2">
-            Short = need − (stock − what released work orders still need + inbound before the need date), per owner. Customer to supply = the customer’s own
-            material is short and company material may not top it up. No purchase order is created.
+            Short = need − (stock − what released work orders still need + inbound before the need date), per owner. No purchase order is created.
           </p>
         </CardContent>
       </Card>

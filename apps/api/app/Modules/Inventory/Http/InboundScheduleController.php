@@ -91,6 +91,10 @@ final class InboundScheduleController
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
         $row = $this->line($db, $line);
+        // the owner sent as it is changes nothing
+        if (array_key_exists('ownerCustomerId', $data) && ($data['ownerCustomerId'] === null ? null : strtolower($data['ownerCustomerId'])) === $row->owner_customer_id) {
+            unset($data['ownerCustomerId']);
+        }
         if ((isset($data['qty']) || isset($data['expectedDate']) || array_key_exists('ownerCustomerId', $data)) && (int) $row->receipts > 0) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Received against', "Something was received against {$row->inbound_no}: its quantity, date and owner stay. Cancel the rest and add a new line instead.");
         }
@@ -136,7 +140,7 @@ final class InboundScheduleController
         $this->authorizer->requireAnywhere($db, self::CREATE);
         $id = $this->existing($db, 'supplier_inbound_lines', $id);
         $row = $db->selectOne(
-            "select l.id, l.plant_id, l.item_id, l.inbound_no, l.cancelled_at,
+            "select l.id, l.plant_id, l.item_id, l.inbound_no, l.cancelled_at, l.owner_customer_id::text as owner_customer_id,
                     (select count(*) from inbound_receipts r join inventory_documents d on d.id = r.document_id and d.status = 'POSTED' where r.inbound_line_id = l.id) as receipts
                from supplier_inbound_lines l where l.id = ? for update of l", [$id]);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, (string) $row->plant_id));

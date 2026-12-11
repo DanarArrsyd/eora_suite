@@ -139,6 +139,10 @@ final class MrpController
                           select 1 from mrp_orders y where y.mrp_run_id = ? and y.mps_planned_order_id = p.planned_order_id and y.customer_id = d.customer_id)))",
                 [$o->mps_planned_order_id, $o->customer_id, $o->customer_id, $r->id],
             );
+            // the production customer must still be active (eora_guard_work_order_customer)
+            if ($o->customer_id !== null && $db->selectOne("select 1 as ok from customers where id = ? and status = 'ACTIVE'", [$o->customer_id]) === null) {
+                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Customer inactive', 'A selected planned order is for a customer that is no longer active; reactivate the customer or plan the order again.');
+            }
             $year = (int) substr($today, 0, 4);
             $number = (int) $db->selectOne(
                 "insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, 'WORK_ORDER', ?, 1)

@@ -48,6 +48,12 @@ it('acceptance 3 / D-3: customer coil short without top-up is "customer to suppl
     // OEM-A does not supply nuts: company stock and company buying serve it
     expect(collect(mrpItem($run, 'NUT-9')['orders'])->pluck('customerCode')->unique()->filter()->all())->toBe([]);
 
+    // an inactive customer gets no work order (409, not a database error)
+    $status = fn (string $to) => AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update customers set status = ? where id = ?', [$to, $f['customer']]));
+    $status('INACTIVE');
+    spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => [$fg['orders'][0]['id']]])->assertStatus(409)
+        ->assertJsonPath('title', 'Customer inactive');
+    $status('ACTIVE');
     // the released work order carries the production customer; the same part cannot be released twice
     spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => [$fg['orders'][0]['id']]])->assertOk();
     $wo = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
