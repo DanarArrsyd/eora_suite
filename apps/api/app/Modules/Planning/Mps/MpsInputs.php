@@ -21,7 +21,10 @@ use stdClass;
  *   from the plan from their Draft on (D-125), on their due date;
  *   Before Check/Pending QC is provisional supply dated today (D-134), while delivery availability follows QC release and FG receipt;
  * - per item + plant planning parameters (safety stock, production lead time; NULL = not configured), working days;
- *   an FG / semi-finished item with a safety stock is planned even without demand in the horizon.
+ *   an FG / semi-finished item with a safety stock is planned even without demand in the horizon;
+ * - owners (D-141, D-156): every demand carries its customer (the sales order's, the forecast's), every stock and supply
+ *   its owner: the lot's owner customer, else the company; a WO's remaining output belongs to its production customer,
+ *   else the customer of its delivery or of its Daily Recovery plan (as Daily Recovery binds it), else the company.
  * The fingerprint hashes all of it (and the plan date): approval compares it with a fresh read (D-123 (2)).
  */
 final class MpsInputs
@@ -58,24 +61,28 @@ final class MpsInputs
         $delivered = "coalesce((select sum(m.qty_signed) from inventory_movements m join locations ml on ml.tenant_id = m.tenant_id and ml.id = m.location_id and ml.location_type = 'V_CUSTOMER'
                                  where m.tenant_id = s.tenant_id and m.schedule_line_id = s.id), 0)";
         foreach ($db->select(
-            "select s.id, ol.item_id, s.uom_id, s.requirement_date::text as date, trim_scale(s.required_qty - {$delivered})::text as qty
+            "select s.id, ol.item_id, s.uom_id, s.requirement_date::text as date, trim_scale(s.required_qty - {$delivered})::text as qty, c.id as customer_id, c.code as customer_code
                from delivery_schedule_lines s join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
+               join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id join customers c on c.tenant_id = h.tenant_id and c.id = h.customer_id
               where s.plant_id = ? and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date <= ?::date and s.required_qty > {$delivered}
               order by s.id",
             [$plant, $this->horizonEnd],
         ) as $r) {
-            $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'FIRM', 'date' => (string) $r->date, 'qty' => MpsItemInput::num($r->qty)];
+            $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'FIRM', 'date' => (string) $r->date, 'qty' => MpsItemInput::num($r->qty),
+                'customer' => (string) $r->customer_id, 'customerCode' => (string) $r->customer_code];
         }
         foreach ($db->select(
-            'select l.id, l.item_id, i.base_uom_id as uom_id, l.week_start::text as week_start, trim_scale(l.qty - fm.firm)::text as qty
+            'select l.id, l.item_id, i.base_uom_id as uom_id, l.week_start::text as week_start, trim_scale(l.qty - fm.firm)::text as qty, c.id as customer_id, c.code as customer_code
                from forecast_lines l join forecast_versions f on f.tenant_id = l.tenant_id and f.id = l.forecast_version_id and f.status = \'ACTIVE\'
+               join customers c on c.tenant_id = f.tenant_id and c.id = f.customer_id
                join items i on i.tenant_id = l.tenant_id and i.id = l.item_id
                cross join lateral (select '.ForecastLinesQuery::FIRM.' as firm) fm
               where l.plant_id = ? and l.week_start between ?::date and ?::date and l.qty > fm.firm
               order by l.id',
             [$plant, $this->horizonStart, $this->horizonEnd],
         ) as $r) {
-            $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'FORECAST', 'date' => $this->firstWorkingDay((string) $r->week_start), 'qty' => MpsItemInput::num($r->qty)];
+            $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'FORECAST', 'date' => $this->firstWorkingDay((string) $r->week_start), 'qty' => MpsItemInput::num($r->qty),
+                'customer' => (string) $r->customer_id, 'customerCode' => (string) $r->customer_code];
         }
         // items with a safety stock at the plant are planned even without demand: stock below it is replenished
         foreach ($db->select(
@@ -98,48 +105,58 @@ final class MpsInputs
         $in = implode(',', array_fill(0, count($ids), '?'));
 
         foreach ($db->select(
-            "select b.item_id,
+            "select b.item_id, lt.owner_customer_id,
                     trim_scale(sum(b.qty) filter (where b.stock_status = 'UNRESTRICTED' and l.location_type in ('FG_WAREHOUSE', 'STAGING')))::text as on_hand,
                     trim_scale(sum(b.qty) filter (where b.stock_status = 'PENDING_QC'))::text as pending_qc,
                     trim_scale(sum(b.qty) filter (where b.stock_status = 'QC_RELEASED'))::text as qc_released
                from stock_balances b join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id
-              where b.plant_id = ? and b.item_id in ({$in}) and b.qty > 0 group by b.item_id",
+               left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
+              where b.plant_id = ? and b.item_id in ({$in}) and b.qty > 0 group by b.item_id, lt.owner_customer_id order by b.item_id, lt.owner_customer_id nulls first",
             [$plant, ...$ids],
         ) as $r) {
             $item = $this->items[(string) $r->item_id];
-            $item->onHand = MpsItemInput::num($r->on_hand ?? '0');
-            $item->pendingQc = MpsItemInput::num($r->pending_qc ?? '0');
-            if (bccomp($item->pendingQc, '0', 6) > 0) {
-                $item->supplies[] = ['key' => 'PENDING_QC', 'kind' => 'PENDING_QC', 'date' => $this->today, 'qty' => $item->pendingQc];
+            $owner = self::owner($r->owner_customer_id);
+            if ($r->on_hand !== null) {
+                $item->addStock($owner, 'onHand', MpsItemInput::num($r->on_hand));
+            }
+            if ($r->pending_qc !== null) {
+                $item->pendingQc = bcadd($item->pendingQc, MpsItemInput::num($r->pending_qc), 6);
+                $item->supplies[] = ['key' => 'PENDING_QC', 'kind' => 'PENDING_QC', 'date' => $this->today, 'qty' => MpsItemInput::num($r->pending_qc), 'owner' => $owner];
             }
             if ($r->qc_released !== null) {
-                $item->supplies[] = ['key' => 'QC_RELEASED', 'kind' => 'QC_RELEASED', 'date' => $this->today, 'qty' => MpsItemInput::num($r->qc_released)];
+                $item->supplies[] = ['key' => 'QC_RELEASED', 'kind' => 'QC_RELEASED', 'date' => $this->today, 'qty' => MpsItemInput::num($r->qc_released), 'owner' => $owner];
             }
         }
         // allocated or staged for demand outside the horizon: never supply for this plan (F-2)
         foreach ($db->select(
-            "select item_id, trim_scale(sum(qty))::text as qty from (
-               select b.item_id, a.qty from stock_allocations a
+            "select item_id, owner_customer_id, trim_scale(sum(qty))::text as qty from (
+               select b.item_id, lt.owner_customer_id, a.qty from stock_allocations a
                  join stock_balances b on b.tenant_id = a.tenant_id and b.id = a.balance_id and b.stock_status = 'UNRESTRICTED'
                  join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type in ('FG_WAREHOUSE', 'STAGING')
+                 left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
                  left join delivery_schedule_lines s on a.demand_type = 'SCHEDULE_LINE' and s.tenant_id = a.tenant_id and s.id = a.demand_id
                 where a.status = 'ACTIVE' and b.plant_id = ? and b.item_id in ({$in})
                   and not (s.status is not null and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date <= ?::date)
                union all
-               select ol.item_id, m.qty_signed from inventory_movements m
+               select ol.item_id, lt.owner_customer_id, m.qty_signed from inventory_movements m
                  join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'STAGING'
+                 left join lots lt on lt.tenant_id = m.tenant_id and lt.id = m.lot_id
                  join delivery_schedule_lines s on s.tenant_id = m.tenant_id and s.id = m.schedule_line_id
                 join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
                 where s.plant_id = ? and ol.item_id in ({$in}) and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date > ?::date
-             ) x group by item_id having sum(qty) > 0",
+             ) x group by item_id, owner_customer_id having sum(qty) > 0",
             [$plant, ...$ids, $this->horizonEnd, $plant, ...$ids, $this->horizonEnd],
         ) as $r) {
-            $this->items[(string) $r->item_id]->outOfScope = MpsItemInput::num($r->qty);
+            $this->items[(string) $r->item_id]->addStock(self::owner($r->owner_customer_id), 'outOfScope', MpsItemInput::num($r->qty));
         }
         // remaining output of released work orders: good posted has left it and sits in its stage class (F-6)
         foreach ($db->select(
-            "select w.id, w.item_id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as qty
+            "select w.id, w.item_id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as qty,
+                    coalesce(w.production_customer_id, h.customer_id, (select dp.customer_id from daily_recovery_plans dp where dp.work_order_id = w.id limit 1)) as owner_customer_id
                from work_orders w
+               left join delivery_schedule_lines s on s.tenant_id = w.tenant_id and s.id = w.schedule_line_id
+               left join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
+               left join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as good from inventory_movements m
                                      join inventory_documents d on d.tenant_id = m.tenant_id and d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                      join production_runs r on r.tenant_id = d.tenant_id and r.id = d.source_id
@@ -149,7 +166,8 @@ final class MpsInputs
               order by w.id",
             [$plant, ...$ids],
         ) as $r) {
-            $this->items[(string) $r->item_id]->supplies[] = ['key' => (string) $r->id, 'kind' => 'WORK_ORDER', 'date' => (string) $r->due, 'qty' => MpsItemInput::num($r->qty)];
+            $this->items[(string) $r->item_id]->supplies[] = ['key' => (string) $r->id, 'kind' => 'WORK_ORDER', 'date' => (string) $r->due, 'qty' => MpsItemInput::num($r->qty),
+                'owner' => self::owner($r->owner_customer_id)];
         }
         foreach ($db->select(
             "select item_id, trim_scale(safety_stock)::text as safety_stock, production_lead_time_days from item_plan_parameters where plant_id = ? and item_id in ({$in})",
@@ -178,6 +196,12 @@ final class MpsInputs
             'today' => $this->today, 'horizonStart' => $this->horizonStart, 'weeks' => self::WEEKS,
             'exceptions' => $this->days->exceptions(), 'items' => $items,
         ], JSON_THROW_ON_ERROR));
+    }
+
+    /** `COMPANY` for company stock, else the owner customer's id. */
+    private static function owner(mixed $customer): string
+    {
+        return $customer === null ? MpsEngine::COMPANY : (string) $customer;
     }
 
     /** The item's inputs, started at its first demand. */

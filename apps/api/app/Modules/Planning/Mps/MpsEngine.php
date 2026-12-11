@@ -18,59 +18,101 @@ use DateTimeImmutable;
  * week is the sum of its shortages, due on its first shortage day (the earliest uncovered daily due date) and started
  * the item's production lead time in working days before (NULL = not configured = 0). Opening FG is used once (F-1),
  * allocations inside the horizon stay covered by their own demand (F-2), Before Check may be dated provisional supply (D-134).
+ *
+ * Owners (D-141, D-156, doc 39 §3.2): the PAB is kept per owner, `COMPANY` or a customer id. Supply goes to its owner's
+ * pool; a customer's demand takes that customer's own pool first (D-1), then the shared company pool (D-2: demand of a
+ * day in order firm, forecast, then customer code); what neither covers is short and planned (one order per week, pegged
+ * to the demand). Safety stock is held in company stock only (D-5); a customer's surplus stays that customer's. Without
+ * owners everything is company stock and the plan is the aggregate one.
  * Quantities are decimal strings (scale 6, bcmath).
  */
 final readonly class MpsEngine
 {
+    public const string COMPANY = 'COMPANY';
+
     private const int SCALE = 6;
 
     public function __construct(private WorkingDays $days) {}
 
     /**
      * @param  array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
-     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string}>,
-     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string}>}  $item
+     *               owners?: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
+     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
+     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: ?string}>}  $item
      * @return array{opening: numeric-string,
-     *               demands: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string}>,
-     *               supplies: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string}>,
+     *               demands: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, customer: ?string, customerCode: ?string}>,
+     *               supplies: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, owner: string}>,
      *               buckets: list<array{weekStart: string, opening: numeric-string, firm: numeric-string, forecast: numeric-string, receipts: numeric-string, planned: numeric-string, closing: numeric-string}>,
-     *               plannedOrders: list<array{weekStart: string, qty: numeric-string, dueDate: string, startDate: string, pegs: list<array{demand: ?string, qty: numeric-string}>}>}
+     *               plannedOrders: list<array{weekStart: string, qty: numeric-string, dueDate: string, startDate: string, pegs: list<array{demand: ?string, qty: numeric-string}>}>,
+     *               owners: array<string, array{opening: numeric-string, receipts: numeric-string, demand: numeric-string, fromOwn: numeric-string, fromCompany: numeric-string, short: numeric-string, closing: numeric-string}>}
      */
     public function plan(array $item, string $horizonStart, int $weeks, string $today, ?int $decimals = null): array
     {
         $end = (new DateTimeImmutable($horizonStart))->modify('+'.(7 * $weeks - 1).' days')->format('Y-m-d');
         $demands = self::inside($item['demands'], $today, $end);
-        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['kind'] === 'FIRM' ? 0 : 1, $a['key']] <=> [$b['date'], $b['kind'] === 'FIRM' ? 0 : 1, $b['key']]);
+        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['kind'] === 'FIRM' ? 0 : 1, $a['customerCode'] ?? '', $a['key']]
+            <=> [$b['date'], $b['kind'] === 'FIRM' ? 0 : 1, $b['customerCode'] ?? '', $b['key']]);
         $supplies = self::inside($item['supplies'], $today, $end);
         usort($supplies, static fn (array $a, array $b) => [$a['date'], $a['key']] <=> [$b['date'], $b['key']]);
 
-        $opening = bcsub(bcsub($item['onHand'], $item['outOfScope'], self::SCALE), $item['safetyStock'] ?? '0', self::SCALE);
-        $pab = $opening;
+        // each owner's opening: company stock carries the safety stock (D-5); a customer's own never goes below zero
+        $positions = ($item['owners'] ?? []) !== [] ? $item['owners'] : [self::COMPANY => ['onHand' => $item['onHand'], 'outOfScope' => $item['outOfScope']]];
+        $positions[self::COMPANY] ??= ['onHand' => '0', 'outOfScope' => '0'];
+        $pool = [];
+        $owners = [];
+        foreach ($positions as $owner => $p) {
+            $start = bcsub($p['onHand'], $p['outOfScope'], self::SCALE);
+            $start = $owner === self::COMPANY ? bcsub($start, $item['safetyStock'] ?? '0', self::SCALE) : self::positive($start);
+            $pool[(string) $owner] = $start;
+            $owners[(string) $owner] = new MpsOwnerPosition($start);
+        }
+        foreach ([...array_column($supplies, 'owner'), ...array_map(static fn (array $d) => $d['customer'] ?? self::COMPANY, $demands)] as $owner) {
+            $pool[$owner] ??= '0';
+            $owners[$owner] ??= new MpsOwnerPosition;
+        }
+        ksort($pool);
+        ksort($owners);
+        $opening = self::total($pool);
         $buckets = [];
         $orders = [];
         $di = 0;
         $si = 0;
         for ($w = 0; $w < $weeks; $w++) {
             $monday = (new DateTimeImmutable($horizonStart))->modify("+{$w} weeks");
-            $bucket = ['weekStart' => $monday->format('Y-m-d'), 'opening' => $pab, 'firm' => '0', 'forecast' => '0', 'receipts' => '0', 'planned' => '0', 'closing' => '0'];
+            $bucket = ['weekStart' => $monday->format('Y-m-d'), 'opening' => self::total($pool), 'firm' => '0', 'forecast' => '0', 'receipts' => '0', 'planned' => '0', 'closing' => '0'];
             $order = null;
             for ($d = 0; $d < 7; $d++) {
                 $day = $monday->modify("+{$d} days")->format('Y-m-d');
                 for (; $si < count($supplies) && $supplies[$si]['date'] === $day; $si++) {
-                    $pab = bcadd($pab, $supplies[$si]['qty'], self::SCALE);
-                    $bucket['receipts'] = bcadd($bucket['receipts'], $supplies[$si]['qty'], self::SCALE);
+                    $s = $supplies[$si];
+                    $pool[$s['owner']] = bcadd($pool[$s['owner']], $s['qty'], self::SCALE);
+                    $owners[$s['owner']]->receipts = bcadd($owners[$s['owner']]->receipts, $s['qty'], self::SCALE);
+                    $bucket['receipts'] = bcadd($bucket['receipts'], $s['qty'], self::SCALE);
                 }
-                // a negative opening (safety stock above stock) not covered by the day's receipts is short on the plan's first day
-                if ($day === $today && bccomp($pab, '0', self::SCALE) < 0) {
-                    [$order, $pab] = $this->cover($order, $day, $pab, null, $decimals);
+                // a negative company opening (safety stock above stock) not covered by the day's receipts is short on the plan's first day
+                if ($day === $today && bccomp($pool[self::COMPANY], '0', self::SCALE) < 0) {
+                    [$order, $pool[self::COMPANY]] = $this->cover($order, $day, $pool[self::COMPANY], null, $decimals);
                 }
                 for (; $di < count($demands) && $demands[$di]['date'] === $day; $di++) {
                     $dm = $demands[$di];
-                    $pab = bcsub($pab, $dm['qty'], self::SCALE);
                     $field = $dm['kind'] === 'FIRM' ? 'firm' : 'forecast';
                     $bucket[$field] = bcadd($bucket[$field], $dm['qty'], self::SCALE);
-                    if (bccomp($pab, '0', self::SCALE) < 0) {
-                        [$order, $pab] = $this->cover($order, $day, $pab, $dm['key'], $decimals);
+                    $customer = $dm['customer'] ?? self::COMPANY;
+                    $owners[$customer]->demand = bcadd($owners[$customer]->demand, $dm['qty'], self::SCALE);
+                    // the customer's own first (D-1), then the shared company pool (D-2)
+                    $left = $dm['qty'];
+                    $own = $this->take($pool, $customer, $left);
+                    $owners[$customer]->fromOwn = bcadd($owners[$customer]->fromOwn, $own, self::SCALE);
+                    if ($customer !== self::COMPANY) {
+                        $shared = $this->take($pool, self::COMPANY, $left);
+                        $owners[$customer]->fromCompany = bcadd($owners[$customer]->fromCompany, $shared, self::SCALE);
+                        $owners[self::COMPANY]->fromCompany = bcadd($owners[self::COMPANY]->fromCompany, $shared, self::SCALE);
+                    }
+                    if (bccomp($left, '0', self::SCALE) > 0) {
+                        $owners[$customer]->short = bcadd($owners[$customer]->short, $left, self::SCALE);
+                        // what rounding the order adds is company stock: it serves the next demand of anyone
+                        [$order, $rest] = $this->cover($order, $day, bcmul($left, '-1', self::SCALE), $dm['key'], $decimals);
+                        $pool[self::COMPANY] = bcadd($pool[self::COMPANY], $rest, self::SCALE);
                     }
                 }
             }
@@ -80,18 +122,62 @@ final readonly class MpsEngine
                 $order['startDate'] = $this->days->back($order['dueDate'], $item['leadTimeDays'] ?? 0);
                 $orders[] = $order;
             }
-            $bucket['closing'] = $pab;
+            $bucket['closing'] = self::total($pool);
             $buckets[] = $bucket;
         }
+        foreach ($pool as $owner => $qty) {
+            $owners[$owner]->closing = $qty;
+        }
 
-        return ['opening' => $opening, 'demands' => $demands, 'supplies' => $supplies, 'buckets' => $buckets, 'plannedOrders' => $orders];
+        return ['opening' => $opening, 'demands' => $demands, 'supplies' => $supplies, 'buckets' => $buckets, 'plannedOrders' => $orders,
+            'owners' => array_map(static fn (MpsOwnerPosition $o) => $o->toArray(), $owners)];
+    }
+
+    /**
+     * Takes up to $left from the owner's pool (never below zero) and lowers $left by it.
+     *
+     * @param  array<string, numeric-string>  $pool
+     * @param  numeric-string  $left
+     * @return numeric-string what was taken
+     */
+    private function take(array &$pool, string $owner, string &$left): string
+    {
+        $available = self::positive($pool[$owner]);
+        $taken = bccomp($available, $left, self::SCALE) < 0 ? $available : $left;
+        $pool[$owner] = bcsub($pool[$owner], $taken, self::SCALE);
+        $left = bcsub($left, $taken, self::SCALE);
+
+        return $taken;
+    }
+
+    /**
+     * @param  numeric-string  $qty
+     * @return numeric-string
+     */
+    private static function positive(string $qty): string
+    {
+        return bccomp($qty, '0', self::SCALE) > 0 ? $qty : '0';
+    }
+
+    /**
+     * @param  array<string, numeric-string>  $pool
+     * @return numeric-string
+     */
+    private static function total(array $pool): string
+    {
+        $sum = '0';
+        foreach ($pool as $qty) {
+            $sum = bcadd($sum, $qty, self::SCALE);
+        }
+
+        return $sum;
     }
 
     /**
      * Past dates are today's (past due); dates beyond the horizon and empty quantities are not this plan's.
      *
-     * @param  list<array{key: string, kind: string, date: string, qty: numeric-string}>  $rows
-     * @return list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string}>
+     * @param  list<array{key: string, kind: string, date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string, owner?: ?string}>  $rows
+     * @return list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, customer: ?string, customerCode: ?string, owner: string}>
      */
     private static function inside(array $rows, string $today, string $end): array
     {
@@ -99,7 +185,8 @@ final readonly class MpsEngine
         foreach ($rows as $r) {
             $date = max($r['date'], $today);
             if ($date <= $end && bccomp($r['qty'], '0', self::SCALE) > 0) {
-                $out[] = ['key' => $r['key'], 'kind' => $r['kind'], 'date' => $date, 'originalDate' => $r['date'], 'qty' => $r['qty']];
+                $out[] = ['key' => $r['key'], 'kind' => $r['kind'], 'date' => $date, 'originalDate' => $r['date'], 'qty' => $r['qty'],
+                    'customer' => $r['customer'] ?? null, 'customerCode' => $r['customerCode'] ?? null, 'owner' => $r['owner'] ?? self::COMPANY];
             }
         }
 

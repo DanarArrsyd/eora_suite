@@ -73,7 +73,8 @@ it('enforces the WO customer, rejects mixed production and preserves the owner t
     AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required=true where id=?', [$f['item']['id']]));
     $use($f['prl']);
     spa($this)->getJson("/api/v1/planning/mps-versions/{$mps['id']}")->assertOk()->assertJsonPath('data.id', $mps['id']);
-    spa($this)->postJson("/api/v1/planning/mps-versions/{$mps['id']}/actions/recalculate", [], ['If-Match' => '"'.$mps['version'].'"'])->assertConflict()->assertJsonPath('code', 'OWNER_PEGGING_REQUIRED');
+    // the MPS nets customer stock per owner now (A1, D-156): customer material no longer stops it
+    spa($this)->postJson("/api/v1/planning/mps-versions/{$mps['id']}/actions/recalculate", [], ['If-Match' => '"'.$mps['version'].'"'])->assertOk();
     $run = prOpen($this, $f, ['workOrderId' => $wo['id']])->assertCreated()->json('data');
     $consumption = ['itemId' => $f['coil']['id'], 'lotId' => $rm['lotId'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '5', 'evidence' => 'Scale'];
     $post = ['runId' => $run['id'], 'goodQty' => '10', 'consumptions' => [$consumption, ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '3', 'evidence' => 'Counted']]];
@@ -126,6 +127,19 @@ it('enforces the WO customer, rejects mixed production and preserves the owner t
         ->and($recovery['SJM']['allocated']['fg'])->toBe('0')->and($recovery['SJM']['netQty'])->toBe('10')
         ->and(array_column($recovery['SJM']['lots'], 'lot_id'))->not->toContain($fg['lotId'])
         ->and(collect($recovery['OEM-W']['lots'])->firstWhere('lot_id', $fg['lotId'])['owner_code'])->toBe('OEM-W');
+    // A1 / D-156: the MPS nets per owner too. OEM-W's 10 FG cover OEM-W's 10, never SJM's: SJM's 10 is planned
+    $current = spa($this)->getJson("/api/v1/planning/mps-versions/{$mps['id']}")->assertOk()->json('data');
+    $planned = spa($this)->postJson("/api/v1/planning/mps-versions/{$mps['id']}/actions/recalculate", [], ['If-Match' => '"'.$current['version'].'"'])->assertOk()->json('data');
+    $fgItem = collect($planned['items'])->firstWhere('itemId', $f['item']['id']);
+    $owners = collect($fgItem['owners'])->keyBy(static fn (array $o) => $o['ownerCode'] ?? 'COMPANY');
+    expect($owners->keys()->all())->toBe(['COMPANY', 'OEM-W', 'SJM'])
+        // OEM-W's work order still has 90 to make: its output is OEM-W's own supply and stays OEM-W's
+        ->and($owners['OEM-W'])->toMatchArray(['opening' => '10', 'receipts' => '90', 'demand' => '10', 'fromOwn' => '10', 'fromCompany' => '0', 'shortfall' => '0', 'closing' => '90'])
+        ->and($owners['SJM'])->toMatchArray(['demand' => '10', 'fromOwn' => '0', 'shortfall' => '10'])
+        ->and(collect($fgItem['demands'])->pluck('customerCode')->unique()->sort()->values()->all())->toBe(['OEM-W', 'SJM'])
+        ->and(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->selectOne(
+            'select count(*) filter (where customer_id is null) as missing, count(*) as total from mps_demands where mps_version_id = ?', [$mps['id']])))
+        ->toMatchObject(['missing' => 0]);
     $use($dlv);
     spa($this)->getJson("/api/v1/delivery/schedule-lines/{$schedules[1]}/proposal")->assertOk()->assertJsonCount(0, 'data.lines');
     spa($this)->postJson('/api/v1/delivery/allocations', ['scheduleLineId' => $schedules[1], 'lines' => [['stockLineId' => $fgBalance, 'qty' => '1']]], ['Idempotency-Key' => 'owner-wrong-allocate'])->assertUnprocessable()->assertJsonValidationErrors('lines.0.stockLineId');

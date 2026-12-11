@@ -208,10 +208,11 @@ final class MrpPlanner
         if (! isset($this->pending[$item]) && $drafts === []) {
             return;
         }
+        // the MRP nets per item until doc 39 slice 4: the live position's customers and owners are left out (D-156)
         foreach ($live === null ? [] : $live->demands as $d) {
-            $in->demands[] = [...$d, 'key' => 'mps:'.$d['key']];
+            $in->demands[] = ['key' => 'mps:'.$d['key'], 'kind' => $d['kind'], 'date' => $d['date'], 'qty' => $d['qty']];
         }
-        $in->supplies = [...($live === null ? $own->supplies : $live->supplies), ...$unreleased];
+        $in->supplies = [...($live === null ? $own->supplies : array_map(static fn (array $x) => [...$x, 'owner' => MpsEngine::COMPANY], $live->supplies)), ...$unreleased];
         $this->netDependent($db, $item, $kind, $row, $in, false);
     }
 

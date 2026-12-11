@@ -23,10 +23,13 @@ final class MpsItemInput
 
     public ?int $leadTimeDays = null;
 
-    /** @var list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string}> */
+    /** @var array<string, array{onHand: numeric-string, outOfScope: numeric-string}> stock per owner (`COMPANY` or a customer id) */
+    public array $owners = [];
+
+    /** @var list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}> */
     public array $demands = [];
 
-    /** @var list<array{key: string, kind: string, date: string, qty: numeric-string}> */
+    /** @var list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}> */
     public array $supplies = [];
 
     public function __construct(public readonly string $itemId, public readonly string $uomId) {}
@@ -40,26 +43,60 @@ final class MpsItemInput
     }
 
     /**
+     * Adds stock of one owner (on hand, or allocated outside the horizon) to the item and to that owner.
+     *
+     * @param  'onHand'|'outOfScope'  $field
+     * @param  numeric-string  $qty
+     */
+    public function addStock(string $owner, string $field, string $qty): void
+    {
+        $this->owners[$owner] ??= ['onHand' => '0', 'outOfScope' => '0'];
+        $this->owners[$owner][$field] = bcadd($this->owners[$owner][$field], $qty, 6);
+        $this->{$field} = bcadd($this->{$field}, $qty, 6);
+    }
+
+    /** True when a customer owns any of the item's supply (D-6 a: the MPS shows a breakdown per owner). */
+    public function hasCustomerSupply(): bool
+    {
+        foreach ($this->owners as $owner => $position) {
+            if ($owner !== MpsEngine::COMPANY && (bccomp($position['onHand'], '0', 6) > 0)) {
+                return true;
+            }
+        }
+        foreach ($this->supplies as $supply) {
+            if (($supply['owner'] ?? MpsEngine::COMPANY) !== MpsEngine::COMPANY) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @return array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
-     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string}>,
-     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string}>}
+     *               owners: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
+     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
+     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}>}
      */
     public function forEngine(): array
     {
         return ['onHand' => $this->onHand, 'outOfScope' => $this->outOfScope, 'safetyStock' => $this->safetyStock, 'leadTimeDays' => $this->leadTimeDays,
-            'demands' => $this->demands, 'supplies' => $this->supplies];
+            'owners' => $this->owners, 'demands' => $this->demands, 'supplies' => $this->supplies];
     }
 
-    /** @return array<string, mixed> everything, demand and supply in a stable order (the fingerprint) */
+    /** @return array<string, mixed> everything, demand, supply and owners in a stable order (the fingerprint) */
     public function snapshot(): array
     {
-        $order = static fn (array $a, array $b): int => [$a['kind'], $a['key']] <=> [$b['kind'], $b['key']];
+        $order = static fn (array $a, array $b): int => [$a['kind'], $a['key'], $a['owner'] ?? $a['customer'] ?? ''] <=> [$b['kind'], $b['key'], $b['owner'] ?? $b['customer'] ?? ''];
         $demands = $this->demands;
         $supplies = $this->supplies;
         usort($demands, $order);
         usort($supplies, $order);
 
+        $owners = $this->owners;
+        ksort($owners);
+
         return ['itemId' => $this->itemId, 'uomId' => $this->uomId, 'onHand' => $this->onHand, 'outOfScope' => $this->outOfScope, 'safetyStock' => $this->safetyStock,
-            'pendingQc' => $this->pendingQc, 'leadTimeDays' => $this->leadTimeDays, 'demands' => $demands, 'supplies' => $supplies];
+            'pendingQc' => $this->pendingQc, 'leadTimeDays' => $this->leadTimeDays, 'owners' => $owners, 'demands' => $demands, 'supplies' => $supplies];
     }
 }

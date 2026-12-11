@@ -32,7 +32,7 @@ This scope makes the four planners owner-aware, so the gate can be removed path 
 ### 3.2 MPS
 - Rows stay **per item** (the screen does not explode into customers), with a breakdown per owner for each item that has customer-owned supply: own supply, company supply used, shortfall.
 - Netting per day: demand of customer C first consumes C's own supply, then the shared company pool. A customer's surplus stays with that customer and is shown as such (e.g. the paired blanking 360 vs 350).
-- Planned orders: one per item and week as today, **split per production customer** only where the order must use customer-owned material (§3.3). Unattributed demand stays one company order.
+- Planned orders: one per item and week as today, **split per production customer** only where the order must use customer-owned material (§3.3). Unattributed demand stays one company order. *(D-156: the split moves to MRP, slice 4; the MPS keeps one order per item and week, pegged per customer.)*
 
 ### 3.3 MRP
 - Material need is netted per owner: a customer part whose BOM component that customer supplies nets against that customer's lots first, then against company stock if the customer allows it (§4 D-3).

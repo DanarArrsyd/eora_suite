@@ -44,12 +44,12 @@ final class MaterialOwnership
         return array_values($owners)[0] ?? ['customer' => null, 'company' => $company];
     }
 
-    /** Aggregate planning cannot silently treat restricted assets as shared company supply. */
+    /** Aggregate planning cannot silently treat restricted assets as shared company supply (the MRP until doc 39 slice 4). */
     public static function requireAggregatePlanning(EoraPostgresConnection $db, string $plant): void
     {
         if ($db->selectOne("select 1 from stock_balances where plant_id=? and ownership='CUSTOMER' and qty>0 limit 1", [$plant]) !== null) {
             throw new DomainProblem(409, 'OWNER_PEGGING_REQUIRED', 'Customer material in stock',
-                'This plant holds customer material. Plan it with work orders for that customer: MPS, MRP and Daily Recovery cannot keep customer stock separate yet.');
+                'This plant holds customer material. Plan it with work orders for that customer: MRP cannot keep customer stock separate yet.');
         }
     }
 }
