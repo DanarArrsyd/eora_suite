@@ -40,7 +40,9 @@ Canonical: [scope](37-MATERIAL-OWNERSHIP-SCOPE.md), [ADR-0020](adr/ADR-0020-mate
 
 ## Critical integration boundary — next priority
 
-**Owner-aware automatic planning is NOT implemented.** Existing aggregate calculations would incorrectly treat restricted assets as shared stock. Until resolved, a plant with positive customer-owned physical balances refuses new aggregate MPS/MRP/Daily Recovery calculations/actions with `409 OWNER_PEGGING_REQUIRED`. Saved MPS/MRP snapshots and linked WOs remain readable; manual customer WOs remain possible. Do not remove the guard merely to make the screen work.
+**Update 2026-12-11:** owner-aware planning is implemented in all four planners (doc 39 slices 1–4, D-141, D-156, D-157); `409 OWNER_PEGGING_REQUIRED` is gone. The text below is the original boundary, kept for history.
+
+~~Owner-aware automatic planning is NOT implemented.~~ Existing aggregate calculations would incorrectly treat restricted assets as shared stock. Until resolved, a plant with positive customer-owned physical balances refuses new aggregate MPS/MRP/Daily Recovery calculations/actions with `409 OWNER_PEGGING_REQUIRED`. Saved MPS/MRP snapshots and linked WOs remain readable; manual customer WOs remain possible. Do not remove the guard merely to make the screen work.
 
 Recommended next work, requiring an explicit scope decision before implementation:
 

@@ -65,9 +65,12 @@ type Order = {
   pegs: { requirementId: string | null; qty: string }[];
   pairedWorkload?: { pairedItemCode: string; sheets: string; runHours: string; setupMinutes: string } | null;
   workOrder: { id: string; code: string; status: string } | null;
+  /** MAKE: the production customer its work order gets; BUY: the customer who must supply the material (null = company) */
+  customerCode?: string | null;
+  customerName?: string | null;
 };
-type Requirement = { id: string; dueDate: string; qty: string; parentOrderId: string; parentItemCode: string };
-type Supply = { kind: 'INBOUND' | 'WORK_ORDER'; reference: string; date: string; qty: string };
+type Requirement = { id: string; dueDate: string; qty: string; parentOrderId: string; parentItemCode: string; customerCode?: string | null };
+type Supply = { kind: 'INBOUND' | 'WORK_ORDER'; reference: string; date: string; qty: string; ownerCode?: string | null };
 type RunItem = {
   id: string;
   itemId: string;
@@ -262,6 +265,8 @@ function RunPage({ id }: { id: string }) {
                 <thead>
                   <tr className="border-b border-line text-left text-ink-2">
                     <th className="px-2 py-2 font-medium">Material</th>
+                    <th className="px-2 py-2 font-medium">Action</th>
+                    <th className="px-2 py-2 font-medium">Customer</th>
                     <th className="px-2 py-2 text-right font-medium">Short</th>
                     <th className="px-2 py-2 font-medium">Needed on</th>
                     <th className="px-2 py-2 font-medium">Order by</th>
@@ -274,6 +279,12 @@ function RunPage({ id }: { id: string }) {
                     <tr key={order.id} className="border-b border-line align-top">
                       <td className="px-2 py-2">
                         <span className="font-mono">{item.itemCode}</span> <span className="text-ink-2">· {item.itemName}</span>
+                      </td>
+                      <td className="px-2 py-2">
+                        {order.customerCode ? <Badge tone="warning">Customer to supply</Badge> : <Badge tone="info">Company to buy</Badge>}
+                      </td>
+                      <td className="px-2 py-2 font-mono" title={order.customerName ?? undefined}>
+                        {order.customerCode ?? '—'}
                       </td>
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatQty(order.qty, item.uomCode)}</td>
                       <td className="px-2 py-2 tabular-nums">{formatDay(order.dueDate)}</td>
@@ -305,7 +316,7 @@ function RunPage({ id }: { id: string }) {
             </div>
           )}
           <p className="mt-3 mb-0 text-[13px] text-ink-2">
-            Short = need − (stock − what released work orders still need + inbound before the need date). No purchase order is created.
+            Short = need − (stock − what released work orders still need + inbound before the need date), per owner. No purchase order is created.
           </p>
         </CardContent>
       </Card>
@@ -339,6 +350,7 @@ function RunPage({ id }: { id: string }) {
                       </th>
                     ) : null}
                     <th className="px-2 py-2 font-medium">Item</th>
+                    <th className="px-2 py-2 font-medium">Customer</th>
                     <th className="px-2 py-2 text-right font-medium">Quantity</th>
                     <th className="px-2 py-2 font-medium">Due</th>
                     <th className="px-2 py-2 font-medium">Start</th>
@@ -362,6 +374,9 @@ function RunPage({ id }: { id: string }) {
                       ) : null}
                       <td className="px-2 py-2">
                         <span className="font-mono">{item.itemCode}</span> <span className="text-ink-2">· {TYPE[item.itemType] ?? item.itemType}</span>
+                      </td>
+                      <td className="px-2 py-2 font-mono" title={order.customerName ?? undefined}>
+                        {order.customerCode ?? 'Company'}
                       </td>
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">
                         {formatQty(order.qty, item.uomCode)}
@@ -411,7 +426,7 @@ function RunPage({ id }: { id: string }) {
             </div>
           )}
           <p className="mt-3 mb-0 text-[13px] text-ink-2">
-            Released, a planned order becomes a work order Draft with its quantity and due date; a second person releases the work order as usual.
+            Released, a planned order becomes a work order Draft with its quantity, due date and customer; a second person releases the work order as usual.
           </p>
         </CardContent>
       </Card>

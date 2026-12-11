@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Http;
 
-use App\Modules\Inventory\Application\MaterialOwnership;
 use App\Modules\Planning\Mps\MpsCapacity;
 use App\Modules\Planning\Mrp\MrpPlanner;
 use App\Modules\Planning\Queries\MrpRunsQuery;
@@ -92,6 +91,8 @@ final class MrpController
      * Release planned work orders of the run to WO Drafts (D-125), all or nothing: only from the latest run of the plant's
      * approved MPS (409 otherwise), MAKE orders without a live WO (409 when one has); one WO per planned order, reason
      * PLANNED, planned quantity and due date (today when passed), pegged to the firm delivery its MPS order covers alone.
+     * The work order gets the order's production customer (doc 39 §3.3, D-135): its issue may then take that customer's
+     * material; semi-finished child orders carry their parent's customer.
      */
     public function release(Request $request, string $run): JsonResponse
     {
@@ -101,7 +102,6 @@ final class MrpController
         $id = $this->existing($db, 'mrp_runs', $run);
         $r = $db->selectOne('select r.id, r.plant_id, r.run_no, r.mps_version_id, r.created_at from mrp_runs r where r.id = ?', [$id]);
         $this->authorizer->authorize($db, self::RELEASE, $this->plantScope($db, (string) $r->plant_id));
-        MaterialOwnership::requireAggregatePlanning($db, (string) $r->plant_id);
         $db->select('select pg_advisory_xact_lock(hashtextextended(?,0))', ['daily-recovery:'.$r->plant_id]);
         // the MPS stays approved while its planned orders are released (an approval of its successor waits)
         $mps = $db->selectOne('select status from mps_versions where id = ? for share', [$r->mps_version_id]);
@@ -113,27 +113,36 @@ final class MrpController
         $today = $this->calendar->resolve($db, (string) $r->plant_id, new DateTimeImmutable)->calendarDate;
         foreach (array_values(array_unique(array_map('strtolower', $data['orderIds']))) as $n => $orderId) {
             $o = $db->selectOne(
-                'select o.id, o.kind, o.mps_planned_order_id, trim_scale(o.qty)::text as qty, o.due_date::text as due, mi.item_id, i.base_uom_id
+                'select o.id, o.kind, o.mps_planned_order_id, o.customer_id, trim_scale(o.qty)::text as qty, o.due_date::text as due, mi.item_id, i.base_uom_id
                    from mrp_orders o join mrp_items mi on mi.id = o.mrp_item_id join items i on i.id = mi.item_id where o.id = ? and o.mrp_run_id = ?',
                 [$orderId, $r->id],
             ) ?? throw ValidationException::withMessages(["orderIds.{$n}" => 'This planned order is not in this run.']);
             if ($o->kind !== 'MAKE') {
                 throw ValidationException::withMessages(["orderIds.{$n}" => 'A material shortage is bought, not released to a work order.']);
             }
-            // one live WO per planned order, and per MPS planned order across MRP runs of the same MPS
+            // one live WO per planned order, and per MPS planned order (its part for one customer) across MRP runs of the same
+            // MPS; a whole (unsplit) order and any part of it exclude each other
             if ($db->selectOne(
                 "select 1 as ok from work_orders w join mrp_orders x on x.id = w.mrp_order_id
-                  where w.status <> 'CANCELLED' and (x.id = ? or (?::uuid is not null and x.mps_planned_order_id = ?::uuid))",
-                [$o->id, $o->mps_planned_order_id, $o->mps_planned_order_id],
+                  where w.status <> 'CANCELLED' and (x.id = ? or (?::uuid is not null and x.mps_planned_order_id = ?::uuid and (x.customer_id is not distinct from ?::uuid
+                        or exists (select 1 from mps_planned_orders mp where mp.id = x.mps_planned_order_id and (x.qty >= mp.qty or ?::numeric >= mp.qty)))))",
+                [$o->id, $o->mps_planned_order_id, $o->mps_planned_order_id, $o->customer_id, $o->qty],
             ) !== null) {
                 throw self::alreadyReleased();
             }
-            // the firm delivery the MPS order covers alone (BR-DEM-12)
+            // the firm delivery the MPS order (this customer's part, or the company part: deliveries of customers without
+            // a part of their own) covers alone (BR-DEM-12)
             $line = $o->mps_planned_order_id === null ? null : $db->select(
                 "select distinct d.schedule_line_id from mps_pegs p join mps_demands d on d.id = p.mps_demand_id join delivery_schedule_lines s on s.id = d.schedule_line_id
-                  where p.planned_order_id = ? and d.kind = 'FIRM' and s.status in ('FIRM', 'PARTIALLY_FULFILLED')",
-                [$o->mps_planned_order_id],
+                  where p.planned_order_id = ? and d.kind = 'FIRM' and s.status in ('FIRM', 'PARTIALLY_FULFILLED')
+                    and (d.customer_id is not distinct from ?::uuid or (?::uuid is null and not exists (
+                          select 1 from mrp_orders y where y.mrp_run_id = ? and y.mps_planned_order_id = p.planned_order_id and y.customer_id = d.customer_id)))",
+                [$o->mps_planned_order_id, $o->customer_id, $o->customer_id, $r->id],
             );
+            // the production customer must still be active (eora_guard_work_order_customer)
+            if ($o->customer_id !== null && $db->selectOne("select 1 as ok from customers where id = ? and status = 'ACTIVE'", [$o->customer_id]) === null) {
+                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Customer inactive', 'A selected planned order is for a customer that is no longer active; reactivate the customer or plan the order again.');
+            }
             $year = (int) substr($today, 0, 4);
             $number = (int) $db->selectOne(
                 "insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, 'WORK_ORDER', ?, 1)
@@ -143,10 +152,10 @@ final class MrpController
             $woNo = sprintf('WO-%s-%d-%04d', $plant->code, $year, $number);
             try {
                 $wo = (string) $db->selectOne(
-                    "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, schedule_line_id, mrp_order_id)
-                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, ?) returning id",
+                    "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, schedule_line_id, mrp_order_id, production_customer_id)
+                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, ?, ?) returning id",
                     [$r->plant_id, $woNo, $o->item_id, $o->base_uom_id, $o->qty, max((string) $o->due, $today), "From {$r->run_no}",
-                        $line !== null && count($line) === 1 ? (string) $line[0]->schedule_line_id : null, $o->id],
+                        $line !== null && count($line) === 1 ? (string) $line[0]->schedule_line_id : null, $o->id, $o->customer_id],
                 )->id;
             } catch (QueryException $e) {
                 // another planner released it at the same moment (work_orders_mrp_order_uq)
@@ -182,21 +191,24 @@ final class MrpController
                 'leadTimeDays' => $r->lead === null ? null : (int) $r->lead, 'warnings' => self::list((string) $r->warnings), 'requirements' => [], 'supplies' => [], 'orders' => []];
         }
         foreach ($db->select(
-            'select q.id, q.mrp_item_id, q.due_date::text as due, trim_scale(q.qty)::text as qty, pi.code as parent_code, po.qty as parent_qty, po.id as parent_id
+            'select q.id, q.mrp_item_id, q.due_date::text as due, trim_scale(q.qty)::text as qty, pi.code as parent_code, po.qty as parent_qty, po.id as parent_id, c.code as customer_code
                from mrp_requirements q join mrp_orders po on po.id = q.parent_order_id join mrp_items pm on pm.id = po.mrp_item_id join items pi on pi.id = pm.item_id
+               left join customers c on c.id = q.customer_id
               where q.mrp_run_id = ? order by q.due_date, pi.code',
             [$id],
         ) as $q) {
             $items[(string) $q->mrp_item_id]['requirements'][] = ['id' => (string) $q->id, 'dueDate' => (string) $q->due, 'qty' => (string) $q->qty,
-                'parentOrderId' => (string) $q->parent_id, 'parentItemCode' => (string) $q->parent_code];
+                'parentOrderId' => (string) $q->parent_id, 'parentItemCode' => (string) $q->parent_code, 'customerCode' => $q->customer_code === null ? null : (string) $q->customer_code];
         }
         foreach ($db->select(
-            'select s.mrp_item_id, s.kind, coalesce(l.inbound_no, w.wo_no) as ref, s.supply_date::text as d, trim_scale(s.qty)::text as qty
+            'select s.mrp_item_id, s.kind, coalesce(l.inbound_no, w.wo_no) as ref, s.supply_date::text as d, trim_scale(s.qty)::text as qty, c.code as owner_code
                from mrp_supplies s left join supplier_inbound_lines l on l.id = s.inbound_line_id left join work_orders w on w.id = s.work_order_id
+               left join customers c on c.id = s.owner_customer_id
               where s.mrp_run_id = ? order by s.supply_date, ref',
             [$id],
         ) as $s) {
-            $items[(string) $s->mrp_item_id]['supplies'][] = ['kind' => (string) $s->kind, 'reference' => (string) $s->ref, 'date' => (string) $s->d, 'qty' => (string) $s->qty];
+            $items[(string) $s->mrp_item_id]['supplies'][] = ['kind' => (string) $s->kind, 'reference' => (string) $s->ref, 'date' => (string) $s->d, 'qty' => (string) $s->qty,
+                'ownerCode' => $s->owner_code === null ? null : (string) $s->owner_code];
         }
         $pegs = [];
         foreach ($db->select('select order_id, requirement_id, trim_scale(qty)::text as qty from mrp_pegs where mrp_run_id = ? order by id', [$id]) as $p) {
@@ -205,12 +217,15 @@ final class MrpController
         $workloads = MpsCapacity::pairedWorkloads($db, $id);
         foreach ($db->select(
             "select o.id, o.mrp_item_id, o.kind, o.source, o.week_start::text as week, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start,
-                    o.warnings::text as warnings, b.version_no as bom_version, w.id as wo_id, w.wo_no, w.status as wo_status
-               from mrp_orders o left join bom_versions b on b.id = o.bom_version_id
-               -- its live work order, released from this run or (for an MPS order) from another run of the same MPS
+                    o.warnings::text as warnings, b.version_no as bom_version, w.id as wo_id, w.wo_no, w.status as wo_status, c.code as customer_code, c.name as customer_name
+               from mrp_orders o left join bom_versions b on b.id = o.bom_version_id left join customers c on c.id = o.customer_id
+               left join mps_planned_orders mp on mp.id = o.mps_planned_order_id
+               -- its live work order, released from this run or (for an MPS order, the same customer's part or a whole order)
+               -- from another run of the same MPS
                left join lateral (select w.id, w.wo_no, w.status from work_orders w join mrp_orders x on x.id = w.mrp_order_id
-                                   where w.status <> 'CANCELLED' and (x.id = o.id or (o.mps_planned_order_id is not null and x.mps_planned_order_id = o.mps_planned_order_id))
-                                   limit 1) w on true
+                                   where w.status <> 'CANCELLED' and (x.id = o.id or (o.mps_planned_order_id is not null and x.mps_planned_order_id = o.mps_planned_order_id
+                                         and (x.customer_id is not distinct from o.customer_id or x.qty >= mp.qty or o.qty >= mp.qty)))
+                                   order by w.id limit 1) w on true
               where o.mrp_run_id = ? order by o.due_date, o.id",
             [$id],
         ) as $o) {
@@ -218,6 +233,7 @@ final class MrpController
                 'weekStart' => (string) $o->week, 'qty' => (string) $o->qty, 'dueDate' => (string) $o->due, 'startDate' => (string) $o->start,
                 'bomVersionNo' => $o->bom_version === null ? null : (int) $o->bom_version, 'warnings' => self::list((string) $o->warnings), 'pegs' => $pegs[(string) $o->id] ?? [],
                 'pairedWorkload' => $workloads[(string) $o->id] ?? null,
+                'customerCode' => $o->customer_code === null ? null : (string) $o->customer_code, 'customerName' => $o->customer_name === null ? null : (string) $o->customer_name,
                 'workOrder' => $o->wo_id === null ? null : ['id' => (string) $o->wo_id, 'code' => (string) $o->wo_no, 'status' => (string) $o->wo_status]];
         }
         $row['items'] = array_values($items);

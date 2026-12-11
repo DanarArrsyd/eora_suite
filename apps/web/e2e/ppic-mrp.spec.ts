@@ -150,6 +150,41 @@ test('an MRP run lists the material shortages with need and order-by dates, and 
   await axe(page);
 });
 
+test('owner-aware run: customer to supply vs company to buy, and the production customer of each planned work order (doc 39 slice 4)', async ({ page }) => {
+  const [fg, blank, coil] = run.items as [(typeof run.items)[number], (typeof run.items)[number], (typeof run.items)[number]];
+  const buy = coil.orders[0]!;
+  const owned = {
+    ...run,
+    items: [
+      { ...fg, orders: [{ ...fg.orders[0]!, customerCode: 'DPM', customerName: 'Customer DPM' }] },
+      blank,
+      {
+        ...coil,
+        orders: [
+          { ...buy, qty: '100', customerCode: 'DPM', customerName: 'Customer DPM' },
+          { ...buy, id: ID(34), qty: '32', customerCode: null, customerName: null },
+        ],
+      },
+    ],
+  };
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mrp.view'] } });
+  await mockApi(page, `/planning/mrp-runs/${ID(1)}`, { status: 200, json: { data: owned } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/mrp?run=${ID(1)}`);
+  const short = page.getByRole('table', { name: 'Material shortages' });
+  const rows = short.getByRole('row', { name: /COIL-SPCC-12/ });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('Customer to supply');
+  await expect(rows.nth(0)).toContainText('DPM');
+  await expect(rows.nth(0)).toContainText('100.000 KG');
+  await expect(rows.nth(1)).toContainText('Company to buy');
+  await expect(rows.nth(1)).toContainText('32.000 KG');
+  const make = page.getByRole('table', { name: 'Planned work orders' });
+  await expect(make.getByRole('row', { name: /^BRK-A100/ })).toContainText('DPM');
+  await expect(make.getByRole('row', { name: /^PLT-C300/ })).toContainText('Company');
+  await axe(page);
+});
+
 test('the planner runs MRP from the approved MPS and lands on the run (mobile)', async ({ page }) => {
   const posts: unknown[] = [];
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mps.view', 'planning.mrp.view', 'planning.mrp.create'] } });

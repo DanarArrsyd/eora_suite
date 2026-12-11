@@ -29246,6 +29246,13 @@
                                         "type": "string",
                                         "format": "date"
                                     },
+                                    "ownerCustomerId": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "uuid"
+                                    },
                                     "note": {
                                         "type": [
                                             "string",
@@ -29598,7 +29605,7 @@
         "/inventory/inbound-lines/{line}": {
             "patch": {
                 "operationId": "v1.inventory.inbound-lines.update",
-                "summary": "Change quantity, expected date or note (If-Match); quantity and date stay once a receipt names the line",
+                "summary": "Change quantity, expected date, material owner or note (If-Match); quantity, date and owner stay once a receipt names the line",
                 "tags": [
                     "InboundSchedule"
                 ],
@@ -29625,6 +29632,13 @@
                                     "expectedDate": {
                                         "type": "string",
                                         "format": "date"
+                                    },
+                                    "ownerCustomerId": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "uuid"
                                     },
                                     "note": {
                                         "type": [
@@ -43545,7 +43559,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION",
+                        "description": "INVALID_STATE_TRANSITION",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -43567,7 +43581,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION"
                                             ]
                                         },
@@ -43945,7 +43958,7 @@
         "/planning/mrp-runs/{run}/actions/release": {
             "post": {
                 "operationId": "v1.planning.mrp-runs.release",
-                "summary": "Release planned work orders of the run to WO Drafts (D-125), all or nothing: only from the latest run of the plant's\napproved MPS (409 otherwise), MAKE orders without a live WO (409 when one has); one WO per planned order, reason\nPLANNED, planned quantity and due date (today when passed), pegged to the firm delivery its MPS order covers alone",
+                "summary": "Release planned work orders of the run to WO Drafts (D-125), all or nothing: only from the latest run of the plant's\napproved MPS (409 otherwise), MAKE orders without a live WO (409 when one has); one WO per planned order, reason\nPLANNED, planned quantity and due date (today when passed), pegged to the firm delivery its MPS order covers alone.\nThe work order gets the order's production customer (doc 39 \u00a73.3, D-135): its issue may then take that customer's\nmaterial; semi-finished child orders carry their parent's customer",
                 "tags": [
                     "Mrp"
                 ],
@@ -44151,7 +44164,7 @@
                         }
                     },
                     "409": {
-                        "description": "OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION",
+                        "description": "INVALID_STATE_TRANSITION",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -44173,7 +44186,6 @@
                                         "code": {
                                             "type": "string",
                                             "enum": [
-                                                "OWNER_PEGGING_REQUIRED",
                                                 "INVALID_STATE_TRANSITION"
                                             ]
                                         },

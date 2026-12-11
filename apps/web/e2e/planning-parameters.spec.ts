@@ -93,6 +93,9 @@ test('inbound schedule: scheduled, outstanding and status per line', async ({ pa
         itemId: ID(12),
         itemCode: 'COIL-SPCC-12',
         itemName: 'SPCC coil',
+        ownerCustomerId: ID(40),
+        ownerCode: 'DPM',
+        ownerName: 'Customer DPM',
         qty: '1500',
         receivedQty: '600',
         outstandingQty: '900',
@@ -116,5 +119,7 @@ test('inbound schedule: scheduled, outstanding and status per line', async ({ pa
   await expect(table).toContainText('900.000 KG');
   await expect(table).toContainText('600 received');
   await expect(table).toContainText('Partially received');
+  // D-4: the customer who will own the material
+  await expect(table.getByRole('row', { name: /INB-P1-2026-0001/ })).toContainText('DPM');
   await axe(page);
 });

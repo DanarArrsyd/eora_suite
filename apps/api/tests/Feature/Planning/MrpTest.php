@@ -17,24 +17,6 @@ beforeEach(function () {
     AccessFixtures::roles($this->t);
 });
 
-/** Calculates, submits and (as a new CSA) approves the plant's MPS; returns [mps, csa]. Ends signed in as the planner. */
-function mrpApprovedMps(object $test, array $t, array $f): array
-{
-    $m = spa($test)->postJson('/api/v1/planning/mps-versions', ['plantId' => $f['plant']])->assertCreated()->json('data');
-    $m = mpsAct($test, $m, 'submit')->assertOk()->json('data');
-    $csa = rtSwitch($test, $t, 'CSA');
-    $m = mpsAct($test, $m, 'approve')->assertOk()->json('data');
-    mpsAs($test, $t, $f['ppc']);
-
-    return [$m, $csa];
-}
-
-/** @return array<string, mixed> the run's item of $code */
-function mrpItem(array $run, string $code): array
-{
-    return collect($run['items'])->firstWhere('itemCode', $code) ?? throw new LogicException("{$code} not in the run");
-}
-
 it('#60 nets materials in their own unit against stock minus released work orders plus inbound, with need and order-by dates (D-124)', function () {
     $f = mpsFixture($this, $this->t);
     // coil bought with 2 working days lead time; 1,000 nuts arriving the Saturday before week B

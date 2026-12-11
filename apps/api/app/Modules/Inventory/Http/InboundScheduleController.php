@@ -21,7 +21,7 @@ use stdClass;
 
 /**
  * Materials → Inbound Schedule (doc 34 §1.1, D-087, D-121): what a supplier is expected to deliver — supplier, item,
- * plant, quantity in the item's base unit, expected date. Reference data for MPS projected supply and RM receipt: no
+ * plant, quantity in the item's base unit, expected date, and who will own it (company or a customer, D-4). Reference data for MPS projected supply and RM receipt: no
  * price, approval or invoice. MAT or PPC writes it (`materials.inbound_schedule.create`); a line keeps its quantity and
  * date once something was received against it and is cancelled with a reason. Edits use If-Match; every write is audited.
  */
@@ -49,6 +49,7 @@ final class InboundScheduleController
             'itemId' => ['required', 'uuid'],
             'qty' => ['required', 'string', 'regex:'.ReceiptController::QTY],
             'expectedDate' => ['required', 'date_format:Y-m-d'],
+            'ownerCustomerId' => ['nullable', 'uuid'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
         $db = $this->db();
@@ -59,6 +60,7 @@ final class InboundScheduleController
             ?? throw ValidationException::withMessages(['supplierId' => 'Choose an active supplier.']);
         $item = $this->item($db, $data['itemId']);
         $this->precision($item, (string) $data['qty']);
+        $owner = $this->owner($db, $item, $data['ownerCustomerId'] ?? null);
         $year = (int) substr($this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate, 0, 4);
         $number = (int) $db->selectOne(
             "insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, 'SUPPLIER_INBOUND', ?, 1)
@@ -67,29 +69,34 @@ final class InboundScheduleController
         )->last_no;
         $code = (string) $db->selectOne('select code from plants where id = ?', [$plant])->code;
         $id = (string) $db->selectOne(
-            'insert into supplier_inbound_lines (tenant_id, plant_id, inbound_no, supplier_id, item_id, qty, expected_date, note)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?) returning id',
+            'insert into supplier_inbound_lines (tenant_id, plant_id, inbound_no, supplier_id, item_id, qty, expected_date, owner_customer_id, note)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?) returning id',
             [$plant, sprintf('INB-%s-%d-%04d', $code, $year, $number), strtolower($data['supplierId']), $item->id, $data['qty'], $data['expectedDate'],
-                self::optionalText($data['note'] ?? null)],
+                $owner, self::optionalText($data['note'] ?? null)],
         )->id;
         $this->audit->record($db, 'inbound_line.created', 'inbound_line', $id, null, $this->state($db, 'supplier_inbound_lines', $id), [], $plant);
 
         return $this->respond($db, new InboundScheduleQuery, $id, 201);
     }
 
-    /** Change quantity, expected date or note (If-Match); quantity and date stay once a receipt names the line. */
+    /** Change quantity, expected date, material owner or note (If-Match); quantity, date and owner stay once a receipt names the line. */
     public function update(Request $request, string $line): JsonResponse
     {
         $data = $request->validate([
             'qty' => ['sometimes', 'string', 'regex:'.ReceiptController::QTY],
             'expectedDate' => ['sometimes', 'date_format:Y-m-d'],
+            'ownerCustomerId' => ['sometimes', 'nullable', 'uuid'],
             'note' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
         $row = $this->line($db, $line);
-        if ((isset($data['qty']) || isset($data['expectedDate'])) && (int) $row->receipts > 0) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Received against', "Something was received against {$row->inbound_no}: its quantity and date stay. Cancel the rest and add a new line instead.");
+        // the owner sent as it is changes nothing
+        if (array_key_exists('ownerCustomerId', $data) && ($data['ownerCustomerId'] === null ? null : strtolower($data['ownerCustomerId'])) === $row->owner_customer_id) {
+            unset($data['ownerCustomerId']);
+        }
+        if ((isset($data['qty']) || isset($data['expectedDate']) || array_key_exists('ownerCustomerId', $data)) && (int) $row->receipts > 0) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Received against', "Something was received against {$row->inbound_no}: its quantity, date and owner stay. Cancel the rest and add a new line instead.");
         }
         $changes = [];
         if (isset($data['qty'])) {
@@ -98,6 +105,9 @@ final class InboundScheduleController
         }
         if (isset($data['expectedDate'])) {
             $changes['expected_date'] = $data['expectedDate'];
+        }
+        if (array_key_exists('ownerCustomerId', $data)) {
+            $changes['owner_customer_id'] = $this->owner($db, $this->item($db, (string) $row->item_id, false), $data['ownerCustomerId']);
         }
         if (array_key_exists('note', $data)) {
             $changes['note'] = self::optionalText($data['note']);
@@ -130,7 +140,7 @@ final class InboundScheduleController
         $this->authorizer->requireAnywhere($db, self::CREATE);
         $id = $this->existing($db, 'supplier_inbound_lines', $id);
         $row = $db->selectOne(
-            "select l.id, l.plant_id, l.item_id, l.inbound_no, l.cancelled_at,
+            "select l.id, l.plant_id, l.item_id, l.inbound_no, l.cancelled_at, l.owner_customer_id::text as owner_customer_id,
                     (select count(*) from inbound_receipts r join inventory_documents d on d.id = r.document_id and d.status = 'POSTED' where r.inbound_line_id = l.id) as receipts
                from supplier_inbound_lines l where l.id = ? for update of l", [$id]);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, (string) $row->plant_id));
@@ -143,13 +153,27 @@ final class InboundScheduleController
 
     private function item(EoraPostgresConnection $db, string $id, bool $active = true): stdClass
     {
-        $item = $db->selectOne('select i.id, i.item_type, i.status, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [strtolower($id)])
+        $item = $db->selectOne('select i.id, i.item_type, i.status, i.lot_controlled, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [strtolower($id)])
             ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
         if ($active && ($item->status !== 'ACTIVE' || ! in_array($item->item_type, ReceiptController::RECEIVED_TYPES, true))) {
             throw ValidationException::withMessages(['itemId' => 'Choose an active raw material or consumable.']);
         }
 
         return $item;
+    }
+
+    /** The customer who will own the material (D-4): active, and only for a lot-tracked item (its lot carries the owner). */
+    private function owner(EoraPostgresConnection $db, stdClass $item, ?string $customer): ?string
+    {
+        if ($customer === null) {
+            return null;
+        }
+        if (! (bool) $item->lot_controlled) {
+            throw ValidationException::withMessages(['ownerCustomerId' => 'Customer material needs a lot-tracked item. Choose Company or another item.']);
+        }
+
+        return (string) ($db->selectOne("select id from customers where id = ? and status = 'ACTIVE'", [strtolower($customer)])
+            ?? throw ValidationException::withMessages(['ownerCustomerId' => 'Choose an active customer as material owner.']))->id;
     }
 
     private function precision(stdClass $item, string $qty): void

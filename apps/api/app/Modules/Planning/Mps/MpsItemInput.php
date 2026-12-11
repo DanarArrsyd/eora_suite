@@ -32,6 +32,9 @@ final class MpsItemInput
     /** @var list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}> */
     public array $supplies = [];
 
+    /** @var list<string> customers whose demand company stock may not cover (D-3: they supply this material, no top-up) */
+    public array $noTopUp = [];
+
     public function __construct(public readonly string $itemId, public readonly string $uomId) {}
 
     /** @return numeric-string */
@@ -76,12 +79,13 @@ final class MpsItemInput
      * @return array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
      *               owners: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
      *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
-     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}>}
+     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}>,
+     *               noTopUp: list<string>}
      */
     public function forEngine(): array
     {
         return ['onHand' => $this->onHand, 'outOfScope' => $this->outOfScope, 'safetyStock' => $this->safetyStock, 'leadTimeDays' => $this->leadTimeDays,
-            'owners' => $this->owners, 'demands' => $this->demands, 'supplies' => $this->supplies];
+            'owners' => $this->owners, 'demands' => $this->demands, 'supplies' => $this->supplies, 'noTopUp' => $this->noTopUp];
     }
 
     /** @return array<string, mixed> everything, demand, supply and owners in a stable order (the fingerprint) */

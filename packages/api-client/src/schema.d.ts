@@ -1471,7 +1471,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change quantity, expected date or note (If-Match); quantity and date stay once a receipt names the line */
+        /** Change quantity, expected date, material owner or note (If-Match); quantity, date and owner stay once a receipt names the line */
         patch: operations["v1.inventory.inbound-lines.update"];
         trace?: never;
     };
@@ -2078,7 +2078,9 @@ export interface paths {
         /**
          * Release planned work orders of the run to WO Drafts (D-125), all or nothing: only from the latest run of the plant's
          *     approved MPS (409 otherwise), MAKE orders without a live WO (409 when one has); one WO per planned order, reason
-         *     PLANNED, planned quantity and due date (today when passed), pegged to the firm delivery its MPS order covers alone
+         *     PLANNED, planned quantity and due date (today when passed), pegged to the firm delivery its MPS order covers alone.
+         *     The work order gets the order's production customer (doc 39 §3.3, D-135): its issue may then take that customer's
+         *     material; semi-finished child orders carry their parent's customer
          */
         post: operations["v1.planning.mrp-runs.release"];
         delete?: never;
@@ -17210,6 +17212,8 @@ export interface operations {
                     qty: string;
                     /** Format: date */
                     expectedDate: string;
+                    /** Format: uuid */
+                    ownerCustomerId?: string | null;
                     note?: string | null;
                 };
             };
@@ -17381,6 +17385,8 @@ export interface operations {
                     qty?: string;
                     /** Format: date */
                     expectedDate?: string;
+                    /** Format: uuid */
+                    ownerCustomerId?: string | null;
                     note?: string | null;
                 };
             };
@@ -23687,7 +23693,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23700,7 +23706,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -23968,7 +23974,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description OWNER_PEGGING_REQUIRED, INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23981,7 +23987,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "OWNER_PEGGING_REQUIRED" | "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
