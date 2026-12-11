@@ -165,7 +165,7 @@ Use authorized test records in an isolated plant. Do not convert historical comp
 3. Record separate production runs per material owner. A posting consuming company material and customer material together must be refused without changing stock. Output, NG and scrap of the accepted posting retain the owner. Customer scrap requires a lot-controlled scrap item.
 4. Follow customer output through Pending QC, release and FG receipt. The original lot and owner remain. Delivery may allocate only to the same customer. Reverse through the existing approval workflow and verify unchanged ownership.
 5. Split a customer RM lot and inspect parent and child owner. Check stock/receipt export owner columns and tenant/plant access.
-6. Temporary limitation: in a plant holding customer-owned physical stock, new aggregate MPS/MRP/Daily Recovery calculations show an actionable owner-aware-planning requirement. Existing saved plan history remains readable; use customer-specific WO while the subsequent planning slice is under development. This foundation is not approved for operational deployment until this boundary is accepted or replaced by owner-aware netting.
+6. *(Superseded 2026-12-11 by D-157: planning is owner-aware; test it with `docs/uat/M7-UAT.md` §A1–A3.)* Temporary limitation: in a plant holding customer-owned physical stock, new aggregate MPS/MRP/Daily Recovery calculations show an actionable owner-aware-planning requirement. Existing saved plan history remains readable; use customer-specific WO while the subsequent planning slice is under development. This foundation is not approved for operational deployment until this boundary is accepted or replaced by owner-aware netting.
 
 ## SPK per Line — D-138 (slice 1)
 

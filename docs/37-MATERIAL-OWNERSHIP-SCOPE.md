@@ -21,6 +21,8 @@ Prove customer isolation, single-owner transformations, historical replay, concu
 
 **Release condition (owner instruction 2026-11-19, "gas sesuai rekomendasi"):** the code merges with the plant-wide gate unchanged (`409 OWNER_PEGGING_REQUIRED`, review F-1). Do **not** apply migration `2026_11_18_005000` to the operational database, and do not receive customer material in production, until owner-aware MPS/MRP/Daily Recovery planning (next milestone scope) is approved and delivered; the first customer lot would otherwise stop planning for every customer at that plant. Narrowing the gate per item is a business-rule change and belongs to that scope.
 
+**Update 2026-12-11 (D-157):** owner-aware MPS, MRP, Daily Recovery and Generate SPK are delivered (doc 39 slices 1–4) and the gate is gone. What remains of this condition: the owner runs `docs/uat/M7-UAT.md` §A1–A3 and then decides when customer material is received on the operational server.
+
 **Lot number date:** `RM-{ownerCode}-{DDMMYY}-{sequence}` / `FG-{customerCode}-{DDMMYY}-{sequence}` stays as reviewed in doc 35 (matches the factory label style). Review item L-9 is closed without change; a different format needs a new decision because issued numbers never change.
 
 ## Open/deferred
