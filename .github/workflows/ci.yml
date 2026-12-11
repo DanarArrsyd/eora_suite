@@ -51,7 +51,7 @@ jobs:
 
   backend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30  # the full suite takes 13–20 min on hosted runners
+    timeout-minutes: 30 # the full suite takes 13–20 min on hosted runners
     defaults:
       run:
         working-directory: apps/api
@@ -157,7 +157,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30  # the full suite takes 13–20 min on hosted runners
+    timeout-minutes: 30 # the full suite takes 13–20 min on hosted runners
     env:
       EORA_DB_PASSWORD: ci-only-throwaway
       EORA_DB_OWNER_PASSWORD: ci-only-throwaway-owner-00000000
