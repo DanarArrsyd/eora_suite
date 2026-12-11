@@ -51,7 +51,7 @@ Bahan milik customer hanya dipakai untuk kebutuhan customer itu. Stok perusahaan
 |---|---|---|---|
 | 10 | Login `ppc` → MPS Approved → **Run MRP**. | Halaman run baru, tanpa pesan "customer material in stock". | |
 | 11 | **Planned work orders** → baris BRK-A100 di minggu itu (bila stok FG Company tidak menutup kebutuhan OEM-A; stok Company dipakai ke tanggal kirim paling awal, lalu kode customer). | Kolom **Customer** = **OEM-A** untuk bagian OEM-A (karena OEM-A mengirim coil) dan **Company** untuk sisanya (TIER1-D). Jumlah keduanya = order MPS minggu itu. | |
-| 12 | **Material shortages** → COIL-SPCC-12. | Baris **Customer to supply**, Customer **OEM-A**: bagian OEM-A × kebutuhan per PCS dikurangi coil OEM-A (20 diterima + 30 inbound). Demo, bagian OEM-A 300: 300 × 0,32 = 96 KG − 50 = **46 KG**. Coil Company tidak dipakai untuk OEM-A. Bila coil Company kurang untuk bagian Company: baris **Company to buy** tanpa customer. | |
+| 12 | **Material shortages** → COIL-SPCC-12. | Baris **Customer to supply**, Customer **OEM-A**: bagian OEM-A × kebutuhan per PCS dikurangi coil OEM-A (20 diterima + 30 inbound; bila belum ada coil OEM-A lain). Demo, bagian OEM-A 300: 300 × 0,32 = 96 KG − 50 = **46 KG**. Coil Company tidak dipakai untuk OEM-A. Bila coil Company kurang untuk bagian Company: baris **Company to buy** tanpa customer. | |
 | 13 | Login `sup` → Customers → OEM-A → *Company material may top up* = **Yes** → `ppc` → Run MRP lagi. | Tidak ada baris *Customer to supply* lagi; kekurangan OEM-A ditutup coil Company dulu, sisanya **Company to buy**. Kembalikan OEM-A ke **No** dan Run MRP lagi. | |
 
 ### D. Rilis ke WO dengan customer produksi
@@ -59,7 +59,7 @@ Bahan milik customer hanya dipakai untuk kebutuhan customer itu. Stok perusahaan
 |---|---|---|---|
 | 14 | Run MRP terbaru → centang BRK-A100 **OEM-A** dan BRK-A100 **Company** → **Release to WO** → konfirmasi. | Dua WO Draft dibuat. | |
 | 15 | Buka WO bagian OEM-A. | **Production customer = OEM-A**; delivery (bila ada) milik OEM-A. WO bagian Company tanpa production customer. | |
-| 16 | Run MRP lagi dari MPS yang sama → lihat BRK-A100 OEM-A. | Kolom **Work order** berisi WO tadi; kotak centang baris itu tidak bisa dicentang (bila dua planner merilis bersamaan, sistem menolak "Already released"). Coil untuk bagian itu tidak dihitung lagi. | |
+| 16 | Run MRP lagi dari MPS yang sama → lihat BRK-A100 OEM-A. | Kolom **Work order** berisi WO tadi; kotak centang baris itu tidak bisa dicentang (bila dua planner merilis bersamaan, sistem menolak "Already released"). Coil untuk bagian itu dihitung sekali lewat WO-nya, tidak dobel. | |
 | 17 | `ppc` Ask for release kedua WO → `csa` rilis. | Kedua WO **Released**. | |
 | 18 | Login `mat` → Material Issue → WO OEM-A → pilih lot COIL-SPCC-12. | Lot **OEM-A** (yang sudah di-release di 4a) dan lot Company tersedia. | |
 | 19 | Material Issue → WO Company → pilih lot COIL-SPCC-12. | Hanya lot Company; lot OEM-A tidak muncul. | |
