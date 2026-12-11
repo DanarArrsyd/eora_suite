@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Inventory\Application\BalanceVerification;
-use App\Modules\Inventory\Application\MaterialOwnership;
 use App\Platform\Database\EoraPostgresConnection;
-use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
 use Illuminate\Database\QueryException;
@@ -39,8 +37,6 @@ it('keeps customer receipt identities, daily numbering, replay and split ownersh
     $owners = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->select('select owner_customer_id from lots where parent_lot_id=?', [$receipt['lotId']]));
     expect($owners)->toHaveCount(1)->and($owners[0]->owner_customer_id)->toBe($owner);
     expect(app(BalanceVerification::class)->verify($t['tenant']))->toBe([]);
-    expect(fn () => AccessFixtures::run($t, fn (EoraPostgresConnection $db) => MaterialOwnership::requireAggregatePlanning($db, $f['plant'])))
-        ->toThrow(DomainProblem::class);
 })->group('integration', 'inventory');
 
 it('enforces the WO customer, rejects mixed production and preserves the owner through QC and FG receipt', function () {

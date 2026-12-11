@@ -23,7 +23,8 @@ use DateTimeImmutable;
  * pool; a customer's demand takes that customer's own pool first (D-1), then the shared company pool (D-2: demand of a
  * day in order firm, forecast, then customer code); what neither covers is short and planned (one order per week, pegged
  * to the demand). Safety stock is held in company stock only (D-5); a customer's surplus stays that customer's. Without
- * owners everything is company stock and the plan is the aggregate one.
+ * owners everything is company stock and the plan is the aggregate one. A customer in `noTopUp` (it supplies this material
+ * itself and company material may not top it up, D-3) never takes the company pool: what its own pool lacks is short.
  * Quantities are decimal strings (scale 6, bcmath).
  */
 final readonly class MpsEngine
@@ -38,7 +39,8 @@ final readonly class MpsEngine
      * @param  array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
      *               owners?: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
      *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
-     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: ?string}>}  $item
+     *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: ?string}>,
+     *               noTopUp?: list<string>}  $item
      * @return array{opening: numeric-string,
      *               demands: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, customer: ?string, customerCode: ?string}>,
      *               supplies: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, owner: string}>,
@@ -73,6 +75,7 @@ final readonly class MpsEngine
         }
         ksort($pool);
         ksort($owners);
+        $noTopUp = array_flip($item['noTopUp'] ?? []);
         $opening = self::total($pool);
         $buckets = [];
         $orders = [];
@@ -105,7 +108,7 @@ final readonly class MpsEngine
                     $left = $dm['qty'];
                     $own = $this->take($pool, $customer, $left);
                     $owners[$customer]->fromOwn = bcadd($owners[$customer]->fromOwn, $own, self::SCALE);
-                    if ($customer !== self::COMPANY) {
+                    if ($customer !== self::COMPANY && ! isset($noTopUp[$customer])) {
                         $shared = $this->take($pool, self::COMPANY, $left);
                         $owners[$customer]->fromCompany = bcadd($owners[$customer]->fromCompany, $shared, self::SCALE);
                         // the company row counts what its own stock served

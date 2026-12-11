@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Mrp;
 
-use App\Modules\Inventory\Application\MaterialOwnership;
 use App\Modules\Planning\Mps\MpsEngine;
 use App\Modules\Planning\Mps\MpsInputs;
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Mps\WorkingDays;
+use App\Modules\Planning\Recovery\MaterialCapacity;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use DateTimeImmutable;
@@ -28,6 +28,14 @@ use stdClass;
  *   supplier inbound (open, on its expected date) and the remaining output of released work orders and of WOs from the
  *   plan (on their due date, D-125); safety stock per item + plant.
  * An item the MPS plans keeps its MPS orders; dependent demand on it is netted against the MPS's own position.
+ *
+ * Owners (doc 39 slice 4, D-141, D-156): stock and supply carry their owner (lot owner, inbound owner, a work order's
+ * production customer; else the company), a requirement the customer its parent is made for. A customer's need takes its
+ * own stock first (D-1), then company stock unless it supplies that material itself and may not be topped up (D-3). An
+ * order is split per customer that supplies a material of the item's BOM (its work order must be able to take that
+ * customer's material, D-135): the MPS's orders by their pegs, MRP's by the demand they cover; the rest is one company
+ * order. A raw-material shortage of a customer without top-up is "customer to supply" (`customer_id` on the BUY line),
+ * everything else "company to buy". Without customer material everything is company and the plan is the aggregate one.
  */
 final class MrpPlanner
 {
@@ -54,7 +62,7 @@ final class MrpPlanner
     /** @var array<string, string> item id => its mrp_items row id (written when the item is planned) */
     private array $rows = [];
 
-    /** @var array<string, list<array{parent: string, line: string, date: string, qty: numeric-string}>> item id => dependent demand not yet written */
+    /** @var array<string, list<array{parent: string, line: string, date: string, qty: numeric-string, customer: ?string}>> item id => dependent demand not yet written */
     private array $pending = [];
 
     /** @var array<string, stdClass> Both item IDs point to the same effective paired routing. */
@@ -63,17 +71,37 @@ final class MrpPlanner
     /** @var array<string, array<string, true>> item id => warnings found while reading its inputs */
     private array $itemWarnings = [];
 
+    /** @var array<string, array<string, true>> customer => materials it supplies (D-4) */
+    private array $supplied = [];
+
+    /** @var array<string, bool> customer => company material may top it up (D-3) */
+    private array $topUp = [];
+
+    /** @var array<string, string> customer id => code (D-2 order) */
+    private array $codes = [];
+
+    /** @var array<string, list<string>> item id => its BOM components (every version that can be in force) */
+    private array $children = [];
+
+    /** @var array<string, bool> "customer|item" => the customer supplies a material somewhere in the item's BOM */
+    private array $ownMaterial = [];
+
     /**
      * Plans the run from the planned orders of its MPS.
      */
     public function run(EoraPostgresConnection $db, string $runId, string $plant, string $mpsVersionId, string $today, string $horizonStart, int $weeks): void
     {
-        MaterialOwnership::requireAggregatePlanning($db, $plant);
         [$this->runId, $this->plant, $this->today, $this->horizonStart, $this->weeks] = [$runId, $plant, $today, $horizonStart, $weeks];
         $end = (new DateTimeImmutable($horizonStart))->modify('+'.(7 * $weeks - 1).' days')->format('Y-m-d');
         $this->days = MpsInputs::workingDays($db, $plant, $horizonStart, $end);
         $this->live = $this->inputs->load($db, $plant, $horizonStart, $weeks);
         $this->reset();
+        ['supplied' => $this->supplied, 'topUp' => $this->topUp] = MaterialCapacity::ownerRules($db);
+        $this->codes = [];
+        foreach ($db->select('select id, code from customers order by id') as $c) {
+            $this->codes[(string) $c->id] = (string) $c->code;
+        }
+        $this->ownMaterial = [];
         $this->pairs = [];
         foreach ($db->select(
             "select v.id, r.item_id, v.paired_item_id, v.pairs_per_sheet
@@ -95,6 +123,15 @@ final class MrpPlanner
         foreach ($db->select('select id, item_id from mps_items where mps_version_id = ? order by item_id', [$mpsVersionId]) as $r) {
             $mps[(string) $r->item_id] = (string) $r->id;
         }
+        // what each MPS order covers per customer (its pegs; safety stock and older MPS without customers: the company)
+        $byOrder = [];
+        foreach ($db->select(
+            'select p.planned_order_id, d.customer_id, trim_scale(sum(p.qty))::text as qty from mps_pegs p left join mps_demands d on d.id = p.mps_demand_id
+              where p.mps_version_id = ? and d.customer_id is not null group by p.planned_order_id, d.customer_id order by 1, 2',
+            [$mpsVersionId],
+        ) as $p) {
+            $byOrder[(string) $p->planned_order_id][(string) $p->customer_id] = MpsItemInput::num($p->qty);
+        }
         $orders = [];
         foreach ($db->select(
             'select o.id, mi.item_id, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start, o.week_start::text as week, o.warnings::text as warnings
@@ -102,7 +139,7 @@ final class MrpPlanner
             [$mpsVersionId],
         ) as $o) {
             $orders[(string) $o->item_id][] = ['mps' => (string) $o->id, 'qty' => MpsItemInput::num($o->qty), 'due' => (string) $o->due,
-                'start' => (string) $o->start, 'week' => (string) $o->week, 'warnings' => self::list((string) $o->warnings)];
+                'start' => (string) $o->start, 'week' => (string) $o->week, 'warnings' => self::list((string) $o->warnings), 'customers' => $byOrder[(string) $o->id] ?? []];
         }
         // materials with a safety stock are planned even without requirement (and, below, components of live work orders)
         $safety = array_map(static fn (stdClass $r) => (string) $r->item_id, $db->select(
@@ -170,50 +207,132 @@ final class MrpPlanner
     }
 
     /**
-     * An item of the MPS: its MPS planned orders are written (and exploded) as approved; dependent demand on it is netted
-     * together with its independent demand against its live position and the MPS orders not yet released (as supply), so
-     * stock its independent demand uses is never counted twice; what is still short becomes MRP orders on top.
+     * An item of the MPS: its MPS planned orders are written (and exploded) as approved, split per customer that supplies a
+     * material of it; dependent demand on it is netted together with its independent demand against its live position and
+     * the MPS orders not yet released (as supply), so stock its independent demand uses is never counted twice; what is
+     * still short becomes MRP orders on top.
      *
-     * @param  list<array{mps: string, qty: numeric-string, due: string, start: string, week: string, warnings: list<string>}>  $orders
+     * @param  list<array{mps: string, qty: numeric-string, due: string, start: string, week: string, warnings: list<string>, customers: array<string, numeric-string>}>  $orders
      */
     private function planMpsItem(EoraPostgresConnection $db, string $item, int $level, array $orders): void
     {
         $kind = $this->kindOf($db, $item);
-        // the item's live position as the MPS reads it: stock, allocations beyond the horizon, safety stock, its independent
-        // demand (firm + net forecast) and supply (QC released, every live work order incl. Drafts from the plan)
+        // the item's live position as the MPS reads it: stock per owner, allocations beyond the horizon, safety stock, its
+        // independent demand (firm + net forecast, per customer) and supply (QC released, every live work order incl.
+        // Drafts from the plan, per owner)
         $live = $this->live->items[$item] ?? null;
         $own = $this->input($db, $item, $kind);
         $in = new MpsItemInput($item, $live->uomId ?? $own->uomId);
         $in->onHand = $live->onHand ?? $own->onHand;
         $in->safetyStock = $live === null ? $own->safetyStock : $live->safetyStock;
         $in->leadTimeDays = $live === null ? $own->leadTimeDays : $live->leadTimeDays;
-        // what released work orders still need of it, on top of the allocations beyond the horizon
+        $in->noTopUp = $own->noTopUp;
+        // what released work orders still need of it (per owner), on top of the allocations beyond the horizon
         $in->outOfScope = bcadd($live->outOfScope ?? '0', $own->outOfScope, 6);
+        $in->owners = $live === null ? $own->owners : $live->owners;
+        if ($live !== null) {
+            foreach ($own->owners as $owner => $position) {
+                $in->owners[$owner] ??= ['onHand' => '0', 'outOfScope' => '0'];
+                $in->owners[$owner]['outOfScope'] = bcadd($in->owners[$owner]['outOfScope'], $position['outOfScope'], 6);
+            }
+        }
         $drafts = $own->demands; // what Drafts from the plan need of it (dated)
         $in->demands = $drafts;
         $row = $this->insertItem($db, $item, $kind, $level, $in);
         $unreleased = [];
         foreach ($orders as $o) {
-            // an MPS order already released to a live work order (from any run of this MPS) is that work order now: its
-            // components count through the work order, it is not exploded again, and it supplies as the work order (D-125)
-            $converted = $db->selectOne(
-                "select 1 as ok from work_orders w join mrp_orders x on x.id = w.mrp_order_id where w.status <> 'CANCELLED' and x.mps_planned_order_id = ?",
-                [$o['mps']],
-            ) !== null;
-            $this->makeOrder($db, $item, 'MPS', $o['mps'], $o['week'], $o['qty'], $o['due'], $o['start'], $o['warnings'], ! $converted);
-            if (! $converted) {
-                $unreleased[] = ['key' => 'mps:'.$o['mps'], 'kind' => 'MPS', 'date' => $o['due'], 'qty' => $o['qty']];
+            $parts = $this->split($item, 'MAKE', $o['qty'], $o['customers']);
+            foreach ($parts as $customer => $qty) {
+                $customer = $customer === MpsEngine::COMPANY ? null : (string) $customer;
+                // an MPS order (its part for this customer) already released to a live work order (from any run of this
+                // MPS) is that work order now: its components count through the work order, it is not exploded again, and
+                // it supplies as the work order (D-125). A whole (unsplit) order and any part of it exclude each other.
+                $converted = $db->selectOne(
+                    "select 1 as ok from work_orders w join mrp_orders x on x.id = w.mrp_order_id
+                      where w.status <> 'CANCELLED' and x.mps_planned_order_id = ? and (x.customer_id is not distinct from ?::uuid or x.qty >= ?::numeric or ?::numeric >= ?::numeric)",
+                    [$o['mps'], $customer, $o['qty'], $qty, $o['qty']],
+                ) !== null;
+                $this->makeOrder($db, $item, 'MPS', $o['mps'], $o['week'], $qty, $o['due'], $o['start'], $o['warnings'], ! $converted, null, $customer);
+                if (! $converted) {
+                    $unreleased[] = ['key' => 'mps:'.$o['mps'].':'.($customer ?? MpsEngine::COMPANY), 'kind' => 'MPS', 'date' => $o['due'], 'qty' => $qty,
+                        'owner' => $customer ?? MpsEngine::COMPANY];
+                }
             }
         }
         if (! isset($this->pending[$item]) && $drafts === []) {
             return;
         }
-        // the MRP nets per item until doc 39 slice 4: the live position's customers and owners are left out (D-156)
         foreach ($live === null ? [] : $live->demands as $d) {
-            $in->demands[] = ['key' => 'mps:'.$d['key'], 'kind' => $d['kind'], 'date' => $d['date'], 'qty' => $d['qty']];
+            $in->demands[] = [...$d, 'key' => 'mps:'.$d['key']];
         }
-        $in->supplies = [...($live === null ? $own->supplies : array_map(static fn (array $x) => [...$x, 'owner' => MpsEngine::COMPANY], $live->supplies)), ...$unreleased];
+        $in->supplies = [...($live === null ? $own->supplies : $live->supplies), ...$unreleased];
         $this->netDependent($db, $item, $kind, $row, $in, false);
+    }
+
+    /**
+     * An order's quantity per part: each customer that must be able to use its own material (MAKE: it supplies a material
+     * of the item's BOM; BUY: it supplies this material and may not be topped up) gets what the order covers for it; the
+     * rest (company demand, other customers, safety stock, rounding) is one company part.
+     *
+     * @param  numeric-string  $qty
+     * @param  array<string, numeric-string>  $covered  customer => what the order covers of that customer's demand
+     * @return array<string, numeric-string> `COMPANY` or a customer id => quantity (> 0), company first
+     */
+    private function split(string $item, string $kind, string $qty, array $covered): array
+    {
+        $parts = [];
+        $rest = $qty;
+        ksort($covered);
+        foreach ($covered as $customer => $part) {
+            if (bccomp($part, '0', 6) > 0 && ($kind === 'MAKE' ? $this->usesOwnMaterial($customer, $item) : in_array($customer, $this->noTopUp($item), true))) {
+                $part = bccomp($part, $rest, 6) > 0 ? $rest : $part;
+                $parts[$customer] = $part;
+                $rest = bcsub($rest, $part, 6);
+            }
+        }
+        if (bccomp($rest, '0', 6) > 0) {
+            $parts = [MpsEngine::COMPANY => $rest, ...$parts];
+        }
+
+        return $parts;
+    }
+
+    /** Whether the customer supplies a material somewhere in the item's BOM (its work order must take that material, D-135). */
+    private function usesOwnMaterial(string $customer, string $item): bool
+    {
+        if (! isset($this->supplied[$customer])) {
+            return false;
+        }
+        if (isset($this->ownMaterial[$customer.'|'.$item])) {
+            return $this->ownMaterial[$customer.'|'.$item];
+        }
+        $seen = [];
+        $stack = $this->children[$item] ?? [];
+        $found = false;
+        while (! $found && $stack !== []) {
+            $component = (string) array_pop($stack);
+            if (isset($seen[$component])) {
+                continue;
+            }
+            $seen[$component] = true;
+            $found = isset($this->supplied[$customer][$component]);
+            array_push($stack, ...($this->children[$component] ?? []));
+        }
+
+        return $this->ownMaterial[$customer.'|'.$item] = $found;
+    }
+
+    /** @return list<string> customers that supply this material themselves and may not be topped up with company material (D-3) */
+    private function noTopUp(string $item): array
+    {
+        $customers = [];
+        foreach ($this->supplied as $customer => $materials) {
+            if (isset($materials[$item]) && ! ($this->topUp[$customer] ?? false)) {
+                $customers[] = (string) $customer;
+            }
+        }
+
+        return $customers;
     }
 
     /**
@@ -229,6 +348,7 @@ final class MrpPlanner
             $p = $db->selectOne('select production_lead_time_days as made, purchase_lead_time_days as bought from item_plan_parameters where plant_id = ? and item_id = ?', [$this->plant, $item]);
             $lead = $p === null ? null : ($kind === 'MAKE' ? $p->made : $p->bought);
             $input->leadTimeDays = $lead === null ? null : (int) $lead;
+            $input->noTopUp = $this->noTopUp($item);
             $row = $this->rows[$item];
         } else {
             $input = $this->input($db, $item, $kind);
@@ -247,30 +367,59 @@ final class MrpPlanner
         // a work order counts in its unit's decimals: MAKE shortages are covered in whole units (the rest carries on)
         $plan = (new MpsEngine($this->days))->plan($input->forEngine(), $this->horizonStart, $this->weeks, $this->today, $kind === 'MAKE' ? $this->decimals($db, $item) : null);
         foreach ($writeSupply ? $plan['supplies'] : [] as $s) {
-            $db->insert(
-                'insert into mrp_supplies (tenant_id, mrp_run_id, mrp_item_id, kind, inbound_line_id, work_order_id, supply_date, qty)
-                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?)',
-                [$this->runId, $row, $s['kind'], $s['kind'] === 'INBOUND' ? $s['key'] : null, $s['kind'] === 'WORK_ORDER' ? $s['key'] : null, $s['date'], $s['qty']],
-            );
+            $this->insertSupply($db, $row, $s);
+        }
+        $customerOf = [];
+        foreach ($input->demands as $d) {
+            $customerOf[$d['key']] = $d['customer'] ?? null;
         }
         foreach ($plan['plannedOrders'] as $o) {
             $warnings = array_values(array_filter([$o['startDate'] < $this->today ? 'LATE_START' : null, $input->leadTimeDays === null ? 'LEAD_TIME_NOT_CONFIGURED' : null]));
-            $id = $kind === 'MAKE'
-                ? $this->makeOrder($db, $item, 'MRP', null, $o['weekStart'], $o['qty'], $o['dueDate'], $o['startDate'], $warnings)
-                : $this->insertOrder($db, $item, 'BUY', 'MRP', null, $o['weekStart'], $o['qty'], $o['dueDate'], $o['startDate'], null, $warnings);
-            $this->recordPegs($db, $id, $o['pegs']);
+            // the order per part: what it covers per customer, the rest the company's (pegs follow their part)
+            $covered = [];
+            foreach ($o['pegs'] as $p) {
+                $customer = $p['demand'] === null ? null : ($customerOf[$p['demand']] ?? null);
+                if ($customer !== null) {
+                    $covered[$customer] = bcadd($covered[$customer] ?? '0', $p['qty'], 6);
+                }
+            }
+            $parts = $this->split($item, $kind, $o['qty'], $covered);
+            foreach ($parts as $part => $qty) {
+                $customer = $part === MpsEngine::COMPANY ? null : (string) $part;
+                $id = $kind === 'MAKE'
+                    ? $this->makeOrder($db, $item, 'MRP', null, $o['weekStart'], $qty, $o['dueDate'], $o['startDate'], $warnings, true, null, $customer)
+                    : $this->insertOrder($db, $item, 'BUY', 'MRP', null, $o['weekStart'], $qty, $o['dueDate'], $o['startDate'], null, $warnings, null, $customer);
+                $this->recordPegs($db, $id, array_values(array_filter($o['pegs'], function (array $p) use ($customerOf, $parts, $part): bool {
+                    $customer = $p['demand'] === null ? null : ($customerOf[$p['demand']] ?? null);
+
+                    return ($customer !== null && isset($parts[$customer]) ? $customer : MpsEngine::COMPANY) === $part;
+                })));
+            }
         }
+    }
+
+    /** @param array{key: string, kind: string, date: string, qty: numeric-string, owner?: string} $s */
+    private function insertSupply(EoraPostgresConnection $db, string $row, array $s): void
+    {
+        $owner = $s['owner'] ?? MpsEngine::COMPANY;
+        $db->insert(
+            'insert into mrp_supplies (tenant_id, mrp_run_id, mrp_item_id, kind, inbound_line_id, work_order_id, supply_date, qty, owner_customer_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$this->runId, $row, $s['kind'], $s['kind'] === 'INBOUND' ? $s['key'] : null, $s['kind'] === 'WORK_ORDER' ? $s['key'] : null, $s['date'], $s['qty'],
+                $owner === MpsEngine::COMPANY ? null : $owner],
+        );
     }
 
     private function recordRequirements(EoraPostgresConnection $db, string $item, string $row, MpsItemInput $input): void
     {
         foreach ($this->pending[$item] ?? [] as $d) {
             $req = (string) $db->selectOne(
-                'insert into mrp_requirements (tenant_id, mrp_run_id, mrp_item_id, parent_order_id, bom_line_id, due_date, qty)
-                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?) returning id',
-                [$this->runId, $row, $d['parent'], $d['line'], $d['date'], $d['qty']],
+                'insert into mrp_requirements (tenant_id, mrp_run_id, mrp_item_id, parent_order_id, bom_line_id, due_date, qty, customer_id)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?) returning id',
+                [$this->runId, $row, $d['parent'], $d['line'], $d['date'], $d['qty'], $d['customer']],
             )->id;
-            $input->demands[] = ['key' => $req, 'kind' => 'FIRM', 'date' => $d['date'], 'qty' => $d['qty']];
+            $input->demands[] = ['key' => $req, 'kind' => 'FIRM', 'date' => $d['date'], 'qty' => $d['qty'],
+                'customer' => $d['customer'], 'customerCode' => $d['customer'] === null ? null : ($this->codes[$d['customer']] ?? null)];
         }
         unset($this->pending[$item]);
     }
@@ -289,7 +438,10 @@ final class MrpPlanner
         }
     }
 
-    /** Two independently netted items share each planned blanking order and its whole sheets. */
+    /**
+     * Two independently netted items share each planned blanking order and its whole sheets: per week and part (a customer
+     * that supplies the sheet material, else the company), the larger side's need, rounded up to whole sheets.
+     */
     private function planPair(EoraPostgresConnection $db, stdClass $pair, int $level): void
     {
         $primary = (string) $pair->item_id;
@@ -300,11 +452,7 @@ final class MrpPlanner
             $row = $this->insertItem($db, $item, 'MAKE', $level, $input);
             $this->recordRequirements($db, $item, $row, $input);
             foreach ($input->supplies as $s) {
-                $db->insert(
-                    'insert into mrp_supplies (tenant_id, mrp_run_id, mrp_item_id, kind, inbound_line_id, work_order_id, supply_date, qty)
-                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?)',
-                    [$this->runId, $row, $s['kind'], $s['kind'] === 'INBOUND' ? $s['key'] : null, $s['kind'] === 'WORK_ORDER' ? $s['key'] : null, $s['date'], $s['qty']],
-                );
+                $this->insertSupply($db, $row, $s);
             }
             $sides[$item] = $input;
         }
@@ -312,21 +460,37 @@ final class MrpPlanner
         for ($week = 0; $week < $this->weeks; $week++) {
             $weekStart = (new DateTimeImmutable($this->horizonStart))->modify("+{$week} weeks")->format('Y-m-d');
             $due = null;
-            $need = '0';
-            $pegs = [];
+            $need = []; // part => the larger side's quantity
+            $pegs = []; // part => pegs of both sides
             $safety = '0';
             foreach ($sides as $input) {
+                $customerOf = [];
+                foreach ($input->demands as $d) {
+                    $customerOf[$d['key']] = $d['customer'] ?? null;
+                }
                 $plan = $engine->plan($input->forEngine(), $this->horizonStart, $this->weeks, $this->today, 0);
                 foreach ($plan['plannedOrders'] as $o) {
-                    if ($o['weekStart'] === $weekStart) {
-                        $due = $due === null ? $o['dueDate'] : min($due, $o['dueDate']);
-                        $need = bccomp($need, $o['qty'], 6) < 0 ? $o['qty'] : $need;
-                        foreach ($o['pegs'] as $peg) {
-                            if ($peg['demand'] === null) {
-                                $safety = bccomp($safety, $peg['qty'], 6) < 0 ? $peg['qty'] : $safety;
-                            } else {
-                                $pegs[] = $peg;
-                            }
+                    if ($o['weekStart'] !== $weekStart) {
+                        continue;
+                    }
+                    $due = $due === null ? $o['dueDate'] : min($due, $o['dueDate']);
+                    $covered = [];
+                    foreach ($o['pegs'] as $peg) {
+                        $customer = $peg['demand'] === null ? null : ($customerOf[$peg['demand']] ?? null);
+                        if ($customer !== null) {
+                            $covered[$customer] = bcadd($covered[$customer] ?? '0', $peg['qty'], 6);
+                        }
+                    }
+                    $parts = $this->split($primary, 'MAKE', $o['qty'], $covered);
+                    foreach ($parts as $part => $qty) {
+                        $need[$part] = bccomp($need[$part] ?? '0', $qty, 6) < 0 ? $qty : $need[$part];
+                    }
+                    foreach ($o['pegs'] as $peg) {
+                        $customer = $peg['demand'] === null ? null : ($customerOf[$peg['demand']] ?? null);
+                        if ($peg['demand'] === null) {
+                            $safety = bccomp($safety, $peg['qty'], 6) < 0 ? $peg['qty'] : $safety;
+                        } else {
+                            $pegs[$customer !== null && isset($parts[$customer]) ? $customer : MpsEngine::COMPANY][] = $peg;
                         }
                     }
                 }
@@ -347,15 +511,20 @@ final class MrpPlanner
                 throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Paired routing is not in force', "Approve the paired routing in force on {$effective} before planning its output.");
             }
             $pieces = MpsItemInput::num((string) $recipe->pairs_per_sheet);
-            $rounded = bcmul(bcdiv(bcadd($need, bcsub($pieces, '1', 0), 0), $pieces, 0), $pieces, 0);
             $warnings = array_values(array_filter([$start < $this->today ? 'LATE_START' : null, $lead === null ? 'LEAD_TIME_NOT_CONFIGURED' : null]));
-            $id = $this->makeOrder($db, $primary, 'MRP', null, $weekStart, $rounded, $due, $start, $warnings, true, $recipe);
-            if (bccomp($safety, '0', 6) > 0) {
-                $pegs[] = ['demand' => null, 'qty' => $safety];
-            }
-            $this->recordPegs($db, $id, $pegs);
-            foreach ($sides as $input) {
-                $input->supplies[] = ['key' => $id, 'kind' => 'WORK_ORDER', 'date' => $due, 'qty' => $rounded];
+            ksort($need);
+            foreach ($need as $part => $qty) {
+                $customer = $part === MpsEngine::COMPANY ? null : (string) $part;
+                $rounded = bcmul(bcdiv(bcadd($qty, bcsub($pieces, '1', 0), 0), $pieces, 0), $pieces, 0);
+                $id = $this->makeOrder($db, $primary, 'MRP', null, $weekStart, $rounded, $due, $start, $warnings, true, $recipe, $customer);
+                $partPegs = $pegs[$part] ?? [];
+                if ($customer === null && bccomp($safety, '0', 6) > 0) {
+                    $partPegs[] = ['demand' => null, 'qty' => $safety];
+                }
+                $this->recordPegs($db, $id, $partPegs);
+                foreach ($sides as $input) {
+                    $input->supplies[] = ['key' => $id, 'kind' => 'WORK_ORDER', 'date' => $due, 'qty' => $rounded, 'owner' => $customer ?? MpsEngine::COMPANY];
+                }
             }
         }
     }
@@ -367,7 +536,7 @@ final class MrpPlanner
      * @param  numeric-string  $qty
      * @param  list<string>  $warnings
      */
-    private function makeOrder(EoraPostgresConnection $db, string $item, string $source, ?string $mps, string $week, string $qty, string $due, string $start, array $warnings, bool $explode = true, ?stdClass $pair = null): string
+    private function makeOrder(EoraPostgresConnection $db, string $item, string $source, ?string $mps, string $week, string $qty, string $due, string $start, array $warnings, bool $explode = true, ?stdClass $pair = null, ?string $customer = null): string
     {
         // an order whose start has passed starts today: the BOM in force today
         $on = max($start, $this->today);
@@ -403,29 +572,41 @@ final class MrpPlanner
                 }
             }
         }
-        $id = $this->insertOrder($db, $item, 'MAKE', $source, $mps, $week, $qty, $due, $start, $bom === null ? null : (string) $bom->id, array_values(array_unique($warnings)), $pair?->id);
+        $id = $this->insertOrder($db, $item, 'MAKE', $source, $mps, $week, $qty, $due, $start, $bom === null ? null : (string) $bom->id, array_values(array_unique($warnings)), $pair?->id, $customer);
         foreach ($explode ? $lines : [] as [$component, $line, $need]) {
-            $this->pending[$component][] = ['parent' => $id, 'line' => $line, 'date' => $start, 'qty' => $need];
+            // a component is needed for the customer the order is made for (its child work order inherits it)
+            $this->pending[$component][] = ['parent' => $id, 'line' => $line, 'date' => $start, 'qty' => $need, 'customer' => $customer];
         }
 
         return $id;
     }
 
-    /** The item's inputs: on hand, committed to released work orders, inbound / work order supply, parameters, demand. */
+    /**
+     * The item's inputs, per owner: on hand (lot owner), committed to released work orders (their customer's stock first,
+     * then the company's), inbound (its owner) / work order supply (its production customer), parameters, demand (Drafts
+     * from the plan: their production customer).
+     */
     private function input(EoraPostgresConnection $db, string $item, string $kind): MpsItemInput
     {
         $in = new MpsItemInput($item, (string) $db->selectOne('select base_uom_id from items where id = ?', [$item])->base_uom_id);
-        $in->onHand = MpsItemInput::num($db->selectOne(
-            "select coalesce(sum(b.qty), 0) as q from stock_balances b join locations l on l.id = b.location_id
+        $in->noTopUp = $this->noTopUp($item);
+        $left = []; // owner => stock not yet committed
+        foreach ($db->select(
+            "select lt.owner_customer_id as owner, trim_scale(sum(b.qty))::text as q from stock_balances b join locations l on l.id = b.location_id
+               left join lots lt on lt.id = b.lot_id
               where b.plant_id = ? and b.item_id = ? and b.stock_status = 'UNRESTRICTED'
-                and l.location_type not in ('MAT_AT_PROD', 'STAGING', 'CUSTODY_TRANSIT') and l.location_type not like 'V\\_%'",
+                and l.location_type not in ('MAT_AT_PROD', 'STAGING', 'CUSTODY_TRANSIT') and l.location_type not like 'V\\_%'
+              group by lt.owner_customer_id order by lt.owner_customer_id nulls first",
             [$this->plant, $item],
-        )->q);
+        ) as $b) {
+            $owner = self::owner($b->owner);
+            $in->addStock($owner, 'onHand', MpsItemInput::num($b->q));
+            $left[$owner] = MpsItemInput::num($b->q);
+        }
         // what released work orders still need of it: required (in the base unit) − issued to them
-        $committed = '0';
         $byOrder = [];
         foreach ($db->select(
-            "select m.work_order_id, m.uom_id, trim_scale(m.required_qty)::text as required, i.base_uom_id, coalesce(w.released_at::date, w.created_at::date)::text as released,
+            "select m.work_order_id, w.production_customer_id as customer, m.uom_id, trim_scale(m.required_qty)::text as required, i.base_uom_id, coalesce(w.released_at::date, w.created_at::date)::text as released,
                     coalesce((select sum(g.qty_signed) from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD'
                                where g.wo_id = m.work_order_id and g.item_id = m.component_item_id and g.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')), 0) as issued
                from work_order_materials m join work_orders w on w.id = m.work_order_id join items i on i.id = m.component_item_id
@@ -442,12 +623,12 @@ final class MrpPlanner
 
                 continue;
             }
-            $byOrder[$wo] = [bcadd($byOrder[$wo][0] ?? '0', $required, 6), MpsItemInput::num($m->issued)];
+            $byOrder[$wo] = [bcadd($byOrder[$wo][0] ?? '0', $required, 6), MpsItemInput::num($m->issued), self::owner($m->customer)];
         }
         // work orders released from the plan, still Draft / Waiting for release, have no material lines yet: they need their
         // components through the BOM in force (the one their release will take), on their current start (D-125)
         foreach ($db->select(
-            "select w.id, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per else w.qty / rv.pairs_per_sheet end)::text as need, l.uom_id, i.base_uom_id, w.due_date::text as due,
+            "select w.id, w.production_customer_id as customer, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per else w.qty / rv.pairs_per_sheet end)::text as need, l.uom_id, i.base_uom_id, w.due_date::text as due,
                     (select p.production_lead_time_days from item_plan_parameters p where p.plant_id = w.plant_id and p.item_id = w.item_id) as lead
                from work_orders w
                join lateral (select v.id from bom_versions v where v.item_id = w.item_id and v.status in ('APPROVED', 'SUPERSEDED')
@@ -468,28 +649,43 @@ final class MrpPlanner
             // needed on the Draft's start as it stands now (its due date − the item's production lead time), so dated supply
             // (a child work order, inbound) by then covers it and a rescheduled Draft moves its needs
             $start = $this->days->back((string) $d->due, $d->lead === null ? 0 : (int) $d->lead);
-            $in->demands[] = ['key' => 'wo:'.$d->id.':'.count($in->demands), 'kind' => 'FIRM', 'date' => $start, 'qty' => $need];
+            $customer = $d->customer === null ? null : (string) $d->customer;
+            $in->demands[] = ['key' => 'wo:'.$d->id.':'.count($in->demands), 'kind' => 'FIRM', 'date' => $start, 'qty' => $need,
+                'customer' => $customer, 'customerCode' => $customer === null ? null : ($this->codes[$customer] ?? null)];
         }
-        foreach ($byOrder as [$required, $issued]) {
-            $left = bcsub($required, $issued, 6);
-            if (bccomp($left, '0', 6) > 0) {
-                $committed = bcadd($committed, $left, 6);
+        // a work order of a customer takes that customer's stock first, the rest is the company's (as its issue would, D-1)
+        ksort($byOrder);
+        foreach ($byOrder as [$required, $issued, $owner]) {
+            $open = bcsub($required, $issued, 6);
+            if (bccomp($open, '0', 6) <= 0) {
+                continue;
+            }
+            if ($owner !== MpsEngine::COMPANY) {
+                $available = $left[$owner] ?? '0';
+                $own = bccomp($available, $open, 6) < 0 ? $available : $open;
+                if (bccomp($own, '0', 6) > 0) {
+                    $in->addStock($owner, 'outOfScope', $own);
+                    $left[$owner] = bcsub($available, $own, 6);
+                    $open = bcsub($open, $own, 6);
+                }
+            }
+            if (bccomp($open, '0', 6) > 0) {
+                $in->addStock(MpsEngine::COMPANY, 'outOfScope', $open);
             }
         }
-        $in->outOfScope = $committed;
         foreach ($db->select(
-            "select l.id, l.expected_date::text as d, trim_scale(l.qty - coalesce((select sum(m.qty_signed) from inbound_receipts r
+            "select l.id, l.owner_customer_id as owner, l.expected_date::text as d, trim_scale(l.qty - coalesce((select sum(m.qty_signed) from inbound_receipts r
                       join inventory_documents d on d.id = r.document_id and d.status = 'POSTED'
                       join inventory_movements m on m.document_id = d.id and m.qty_signed > 0 where r.inbound_line_id = l.id), 0))::text as q
                from supplier_inbound_lines l where l.plant_id = ? and l.item_id = ? and l.cancelled_at is null order by l.id",
             [$this->plant, $item],
         ) as $r) {
             if (bccomp(MpsItemInput::num($r->q), '0', 6) > 0) {
-                $in->supplies[] = ['key' => (string) $r->id, 'kind' => 'INBOUND', 'date' => (string) $r->d, 'qty' => MpsItemInput::num($r->q)];
+                $in->supplies[] = ['key' => (string) $r->id, 'kind' => 'INBOUND', 'date' => (string) $r->d, 'qty' => MpsItemInput::num($r->q), 'owner' => self::owner($r->owner)];
             }
         }
         foreach ($db->select(
-            "select w.id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as q
+            "select w.id, w.production_customer_id as owner, w.due_date::text as due, trim_scale(w.qty - g.good)::text as q
                from work_orders w
                left join mrp_orders mo on mo.id = w.mrp_order_id
                left join routing_versions rv on rv.id = coalesce(w.routing_version_id, mo.paired_routing_version_id)
@@ -501,7 +697,7 @@ final class MrpPlanner
                 and w.qty > g.good order by w.id",
             [$item, $this->plant, $item, $item],
         ) as $w) {
-            $in->supplies[] = ['key' => (string) $w->id, 'kind' => 'WORK_ORDER', 'date' => (string) $w->due, 'qty' => MpsItemInput::num($w->q)];
+            $in->supplies[] = ['key' => (string) $w->id, 'kind' => 'WORK_ORDER', 'date' => (string) $w->due, 'qty' => MpsItemInput::num($w->q), 'owner' => self::owner($w->owner)];
         }
         $p = $db->selectOne('select trim_scale(safety_stock)::text as ss, production_lead_time_days as made, purchase_lead_time_days as bought from item_plan_parameters where plant_id = ? and item_id = ?',
             [$this->plant, $item]);
@@ -560,6 +756,7 @@ final class MrpPlanner
             $other = (string) $pair->paired_item_id;
             $children[$main] = $children[$other] = array_values(array_unique([...($children[$main] ?? []), ...($children[$other] ?? [])]));
         }
+        $this->children = $children;
         $level = array_fill_keys($roots, 0);
         $frontier = $roots;
         for ($depth = 1; $frontier !== [] && $depth <= self::MAX_LEVEL; $depth++) {
@@ -622,13 +819,19 @@ final class MrpPlanner
     }
 
     /** @param  list<string>  $warnings */
-    private function insertOrder(EoraPostgresConnection $db, string $item, string $kind, string $source, ?string $mps, string $week, string $qty, string $due, string $start, ?string $bom, array $warnings, ?string $pairedRouting = null): string
+    private function insertOrder(EoraPostgresConnection $db, string $item, string $kind, string $source, ?string $mps, string $week, string $qty, string $due, string $start, ?string $bom, array $warnings, ?string $pairedRouting = null, ?string $customer = null): string
     {
         return (string) $db->selectOne(
-            'insert into mrp_orders (tenant_id, mrp_run_id, mrp_item_id, kind, source, mps_planned_order_id, week_start, qty, due_date, start_date, bom_version_id, warnings, paired_routing_version_id)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text[], ?) returning id',
-            [$this->runId, $this->rows[$item], $kind, $source, $mps, $week, $qty, $due, $start, $bom, '{'.implode(',', $warnings).'}', $pairedRouting],
+            'insert into mrp_orders (tenant_id, mrp_run_id, mrp_item_id, kind, source, mps_planned_order_id, week_start, qty, due_date, start_date, bom_version_id, warnings, paired_routing_version_id, customer_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text[], ?, ?) returning id',
+            [$this->runId, $this->rows[$item], $kind, $source, $mps, $week, $qty, $due, $start, $bom, '{'.implode(',', $warnings).'}', $pairedRouting, $customer],
         )->id;
+    }
+
+    /** `COMPANY` for company stock, else the owner customer's id. */
+    private static function owner(mixed $customer): string
+    {
+        return $customer === null ? MpsEngine::COMPANY : (string) $customer;
     }
 
     /** @return list<string> */

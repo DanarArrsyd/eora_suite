@@ -166,3 +166,30 @@ it('D-2: past-due demand is served before newer demand of an earlier customer co
     expect((float) $plan['owners']['SJM']['fromCompany'])->toBe(50.0)
         ->and((float) $plan['owners']['DPM']['short'])->toBe(50.0);
 });
+
+it('D-3: a customer without top-up never takes company stock; its shortage is pegged to its own demand', function () {
+    $plan = ownerPlan([
+        'onHand' => '100',
+        'owners' => ['COMPANY' => stockOf('100'), 'DPM' => stockOf('20')],
+        'demands' => [demandOf('DPM', 'dpm-1', '2026-10-06', '50'), demandOf('SJM', 'sjm-1', '2026-10-06', '40')],
+        'noTopUp' => ['DPM'],
+    ]);
+
+    expect((float) $plan['owners']['DPM']['fromOwn'])->toBe(20.0)
+        ->and((float) $plan['owners']['DPM']['fromCompany'])->toBe(0.0)
+        ->and((float) $plan['owners']['DPM']['short'])->toBe(30.0)
+        ->and((float) $plan['owners']['SJM']['fromCompany'])->toBe(40.0)
+        ->and((float) $plan['owners']['COMPANY']['closing'])->toBe(60.0)
+        ->and($plan['plannedOrders'][0]['pegs'])->toBe([['demand' => 'dpm-1', 'qty' => '30.000000']]);
+});
+
+it('D-3: with top-up allowed the same customer takes company stock', function () {
+    $plan = ownerPlan([
+        'onHand' => '100',
+        'owners' => ['COMPANY' => stockOf('100'), 'DPM' => stockOf('20')],
+        'demands' => [demandOf('DPM', 'dpm-1', '2026-10-06', '50')],
+    ]);
+
+    expect(weekly($plan))->toBe([])
+        ->and((float) $plan['owners']['DPM']['fromCompany'])->toBe(30.0);
+});
