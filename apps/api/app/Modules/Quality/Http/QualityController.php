@@ -144,8 +144,9 @@ final class QualityController
         // one lock per item and lot: its QC and NG stock lines are decided one after the other
         $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->item_id.':'.($line->lot_id ?? '')]);
         // the returned pool as a running cap, movement by movement in posting order: marked movements (the return, marked
-        // decisions and their reversals) move the pool; any other movement leaves it at most what the line then holds, so
-        // goods leaving the line otherwise (e.g. scrapped) take the returned pool first (BR-RET-05)
+        // decisions and their reversals) move the pool; any other movement leaves it at most what the line then holds — goods
+        // leaving the line otherwise (e.g. scrapped) are taken from production stock first, from returned goods only once the
+        // line holds less than the pool (one lot, not told apart; BR-RET-05)
         $pool = '0';
         $balance = '0';
         foreach ($db->select(
