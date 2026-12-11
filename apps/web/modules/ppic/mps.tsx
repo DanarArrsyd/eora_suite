@@ -83,7 +83,19 @@ type Bucket = {
   closing: string;
 };
 type Demand = { id: string; kind: 'FIRM' | 'FORECAST'; reference: string; customerCode: string; dueDate: string; originalDate: string; qty: string };
-type Supply = { kind: 'QC_RELEASED' | 'WORK_ORDER' | 'PENDING_QC'; reference: string | null; date: string; qty: string };
+type Supply = { kind: 'QC_RELEASED' | 'WORK_ORDER' | 'PENDING_QC'; reference: string | null; ownerCode?: string | null; date: string; qty: string };
+/** The netting per owner (D-156): company first (`ownerCode` null), then customers; only items with customer-owned supply have it. */
+type ItemOwner = {
+  ownerCode: string | null;
+  ownerName: string | null;
+  opening: string;
+  receipts: string;
+  demand: string;
+  fromOwn: string;
+  fromCompany: string;
+  shortfall: string;
+  closing: string;
+};
 type PlannedOrder = {
   id: string;
   weekStart: string;
@@ -110,6 +122,7 @@ type MpsItem = {
   safetyStock: string | null;
   pendingQc: string;
   leadTimeDays: number | null;
+  owners?: ItemOwner[];
   buckets: Bucket[];
   demands: Demand[];
   supplies: Supply[];
@@ -637,6 +650,8 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
           </table>
         </div>
 
+        {item.owners && item.owners.length > 0 ? <OwnerTable item={item} unit={unit} /> : null}
+
         <h3 className="mt-5 mb-2 text-[14px] font-semibold">Planned orders</h3>
         {item.plannedOrders.length === 0 ? (
           <p className="m-0 text-ink-2">Stock and projected supply cover every due date in the horizon.</p>
@@ -731,6 +746,7 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                   <th className="px-2 py-1.5 font-medium">Day</th>
                   <th className="px-2 py-1.5 font-medium">What</th>
                   <th className="px-2 py-1.5 font-medium">Reference</th>
+                  <th className="px-2 py-1.5 font-medium">Customer or owner</th>
                   <th className="px-2 py-1.5 text-right font-medium">Quantity</th>
                 </tr>
               </thead>
@@ -739,13 +755,15 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                   ...item.demands.map((d) => ({
                     day: d.dueDate,
                     what: d.kind === 'FIRM' ? 'Firm order' : 'Net forecast',
-                    ref: `${d.reference} · ${d.customerCode}${d.originalDate !== d.dueDate ? ` (due ${formatDay(d.originalDate)}, past due)` : ''}`,
+                    ref: `${d.reference}${d.originalDate !== d.dueDate ? ` (due ${formatDay(d.originalDate)}, past due)` : ''}`,
+                    who: d.customerCode,
                     qty: `−${d.qty}`,
                   })),
                   ...item.supplies.map((s) => ({
                     day: s.date,
                     what: s.kind === 'WORK_ORDER' ? 'Work order remaining' : s.kind === 'PENDING_QC' ? 'Before Check, awaiting QC' : 'QC released, to receive',
                     ref: s.reference ?? '—',
+                    who: s.ownerCode ?? 'Company',
                     qty: `+${s.qty}`,
                   })),
                 ]
@@ -755,6 +773,7 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                       <td className="px-2 py-1.5 tabular-nums">{r.day}</td>
                       <td className="px-2 py-1.5">{r.what}</td>
                       <td className="px-2 py-1.5">{r.ref}</td>
+                      <td className="px-2 py-1.5">{r.who}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums">{r.qty}</td>
                     </tr>
                   ))}
@@ -764,6 +783,53 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
         </details>
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * Who covered what (D-141, D-156): a customer's demand takes its own stock first, then company stock; what neither covers
+ * is planned. The company row's "Company stock used" is what it gave to customers; its opening already holds the safety stock.
+ */
+function OwnerTable({ item, unit }: { item: MpsItem; unit: string }) {
+  const cell = (v: string, danger = false) => (
+    <td className={`px-2 py-1.5 text-right tabular-nums ${zero(v) ? 'text-ink-2' : danger ? 'font-semibold text-stat-err-fg' : ''}`}>{zero(v) ? '·' : v}</td>
+  );
+  return (
+    <>
+      <h3 className="mt-5 mb-2 text-[14px] font-semibold">Stock per owner</h3>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${item.itemCode} stock per owner table`}>
+        <table className="w-full border-collapse text-[13px]" aria-label={`${item.itemCode} stock per owner`}>
+          <thead>
+            <tr className="border-b border-line text-ink-2">
+              <th className="px-2 py-2 text-left font-medium">Owner</th>
+              <th className="px-2 py-2 text-right font-medium">Opening ({unit})</th>
+              <th className="px-2 py-2 text-right font-medium">Projected supply</th>
+              <th className="px-2 py-2 text-right font-medium">Demand</th>
+              <th className="px-2 py-2 text-right font-medium">Own stock used</th>
+              <th className="px-2 py-2 text-right font-medium">Company stock used</th>
+              <th className="px-2 py-2 text-right font-medium">Short, planned</th>
+              <th className="px-2 py-2 text-right font-medium">Closing</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(item.owners ?? []).map((o) => (
+              <tr key={o.ownerCode ?? 'COMPANY'} className="border-b border-line">
+                <th scope="row" className="px-2 py-1.5 text-left font-medium whitespace-nowrap" title={o.ownerName ?? undefined}>
+                  {o.ownerCode ?? 'Company'}
+                </th>
+                {cell(o.opening, Number(o.opening) < 0)}
+                {cell(o.receipts)}
+                {cell(o.demand)}
+                {o.ownerCode === null ? <td className="px-2 py-1.5 text-right text-ink-2">—</td> : cell(o.fromOwn)}
+                {cell(o.fromCompany)}
+                {cell(o.shortfall, true)}
+                {cell(o.closing)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
