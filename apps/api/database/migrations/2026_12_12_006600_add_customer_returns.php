@@ -282,6 +282,7 @@ return new class extends Migration
               IF NEW.status = 'CANCELLED' OR NEW.cancel_decided_by IS DISTINCT FROM OLD.cancel_decided_by THEN
                 -- the decision, in one statement: cancelled by a second person allowed to approve, as asked
                 IF NEW.status <> 'CANCELLED' OR OLD.status <> 'OPEN' OR OLD.cancel_decided_by IS NOT NULL OR NEW.cancel_decided_by IS DISTINCT FROM a
+                   OR NEW.cancel_decided_at IS DISTINCT FROM pg_catalog.now()
                    OR OLD.cancel_requested_by IS NULL OR a = OLD.cancel_requested_by OR NOT public.eora_actor_may('delivery.replacement.approve', NEW.plant_id)
                    OR (NEW.cancel_reason, NEW.cancel_requested_by, NEW.need_date) IS DISTINCT FROM (OLD.cancel_reason, OLD.cancel_requested_by, OLD.need_date) THEN
                   RAISE EXCEPTION 'a cancellation is decided by a second person' USING ERRCODE = '42501';
@@ -295,7 +296,8 @@ return new class extends Migration
               ELSIF (NEW.cancel_requested_by, NEW.cancel_requested_at, NEW.cancel_reason, NEW.need_date)
                     IS DISTINCT FROM (OLD.cancel_requested_by, OLD.cancel_requested_at, OLD.cancel_reason, OLD.need_date) THEN
                 IF NOT public.eora_actor_may('delivery.replacement.create', NEW.plant_id)
-                   OR (NEW.cancel_requested_by IS DISTINCT FROM OLD.cancel_requested_by AND (OLD.cancel_requested_by IS NOT NULL OR NEW.cancel_requested_by <> a))
+                   OR (NEW.cancel_requested_by IS DISTINCT FROM OLD.cancel_requested_by AND (OLD.cancel_requested_by IS NOT NULL OR NEW.cancel_requested_by <> a
+                                                                             OR NEW.cancel_requested_at IS DISTINCT FROM pg_catalog.now()))
                    OR (OLD.cancel_requested_by IS NOT NULL AND (NEW.cancel_reason, NEW.cancel_requested_at) IS DISTINCT FROM (OLD.cancel_reason, OLD.cancel_requested_at)) THEN
                   RAISE EXCEPTION 'delivery or planning of its plant changes an obligation or asks to cancel it' USING ERRCODE = '42501';
                 END IF;

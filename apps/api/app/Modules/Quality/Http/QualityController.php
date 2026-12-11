@@ -130,7 +130,7 @@ final class QualityController
     /**
      * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — the returned pool of this stock line:
      * what came back to this QC area (on hold), and what marked decisions moved on from there (e.g. rejected into an NG
-     * area), less what marked decisions or requests took from it. Returned goods are decided on their own: more than is
+     * area), less what marked decisions or requests took from it, never more than the line holds. Returned goods are decided on their own: more than is
      * left of them at once is refused, so a decision is never part production stock, part returned. Decisions on one stock
      * line are counted one after the other.
      *
@@ -141,7 +141,8 @@ final class QualityController
         if (! (($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED'))) {
             return false;
         }
-        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->location_id.':'.$line->item_id.':'.($line->lot_id ?? '')]);
+        // one lock per item and lot: its QC and NG stock lines are decided one after the other
+        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->item_id.':'.($line->lot_id ?? '')]);
         $left = self::num((string) $db->selectOne(
             "select trim_scale(
                 coalesce((select sum(m.qty_signed) from inventory_movements m join inventory_documents d on d.id = m.document_id
@@ -155,6 +156,9 @@ final class QualityController
                              and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?), 0))::text as q",
             [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status, $line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
         )->q);
+        // never more than the stock line holds now (returned goods may have left it otherwise, e.g. scrapped)
+        $held = self::num((string) $db->selectOne('select trim_scale(qty)::text as q from stock_balances where id = ?', [$line->id])->q);
+        $left = bccomp($left, $held, 6) > 0 ? $held : $left;
         if (bccomp($left, '0', 6) <= 0) {
             return false;
         }
