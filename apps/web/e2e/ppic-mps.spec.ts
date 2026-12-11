@@ -127,6 +127,60 @@ test('an approver sees the time-phased plan, Before Check provisional, and appro
   expect(posts).toEqual(['"4"']);
 });
 
+test('an item with customer-owned stock shows who covered what, per owner (A1, D-156)', async ({ page }) => {
+  const base = mps('SUBMITTED', false);
+  const owned = {
+    ...base,
+    items: [
+      {
+        ...base.items[0],
+        owners: [
+          { ownerCode: null, ownerName: null, opening: '30', receipts: '0', demand: '0', fromOwn: '30', fromCompany: '0', shortfall: '0', closing: '0' },
+          {
+            ownerCode: 'OEM-A',
+            ownerName: 'OEM A',
+            opening: '150',
+            receipts: '0',
+            demand: '400',
+            fromOwn: '150',
+            fromCompany: '0',
+            shortfall: '250',
+            closing: '0',
+          },
+          { ownerCode: 'SJM', ownerName: 'SJM', opening: '0', receipts: '0', demand: '30', fromOwn: '0', fromCompany: '30', shortfall: '0', closing: '0' },
+        ],
+        supplies: [{ kind: 'WORK_ORDER', reference: 'WO-P1-2026-0007', ownerCode: 'OEM-A', date: '2026-11-20', qty: '40' }],
+      },
+    ],
+  };
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mps.view'] } });
+  await mockApi(page, `/planning/mps-versions/${ID(1)}`, { status: 200, json: { data: owned } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/mps?version=${ID(1)}`);
+  const owners = page.getByRole('table', { name: 'BRK-A100 stock per owner' });
+  await expect(owners.getByRole('row')).toHaveCount(4);
+  await expect(
+    owners
+      .getByRole('row', { name: /^Company/ })
+      .getByRole('cell')
+      .nth(3),
+  ).toHaveText('30');
+  const oem = owners.getByRole('row', { name: /^OEM-A/ });
+  await expect(oem.getByRole('cell').nth(5)).toHaveText('250');
+  await expect(owners.getByRole('row', { name: /^SJM/ }).getByRole('cell').nth(4)).toHaveText('30');
+  await page.getByText(/^Daily due dates and supply/).click();
+  await expect(page.getByRole('table', { name: 'BRK-A100 demand and supply per day' }).getByRole('row', { name: /WO-P1-2026-0007/ })).toContainText('OEM-A');
+  await axe(page);
+});
+
+test('an item without customer stock has no owner table', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mps.view'] } });
+  await mockApi(page, `/planning/mps-versions/${ID(1)}`, { status: 200, json: { data: mps('SUBMITTED', false) } });
+  await page.goto(`/ppic/mps?version=${ID(1)}`);
+  await expect(page.getByRole('table', { name: 'BRK-A100 projected balance per week' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'BRK-A100 stock per owner' })).toHaveCount(0);
+});
+
 test('approval waits while the data changed since the calculation', async ({ page }) => {
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mps.view', 'planning.mps.approve'] } });
   await mockApi(page, `/planning/mps-versions/${ID(1)}`, { status: 200, json: { data: mps('SUBMITTED', true) } });

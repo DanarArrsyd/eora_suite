@@ -32,7 +32,7 @@ This scope makes the four planners owner-aware, so the gate can be removed path 
 ### 3.2 MPS
 - Rows stay **per item** (the screen does not explode into customers), with a breakdown per owner for each item that has customer-owned supply: own supply, company supply used, shortfall.
 - Netting per day: demand of customer C first consumes C's own supply, then the shared company pool. A customer's surplus stays with that customer and is shown as such (e.g. the paired blanking 360 vs 350).
-- Planned orders: one per item and week as today, **split per production customer** only where the order must use customer-owned material (§3.3). Unattributed demand stays one company order.
+- Planned orders: one per item and week as today, **split per production customer** only where the order must use customer-owned material (§3.3). Unattributed demand stays one company order. *(D-156: the split moves to MRP, slice 4; the MPS keeps one order per item and week, pegged per customer.)*
 
 ### 3.3 MRP
 - Material need is netted per owner: a customer part whose BOM component that customer supplies nets against that customer's lots first, then against company stock if the customer allows it (§4 D-3).
@@ -77,6 +77,8 @@ Mixed-owner postings, ownership transfer, cross-customer exceptions (deferred by
 Each slice: migration + rollback where needed, RLS tests as the runtime role, OpenAPI without drift, mocked e2e + stack e2e, CI green + Codex clean before merge.
 
 **Progress:** Slices 1–2 (PR `feat/owner-planning-1`, 2026-11-22): owner pools in `MaterialCapacity` (`owner|item`) and `RecoveryAllocation` (FG per owner); Daily Recovery and Generate SPK owner-aware and no longer gated; customer master field *Company material may top up* (migration `2026_11_22_005400`); material capacity counts whole one-owner runs (D-135: one posting = one owner) — the customer's own run first, then a company run only where company material may serve every component; customer-bound surplus never stands in for company safety stock; the owner rules are part of the plan fingerprint; a material counts as customer-supplied once the customer owns a lot of it (D-4 inbound owner follows with MRP, slice 4). MPS and MRP keep the 409 until slices 3–4.
+
+**Slice 3 (A1, `feat/owner-planning-2`, 2026-12-11, D-156):** the MPS nets per owner: supply carries its owner (lot owner; a WO's remaining output its production customer, else the company), demand its customer; own stock first, then company stock (firm, forecast, then customer code on a day); safety stock in company stock only; planned orders stay one per item and week, pegged per customer. Snapshot: `mps_demands.customer_id`, `mps_supplies.owner_customer_id` (NULL in older MPS) and `mps_item_owners` (items with customer-owned supply only), shown as *Stock per owner* on the MPS item. The 409 is gone for the MPS; the MRP keeps it (and reads the live position without owners) until slice 4.
 
 ## 7. Acceptance
 1. Two customers, one company RM pool: each gets company stock by D-2 order; neither sees the other's customer stock; totals counted once.

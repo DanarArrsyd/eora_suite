@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Http;
 
-use App\Modules\Inventory\Application\MaterialOwnership;
 use App\Modules\Planning\Mps\MpsCapacity;
 use App\Modules\Planning\Mps\MpsEngine;
 use App\Modules\Planning\Mps\MpsInputs;
@@ -66,7 +65,6 @@ final class MpsController
         if ($db->selectOne("select 1 as ok from mps_versions where plant_id = ? and status in ('DRAFT', 'SUBMITTED')", [$plant]) !== null) {
             throw self::openExists();
         }
-        MaterialOwnership::requireAggregatePlanning($db, $plant);
         $in = $this->inputs->load($db, $plant);
         $year = (int) substr($in->today, 0, 4);
         $number = (int) $db->selectOne(
@@ -111,7 +109,6 @@ final class MpsController
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
         $m = $this->locked($db, $version, self::CREATE, ['DRAFT']);
-        MaterialOwnership::requireAggregatePlanning($db, (string) $m->plant_id);
         $before = $this->state($db, 'mps_versions', (string) $m->id);
         $in = $this->inputs->load($db, (string) $m->plant_id);
         if ($db->update(
@@ -121,7 +118,7 @@ final class MpsController
         ) === 0) {
             throw Concurrency::conflict();
         }
-        foreach (['mps_capacity', 'mps_pegs', 'mps_planned_orders', 'mps_buckets', 'mps_supplies', 'mps_demands', 'mps_items'] as $table) {
+        foreach (['mps_capacity', 'mps_pegs', 'mps_planned_orders', 'mps_buckets', 'mps_item_owners', 'mps_supplies', 'mps_demands', 'mps_items'] as $table) {
             $db->delete("delete from {$table} where mps_version_id = ?", [$m->id]);
         }
         $this->write($db, (string) $m->id, (string) $m->plant_id, $in);
@@ -145,7 +142,6 @@ final class MpsController
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
         $m = $this->locked($db, $version, self::CREATE, ['DRAFT']);
-        MaterialOwnership::requireAggregatePlanning($db, (string) $m->plant_id);
         $o = $db->selectOne(
             'select o.id, o.week_start::text as week_start, mi.production_lead_time_days as lead, u.code as uom, u.decimals
                from mps_planned_orders o join mps_items mi on mi.id = o.mps_item_id join uoms u on u.id = mi.uom_id
@@ -238,7 +234,6 @@ final class MpsController
                                 union all select 1 from mps_planned_orders where mps_version_id = ? and adjusted_by = ? limit 1', [$m->id, $actor, $m->id, $actor]) !== null) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'You prepared this MPS; another approver decides it.');
         }
-        MaterialOwnership::requireAggregatePlanning($db, (string) $m->plant_id);
         if ($this->inputs->load($db, (string) $m->plant_id)->fingerprint() !== $m->input_fingerprint) {
             throw new DomainProblem(409, 'MPS_INPUTS_CHANGED', 'Data changed since the calculation',
                 'Demand, stock, work orders or planning parameters changed after this MPS was calculated. Return it so the planner recalculates.');
@@ -279,16 +274,27 @@ final class MpsController
             $demandIds = [];
             foreach ($plan['demands'] as $d) {
                 $demandIds[$d['key']] = (string) $db->selectOne(
-                    'insert into mps_demands (tenant_id, mps_version_id, mps_item_id, kind, schedule_line_id, forecast_line_id, due_date, original_date, qty)
-                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?) returning id',
-                    [$id, $mi, $d['kind'], $d['kind'] === 'FIRM' ? $d['key'] : null, $d['kind'] === 'FORECAST' ? $d['key'] : null, $d['date'], $d['originalDate'], $d['qty']],
+                    'insert into mps_demands (tenant_id, mps_version_id, mps_item_id, kind, schedule_line_id, forecast_line_id, due_date, original_date, qty, customer_id)
+                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id',
+                    [$id, $mi, $d['kind'], $d['kind'] === 'FIRM' ? $d['key'] : null, $d['kind'] === 'FORECAST' ? $d['key'] : null, $d['date'], $d['originalDate'], $d['qty'], $d['customer']],
                 )->id;
             }
             foreach ($plan['supplies'] as $s) {
                 $db->insert(
-                    'insert into mps_supplies (tenant_id, mps_version_id, mps_item_id, kind, work_order_id, supply_date, qty) values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?)',
-                    [$id, $mi, $s['kind'], $s['kind'] === 'WORK_ORDER' ? $s['key'] : null, $s['date'], $s['qty']],
+                    'insert into mps_supplies (tenant_id, mps_version_id, mps_item_id, kind, work_order_id, supply_date, qty, owner_customer_id)
+                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?)',
+                    [$id, $mi, $s['kind'], $s['kind'] === 'WORK_ORDER' ? $s['key'] : null, $s['date'], $s['qty'], $s['owner'] === MpsEngine::COMPANY ? null : $s['owner']],
                 );
+            }
+            // per owner, only where a customer owns some of the item's supply (D-6 a)
+            if ($item->hasCustomerSupply()) {
+                foreach ($plan['owners'] as $owner => $o) {
+                    $db->insert(
+                        'insert into mps_item_owners (tenant_id, mps_version_id, mps_item_id, owner_customer_id, opening, receipts, demand, from_own, from_company, shortfall, closing)
+                         values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [$id, $mi, $owner === MpsEngine::COMPANY ? null : $owner, $o['opening'], $o['receipts'], $o['demand'], $o['fromOwn'], $o['fromCompany'], $o['short'], $o['closing']],
+                    );
+                }
             }
             foreach ($plan['buckets'] as $b) {
                 $db->insert(
@@ -424,8 +430,21 @@ final class MpsController
                 'id' => (string) $r->id, 'itemId' => (string) $r->item_id, 'itemCode' => (string) $r->code, 'itemName' => (string) $r->name,
                 'uomCode' => (string) $r->uom, 'uomDecimals' => (int) $r->decimals, 'onHand' => (string) $r->on_hand, 'outOfScopeAllocated' => (string) $r->out_of_scope,
                 'safetyStock' => $r->safety_stock === null ? null : (string) $r->safety_stock, 'pendingQc' => (string) $r->pending_qc,
-                'leadTimeDays' => $r->lead === null ? null : (int) $r->lead, 'buckets' => [], 'demands' => [], 'supplies' => [], 'plannedOrders' => [],
+                'leadTimeDays' => $r->lead === null ? null : (int) $r->lead, 'owners' => [], 'buckets' => [], 'demands' => [], 'supplies' => [], 'plannedOrders' => [],
             ];
+        }
+        // the netting per owner (D-156): company first, then customers by code; empty for an item without customer supply
+        foreach ($db->select(
+            'select o.mps_item_id, c.code, c.name, trim_scale(o.opening)::text as opening, trim_scale(o.receipts)::text as receipts, trim_scale(o.demand)::text as demand,
+                    trim_scale(o.from_own)::text as from_own, trim_scale(o.from_company)::text as from_company, trim_scale(o.shortfall)::text as shortfall,
+                    trim_scale(o.closing)::text as closing
+               from mps_item_owners o left join customers c on c.id = o.owner_customer_id
+              where o.mps_version_id = ? order by o.mps_item_id, o.owner_customer_id is not null, c.code',
+            [$id],
+        ) as $o) {
+            $byItem[(string) $o->mps_item_id]['owners'][] = ['ownerCode' => $o->code === null ? null : (string) $o->code, 'ownerName' => $o->name === null ? null : (string) $o->name,
+                'opening' => (string) $o->opening, 'receipts' => (string) $o->receipts, 'demand' => (string) $o->demand, 'fromOwn' => (string) $o->from_own,
+                'fromCompany' => (string) $o->from_company, 'shortfall' => (string) $o->shortfall, 'closing' => (string) $o->closing];
         }
         $pab = [];
         foreach ($db->select(
@@ -465,12 +484,13 @@ final class MpsController
                 'customerCode' => (string) $d->customer, 'dueDate' => (string) $d->due, 'originalDate' => (string) $d->original, 'qty' => (string) $d->qty];
         }
         foreach ($db->select(
-            'select s.mps_item_id, s.kind, w.wo_no, s.supply_date::text as date, trim_scale(s.qty)::text as qty
-               from mps_supplies s left join work_orders w on w.id = s.work_order_id where s.mps_version_id = ? order by s.supply_date, w.wo_no',
+            'select s.mps_item_id, s.kind, w.wo_no, s.supply_date::text as date, trim_scale(s.qty)::text as qty, c.code as owner_code
+               from mps_supplies s left join work_orders w on w.id = s.work_order_id left join customers c on c.id = s.owner_customer_id
+              where s.mps_version_id = ? order by s.supply_date, w.wo_no, c.code nulls first',
             [$id],
         ) as $s) {
             $byItem[(string) $s->mps_item_id]['supplies'][] = ['kind' => (string) $s->kind, 'reference' => $s->wo_no === null ? null : (string) $s->wo_no,
-                'date' => (string) $s->date, 'qty' => (string) $s->qty];
+                'ownerCode' => $s->owner_code === null ? null : (string) $s->owner_code, 'date' => (string) $s->date, 'qty' => (string) $s->qty];
         }
         $pegs = [];
         foreach ($db->select('select planned_order_id, mps_demand_id, trim_scale(qty)::text as qty from mps_pegs where mps_version_id = ? order by id', [$id]) as $p) {
