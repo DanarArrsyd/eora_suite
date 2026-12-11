@@ -13,6 +13,7 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -120,8 +121,54 @@ final class QualityController
             $legs[] = new PostingLeg($code, $to, (string) $line->item_id, $line->lot_id, $status, $l['qty'], reasonCode: $reason, reasonNote: $note);
         }
 
+        $returned = $this->returnedDecision($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
+
         return $this->posted($this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
-            note: self::text($data['note'] ?? null), requestHash: $hash)));
+            note: self::text($data['note'] ?? null), requestHash: $hash), $returned ? self::markReturned($db) : null));
+    }
+
+    /**
+     * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — what came back to this QC area for
+     * the lot and is not decided (or asked for) yet. It decides returned goods on their own: more than is left of them
+     * at once is refused, so a decision is never part production stock, part returned.
+     *
+     * @param  numeric-string  $qty
+     */
+    private function returnedDecision(EoraPostgresConnection $db, stdClass $line, string $qty): bool
+    {
+        if ($line->location_type !== 'QC_AREA' || $line->stock_status !== 'HOLD') {
+            return false;
+        }
+        $left = self::num((string) $db->selectOne(
+            "select trim_scale(
+                coalesce((select sum(m.qty_signed) from inventory_movements m where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ?
+                            and m.movement_code = 'RETURN_FROM_CUSTOMER'), 0)
+              + coalesce((select sum(m.qty_signed) from inventory_movements m join inventory_documents d on d.id = m.document_id
+                           where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = 'HOLD'
+                             and (d.id in (select document_id from customer_return_dispositions)
+                                  or d.reverses_document_id in (select document_id from customer_return_dispositions))), 0)
+              -- a request's first leg leaves the hold (negative): what it asks is no longer left
+              + coalesce((select sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric) from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
+                           where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
+                             and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text), 0))::text as q",
+            [$line->location_id, $line->item_id, $line->lot_id, $line->location_id, $line->item_id, $line->lot_id, $line->location_id, $line->item_id, $line->lot_id],
+        )->q);
+        if (bccomp($left, '0', 6) <= 0) {
+            return false;
+        }
+        if (bccomp($qty, $left, 6) > 0) {
+            throw ValidationException::withMessages(['stockLineId' => 'Decide the '.$this->plain($left)." {$line->uom} returned by the customer on their own first."]);
+        }
+
+        return true;
+    }
+
+    /** @return Closure(string): void marks the decision as one on goods back from the customer (R-10) */
+    private static function markReturned(EoraPostgresConnection $db): Closure
+    {
+        return static function (string $document) use ($db): void {
+            $db->insert('insert into customer_return_dispositions (tenant_id, document_id) values ((select c.tenant from ctx_api.context() c), ?)', [$document]);
+        };
     }
 
     /**
@@ -159,10 +206,14 @@ final class QualityController
         $to = $semiFinished
             ? $this->semiFinishedDestination($db, (string) $line->plant_id, $data['semiFinishedLocationId'] ?? null)
             : ($line->location_type === 'QC_AREA' ? (string) $line->location_id : $this->area($db, (string) $line->plant_id, 'QC_AREA', $data['qcLocationId'] ?? null, 'qcLocationId'));
+        $returned = $this->returnedDecision($db, $line, self::num($data['qty']));
         $result = $this->postings->submit($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, [
             new PostingLeg('QC_RELEASE', (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, '-'.$data['qty']),
             new PostingLeg('QC_RELEASE', $to, (string) $line->item_id, $line->lot_id, $semiFinished ? 'UNRESTRICTED' : 'QC_RELEASED', $data['qty']),
         ], note: trim($data['reason']), requestHash: $hash), 'OUT_OF_POLICY');
+        if ($returned && ! $result['replayed']) {
+            self::markReturned($db)($result['documentId']);
+        }
 
         return response()->json(['data' => $result + ['status' => 'SUBMITTED']], $result['replayed'] ? 200 : 201);
     }

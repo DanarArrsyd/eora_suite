@@ -86,6 +86,8 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | `quality.disposition_release` | V: AUD CSA FGW INV PPC · P: QCI QCS · A: QCS | Release out of HOLD/REJECTED: QCI asks, QCS decides (D-113) |
 | `warehouse.fg_receipt` | V: AUD CSA DLV FGW INV PPC QCI QCS · C S P: FGW | FG receipt of QC-released goods (D-114) |
 | `delivery.shipment` | V: AUD CSA DLV FGW INV PPC · C S: DLV · P: DLV FGW | Allocate/release (C, DLV); pick (P, FGW); ship (P, DLV or FGW) (D-115, D-116) |
+| `delivery.customer_return` | V: AUD CSA DLV FGW INV PPC QCI QCS · P: DLV FGW | Post a customer return (A10, doc 45 R-4) |
+| `delivery.replacement` | C: DLV PPC · A: CSA | Need date and cancellation request (C); cancellation decided by a second person (A, never the requester, R-5, D-060) |
 | `traceability.lot_trace` | V: AUD CSA INV | Backward/forward lot trace (D-118) |
 | `planning.plan_parameter` *(M5)* | V: AUD CSA INV MAT PPC PRL · C: PPC | Lead times and safety stock per item + plant, changed directly, audited (D-121) |
 | `materials.inbound_schedule` *(M5)* | V: AUD CSA INV MAT PPC · C: MAT PPC | Supplier inbound lines: add, edit, cancel with reason (D-087, D-121) |

@@ -231,6 +231,10 @@ final class WorkOrderReconciler
         if ($r === null || ! in_array($r->doc_type, ['PRODUCTION_POSTING', 'QC_DISPOSITION'], true)) {
             return [];
         }
+        // R-10 (doc 45 §3.4): a QC decision on goods back from the customer never reopens the work orders that made them
+        if ($db->selectOne('select 1 as ok from customer_return_dispositions where document_id = ?', [$r->original]) !== null) {
+            return [];
+        }
         if ($r->doc_type === 'PRODUCTION_POSTING') {
             // the run's work order is locked first, as reconcile() does: posting results are written one at a time (Codex on #109)
             $db->selectOne('select w.id from work_orders w join production_runs pr on pr.work_order_id = w.id join inventory_documents d on d.source_id = pr.id
@@ -269,7 +273,8 @@ final class WorkOrderReconciler
 
     /**
      * The documents a work order result stands on with a reversal requested and not decided yet (its postings, the QC
-     * dispositions of its output and of lots split off it), comma-separated; null when none. ADR-0005: such a result is
+     * dispositions of its output and of lots split off it, never those of goods back from the customer, R-10),
+     * comma-separated; null when none. ADR-0005: such a result is
      * not final, whatever status was stored before the request (Codex on #110).
      */
     public function pendingReversals(EoraPostgresConnection $db, string $workOrder): ?string
@@ -279,7 +284,7 @@ final class WorkOrderReconciler
               where rv.doc_type = 'REVERSAL' and rv.status = 'SUBMITTED' and (
                     o.id in (select d.id from inventory_documents d join production_runs r on r.id = d.source_id
                               where d.doc_type = 'PRODUCTION_POSTING' and r.work_order_id = ?)
-                 or (o.doc_type = 'QC_DISPOSITION' and exists (
+                 or (o.doc_type = 'QC_DISPOSITION' and not exists (select 1 from customer_return_dispositions x where x.document_id = o.id) and exists (
                       select 1 from inventory_movements q join inventory_movements m on m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
                          and m.item_id = q.item_id and (m.lot_id in (with recursive anc(id) as (select q.lot_id union select l.parent_lot_id from lots l join anc on l.id = anc.id where l.parent_lot_id is not null)
                                       select id from anc) or (q.lot_id is null and m.lot_id is null))
