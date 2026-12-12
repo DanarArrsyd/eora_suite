@@ -71,7 +71,7 @@ final class CustomerFindingsQuery extends QueryDefinition
     public function fields(): array
     {
         return [
-            new Field('id', 'f.id', Field::UUID),
+            new Field('id', 'f.id', Field::UUID, filterable: true),
             // the first day of the month
             new Field('month', 'f.month::text', Field::DATE, sortable: true, filterable: true),
             new Field('plantId', 'f.plant_id', Field::UUID, filterable: true),

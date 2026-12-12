@@ -285,14 +285,15 @@ final class DailyRecoveryPlanner
     }
 
     /**
-     * The schedule line a work order made for these demands pegs to: the only one, when nothing else is served with it. A
-     * replacement obligation is never a schedule line.
+     * The schedule line a work order made for these demands pegs to: the only one still open, when nothing else is served with
+     * it. A fulfilled demand is history; a replacement obligation is never a schedule line.
      *
      * @param  array<array-key,stdClass>  $demands
      */
     public static function scheduleLine(array $demands): ?string
     {
-        $only = count($demands) === 1 ? array_values($demands)[0] : null;
+        $open = array_values(array_filter($demands, static fn (stdClass $d): bool => bccomp(MpsItemInput::num($d->outstanding), '0', 6) > 0));
+        $only = count($open) === 1 ? $open[0] : null;
 
         return $only === null || isset($only->kind) ? null : (string) $only->id;
     }

@@ -42,4 +42,7 @@ test('customer findings: what came back per part, month and reason, and what is 
   await page.waitForTimeout(250);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(r.violations.map((v) => v.id)).toEqual([]);
+  // the detail names the finding (a report row has no document number)
+  await rust.getByRole('button', { name: /^View/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Dec 2026 · OEM-A · BRK-A100' })).toContainText('8 PCS in 2 returns');
 });

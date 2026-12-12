@@ -80,9 +80,10 @@ it('a work order made for a replacement names its customer, never the obligation
         expect($row->schedule_line_id)->toBeNull()->and((string) $row->production_customer_id)->toBe($f['customer']);
     });
     // Generate SPK pegs its work orders with the same rule
-    $line = (object) ['id' => 'line'];
-    $owed = (object) ['id' => 'owed', 'kind' => 'REPLACEMENT'];
-    expect(DailyRecoveryPlanner::scheduleLine([3 => $line]))->toBe('line')->and(DailyRecoveryPlanner::scheduleLine([$owed]))->toBeNull()
+    $line = (object) ['id' => 'line', 'outstanding' => '10'];
+    $owed = (object) ['id' => 'owed', 'kind' => 'REPLACEMENT', 'outstanding' => '5'];
+    $done = (object) ['id' => 'done', 'kind' => 'REPLACEMENT', 'outstanding' => '0'];
+    expect(DailyRecoveryPlanner::scheduleLine([3 => $line, 4 => $done]))->toBe('line')->and(DailyRecoveryPlanner::scheduleLine([$owed]))->toBeNull()
         ->and(DailyRecoveryPlanner::scheduleLine([$line, $owed]))->toBeNull()->and(DailyRecoveryPlanner::scheduleLine([]))->toBeNull();
 })->group('integration', 'delivery', 'planning');
 
@@ -101,6 +102,17 @@ it('MRP plans what stock cannot replace, and its work order is pegged to no deli
     spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => $owed])->assertOk();
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select schedule_line_id from work_orders where mrp_order_id = ?', [$owed[0]])->schedule_line_id))->toBeNull();
 })->group('integration', 'delivery', 'planning');
+
+it('Generate SPK makes the work order a replacement needs, pegged to no delivery', function () {
+    $f = crShipped($this, $this->t);
+    rdReturn($this, $f, '85'); // needed today; 50 PCS are free
+    mpsAs($this, $this->t, $f['ppc']);
+    $gen = spa($this)->postJson('/api/v1/production/spk/generate', ['plantId' => $f['plant'], 'productionDate' => $f['today']])->assertOk()->json('data');
+    expect($gen['workOrders'])->toHaveCount(1, json_encode($gen) ?: '')
+        ->and($gen['workOrders'][0])->toMatchArray(['customerCode' => 'OEM-A', 'qty' => '35']);
+    $wo = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select schedule_line_id, production_customer_id from work_orders where id = ?', [$gen['workOrders'][0]['id']]));
+    expect($wo->schedule_line_id)->toBeNull()->and((string) $wo->production_customer_id)->toBe($f['customer']);
+})->group('integration', 'delivery', 'production');
 
 it('customer findings: per customer, part, month and reason with what is replaced, owed and waived; a reversed return is none', function () {
     $f = crShipped($this, $this->t);
@@ -123,7 +135,8 @@ it('customer findings: per customer, part, month and reason with what is replace
         ->and($rows['RUST'])->toMatchArray(['month' => $month, 'customerCode' => 'OEM-A', 'returns' => 2, 'returnedQty' => '8', 'replacedQty' => '0', 'owedQty' => '8', 'waivedQty' => '0', 'replacement' => 'OPEN'])
         ->and($rows['DENT'])->toMatchArray(['returns' => 1, 'returnedQty' => '2', 'owedQty' => '0', 'waivedQty' => '2', 'replacement' => 'DONE'])
         ->and($read('&filter[replacement]=OPEN')->keys()->all())->toBe(['RUST'])
-        ->and($read("&filter[month]={$month}"))->toHaveCount(2)->and($read('&filter[month]=2020-01-01'))->toHaveCount(0);
+        ->and($read("&filter[month]={$month}"))->toHaveCount(2)->and($read('&filter[month]=2020-01-01'))->toHaveCount(0)
+        ->and($read("&filter[id]={$rows['DENT']['id']}")->keys()->all())->toBe(['DENT']);
     rtSwitch($this, $this->t, 'OPR');
     spa($this)->getJson('/api/v1/query/delivery.customer_findings')->assertForbidden();
 })->group('integration', 'delivery');

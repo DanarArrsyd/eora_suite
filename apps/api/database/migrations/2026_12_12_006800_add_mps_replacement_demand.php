@@ -22,7 +22,8 @@ return new class extends Migration
             ALTER TABLE mps_demands ADD CONSTRAINT mps_demands_kind_check CHECK (kind IN ('FIRM', 'FORECAST', 'REPLACEMENT'));
             ALTER TABLE mps_demands DROP CONSTRAINT mps_demands_check;
             ALTER TABLE mps_demands ADD CONSTRAINT mps_demands_check CHECK ((kind = 'FIRM') = (schedule_line_id IS NOT NULL)
-              AND (kind = 'FORECAST') = (forecast_line_id IS NOT NULL) AND (kind = 'REPLACEMENT') = (replacement_obligation_id IS NOT NULL));
+              AND (kind = 'FORECAST') = (forecast_line_id IS NOT NULL) AND (kind = 'REPLACEMENT') = (replacement_obligation_id IS NOT NULL))
+              NOT VALID; -- every new row is checked; rows kept by an earlier down() have lost their obligation
             SQL);
     }
 

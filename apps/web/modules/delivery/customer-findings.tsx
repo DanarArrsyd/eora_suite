@@ -16,6 +16,7 @@ import { REASONS } from './customer-returns';
 
 type FindingRow = {
   id: string;
+  /** Required by the shared list; a report row has neither, so the drawer has its own title. */
   code: string;
   version: number;
   month: string;
@@ -69,6 +70,7 @@ export const CUSTOMER_FINDINGS: MasterResource<FindingRow> = {
   singular: 'finding',
   searchPlaceholder: 'Search part…',
   rowLabel: (r) => `${monthLabel(r.month)} ${r.customerCode} ${r.itemCode}`,
+  drawerTitle: (r) => `${monthLabel(r.month)} · ${r.customerCode} · ${r.itemCode}`,
   defaultSort: [{ id: 'month', desc: true }],
   filters: [
     PLANT_FILTER,

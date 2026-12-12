@@ -224,13 +224,12 @@ final class SpkGenerator
         if (bccomp($qty, '0', 6) <= 0) {
             return true;
         }
-        // a WO pegs only to a delivery still open (a fulfilled one is history); replenishment for stock pegs to none
-        $demands = array_values(array_filter($row['demands'], static fn (stdClass $d): bool => bccomp(SpkHours::num($d->outstanding), '0', 6) > 0));
         try {
-            $wo = $db->transaction(function () use ($db, $plant, $date, $row, $qty, $demands): array {
+            $wo = $db->transaction(function () use ($db, $plant, $date, $row, $qty): array {
                 $wo = $this->workOrders->createDraft(['plantId' => $plant, 'itemId' => $row['itemId'], 'qty' => SpkHours::plain($qty), 'dueDate' => $date,
                     'reasonCode' => 'SPK', 'note' => "Generate SPK {$date} / {$row['customerCode']}",
-                    'scheduleLineId' => DailyRecoveryPlanner::scheduleLine($demands), 'productionCustomerId' => $row['customerId']])->getData(true)['data'];
+                    // a delivery still open (a fulfilled one is history); replenishment for stock pegs to none
+                    'scheduleLineId' => DailyRecoveryPlanner::scheduleLine($row['demands']), 'productionCustomerId' => $row['customerId']])->getData(true)['data'];
                 $db->insert(
                     'insert into spk_generated_orders (tenant_id, plant_id, work_order_id, production_date, generated_by)
                          values ((select c.tenant from ctx_api.context() c), ?, ?, ?, (select c.actor from ctx_api.context() c))',
