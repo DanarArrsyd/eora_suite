@@ -112,6 +112,7 @@ final class ShipmentsQuery extends QueryDefinition
             new ExportColumn('Plant', 'plantCode'),
             new ExportColumn('Customer', 'customerCode'),
             new ExportColumn('Orders', 'orders'),
+            new ExportColumn('Kind', static fn (array $r): string => $r['replacement'] ? 'Replacement' : 'Delivery'),
             new ExportColumn('Vehicle', 'vehicleNo'),
             new ExportColumn('Driver', 'driverName'),
             new ExportColumn('Lines', 'lines', ExportColumn::INTEGER),

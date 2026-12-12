@@ -148,7 +148,7 @@ return new class extends Migration
             CREATE INDEX inventory_movements_replacement_obligation_idx ON inventory_movements (tenant_id, replacement_obligation_id) WHERE replacement_obligation_id IS NOT NULL;
 
             -- what an obligation has already: ACTIVE allocations, goods at staging and goods shipped (as a schedule line's)
-            CREATE FUNCTION eora_replacement_committed(t uuid, obligation uuid) RETURNS numeric LANGUAGE sql STABLE SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_replacement_committed(t uuid, obligation uuid) RETURNS numeric LANGUAGE sql STABLE SET search_path = '' AS $fn$
               SELECT coalesce((SELECT sum(x.qty) FROM public.stock_allocations x WHERE x.tenant_id = t AND x.demand_type = 'REPLACEMENT' AND x.demand_id = obligation AND x.status = 'ACTIVE'), 0)
                    + coalesce((SELECT sum(m.qty_signed) FROM public.inventory_movements m JOIN public.locations l ON l.tenant_id = m.tenant_id AND l.id = m.location_id
                                 WHERE m.tenant_id = t AND m.replacement_obligation_id = obligation AND l.location_type IN ('STAGING', 'V_CUSTOMER')), 0)
@@ -157,7 +157,7 @@ return new class extends Migration
             GRANT EXECUTE ON FUNCTION eora_replacement_committed(uuid, uuid) TO eora_app;
 
             -- the status that follows from what was shipped for the obligation (net of reversals)
-            CREATE FUNCTION eora_replacement_status(t uuid, obligation uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_replacement_status(t uuid, obligation uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $fn$
               SELECT CASE WHEN x.shipped >= o.qty THEN 'REPLACED' WHEN x.shipped > 0 THEN 'PARTIALLY_REPLACED' ELSE 'OPEN' END
                 FROM public.replacement_obligations o CROSS JOIN LATERAL (
                   SELECT coalesce(sum(m.qty_signed), 0) AS shipped FROM public.inventory_movements m JOIN public.locations l ON l.tenant_id = m.tenant_id AND l.id = m.location_id
@@ -169,7 +169,7 @@ return new class extends Migration
 
             -- an obligation gets no more than it owes; goods enter staging only for an open one; it takes from staging no more
             -- than was picked for it
-            CREATE FUNCTION eora_check_replacement_staged() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_check_replacement_staged() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             DECLARE
               staging boolean := EXISTS (SELECT 1 FROM public.locations l WHERE l.tenant_id = NEW.tenant_id AND l.id = NEW.location_id AND l.location_type = 'STAGING');
               o record;
@@ -194,7 +194,7 @@ return new class extends Migration
               FOR EACH ROW WHEN (NEW.replacement_obligation_id IS NOT NULL) EXECUTE FUNCTION eora_check_replacement_staged();
 
             -- the obligation's status follows its replacement shipments and their reversals
-            CREATE FUNCTION eora_follow_replaced() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_follow_replaced() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             DECLARE
               target text := public.eora_replacement_status(NEW.tenant_id, NEW.replacement_obligation_id);
             BEGIN

@@ -63,7 +63,10 @@ export const MOVEMENT_CODES: Record<string, string> = {
   FG_RECEIPT: 'FG receipt',
   PICK: 'Pick',
   SHIP: 'Shipped',
+  SHIP_REPLACEMENT: 'Replacement shipped',
+  RETURN_FROM_CUSTOMER: 'Returned by customer',
   WO_CLOSE_SCRAP: 'WO close scrap',
+  OPENING_IN: 'Opening balance',
 };
 const options = (labels: Record<string, string>): Option[] => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const movement = (r: MovementRow) => `${MOVEMENT_CODES[r.movementCode] ?? r.movementCode}${r.reversesMovementId ? ' (reversal)' : ''}`;

@@ -11,7 +11,9 @@ export const DOCUMENT_TYPES: Record<string, string> = {
   FG_RECEIPT: 'FG receipt',
   PICK: 'Pick',
   SHIPMENT: 'Shipment',
+  CUSTOMER_RETURN: 'Customer return',
   WO_CLOSE_EXCEPTION: 'WO close exception',
   STOCK_ADJUSTMENT: 'Adjustment',
+  OPENING_BALANCE: 'Opening balance',
   REVERSAL: 'Reversal',
 };

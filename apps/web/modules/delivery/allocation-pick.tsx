@@ -110,7 +110,7 @@ type Demand = Pick<
   | 'uomDecimals'
   | 'allocations'
   | 'staged'
-> & { name: string; due: string; reference: { label: string; value: string }; open: boolean };
+> & { name: string; due: string; reference: { label: string; value: string }; open: boolean; cancelAsked: boolean };
 
 const ofLine = (l: LineDetail): Demand => ({
   ...l,
@@ -118,6 +118,7 @@ const ofLine = (l: LineDetail): Demand => ({
   due: l.requirementDate,
   reference: { label: 'Customer PO', value: l.customerPoNo ?? '—' },
   open: true,
+  cancelAsked: false,
 });
 const ofReplacement = (r: ReplacementDetail): Demand => ({
   ...r,
@@ -406,6 +407,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
           }
         />
       ) : null}
+      {l.cancelAsked ? <InlineAlert tone="warning" title="A cancellation of this replacement is waiting for its decision" className="mb-4" /> : null}
       {problem ? (
         <InlineAlert tone="danger" title="Not done" className="mb-4">
           {problem}
@@ -616,7 +618,12 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
               </ul>
               {canPick ? (
                 <div className="mt-4 flex justify-end">
-                  <Button onClick={() => ask('unpick')}>Put back</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => ask('unpick')}>Put back</Button>
+                    <Button variant="primary" onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>
+                      Ship
+                    </Button>
+                  </div>
                 </div>
               ) : null}
             </>

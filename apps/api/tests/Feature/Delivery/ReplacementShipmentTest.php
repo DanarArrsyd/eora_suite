@@ -156,3 +156,62 @@ it('FG staged to replace a return is no supply of the MPS, as when it was alloca
     rpShip($this, $f, '5', 'rp-ship-0001')->assertCreated();
     expect($held())->toBe($none);
 })->group('integration', 'delivery', 'planning');
+
+it('D-135: a customer-owned lot replaces only for its owner, in the proposal, the allocation and the database', function () {
+    $f = rpFixture($this, $this->t);
+    // two FG lots found at stock-taking: one of OEM-A (who is owed), one of another customer
+    ['mine' => $mine, 'other' => $other] = AccessFixtures::run($this->t, function (EoraPostgresConnection $db) use ($f) {
+        $lot = fn (string $no, string $owner) => (string) $db->selectOne(
+            "insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id) values (?, ?, ?, 'RECEIPT', ?) returning id", [$this->t['tenant'], $f['item']['id'], $no, $owner])->id;
+        $x = (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Customer X') returning id", [$this->t['tenant']])->id;
+        $db->statement("insert into locations (tenant_id, plant_id, code, name, location_type) select ?, ?, 'V-ADJ', 'Adjustment', 'V_ADJUSTMENT'
+                         where not exists (select 1 from locations where plant_id = ? and location_type = 'V_ADJUSTMENT')", [$this->t['tenant'], $f['plant'], $f['plant']]);
+
+        return ['mine' => $lot('FG-MINE', $f['customer']), 'other' => $lot('FG-OTHER', $x)];
+    });
+    $line = [];
+    foreach ([$mine, $other] as $i => $lot) {
+        rtSwitch($this, $this->t, 'INV');
+        $ask = adRequest($this, $f + ['rm1' => null], ['itemId' => $f['item']['id'], 'lotId' => $lot, 'locationId' => $f['fg1'], 'stockStatus' => 'UNRESTRICTED', 'direction' => 'PLUS', 'qty' => '5',
+            'reasonCode' => 'FOUND', 'note' => 'Found at stock-taking'], "rp-adj-000{$i}")->assertCreated()->json('data.documentId');
+        rtSwitch($this, $this->t, 'CSA');
+        adApprove($this, $ask, "rp-adj-ok-{$i}")->assertCreated();
+        $line[] = ($f['line'])($lot, 'UNRESTRICTED');
+    }
+    signIn($this, $f['dlv'], $this->t);
+    $proposed = array_column(spa($this)->getJson("/api/v1/delivery/replacement-obligations/{$f['obligation']}/proposal")->assertOk()->json('data.lines'), 'stockLineId');
+    expect($proposed)->toContain($line[0])->not->toContain($line[1]);
+    rpAllocate($this, ['free' => $line[1]] + $f, '1', 'rp-own-0001')->assertStatus(422)->assertJsonValidationErrors(['lines.0.stockLineId']);
+    try {
+        asApp($this->t, (string) $f['dlv']['id'], fn (EoraPostgresConnection $db) => $db->insert(
+            "insert into stock_allocations (tenant_id, balance_id, demand_type, demand_id, qty) values (?, ?, 'REPLACEMENT', ?, 1)", [$this->t['tenant'], $line[1], $f['obligation']]));
+        $this->fail('allocated another customer\'s goods');
+    } catch (QueryException $e) {
+        expect($e->getCode())->toBe('23514')->and($e->getMessage())->toContain('owner customer');
+    }
+    rpAllocate($this, ['free' => $line[0]] + $f, '1', 'rp-own-0002')->assertCreated();
+})->group('integration', 'delivery');
+
+it('a reversed pick gives the goods back; a put-back is not undone into an obligation whose cancellation is asked', function () {
+    $f = rpFixture($this, $this->t);
+    rpAllocate($this, $f, '5', 'rp-alloc-0001')->assertCreated();
+    signIn($this, $f['fgw'], $this->t);
+    $pick = rpPick($this, $f, '2', 'rp-pick-0001')->assertCreated()->json('data.documentId');
+    rpPick($this, $f, '3', 'rp-pick-0002')->assertCreated();
+    $back = spa($this)->postJson('/api/v1/delivery/unpicks', ['plantId' => $f['plant'], 'lines' => [['replacementObligationId' => $f['obligation'], 'stockLineId' => $f['stgB'], 'qty' => '3']]],
+        ['Idempotency-Key' => 'rp-unpick-0001'])->assertCreated()->json('data.documentId');
+    $ids = [];
+    rtSwitch($this, $this->t, 'INV');
+    foreach ([$pick, $back] as $i => $document) {
+        $ids[] = spa($this)->postJson('/api/v1/inventory/reversals', ['documentId' => $document, 'reason' => 'Wrong lot'], ['Idempotency-Key' => "rp-rev-000{$i}"])->assertCreated()->json('data.documentId');
+    }
+    rtSwitch($this, $this->t, 'CSA');
+    spa($this)->postJson("/api/v1/inventory/reversals/{$ids[0]}/approve", [], ['Idempotency-Key' => 'rp-rev-ok-0'])->assertCreated();
+    signIn($this, $f['dlv'], $this->t);
+    expect(rpRead($this, $f))->toMatchArray(['stagedQty' => '0', 'allocatedQty' => '0', 'toAllocateQty' => '5', 'status' => 'OPEN']);
+    $o = spa($this)->getJson("/api/v1/delivery/customer-returns/{$f['return']}")->json('data.obligation');
+    spa($this)->postJson("/api/v1/delivery/replacement-obligations/{$o['id']}/actions/request-cancel", ['reason' => 'Credit note instead'], ['If-Match' => '"'.$o['version'].'"'])->assertOk();
+    rtSwitch($this, $this->t, 'CSA');
+    $refused = spa($this)->postJson("/api/v1/inventory/reversals/{$ids[1]}/approve", [], ['Idempotency-Key' => 'rp-rev-ok-1']);
+    expect($refused->status())->toBeIn([409, 422]);
+})->group('integration', 'delivery');
