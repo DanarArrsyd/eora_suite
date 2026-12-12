@@ -28,6 +28,7 @@ use App\Modules\Core\Queries\UomConversionsQuery;
 use App\Modules\Core\Queries\UomsQuery;
 use App\Modules\Core\Queries\WarehousesQuery;
 use App\Modules\Core\Queries\WorkCentersQuery;
+use App\Modules\Delivery\Queries\CustomerFindingsQuery;
 use App\Modules\Delivery\Queries\CustomerReturnsQuery;
 use App\Modules\Delivery\Queries\OpenDemandQuery;
 use App\Modules\Delivery\Queries\PicksQuery;
@@ -177,6 +178,7 @@ return [
         'delivery.shipments' => ShipmentsQuery::class,
         // A10 (doc 45): goods back from customers, with their replacement obligation
         'delivery.customer_returns' => CustomerReturnsQuery::class,
+        'delivery.customer_findings' => CustomerFindingsQuery::class,
         // M5 step 10 (D-146): the live Control Tower lists
         'ct.weekly_demand' => WeeklyDemandQuery::class,
         'ct.delivery_risk' => DeliveryRiskQuery::class,

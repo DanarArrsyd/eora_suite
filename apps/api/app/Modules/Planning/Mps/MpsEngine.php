@@ -38,7 +38,7 @@ final readonly class MpsEngine
     /**
      * @param  array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
      *               owners?: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
-     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
+     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST'|'REPLACEMENT', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
      *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: ?string}>,
      *               noTopUp?: list<string>}  $item
      * @return array{opening: numeric-string,
@@ -53,8 +53,8 @@ final readonly class MpsEngine
         $end = (new DateTimeImmutable($horizonStart))->modify('+'.(7 * $weeks - 1).' days')->format('Y-m-d');
         $demands = self::inside($item['demands'], $today, $end);
         // past due first (its original date), then firm before forecast, then customer code (D-2)
-        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['originalDate'], $a['kind'] === 'FIRM' ? 0 : 1, $a['customerCode'] ?? '', $a['key']]
-            <=> [$b['date'], $b['originalDate'], $b['kind'] === 'FIRM' ? 0 : 1, $b['customerCode'] ?? '', $b['key']]);
+        usort($demands, static fn (array $a, array $b) => [$a['date'], $a['originalDate'], $a['kind'] === 'FORECAST' ? 1 : 0, $a['customerCode'] ?? '', $a['key']]
+            <=> [$b['date'], $b['originalDate'], $b['kind'] === 'FORECAST' ? 1 : 0, $b['customerCode'] ?? '', $b['key']]);
         $supplies = self::inside($item['supplies'], $today, $end);
         usort($supplies, static fn (array $a, array $b) => [$a['date'], $a['key']] <=> [$b['date'], $b['key']]);
 
@@ -100,7 +100,8 @@ final readonly class MpsEngine
                 }
                 for (; $di < count($demands) && $demands[$di]['date'] === $day; $di++) {
                     $dm = $demands[$di];
-                    $field = $dm['kind'] === 'FIRM' ? 'firm' : 'forecast';
+                    // what is owed for a customer return is firm (doc 45 §3.2)
+                    $field = $dm['kind'] === 'FORECAST' ? 'forecast' : 'firm';
                     $bucket[$field] = bcadd($bucket[$field], $dm['qty'], self::SCALE);
                     $customer = $dm['customer'] ?? self::COMPANY;
                     $owners[$customer]->demand = bcadd($owners[$customer]->demand, $dm['qty'], self::SCALE);

@@ -26,7 +26,7 @@ final class MpsItemInput
     /** @var array<string, array{onHand: numeric-string, outOfScope: numeric-string}> stock per owner (`COMPANY` or a customer id) */
     public array $owners = [];
 
-    /** @var list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}> */
+    /** @var list<array{key: string, kind: 'FIRM'|'FORECAST'|'REPLACEMENT', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}> */
     public array $demands = [];
 
     /** @var list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}> */
@@ -78,7 +78,7 @@ final class MpsItemInput
     /**
      * @return array{onHand: numeric-string, outOfScope: numeric-string, safetyStock: ?numeric-string, leadTimeDays: ?int,
      *               owners: array<string, array{onHand: numeric-string, outOfScope: numeric-string}>,
-     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
+     *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST'|'REPLACEMENT', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
      *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: string}>,
      *               noTopUp: list<string>}
      */

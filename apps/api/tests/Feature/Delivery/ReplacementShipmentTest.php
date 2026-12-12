@@ -143,8 +143,10 @@ it('the database holds it too: no allocation beyond what is owed or to a closed 
     $refused("update replacement_obligations set status = 'VOIDED' where id = ?", [$f['obligation']]);
 })->group('integration', 'delivery');
 
-it('FG staged to replace a return is no supply of the MPS, as when it was allocated', function () {
+it('FG held for a return due beyond the horizon is no supply of the MPS, staged as when allocated', function () {
     $f = rpFixture($this, $this->t);
+    $version = spa($this)->getJson("/api/v1/delivery/customer-returns/{$f['return']}")->json('data.obligation.version');
+    spa($this)->patchJson("/api/v1/delivery/replacement-obligations/{$f['obligation']}", ['needDate' => rtDayFrom($f['today'], 120)], ['If-Match' => '"'.$version.'"'])->assertOk();
     $monday = date('Y-m-d', strtotime('monday this week', strtotime($f['today'])));
     $held = fn () => (float) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => app(MpsInputs::class)->load($db, $f['plant'], $monday, 12)->items[$f['item']['id']]->outOfScope);
     $none = $held();

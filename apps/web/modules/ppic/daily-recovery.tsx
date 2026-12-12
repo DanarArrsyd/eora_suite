@@ -48,7 +48,8 @@ type Lot = {
 };
 type SourceWo = { id: string; wo_no: string; status: string; due: string; remaining: string };
 type Production = { wo_no: string; work_order_id: string; lot_no: string | null; shift_code: string | null; qty: string; doc_no: string };
-type Demand = { id: string; due: string; outstanding: string; protected_qty: string };
+/** A schedule line, or (with `kind`) what is owed for a customer return, named by `reference` (A10, doc 45 §3.2). */
+type Demand = { id: string; due: string; outstanding: string; protected_qty: string; kind?: 'REPLACEMENT'; reference?: string };
 export type RecoveryRow = {
   id: string;
   planId: string | null;
@@ -681,7 +682,7 @@ function RecoveryDetail({
         ))}
         {row.demands.map((d) => (
           <p className="mb-1 text-ink-2" key={d.id}>
-            Delivery {d.due} · outstanding {pcs(d.outstanding)}
+            {d.kind === 'REPLACEMENT' ? `Replacement ${d.reference}` : 'Delivery'} {d.due} · outstanding {pcs(d.outstanding)}
           </p>
         ))}
       </section>

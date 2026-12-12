@@ -184,7 +184,7 @@ final class DailyRecoveryController
         if (bccomp($row['planQty'], '0', 0) <= 0) {
             throw ValidationException::withMessages(['shift1Qty' => 'Enter the total quantity to produce in Shift I–III.']);
         }
-        $schedule = count($row['demands']) === 1 ? $row['demands'][0]->id : null;
+        $schedule = DailyRecoveryPlanner::scheduleLine($row['demands']);
         $body = ['plantId' => $plant, 'itemId' => $p->item_id, 'qty' => $row['planQty'], 'dueDate' => $p->target_date,
             'reasonCode' => 'OTHER', 'note' => 'Daily Recovery '.$p->target_date.' / '.$row['customerCode'].' — '.mb_substr((string) $p->reason, 0, 350),
             'scheduleLineId' => $schedule, 'productionCustomerId' => (string) $p->customer_id];

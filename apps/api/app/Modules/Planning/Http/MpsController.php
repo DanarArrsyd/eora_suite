@@ -274,9 +274,10 @@ final class MpsController
             $demandIds = [];
             foreach ($plan['demands'] as $d) {
                 $demandIds[$d['key']] = (string) $db->selectOne(
-                    'insert into mps_demands (tenant_id, mps_version_id, mps_item_id, kind, schedule_line_id, forecast_line_id, due_date, original_date, qty, customer_id)
-                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id',
-                    [$id, $mi, $d['kind'], $d['kind'] === 'FIRM' ? $d['key'] : null, $d['kind'] === 'FORECAST' ? $d['key'] : null, $d['date'], $d['originalDate'], $d['qty'], $d['customer']],
+                    'insert into mps_demands (tenant_id, mps_version_id, mps_item_id, kind, schedule_line_id, forecast_line_id, replacement_obligation_id, due_date, original_date, qty, customer_id)
+                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id',
+                    [$id, $mi, $d['kind'], $d['kind'] === 'FIRM' ? $d['key'] : null, $d['kind'] === 'FORECAST' ? $d['key'] : null,
+                        $d['kind'] === 'REPLACEMENT' ? $d['key'] : null, $d['date'], $d['originalDate'], $d['qty'], $d['customer']],
                 )->id;
             }
             foreach ($plan['supplies'] as $s) {
@@ -468,7 +469,7 @@ final class MpsController
         }
         foreach ($db->select(
             "select d.id, d.mps_item_id, d.kind, d.due_date::text as due, d.original_date::text as original, trim_scale(d.qty)::text as qty,
-                    coalesce(h.so_no || ' / ' || ol.line_no || '.' || s.schedule_no, f.forecast_no) as ref, coalesce(ch.code, cf.code) as customer
+                    coalesce(h.so_no || ' / ' || ol.line_no || '.' || s.schedule_no, f.forecast_no, rd.doc_no) as ref, coalesce(ch.code, cf.code, cr.code) as customer
                from mps_demands d
                left join delivery_schedule_lines s on s.id = d.schedule_line_id
                left join sales_order_lines ol on ol.id = s.so_line_id
@@ -477,6 +478,9 @@ final class MpsController
                left join forecast_lines fl on fl.id = d.forecast_line_id
                left join forecast_versions f on f.id = fl.forecast_version_id
                left join customers cf on cf.id = f.customer_id
+               left join replacement_obligations o on o.id = d.replacement_obligation_id
+               left join inventory_documents rd on rd.id = o.return_document_id
+               left join customers cr on cr.id = o.customer_id
               where d.mps_version_id = ? order by d.due_date, d.kind, ref",
             [$id],
         ) as $d) {

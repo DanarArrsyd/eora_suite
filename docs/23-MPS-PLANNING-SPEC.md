@@ -22,14 +22,14 @@ Demand aggregation, daily/weekly horizon, FG availability, scheduled production 
 - Monthly aggregation is a dashboard view only.
 
 ## 4. Output records
-MPS versions and lines per BR-PLN-04; requirement records are **derived** and pegged to schedule lines / forecast lines, unique per version/item/bucket/pegged line (BR-DEM-12); never a demand source.
+MPS versions and lines per BR-PLN-04; requirement records are **derived** and pegged to schedule lines / forecast lines / replacement obligations (D-152), unique per version/item/bucket/pegged line (BR-DEM-12); never a demand source.
 
 ## 5. UI in Phase 3
 The Control Tower shows the **weekly demand view** (firm outstanding, forecast, net forecast, outstanding demand for planning, Unscheduled Blanket Balance, exceptions) as read-only mock data (doc 19 CT-9). The net production requirement (BR-PLN-05) is **not** shown as a final KPI while it is PROPOSED.
 
 ## 4. Phase 3.5 review of BR-PLN-04..07 (rationale; outcome approved by D-046)
 Notation (per plant `p`, FG item `i`, ISO week bucket `b`, all quantities in **pcs of item i** unless stated):
-`D(b)` outstanding demand for planning (BR-DEM-07/08) · `OH` FG on-hand UNRESTRICTED in FG_WAREHOUSE (class A before allocations) · `AL_out` allocations of that FG to demand **outside** the planning horizon/scope · `QR(b)` QC released not yet received with expected FG-receipt date in b (class B) · `WR(b)` remaining output of released WOs due in b = max(0, WO qty − good posted) (class B) · `PO(b)` firm planned orders already approved in an earlier MPS version due in b (class B) · `PQ` Pending QC (class C, not netted) · `SS` safety stock (O-023, default 0).
+`D(b)` outstanding demand for planning (BR-DEM-07/08), plus what is still owed for customer returns (BR-RET-08) · `OH` FG on-hand UNRESTRICTED in FG_WAREHOUSE (class A before allocations) · `AL_out` allocations of that FG to demand **outside** the planning horizon/scope · `QR(b)` QC released not yet received with expected FG-receipt date in b (class B) · `WR(b)` remaining output of released WOs due in b = max(0, WO qty − good posted) (class B) · `PO(b)` firm planned orders already approved in an earlier MPS version due in b (class B) · `PQ` Pending QC (class C, not netted) · `SS` safety stock (O-023, default 0).
 
 ### Finding F-1 — per-bucket formula double counts FG (critical)
 **Evidence:** BR-PLN-05 text: "Net requirement per item/bucket = demand − FG unrestricted available − QC released − scheduled supply …" applied to **each** bucket. **Impact:** the same FG and the same QC-released quantity reduce every week's requirement → requirement understated, deliveries at risk. **Recommendation:** time-phased projected available balance (standard MPS logic), opening supply applied once:

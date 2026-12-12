@@ -82,7 +82,15 @@ type Bucket = {
   plannedQty: string;
   closing: string;
 };
-type Demand = { id: string; kind: 'FIRM' | 'FORECAST'; reference: string; customerCode: string; dueDate: string; originalDate: string; qty: string };
+type Demand = {
+  id: string;
+  kind: 'FIRM' | 'FORECAST' | 'REPLACEMENT';
+  reference: string;
+  customerCode: string;
+  dueDate: string;
+  originalDate: string;
+  qty: string;
+};
 type Supply = { kind: 'QC_RELEASED' | 'WORK_ORDER' | 'PENDING_QC'; reference: string | null; ownerCode?: string | null; date: string; qty: string };
 /** The netting per owner (D-156): company first (`ownerCode` null), then customers; only items with customer-owned supply have it. */
 type ItemOwner = {
@@ -695,8 +703,8 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                             <li key={i}>
                               {d ? (
                                 <>
-                                  {d.kind === 'FIRM' ? <span className="font-mono">{d.reference}</span> : `Forecast ${d.reference}`} · {formatDay(d.dueDate)} ·{' '}
-                                  {p.qty}
+                                  {d.kind === 'FORECAST' ? `Forecast ${d.reference}` : <span className="font-mono">{d.reference}</span>} ·{' '}
+                                  {formatDay(d.dueDate)} · {p.qty}
                                 </>
                               ) : (
                                 `Safety stock · ${p.qty}`
@@ -754,7 +762,7 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                 {[
                   ...item.demands.map((d) => ({
                     day: d.dueDate,
-                    what: d.kind === 'FIRM' ? 'Firm order' : 'Net forecast',
+                    what: d.kind === 'FIRM' ? 'Firm order' : d.kind === 'REPLACEMENT' ? 'Replacement of a return' : 'Net forecast',
                     ref: `${d.reference}${d.originalDate !== d.dueDate ? ` (due ${formatDay(d.originalDate)}, past due)` : ''}`,
                     who: d.customerCode,
                     qty: `−${d.qty}`,
