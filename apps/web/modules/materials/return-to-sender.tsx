@@ -229,11 +229,12 @@ function NewReturn() {
   const line = (stock.data ?? []).find((l) => l.id === lineId);
   const to = origin.data?.to ?? (suppliers.data ?? []).find((s) => s.id === supplierId) ?? null;
   // what the form needs and could not read, with the way to read it again
+  const refused = origin.error instanceof ApiError && origin.error.status === 422;
   const failed = stock.isError
     ? { title: 'Stock could not be loaded', query: stock }
     : origin.isError
-      ? { title: 'This stock cannot be returned yet', query: origin }
-      : suppliers.isError
+      ? { title: refused ? 'This stock cannot be returned' : 'The sender could not be read', query: origin }
+      : askSupplier && suppliers.isError
         ? { title: 'Suppliers could not be loaded', query: suppliers }
         : null;
   const check = (): string | null => {
@@ -274,12 +275,20 @@ function NewReturn() {
           title={failed.title}
           className="mb-4"
           action={
-            <Button size="sm" onClick={() => void failed.query.refetch()}>
-              Try again
-            </Button>
+            failed.query === origin && refused ? undefined : (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setProblem(null);
+                  void failed.query.refetch();
+                }}
+              >
+                Try again
+              </Button>
+            )
           }
         >
-          {refusal(failed.query.error, 'Check your connection and try again.')}
+          {refusal(failed.query.error, 'It could not be read.')}
         </InlineAlert>
       ) : null}
       <Card>
@@ -296,8 +305,17 @@ function NewReturn() {
                   onValueChange={(v) => {
                     setLineId(v);
                     setSupplierId('');
+                    setProblem(null);
                   }}
-                  placeholder={stock.isPending ? 'Loading…' : stock.isError ? 'Stock could not be loaded' : 'Choose the material'}
+                  placeholder={
+                    stock.isPending
+                      ? 'Loading…'
+                      : stock.isError
+                        ? 'Stock could not be loaded'
+                        : stock.data.length === 0
+                          ? 'No raw material to return'
+                          : 'Choose the material'
+                  }
                   options={(stock.data ?? []).map((l) => ({
                     value: l.id,
                     label: `${l.itemCode} · ${l.lotNo ?? 'no lot'} · ${l.plantCode} / ${l.locationCode} · ${statusLabel(l.stockStatus)} · ${formatQty(l.qty, l.uomCode)}`,
@@ -326,7 +344,15 @@ function NewReturn() {
                     {...control}
                     value={supplierId}
                     onValueChange={setSupplierId}
-                    placeholder={suppliers.isPending ? 'Loading…' : suppliers.isError ? 'Suppliers could not be loaded' : 'Choose the supplier'}
+                    placeholder={
+                      suppliers.isPending
+                        ? 'Loading…'
+                        : suppliers.isError
+                          ? 'Suppliers could not be loaded'
+                          : suppliers.data.length === 0
+                            ? 'No active supplier'
+                            : 'Choose the supplier'
+                    }
                     options={(suppliers.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
                   />
                 )}

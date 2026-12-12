@@ -116,8 +116,32 @@ test('a sender that could not be read is read again from the form', async ({ pag
   );
   await page.goto('/materials/return-to-sender?new=1');
   await choose(page, page.getByRole('combobox', { name: 'Stock line' }), 'SHEET-A · RM-DPM-121226-001 · P1 / RM-A01 · Blocked · 10 PCS');
+  await expect(page.getByText('The sender could not be read', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('DPM · Material owner')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('stock that has no sender is refused with the reason, without a retry', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(['materials.return_to_sender.view', 'materials.return_to_sender.create', 'inventory.stock.view']));
+  await mockApi(page, '/query/inventory.stock?*', page1([line(1, 'SHEET-A', 'LOT-1')]));
+  await page.route('**/api/v1/inventory/returns-to-sender/origin?*', (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        type: 'about:blank',
+        title: 'Validation failed',
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        errors: { stockLineId: ['This lot was made here: it has no sender.'] },
+      }),
+    }),
+  );
+  await page.goto('/materials/return-to-sender?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Stock line' }), 'SHEET-A · LOT-1 · P1 / RM-A01 · Blocked · 10 PCS');
+  await expect(page.getByText('This stock cannot be returned', { exact: true })).toBeVisible();
+  await expect(page.getByText('This lot was made here: it has no sender.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
