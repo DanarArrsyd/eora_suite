@@ -212,6 +212,6 @@ it('a reversed pick gives the goods back; a put-back is not undone into an oblig
     $o = spa($this)->getJson("/api/v1/delivery/customer-returns/{$f['return']}")->json('data.obligation');
     spa($this)->postJson("/api/v1/delivery/replacement-obligations/{$o['id']}/actions/request-cancel", ['reason' => 'Credit note instead'], ['If-Match' => '"'.$o['version'].'"'])->assertOk();
     rtSwitch($this, $this->t, 'CSA');
-    $refused = spa($this)->postJson("/api/v1/inventory/reversals/{$ids[1]}/approve", [], ['Idempotency-Key' => 'rp-rev-ok-1']);
-    expect($refused->status())->toBeIn([409, 422]);
+    spa($this)->postJson("/api/v1/inventory/reversals/{$ids[1]}/approve", [], ['Idempotency-Key' => 'rp-rev-ok-1'])
+        ->assertStatus(422)->assertJsonPath('code', 'POSTING_REFUSED');
 })->group('integration', 'delivery');

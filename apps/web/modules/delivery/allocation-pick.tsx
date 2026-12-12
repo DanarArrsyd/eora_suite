@@ -620,9 +620,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
                 <div className="mt-4 flex justify-end">
                   <div className="flex flex-wrap gap-2">
                     <Button onClick={() => ask('unpick')}>Put back</Button>
-                    <Button variant="primary" onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>
-                      Ship
-                    </Button>
+                    <Button onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>Ship</Button>
                   </div>
                 </div>
               ) : null}
