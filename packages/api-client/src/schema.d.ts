@@ -953,7 +953,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One replacement obligation for delivery (A10, doc 45 §3.3): what it owes and has allocated, staged and shipped */
+        get: operations["v1.delivery.replacement-obligations.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1093,7 +1094,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Allocate available FG to one firm schedule line (Idempotency-Key header required): 201 with the allocations, 200 when
+         * Allocate available FG to one firm schedule line, or to one open replacement obligation (A10): Idempotency-Key header
+         *     required. 201 with the allocations, 200 when
          *     the same request was made before under the key, 409 when the key was used for another request
          */
         post: operations["v1.delivery.allocations.store"];
@@ -1150,7 +1152,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Put staged goods of schedule lines back into an FG rack, unallocated (Idempotency-Key header required). 201 when
+         * Put staged goods of schedule lines or replacement obligations back into an FG rack, unallocated (Idempotency-Key header required). 201 when
          *     posted, 200 when the same request was posted before under the key
          */
         post: operations["v1.delivery.unpicks.store"];
@@ -1190,10 +1192,44 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ship staged goods of one customer's schedule lines (Idempotency-Key header required): STAGING → the customer, with
-         *     the transport. 201 when posted, 200 when the same request was posted before under the key
+         * Ship staged goods of one customer's schedule lines, or of its replacement obligations (A10; a shipment is one kind, never
+         *     both): Idempotency-Key header required. STAGING → the customer, with the transport. 201 when posted, 200 when the same request was posted before under the key
          */
         post: operations["v1.delivery.shipments.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/delivery/replacement-obligations/{obligation}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the obligation still needs and the FIFO proposal of available FG to allocate for it */
+        get: operations["v1.delivery.replacement-obligations.proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/delivery/staged-replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is staged for a customer's open replacement obligations at a plant, ready to ship (A10, doc 45 §3.3) */
+        get: operations["v1.delivery.staged-replacements.index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12989,6 +13025,7 @@ export interface operations {
                                 id: string;
                                 status: string;
                                 qty: string;
+                                replacedQty: string;
                                 needDate: string;
                                 version: number;
                                 cancelReason: string;
@@ -12999,6 +13036,95 @@ export interface operations {
                                 cancelDecidedAt: string;
                             } | null;
                         };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 404;
+                        /** @enum {string} */
+                        code: "NOT_FOUND";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.delivery.replacement-obligations.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                obligation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: unknown[];
                     };
                 };
             };
@@ -13098,6 +13224,7 @@ export interface operations {
                             id: string;
                             status: string;
                             qty: string;
+                            replacedQty: string;
                             needDate: string;
                             version: number;
                             cancelReason: string;
@@ -13342,6 +13469,7 @@ export interface operations {
                             id: string;
                             status: string;
                             qty: string;
+                            replacedQty: string;
                             needDate: string;
                             version: number;
                             cancelReason: string;
@@ -13580,6 +13708,7 @@ export interface operations {
                             id: string;
                             status: string;
                             qty: string;
+                            replacedQty: string;
                             needDate: string;
                             version: number;
                             cancelReason: string;
@@ -13824,6 +13953,7 @@ export interface operations {
                             id: string;
                             status: string;
                             qty: string;
+                            replacedQty: string;
                             needDate: string;
                             version: number;
                             cancelReason: string;
@@ -14656,32 +14786,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: {
-                            id: string;
-                            status: string;
-                            plantId: string;
-                            plantCode: string;
-                            salesOrderId: string;
-                            soNo: string;
-                            lineNo: number;
-                            scheduleNo: number;
-                            customerPoNo: string;
-                            customerCode: string;
-                            customerName: string;
-                            itemId: string;
-                            itemCode: string;
-                            itemName: string;
-                            requirementDate: string;
-                            requiredQty: string;
-                            allocatedQty: string;
-                            stagedQty: string;
-                            deliveredQty: string;
-                            toAllocateQty: string;
-                            uomCode: string;
-                            uomDecimals: number;
-                            allocations: unknown[];
-                            staged: unknown[];
-                        };
+                        data: unknown[];
                     };
                 };
             };
@@ -14770,20 +14875,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: {
-                            scheduleLineId: string;
-                            toAllocate: string;
-                            uomCode: string;
-                            lines: {
-                                stockLineId: string;
-                                locationId: string;
-                                locationCode: string;
-                                lotId: string;
-                                lotNo: string;
-                                availableQty: string;
-                                proposedQty: string;
-                            }[];
-                        };
+                        data: unknown[];
                     };
                 };
             };
@@ -14869,7 +14961,12 @@ export interface operations {
             content: {
                 "application/json": {
                     /** Format: uuid */
-                    scheduleLineId: string;
+                    scheduleLineId?: string;
+                    /**
+                     * Format: uuid
+                     * @description instead of a schedule line: goods that replace what the customer sent back (doc 45 §3.3)
+                     */
+                    replacementObligationId?: string;
                     lines: {
                         /** Format: uuid */
                         stockLineId: string;
@@ -15510,7 +15607,9 @@ export interface operations {
                     locationId?: string | null;
                     lines: {
                         /** Format: uuid */
-                        scheduleLineId: string;
+                        scheduleLineId?: string;
+                        /** Format: uuid */
+                        replacementObligationId?: string;
                         /** Format: uuid */
                         stockLineId: string;
                         qty: string;
@@ -15838,7 +15937,9 @@ export interface operations {
                     note?: string | null;
                     lines: {
                         /** Format: uuid */
-                        scheduleLineId: string;
+                        scheduleLineId?: string;
+                        /** Format: uuid */
+                        replacementObligationId?: string;
                         /** Format: uuid */
                         stockLineId: string;
                         qty: string;
@@ -16045,6 +16146,188 @@ export interface operations {
                         correlationId?: string;
                         /** @description Short support reference derived from the correlation id. */
                         reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.delivery.replacement-obligations.proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                obligation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: unknown[];
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 404;
+                        /** @enum {string} */
+                        code: "NOT_FOUND";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.delivery.staged-replacements.index": {
+        parameters: {
+            query: {
+                plantId: string;
+                customerId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: unknown[];
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
                     };
                 };
             };

@@ -43,9 +43,11 @@ type Shipment = {
   customerCode: string;
   customerName: string;
   customerPoNo: string | null;
-  soNo: string;
-  lineNo: number;
-  scheduleNo: number;
+  soNo: string | null;
+  lineNo: number | null;
+  scheduleNo: number | null;
+  /** The customer return this shipment replaced, instead of an order (A10). */
+  replacesReturn?: string | null;
   qty: string;
   uomCode: string;
 };
@@ -342,9 +344,13 @@ function TraceRow({ node: n, direction }: { node: TraceNode; direction: Directio
         {n.shipments.length > 0 ? (
           <ul aria-label={`Shipments of ${n.lotNo}`} className="mt-2 mb-0 flex list-none flex-col gap-1 p-0">
             {n.shipments.map((s) => (
-              <li key={`${s.docNo}|${s.soNo}|${s.lineNo}|${s.scheduleNo}`} className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2 tabular-nums">
+              <li
+                key={`${s.docNo}|${s.soNo ?? s.replacesReturn}|${s.lineNo}|${s.scheduleNo}`}
+                className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2 tabular-nums"
+              >
                 <span>
-                  Shipped <span className="font-mono text-ink">{s.docNo}</span> to {s.customerCode} · {s.customerName} · {s.soNo} {s.lineNo}/{s.scheduleNo}
+                  Shipped <span className="font-mono text-ink">{s.docNo}</span> to {s.customerCode} · {s.customerName} ·{' '}
+                  {s.replacesReturn ? `replaces ${s.replacesReturn}` : `${s.soNo} ${s.lineNo}/${s.scheduleNo}`}
                   {s.customerPoNo ? ` · customer PO ${s.customerPoNo}` : ''} · {formatQty(s.qty, s.uomCode)}
                   {s.postedByName ? ` · ${s.postedByName}` : ''}
                   {s.postedAt ? `, ${when(s.postedAt)}` : ''}

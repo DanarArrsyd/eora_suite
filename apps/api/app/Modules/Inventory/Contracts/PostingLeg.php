@@ -14,7 +14,7 @@ use InvalidArgumentException;
 final readonly class PostingLeg
 {
     /** Fields added after the first postings: they enter the request hash by name, only when set (ADR-0014). */
-    private const array KEYED = ['measurementMethod', 'measuredQty', 'measurementEvidence', 'reasonCode', 'reasonNote', 'scheduleLineId'];
+    private const array KEYED = ['measurementMethod', 'measuredQty', 'measurementEvidence', 'reasonCode', 'reasonNote', 'scheduleLineId', 'replacementObligationId'];
 
     public function __construct(
         public string $movementCode,
@@ -38,6 +38,8 @@ final readonly class PostingLeg
         public ?string $reasonNote = null,
         /** The schedule line a pick or shipment leg serves (D-115, BR-DEM-09), kept by its reversal. */
         public ?string $scheduleLineId = null,
+        /** The replacement obligation a pick or shipment leg serves instead (A10, doc 45 §3.3), kept by its reversal. */
+        public ?string $replacementObligationId = null,
     ) {
         if (! is_numeric($qty) || preg_match('/^-?\d{1,14}(\.\d{1,6})?$/', $qty) !== 1 || bccomp($qty, '0', 6) === 0) {
             throw new InvalidArgumentException('A leg quantity is a non-zero decimal with at most 6 decimals.');

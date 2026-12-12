@@ -36,13 +36,15 @@ final class ShipmentsQuery extends QueryDefinition
                  join customers c on c.tenant_id = d.tenant_id and c.id = d.source_id
                  left join shipment_details t on t.tenant_id = d.tenant_id and t.document_id = d.id
                  cross join lateral (
-                   select count(*) as lines, string_agg(distinct h.so_no, ', ') as orders,
+                   select count(*) as lines, string_agg(distinct coalesce(h.so_no, rd.doc_no), ', ') as orders, bool_or(m.movement_code = 'SHIP_REPLACEMENT') as replacement,
                           string_agg(i.code || ' ' || coalesce(lt.lot_no, 'no lot') || ' ' || trim_scale(m.qty_signed)::text || ' ' || u.code
-                                     || ' (' || h.so_no || ' ' || ol.line_no || '/' || s.schedule_no || ')', '; ' order by m.leg_no) as shipped
+                                     || ' (' || coalesce(h.so_no || ' ' || ol.line_no || '/' || s.schedule_no, 'replaces ' || rd.doc_no) || ')', '; ' order by m.leg_no) as shipped
                      from inventory_movements m
-                     join delivery_schedule_lines s on s.tenant_id = m.tenant_id and s.id = m.schedule_line_id
-                     join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
-                     join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id
+                     left join delivery_schedule_lines s on s.tenant_id = m.tenant_id and s.id = m.schedule_line_id
+                     left join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
+                     left join sales_order_headers h on h.tenant_id = ol.tenant_id and h.id = ol.sales_order_id
+                     left join replacement_obligations o on o.tenant_id = m.tenant_id and o.id = m.replacement_obligation_id
+                     left join inventory_documents rd on rd.tenant_id = o.tenant_id and rd.id = o.return_document_id
                      join items i on i.tenant_id = m.tenant_id and i.id = m.item_id
                      join uoms u on u.tenant_id = i.tenant_id and u.id = i.base_uom_id
                      left join lots lt on lt.tenant_id = m.tenant_id and lt.id = m.lot_id
@@ -85,6 +87,8 @@ final class ShipmentsQuery extends QueryDefinition
             new Field('vehicleNo', 't.vehicle_no'),
             new Field('driverName', 't.driver_name'),
             new Field('lines', 'x.lines', Field::INTEGER),
+            // A10 (doc 45 §3.3): goods that replace a customer return, shipped apart from schedule lines
+            new Field('replacement', 'coalesce(x.replacement, false)', Field::BOOLEAN),
             new Field('orders', 'x.orders'),
             new Field('shipped', 'x.shipped'),
             new Field('note', 'd.note'),

@@ -37,6 +37,7 @@ const detail = (obligation: Record<string, unknown> = {}) => ({
     id: ID(91),
     status: 'OPEN',
     qty: '5',
+    replacedQty: '0',
     needDate: '2026-12-12',
     version: 1,
     cancelReason: null,
@@ -202,4 +203,58 @@ test('customer returns list: return, shipment, item and what the replacement sta
   await expect(row).toContainText('Rust');
   await expect(row).toContainText('Open');
   await axe(page);
+});
+
+test('a replacement is allocated like a schedule line, from its return page', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: [...DLV, 'delivery.shipment.create'] } });
+  await mockApi(page, `/delivery/customer-returns/${ID(90)}`, { status: 200, json: { data: detail() } });
+  await mockApi(page, `/delivery/replacement-obligations/${ID(91)}/proposal`, {
+    status: 200,
+    json: {
+      data: { toAllocate: '5', uomCode: 'PCS', lines: [{ stockLineId: ID(50), locationCode: 'FG-A01', lotNo: 'L-NEW', availableQty: '40', proposedQty: '5' }] },
+    },
+  });
+  await mockApi(page, `/delivery/replacement-obligations/${ID(91)}`, {
+    status: 200,
+    json: {
+      data: {
+        id: ID(91),
+        status: 'OPEN',
+        cancelAsked: false,
+        plantId: ID(2),
+        plantCode: 'P1',
+        returnId: ID(90),
+        returnCode: 'CRT-P1-2026-0001',
+        customerCode: 'OEM-A',
+        customerName: 'Sample OEM customer A',
+        itemId: ID(20),
+        itemCode: 'BRK-A100',
+        itemName: 'Bracket front A100',
+        needDate: '2026-12-12',
+        requiredQty: '5',
+        uomCode: 'PCS',
+        uomDecimals: 0,
+        allocatedQty: '0',
+        stagedQty: '0',
+        deliveredQty: '0',
+        toAllocateQty: '5',
+        allocations: [],
+        staged: [],
+      },
+    },
+  });
+  await page.route('**/api/v1/delivery/allocations', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ data: { allocationIds: [ID(60)], replayed: false } }) });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/delivery/customer-returns?return=${ID(90)}`);
+  await page.getByRole('button', { name: 'Allocate & pick' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Replacement CRT-P1-2026-0001' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Allocate from FG-A01 L-NEW (PCS)' })).toHaveValue('5');
+  await axe(page);
+  await page.getByRole('button', { name: 'Allocate', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Allocate 1 lot to Replacement CRT-P1-2026-0001?' }).getByRole('button', { name: 'Allocate' }).click();
+  await expect.poll(() => writes).toEqual([{ replacementObligationId: ID(91), lines: [{ stockLineId: ID(50), qty: '5' }] }]);
 });

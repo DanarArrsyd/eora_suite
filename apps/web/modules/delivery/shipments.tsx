@@ -33,6 +33,7 @@ type ShipmentRow = {
   driverName: string | null;
   lines: number;
   orders: string | null;
+  replacement: boolean;
   shipped: string | null;
   note: string | null;
   postedByName: string | null;
@@ -57,6 +58,46 @@ type Staged = {
   uomDecimals: number;
 };
 
+type StagedReplacement = Omit<Staged, 'scheduleLineId' | 'soNo' | 'lineNo' | 'scheduleNo' | 'requirementDate' | 'customerPoNo'> & {
+  replacementObligationId: string;
+  returnCode: string;
+  needDate: string;
+};
+
+/** A staged row of either kind: what it serves, and how the shipment names it. */
+type Row = Pick<Staged, 'itemCode' | 'itemName' | 'stockLineId' | 'locationCode' | 'lotNo' | 'stagedQty' | 'outstandingQty' | 'uomCode' | 'uomDecimals'> & {
+  demand: { scheduleLineId: string } | { replacementObligationId: string };
+  demandId: string;
+  name: string;
+  short: string;
+  due: string;
+  po: string | null;
+};
+const ofSchedule = (r: Staged): Row => ({
+  ...r,
+  demand: { scheduleLineId: r.scheduleLineId },
+  demandId: r.scheduleLineId,
+  name: `${r.soNo} · ${r.lineNo}/${r.scheduleNo}`,
+  short: `${r.soNo} ${r.lineNo}/${r.scheduleNo}`,
+  due: r.requirementDate,
+  po: r.customerPoNo,
+});
+const ofReplacement = (r: StagedReplacement): Row => ({
+  ...r,
+  demand: { replacementObligationId: r.replacementObligationId },
+  demandId: r.replacementObligationId,
+  name: r.returnCode,
+  short: r.returnCode,
+  due: r.needDate,
+  po: null,
+});
+
+type Kind = 'ORDER' | 'REPLACEMENT';
+const KINDS: { value: Kind; label: string }[] = [
+  { value: 'ORDER', label: 'Sales order deliveries' },
+  { value: 'REPLACEMENT', label: 'Replacements of returns' },
+];
+
 type Posted = { data: { docNo: string; replayed: boolean } };
 
 const SHIPMENT_STATUS = [
@@ -69,7 +110,7 @@ const scaled = (qty: string): bigint => {
   const [whole = '0', fraction = ''] = qty.split('.');
   return BigInt(whole + fraction.padEnd(6, '0').slice(0, 6));
 };
-const keyOf = (r: Staged) => `${r.scheduleLineId}|${r.stockLineId}`;
+const keyOf = (r: Row) => `${r.demandId}|${r.stockLineId}`;
 
 export const SHIPMENTS: MasterResource<ShipmentRow> = {
   id: 'shipments',
@@ -90,6 +131,7 @@ export const SHIPMENTS: MasterResource<ShipmentRow> = {
     { id: 'code', header: 'Shipment', cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
     { id: 'orders', header: 'Orders', textCol: true, cell: (r) => r.orders ?? '—', title: (r) => r.orders ?? undefined },
+    { id: 'replacement', header: 'Kind', cell: (r) => (r.replacement ? 'Replacement' : 'Delivery') },
     { id: 'vehicleNo', header: 'Vehicle', cell: (r) => r.vehicleNo ?? '—' },
     { id: 'driverName', header: 'Driver', cell: (r) => r.driverName ?? '—' },
     { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
@@ -137,6 +179,7 @@ function ShipPage() {
   const plants = me.data?.plants ?? [];
   const [plantId, setPlantId] = React.useState('');
   const [customerId, setCustomerId] = React.useState('');
+  const [kind, setKind] = React.useState<Kind>(useSearchParams()?.get('kind') === 'replacement' ? 'REPLACEMENT' : 'ORDER');
   const [qty, setQty] = React.useState<Record<string, string> | null>(null);
   const [vehicle, setVehicle] = React.useState('');
   const [driver, setDriver] = React.useState('');
@@ -154,9 +197,13 @@ function ShipPage() {
     enabled: canShip,
   });
   const staged = useQuery({
-    queryKey: ['master', 'delivery.staged', plant, customerId],
-    queryFn: async () =>
-      (await call(() => api.GET('/delivery/staged', { params: { query: { plantId: plant, customerId } } }))) as unknown as { data: Staged[] },
+    queryKey: ['master', 'delivery.staged', plant, customerId, kind],
+    queryFn: async () => {
+      const params = { query: { plantId: plant, customerId } };
+      return kind === 'REPLACEMENT'
+        ? ((await call(() => api.GET('/delivery/staged-replacements', { params }))) as unknown as { data: StagedReplacement[] }).data.map(ofReplacement)
+        : ((await call(() => api.GET('/delivery/staged', { params }))) as unknown as { data: Staged[] }).data.map(ofSchedule);
+    },
     enabled: canShip && !!plant && !!customerId,
   });
 
@@ -169,7 +216,7 @@ function ShipPage() {
     );
   }
 
-  const rows = staged.data?.data ?? [];
+  const rows = staged.data ?? [];
   // what is staged is proposed in full; change it for a partial shipment
   const values = qty ?? Object.fromEntries(rows.map((r) => [keyOf(r), r.stagedQty]));
   const chosen = rows.filter((r) => (values[keyOf(r)] ?? '') !== '');
@@ -178,7 +225,7 @@ function ShipPage() {
     if (chosen.length === 0) return 'Enter the quantity of at least one staged line.';
     for (const r of chosen) {
       const q = values[keyOf(r)]!;
-      const name = `${r.soNo} ${r.lineNo}/${r.scheduleNo} ${r.lotNo ?? 'no lot'}`;
+      const name = `${r.short} ${r.lotNo ?? 'no lot'}`;
       if (!/^\d+(\.\d+)?$/.test(q) || scaled(q) <= 0n) return `${name}: enter a quantity above zero.`;
       const precision = unitPrecisionError(q, r.uomCode, r.uomDecimals);
       if (precision) return `${name}: ${precision}`;
@@ -196,7 +243,7 @@ function ShipPage() {
           vehicleNo: vehicle.trim() || null,
           driverName: driver.trim() || null,
           note: note.trim() || null,
-          lines: chosen.map((x) => ({ scheduleLineId: x.scheduleLineId, stockLineId: x.stockLineId, qty: values[keyOf(x)]! })),
+          lines: chosen.map((x) => ({ ...x.demand, stockLineId: x.stockLineId, qty: values[keyOf(x)]! })),
         },
       }),
     )) as Posted;
@@ -232,7 +279,7 @@ function ShipPage() {
             </Button>
           }
         >
-          Delivered quantities of the schedule lines now include it.
+          {kind === 'REPLACEMENT' ? 'The replacement now counts it.' : 'Delivered quantities of the schedule lines now include it.'}
         </InlineAlert>
       ) : null}
       {problem ? (
@@ -276,6 +323,20 @@ function ShipPage() {
                 />
               )}
             </Field>
+            <Field label="Ships" required>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={kind}
+                  onValueChange={(v) => {
+                    setKind(v as Kind);
+                    setQty(null);
+                    setProblem(null);
+                  }}
+                  options={KINDS}
+                />
+              )}
+            </Field>
             <Field label="Vehicle number">
               {(control) => <Input {...control} maxLength={30} value={vehicle} onChange={(e) => setVehicle(e.target.value)} />}
             </Field>
@@ -303,10 +364,10 @@ function ShipPage() {
                 {rows.map((r) => (
                   <li key={keyOf(r)} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] items-center gap-3 py-3 first:pt-0 max-md:grid-cols-1">
                     <div className="min-w-0 text-[13.5px]">
-                      <span className="font-mono text-ink">{`${r.soNo} · ${r.lineNo}/${r.scheduleNo}`}</span>
+                      <span className="font-mono text-ink">{r.name}</span>
                       <div className="text-[13px] text-ink-2">
-                        {r.itemCode} · due {formatDay(r.requirementDate)}
-                        {r.customerPoNo ? ` · PO ${r.customerPoNo}` : ''}
+                        {r.itemCode} · due {formatDay(r.due)}
+                        {r.po ? ` · PO ${r.po}` : ''}
                       </div>
                     </div>
                     <div className="text-[13px] text-ink-2 tabular-nums">
@@ -317,7 +378,7 @@ function ShipPage() {
                       {(control) => (
                         <Input
                           {...control}
-                          aria-label={`Ship ${r.soNo} ${r.lineNo}/${r.scheduleNo} ${r.lotNo ?? 'no lot'} (${r.uomCode})`}
+                          aria-label={`Ship ${r.short} ${r.lotNo ?? 'no lot'} (${r.uomCode})`}
                           inputMode="decimal"
                           className="tabular-nums"
                           value={values[keyOf(r)] ?? ''}
@@ -350,7 +411,7 @@ function ShipPage() {
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
         title={`Ship ${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${customer?.code ?? 'the customer'}${vehicle.trim() ? ` on ${vehicle.trim()}` : ''}?`}
-        description={`${chosen.map((r) => `${r.soNo} ${r.lineNo}/${r.scheduleNo} ${values[keyOf(r)]} ${r.uomCode}`).join(', ')}; a posted shipment is corrected only by its reversal.`}
+        description={`${chosen.map((r) => `${r.short} ${values[keyOf(r)]} ${r.uomCode}`).join(', ')}; a posted shipment is corrected only by its reversal.`}
         confirmLabel="Ship"
         onConfirm={async () => {
           try {

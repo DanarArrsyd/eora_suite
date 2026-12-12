@@ -77,6 +77,7 @@ is, independent of the document type. A reversal leg repeats the original code w
 | `FG_RECEIPT` | QC-released quantity received into the FG warehouse | 10 `FG_RECEIPT` | `QC_AREA` / QC_RELEASED → FG bin / UNRESTRICTED |
 | `PICK` | picked for a delivery | 11 `PICK` | FG → `STAGING` |
 | `SHIP` | dispatched to the customer | 11 `SHIPMENT` | `STAGING` → `V_CUSTOMER` |
+| `SHIP_REPLACEMENT` | goods replacing a customer return dispatched (A10 PR-2); the leg names the replacement obligation, no schedule line | 11 `SHIPMENT` | `STAGING` → `V_CUSTOMER` |
 | `RETURN_FROM_CUSTOMER` | goods back from the customer, held for QC (A10) | 11a `CUSTOMER_RETURN` | `V_CUSTOMER` → `QC_AREA` (HOLD) |
 | `ADJ_PLUS` / `ADJ_MINUS` | approved stock adjustment (reason code required) | 12 `STOCK_ADJUSTMENT` | `V_ADJUSTMENT` ↔ location |
 | `SCRAP_DISPOSAL` | scrap or rejected stock leaves the plant | `SCRAP_DISPOSITION` | `SCRAP_YARD` / REJECTED → `V_ADJUSTMENT` |

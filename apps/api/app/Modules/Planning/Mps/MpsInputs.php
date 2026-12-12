@@ -145,8 +145,14 @@ final class MpsInputs
                  join delivery_schedule_lines s on s.tenant_id = m.tenant_id and s.id = m.schedule_line_id
                 join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
                 where s.plant_id = ? and ol.item_id in ({$in}) and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date > ?::date
+               union all
+               -- goods staged to replace what a customer sent back serve that obligation only (A10, doc 45 §3.3)
+               select m.item_id, lt.owner_customer_id, m.qty_signed from inventory_movements m
+                 join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'STAGING'
+                 left join lots lt on lt.tenant_id = m.tenant_id and lt.id = m.lot_id
+                where m.replacement_obligation_id is not null and m.plant_id = ? and m.item_id in ({$in})
              ) x group by item_id, owner_customer_id having sum(qty) > 0",
-            [$plant, ...$ids, $this->horizonEnd, $plant, ...$ids, $this->horizonEnd],
+            [$plant, ...$ids, $this->horizonEnd, $plant, ...$ids, $this->horizonEnd, $plant, ...$ids],
         ) as $r) {
             $this->items[(string) $r->item_id]->addStock(self::owner($r->owner_customer_id), 'outOfScope', MpsItemInput::num($r->qty));
         }

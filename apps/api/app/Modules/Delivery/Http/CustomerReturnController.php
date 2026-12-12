@@ -214,6 +214,9 @@ final class CustomerReturnController
         if ($o->cancel_requested_by !== null) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already asked', 'A cancellation of this obligation is waiting for its decision.');
         }
+        if ((bool) $db->selectOne('select eora_replacement_committed(?, ?) > 0 as busy', [$o->tenant_id, $o->id])->busy) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Replacement under way', 'Goods are allocated or staged for this replacement. Release them or put them back first.');
+        }
         $this->change($db, $o, $expected, 'cancel_reason = ?, cancel_requested_by = (select c.actor from ctx_api.context() c), cancel_requested_at = now()',
             [trim($data['reason'])], 'replacement_obligation.cancel_requested');
 
@@ -347,14 +350,16 @@ final class CustomerReturnController
         return response()->json(['data' => self::obligationView($db->selectOne(self::OBLIGATION.' where o.id = ?', [$id]) ?? throw new LogicException('Written row not visible.'))]);
     }
 
-    private const string OBLIGATION = 'select o.id, o.status, trim_scale(o.qty)::text as qty, o.need_date::text as need_date, o.version, o.cancel_reason,
+    private const string OBLIGATION = "select o.id, o.status, trim_scale(o.qty)::text as qty, o.need_date::text as need_date, o.version, o.cancel_reason,
+                    trim_scale(coalesce((select sum(m.qty_signed) from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'V_CUSTOMER'
+                                          where m.replacement_obligation_id = o.id), 0))::text as replaced,
                     o.cancel_requested_at, rq.display_name as cancel_requested_by_name, o.cancel_requested_by, o.cancel_decided_at, dc.display_name as cancel_decided_by_name
-               from replacement_obligations o left join users rq on rq.id = o.cancel_requested_by left join users dc on dc.id = o.cancel_decided_by';
+               from replacement_obligations o left join users rq on rq.id = o.cancel_requested_by left join users dc on dc.id = o.cancel_decided_by";
 
     /** @return array<string, mixed> */
     private static function obligationView(stdClass $o): array
     {
-        return ['id' => (string) $o->id, 'status' => (string) $o->status, 'qty' => (string) $o->qty, 'needDate' => (string) $o->need_date, 'version' => (int) $o->version,
+        return ['id' => (string) $o->id, 'status' => (string) $o->status, 'qty' => (string) $o->qty, 'replacedQty' => (string) $o->replaced, 'needDate' => (string) $o->need_date, 'version' => (int) $o->version,
             'cancelReason' => $o->cancel_reason, 'cancelRequestedById' => $o->cancel_requested_by === null ? null : (string) $o->cancel_requested_by,
             'cancelRequestedByName' => $o->cancel_requested_by_name, 'cancelRequestedAt' => $o->cancel_requested_at,
             'cancelDecidedByName' => $o->cancel_decided_by_name, 'cancelDecidedAt' => $o->cancel_decided_at];

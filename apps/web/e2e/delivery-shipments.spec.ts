@@ -127,3 +127,49 @@ test('shipments list: one row per shipment with its customer and vehicle', async
   await expect(page.getByRole('table')).toContainText('OEM-A');
   await axe(page);
 });
+
+test('ship a replacement: its own kind of shipment, naming the return it replaces', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: FGW } });
+  await mockApi(page, '/query/core.customers?*', page1([{ id: ID(70), code: 'OEM-A', name: 'Sample OEM customer A', status: 'ACTIVE', version: 1 }]));
+  await mockApi(page, '/delivery/staged-replacements?*', {
+    status: 200,
+    json: {
+      data: [
+        {
+          replacementObligationId: ID(91),
+          returnCode: 'CRT-P1-2026-0001',
+          needDate: '2026-12-12',
+          itemCode: 'BRK-A100',
+          itemName: 'Bracket front A100',
+          stockLineId: ID(50),
+          locationCode: 'STG-01',
+          lotNo: 'L-NEW',
+          stagedQty: '5',
+          outstandingQty: '5',
+          uomCode: 'PCS',
+          uomDecimals: 0,
+        },
+      ],
+    },
+  });
+  await page.route('**/api/v1/delivery/shipments', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { documentId: ID(81), docNo: 'SHP-P1-2026-0002', replayed: false } }),
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/delivery/shipments?new=1&kind=replacement');
+  await choose(page, page.getByRole('combobox', { name: 'Customer' }), 'OEM-A · Sample OEM customer A');
+  await expect(page.getByRole('combobox', { name: 'Ships' })).toContainText('Replacements of returns');
+  await expect(page.getByRole('textbox', { name: 'Ship CRT-P1-2026-0001 L-NEW (PCS)' })).toHaveValue('5');
+  await axe(page);
+  await page.getByRole('button', { name: 'Ship', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ship' }).click();
+  await expect(page.getByText('SHP-P1-2026-0002 shipped')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ customerId: ID(70), lines: [{ replacementObligationId: ID(91), stockLineId: ID(50), qty: '5' }] });
+});

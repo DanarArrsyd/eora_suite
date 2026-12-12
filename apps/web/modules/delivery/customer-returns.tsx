@@ -68,6 +68,7 @@ type Obligation = {
   id: string;
   status: ObligationStatus;
   qty: string;
+  replacedQty: string;
   needDate: string;
   version: number;
   cancelReason: string | null;
@@ -457,6 +458,7 @@ function ReturnPage({ id }: { id: string }) {
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('delivery.customer_return.view');
   const canChange = permissions.includes('delivery.replacement.create');
+  const canShip = permissions.includes('delivery.shipment.view');
   const canDecide = permissions.includes('delivery.replacement.approve');
   const router = useRouter();
   const client = useQueryClient();
@@ -593,12 +595,21 @@ function ReturnPage({ id }: { id: string }) {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle>Replacement</CardTitle>
-            {obligationBadge(o.status)}
+            <div className="flex flex-wrap items-center gap-2">
+              {obligationBadge(o.status)}
+              {canShip && !asked && (o.status === 'OPEN' || o.status === 'PARTIALLY_REPLACED') ? (
+                <Button size="sm" onClick={() => router.push(`/delivery/allocation-pick?replacement=${o.id}`)}>
+                  Allocate & pick
+                </Button>
+              ) : null}
+            </div>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-[180px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13.5px] max-md:grid-cols-1">
               <dt className="text-ink-2">Owed</dt>
               <dd className="m-0 tabular-nums">{formatQty(o.qty, r.uomCode)}</dd>
+              <dt className="text-ink-2">Replaced</dt>
+              <dd className="m-0 tabular-nums">{formatQty(o.replacedQty, r.uomCode)}</dd>
               <dt className="text-ink-2">Replace by</dt>
               <dd className="m-0">{formatDay(o.needDate)}</dd>
               {asked ? (

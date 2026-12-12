@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
-use App\Platform\Security\SecurityHasher;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -18,36 +16,6 @@ beforeEach(function () {
     $this->t = TenantFixtures::provision(2);
     AccessFixtures::roles($this->t);
 });
-
-/** shFixture with schedule line 1 shipped in full; ends signed in as delivery. @return array<string, mixed> */
-function crShipped(object $test, array $t): array
-{
-    $f = shFixture($test, $t);
-    $shipment = shShip($test, $f, [
-        ['scheduleLineId' => $f['schedule'], 'stockLineId' => $f['stgA'], 'qty' => '90'],
-        ['scheduleLineId' => $f['schedule'], 'stockLineId' => $f['stgB'], 'qty' => '10'],
-    ])->assertCreated()->json('data.documentId');
-    signIn($test, $f['dlv'], $t);
-    // the fixture signed in many new users; the tests below add their own within the invitation limit
-    RateLimiter::clear(md5('invitation-accept'.'invite:ip:'.app(SecurityHasher::class)->hash('127.0.0.1')));
-
-    return $f + ['shipment' => $shipment];
-}
-
-function crReturn(object $test, array $f, array $body = [], string $key = 'cr-return-0001')
-{
-    return spa($test)->postJson('/api/v1/delivery/customer-returns', $body + [
-        'shipmentId' => $f['shipment'], 'itemId' => $f['item']['id'], 'reasonCode' => 'RUST', 'lines' => [['lotId' => $f['lots'][0], 'qty' => '5']],
-    ], ['Idempotency-Key' => $key]);
-}
-
-/** The return's held stock line at the QC area. */
-function crHeld(array $t, array $f, string $lot): string
-{
-    return (string) AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->selectOne(
-        "select b.id from stock_balances b join locations l on l.id = b.location_id
-          where l.location_type = 'QC_AREA' and b.stock_status = 'HOLD' and b.lot_id = ? and b.plant_id = ?", [$lot, $f['plant']])->id);
-}
 
 it('acceptance 1–2: rusty goods come back held at QC with their lot, the delivered schedule line stays fulfilled, an obligation opens', function () {
     $f = crShipped($this, $this->t);
@@ -174,7 +142,7 @@ it('R-9 / R-10: QC decides returned goods through the hold flow, marked so the w
         ->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
 })->group('integration', 'delivery');
 
-it('R-5 in the database: nothing replaces an obligation yet, and a cancellation is one decision by a second person', function () {
+it('R-5 in the database: only shipments replace an obligation, and a cancellation is one decision by a second person', function () {
     $f = crShipped($this, $this->t);
     $return = crReturn($this, $f)->assertCreated()->json('data.documentId');
     $o = spa($this)->getJson("/api/v1/delivery/customer-returns/{$return}")->json('data.obligation');
