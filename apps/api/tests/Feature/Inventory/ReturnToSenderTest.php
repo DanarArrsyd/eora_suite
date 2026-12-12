@@ -124,6 +124,26 @@ it('the stock is checked again at approval; a posted return is reversed by a sec
     expect(rvStatus($this->t, $a))->toBe('REVERSED')->and(trStock($this, $lot))->toBe(['RM-01 BLOCKED' => '10']);
 })->group('integration', 'inventory');
 
+it('stock found after its receipt was reversed has no receipt any more: the request names the supplier', function () {
+    $f = $this->f;
+    $mat = orgUser($this, $this->t, 'MAT');
+    AccessFixtures::grant($this->t, $mat['id'], 'INV');
+    $receipt = rcReceive($this, $f)->assertCreated()->json('data');
+    $undo = rvRequest($this, $receipt['documentId'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $undo)->assertCreated();
+    signIn($this, $mat, $this->t);
+    $found = adRequest($this, $f + ['lotId' => $receipt['lotId']], ['direction' => 'PLUS', 'reasonCode' => 'FOUND'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    adApprove($this, $found)->assertCreated();
+    signIn($this, $mat, $this->t);
+    $line = rsLine($this->t, $f['coil'], $receipt['lotId']);
+    spa($this)->getJson("/api/v1/inventory/returns-to-sender/origin?stockLineId={$line}")->assertOk()->assertJsonPath('data.to', null);
+    $id = rsAsk($this, $line, ['qty' => '2', 'supplierId' => $f['supplier2']])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant']]);
+    rsApprove($this, $id)->assertCreated();
+})->group('integration', 'inventory');
+
 it('tells the approvers, and keeps other tenants, roles and places out', function () {
     $f = $this->f;
     $inv = orgUser($this, $this->t, 'INV');

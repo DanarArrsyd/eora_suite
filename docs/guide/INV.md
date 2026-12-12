@@ -48,6 +48,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 

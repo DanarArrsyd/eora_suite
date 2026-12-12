@@ -17,6 +17,7 @@ Mengurus gudang barang jadi: menerima FG dan menyiapkan pengiriman.
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Customer Returns** — Barang yang dikembalikan customer.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 ## Langkah kerja
 

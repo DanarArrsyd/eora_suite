@@ -23,6 +23,7 @@ Melihat semua data untuk audit; tidak menginput apa pun.
 - **Incoming Release** — Pelepasan bahan yang menunggu inspeksi masuk.
 - **Material Issue** — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** — Pengembalian sisa bahan dari produksi ke gudang.
+- **Return to Sender** — Bahan cacat dikembalikan ke supplier atau customer pemiliknya, disetujui orang kedua.
 - **Material Lots** — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
 **Production**
@@ -52,6 +53,8 @@ Melihat semua data untuk audit; tidak menginput apa pun.
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
+- **Customer Returns** — Barang yang dikembalikan customer dan kewajiban gantinya.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 

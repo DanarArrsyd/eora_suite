@@ -76,7 +76,7 @@ Bahan milik customer hanya dipakai untuk kebutuhan customer itu. Stok perusahaan
 
 Bagian ini membuktikan dua kejadian lapangan: barang dikembalikan customer lalu diganti tanpa kanban baru, dan bahan cacat dikembalikan ke pengirimnya.
 
-**Akun tambahan:** `fgw@`, `qci@`, `qcs@`, `inv@demo-stamping.test`. **Data:** satu shipment BRK-A100 ke OEM-A sebanyak 10 PCS yang sudah Posted (`SHP-…`), minimal 5 PCS BRK-A100 Unrestricted di rak FG, dan satu lot bahan milik OEM-A di RM-A01 (dari §A1–A3 langkah 4).
+**Akun tambahan:** `fgw@`, `qci@`, `qcs@`, `inv@demo-stamping.test`. **Data:** satu shipment BRK-A100 ke OEM-A sebanyak 10 PCS yang sudah Posted (`SHP-…`), minimal 5 PCS BRK-A100 Unrestricted di rak FG, satu lot bahan milik OEM-A di RM-A01 (dari §A1–A3 langkah 4), dan dua RM Receipt yang sudah Posted dari SUP-STEEL: COIL-SPCC-12 milik Company dan OIL-PRESS.
 
 ### F. Retur dari customer dan kirim pengganti
 | # | Langkah | Yang diharapkan | Hasil |
@@ -93,10 +93,10 @@ Bagian ini membuktikan dua kejadian lapangan: barang dikembalikan customer lalu 
 ### G. Keputusan QC atas barang retur
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 30 | Login `qci` → Quality → Pending QC Queue → lot BRK-A100 status **Hold** 5 PCS → **Reject** `3`. | 3 PCS ke area NG, Rejected. Pilihan Rework tidak ada. | |
+| 30 | Login `qci` → Quality → Pending QC Queue → lot BRK-A100 status **Hold** 5 PCS → isi qty Reject `3` dan alasan Reject → **Post decision**. | 3 PCS ke area NG, Rejected. Pilihan Rework tidak ada. | |
 | 31 | Lot yang sama → *Ask a release out of policy* → `2` + alasan → **Ask release**. | Menunggu persetujuan QCS; stok belum berubah. | |
 | 32 | Login `qcs` → Dispositions → setujui. Login `fgw` → FG Receipt. | 2 PCS QC released, lalu bisa diterima ke rak FG. | |
-| 33 | Login `csa` → hasil rekonsiliasi WO yang membuat lot itu. | Tidak berubah oleh keputusan QC di atas. | |
+| 33 | Login `csa` → PPIC → Work Orders → WO yang membuat lot itu → kartu rekonsiliasi (bandingkan dengan sebelum langkah 30). | Angka dan status hasilnya sama; keputusan QC barang retur tidak ikut dihitung. | |
 
 ### H. Pembatalan kewajiban ganti dan laporan temuan
 | # | Langkah | Yang diharapkan | Hasil |
@@ -114,6 +114,7 @@ Bagian ini membuktikan dua kejadian lapangan: barang dikembalikan customer lalu 
 | 40 | Login `inv` → inbox → buka permintaan → **Approve**. | Nomor `RTS-…`; stok lot berkurang 4; owner lot tetap OEM-A. Movement Ledger: **Returned to sender**. | |
 | 41 | `mat` → pilih lot milik Company hasil receipt biasa. | **Returned to** = supplier di receipt-nya. | |
 | 42 | `mat` → pilih OIL-PRESS (tanpa lot). | Kolom **Returned to** harus dipilih sendiri dari daftar supplier. | |
-| 43 | `mat` → RM Receipts → terima pengganti 4 milik OEM-A. | Lot **baru**; lot lama tidak bertambah. | |
+| 43 | `mat` → Inventory → Reversals → minta reversal `RTS-…` tadi dengan alasan. Login `csa` → setujui. | `RTS-…` **Reversed**; stok lot OEM-A naik lagi 4. | |
+| 44 | `mat` → RM Receipts → terima pengganti 4 milik OEM-A. | Lot **baru**; lot lama tidak bertambah. | |
 
 **Setelah F–I lolos:** A10 selesai (doc 44, Exit M7 butir 9).

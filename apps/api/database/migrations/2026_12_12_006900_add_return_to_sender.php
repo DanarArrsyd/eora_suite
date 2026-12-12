@@ -122,7 +122,7 @@ return new class extends Migration
                    SELECT 1 FROM line WHERE line.origin = 'OUTPUT'
                       OR (NEW.source_type = 'supplier' AND EXISTS (
                             SELECT 1 FROM public.inventory_movements r JOIN public.inventory_documents rd ON rd.tenant_id = r.tenant_id AND rd.id = r.document_id
-                             WHERE r.tenant_id = NEW.tenant_id AND r.lot_id = line.id AND rd.doc_type = 'RM_RECEIPT' AND rd.source_id IS DISTINCT FROM NEW.source_id))) THEN
+                             WHERE r.tenant_id = NEW.tenant_id AND r.lot_id = line.id AND rd.doc_type = 'RM_RECEIPT' AND rd.status = 'POSTED' AND rd.source_id IS DISTINCT FROM NEW.source_id))) THEN
                 RAISE EXCEPTION 'a return to sender moves one received lot out of a raw-material location, back to its owner customer or the supplier that delivered it' USING ERRCODE = '23514';
               END IF;
               RETURN NULL;

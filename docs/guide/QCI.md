@@ -17,6 +17,10 @@ Memeriksa bahan masuk dan hasil produksi.
 
 - **Reversals** — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
+**Delivery**
+
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+
 ## Langkah kerja
 
 1. Materials → Incoming Release → lepas bahan yang lolos inspeksi masuk.

@@ -228,6 +228,14 @@ function NewReturn() {
 
   const line = (stock.data ?? []).find((l) => l.id === lineId);
   const to = origin.data?.to ?? (suppliers.data ?? []).find((s) => s.id === supplierId) ?? null;
+  // what the form needs and could not read, with the way to read it again
+  const failed = stock.isError
+    ? { title: 'Stock could not be loaded', query: stock }
+    : origin.isError
+      ? { title: 'This stock cannot be returned yet', query: origin }
+      : suppliers.isError
+        ? { title: 'Suppliers could not be loaded', query: suppliers }
+        : null;
   const check = (): string | null => {
     if (!line) return 'Choose the stock line.';
     if (origin.isError) return refusal(origin.error, 'The sender of this stock could not be read. Try again.');
@@ -260,6 +268,20 @@ function NewReturn() {
           {problem}
         </InlineAlert>
       ) : null}
+      {failed ? (
+        <InlineAlert
+          tone="danger"
+          title={failed.title}
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => void failed.query.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          {refusal(failed.query.error, 'Check your connection and try again.')}
+        </InlineAlert>
+      ) : null}
       <Card>
         <CardHeader>
           <CardTitle>Return</CardTitle>
@@ -283,22 +305,18 @@ function NewReturn() {
                 />
               )}
             </Field>
-            {lineId && !askSupplier ? (
+            {lineId && !askSupplier && !origin.isError ? (
               <div role="status" className="col-span-2 text-[13.5px] max-md:col-span-1">
-                {origin.isError ? (
-                  <span className="text-ink">{refusal(origin.error, 'The sender of this stock could not be read. Try again.')}</span>
-                ) : (
-                  <dl className="m-0 flex flex-wrap gap-x-8 gap-y-1">
-                    <div className="flex gap-2">
-                      <dt className="text-ink-2">Returned to</dt>
-                      <dd className="m-0 font-medium text-ink">{to ? `${to.code} · ${to.name}` : 'Loading…'}</dd>
-                    </div>
-                    <div className="flex gap-2">
-                      <dt className="text-ink-2">Receipt</dt>
-                      <dd className="m-0 font-mono text-ink">{origin.data?.receiptDocNo ?? '—'}</dd>
-                    </div>
-                  </dl>
-                )}
+                <dl className="m-0 flex flex-wrap gap-x-8 gap-y-1">
+                  <div className="flex gap-2">
+                    <dt className="text-ink-2">Returned to</dt>
+                    <dd className="m-0 font-medium text-ink">{to ? `${to.code} · ${to.name}` : 'Loading…'}</dd>
+                  </div>
+                  <div className="flex gap-2">
+                    <dt className="text-ink-2">Receipt</dt>
+                    <dd className="m-0 font-mono text-ink">{origin.data?.receiptDocNo ?? '—'}</dd>
+                  </div>
+                </dl>
               </div>
             ) : null}
             {askSupplier ? (
@@ -308,7 +326,7 @@ function NewReturn() {
                     {...control}
                     value={supplierId}
                     onValueChange={setSupplierId}
-                    placeholder={suppliers.isPending ? 'Loading…' : 'Choose the supplier'}
+                    placeholder={suppliers.isPending ? 'Loading…' : suppliers.isError ? 'Suppliers could not be loaded' : 'Choose the supplier'}
                     options={(suppliers.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
                   />
                 )}

@@ -37,6 +37,7 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 **Delivery**
 
 - **Customer Returns** — Barang yang dikembalikan customer dan tanggal gantinya.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128). Bila ada part, BOM, atau routing baru / berubah, sampaikan ke Supervisor.
 

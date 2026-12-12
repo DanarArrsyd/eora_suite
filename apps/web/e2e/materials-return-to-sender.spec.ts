@@ -101,6 +101,26 @@ test('the lot decides who it goes back to; stock without a receipt asks for the 
   expect(sent[0]!.body).toEqual({ stockLineId: ID(1), qty: '4', reasonCode: 'DENT', note: null, supplierId: null });
 });
 
+test('a sender that could not be read is read again from the form', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(['materials.return_to_sender.view', 'materials.return_to_sender.create', 'inventory.stock.view']));
+  await mockApi(page, '/query/inventory.stock?*', page1([line(1, 'SHEET-A', 'RM-DPM-121226-001')]));
+  let reads = 0;
+  await page.route('**/api/v1/inventory/returns-to-sender/origin?*', (route) =>
+    ++reads === 1
+      ? route.abort()
+      : route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ data: { to: { kind: 'customer', id: ID(3), code: 'DPM', name: 'Material owner' }, receiptDocNo: null } }),
+        }),
+  );
+  await page.goto('/materials/return-to-sender?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Stock line' }), 'SHEET-A · RM-DPM-121226-001 · P1 / RM-A01 · Blocked · 10 PCS');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('DPM · Material owner')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
 test('returns to sender list, and inventory control approves a request on its page', async ({ page }) => {
   await mockApi(page, '/auth/me', ME(['materials.return_to_sender.view', 'materials.return_to_sender.approve']));
   await mockApi(page, '/query/materials.returns_to_sender?*', page1([REQUEST]));

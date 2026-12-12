@@ -53,6 +53,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Returns** — Barang yang dikembalikan customer; Anda memutuskan pembatalan kewajiban ganti.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 

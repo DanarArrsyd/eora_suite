@@ -17,6 +17,10 @@ Mengawasi keputusan QC dan menyetujui release di luar kebijakan.
 
 - **Reversals** — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
+**Delivery**
+
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+
 **Master Data**
 
 - **Conversion Data** — Berat per pcs dan konversi coil / sheet → pcs (berversi).

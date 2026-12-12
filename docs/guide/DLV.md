@@ -26,7 +26,7 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 1. Demand → Sales Orders → **New order** → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm**. Jadwal yang sudah Firm diubah lewat **Revise** dengan alasan; dibatalkan dengan alasan.
 2. Demand → Forecast → versi baru per customer → isi qty per minggu → **Activate**. Versi aktif langsung dipakai planner di MPS.
 3. Delivery → Allocation & Pick → alokasikan FG ke jadwal kirim (lot terlama dulu).
-4. Setelah FGW pick ke staging: Delivery → Shipments → **New shipment** → kirim per customer (boleh sebagian).
+4. Setelah FGW pick ke staging: Delivery → Shipments → **Ship** → kirim per customer (boleh sebagian).
 5. Inventory → Stock Overview → cek stok FG yang tersedia.
 
 ## Retur dan tukar guling
