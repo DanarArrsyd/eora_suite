@@ -24,7 +24,7 @@ Mengawasi keputusan QC dan menyetujui release di luar kebijakan.
 ## Langkah kerja
 
 1. Quality → Pending QC Queue / Dispositions → keputusan QC seperti QCI.
-2. Quality → Dispositions → setujui release di luar kebijakan yang diajukan orang lain.
+2. Quality → Dispositions → setujui release di luar kebijakan yang diajukan orang lain, termasuk barang retur customer yang masih bagus.
 3. Master Data → Conversion Data → setujui versi berat / konversi.
 
 ## Persetujuan

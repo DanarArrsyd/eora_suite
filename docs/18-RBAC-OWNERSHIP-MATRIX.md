@@ -32,6 +32,7 @@ Legend: **V** view · **C** create/edit draft · **S** submit · **P** post/exec
 | planning.control_tower | V | V X | V | V | — | V | V | V | V | V | V |
 | materials.issue | V | V | VCSP | V (accept custody P) | — | — | — | — | — | V | V |
 | materials.return | V | V | VP (receive) | VCS | VC | — | — | — | — | V | V |
+| materials.return_to_sender *(A10, D-152)* | V | V | VC | — | — | V | V | — | — | V A | V |
 | production.spk (SPK per Line, D-138; ¹ Generate SPK D-139 also needs `planning.wo.create` + `planning.wo.submit`, and releases the WOs it creates without a second person) | VP (release) | VCP (create, release, close, generate¹) | — | V | — | — | — | — | — | — | V |
 | production.run | V | V | V | VCSP | VCS (own) | V | V | — | — | V | V |
 | production.posting (consume/output/scrap) | V | V | V | VCSP | VCS | V | V | — | — | V | V |
@@ -81,6 +82,7 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | `planning.wo_close_exception` | V: AUD CSA INV PPC · R: PPC · A: CSA INV | Ask with reason (PPC), decided by CSA/INV, never who asked (D-117) |
 | `materials.issue` | V: AUD CSA INV MAT PPC PRL · C S: MAT · P: MAT PRL | Issue to a work center (MAT, D-110) |
 | `materials.return` | V: AUD CSA INV MAT OPR PPC PRL · C: OPR PRL · S: PRL · P: MAT | PRL asks, MAT receives measured qty (D-110) |
+| `materials.return_to_sender` | V: AUD CSA INV MAT PPC QCI QCS · C: MAT · A: INV | Defective raw material back to its supplier or owner customer: MAT asks, INV decides, never the requester (A10, doc 45 R-6, D-060) |
 | `production.run / production.posting` | V: AUD CSA INV MAT OPR PPC PRL QCI QCS · C S: OPR PRL · P: PRL | Open/close run, post consumption + output + scrap (PRL, D-111) |
 | `quality.inspection` | V: AUD CSA FGW INV PPC PRL QCI QCS · C S P: QCI QCS | QC disposition of a Pending QC lot; never by its output reporter (SoD-01, D-113) |
 | `quality.disposition_release` | V: AUD CSA FGW INV PPC · P: QCI QCS · A: QCS | Release out of HOLD/REJECTED: QCI asks, QCS decides (D-113) |

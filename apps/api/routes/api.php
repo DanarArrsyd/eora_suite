@@ -16,6 +16,7 @@ use App\Modules\Inventory\Http\MaterialFlowController;
 use App\Modules\Inventory\Http\OpeningBalanceController;
 use App\Modules\Inventory\Http\PeriodController;
 use App\Modules\Inventory\Http\ReceiptController;
+use App\Modules\Inventory\Http\ReturnToSenderController;
 use App\Modules\Inventory\Http\ReversalController;
 use App\Modules\Inventory\Http\TransferController;
 use App\Modules\Planning\ControlTower\OverviewController;
@@ -280,6 +281,11 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('material-returns', [MaterialFlowController::class, 'requestReturn'])->name('material-returns.store');
         Route::post('material-returns/{return}/receive', [MaterialFlowController::class, 'receive'])->name('material-returns.receive');
         Route::post('material-returns/{return}/refuse', [MaterialFlowController::class, 'refuse'])->name('material-returns.refuse');
+        // A10 PR-4 (doc 45 §3.5): defective raw material back to its supplier or owner customer, decided by a second person
+        Route::get('returns-to-sender/origin', [ReturnToSenderController::class, 'origin'])->name('returns-to-sender.origin');
+        Route::post('returns-to-sender', [ReturnToSenderController::class, 'store'])->name('returns-to-sender.store');
+        Route::post('returns-to-sender/{return}/approve', [ReturnToSenderController::class, 'approve'])->name('returns-to-sender.approve');
+        Route::post('returns-to-sender/{return}/reject', [ReturnToSenderController::class, 'reject'])->name('returns-to-sender.reject');
         Route::post('reversals', [ReversalController::class, 'store'])->name('reversals.store');
         Route::post('reversals/{reversal}/approve', [ReversalController::class, 'approve'])->name('reversals.approve');
         Route::post('reversals/{reversal}/reject', [ReversalController::class, 'reject'])->name('reversals.reject');

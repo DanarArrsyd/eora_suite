@@ -65,6 +65,7 @@ export const MOVEMENT_CODES: Record<string, string> = {
   SHIP: 'Shipped',
   SHIP_REPLACEMENT: 'Replacement shipped',
   RETURN_FROM_CUSTOMER: 'Returned by customer',
+  RETURN_TO_SENDER: 'Returned to sender',
   WO_CLOSE_SCRAP: 'WO close scrap',
   OPENING_IN: 'Opening balance',
 };

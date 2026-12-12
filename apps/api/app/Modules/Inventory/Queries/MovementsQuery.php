@@ -19,14 +19,14 @@ final class MovementsQuery extends QueryDefinition
     /** D-084 codes posted in M3 and M4 so far (doc 04 §Movement codes). */
     public const array CODES = ['RCPT_SUPPLIER', 'INCOMING_RELEASE', 'TRANSFER_LOC', 'LOT_SPLIT_OUT', 'LOT_SPLIT_IN', 'ADJ_PLUS', 'ADJ_MINUS', 'ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'CONSUME',
         'OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT', 'OUTPUT_SCRAP',
-        'QC_RELEASE', 'QC_HOLD', 'QC_REWORK', 'QC_REJECT', 'FG_RECEIPT', 'PICK', 'SHIP', 'SHIP_REPLACEMENT', 'RETURN_FROM_CUSTOMER', 'WO_CLOSE_SCRAP', 'OPENING_IN'];
+        'QC_RELEASE', 'QC_HOLD', 'QC_REWORK', 'QC_REJECT', 'FG_RECEIPT', 'PICK', 'SHIP', 'SHIP_REPLACEMENT', 'RETURN_FROM_CUSTOMER', 'RETURN_TO_SENDER', 'WO_CLOSE_SCRAP', 'OPENING_IN'];
 
     public const array CODE_LABELS = [
         'RCPT_SUPPLIER' => 'Supplier receipt', 'INCOMING_RELEASE' => 'Incoming release', 'TRANSFER_LOC' => 'Transfer', 'LOT_SPLIT_OUT' => 'Split out',
         'LOT_SPLIT_IN' => 'Split in', 'ADJ_PLUS' => 'Adjustment plus', 'ADJ_MINUS' => 'Adjustment minus', 'ISSUE_TO_PROD' => 'Issue to production',
         'RETURN_FROM_PROD' => 'Return from production', 'CONSUME' => 'Consumed', 'OUTPUT_GOOD' => 'Output good', 'OUTPUT_NG_REWORK' => 'Output NG rework',
         'OUTPUT_NG_REJECT' => 'Output NG reject', 'OUTPUT_SCRAP' => 'Process scrap',
-        'QC_RELEASE' => 'QC release', 'QC_HOLD' => 'QC hold', 'QC_REWORK' => 'QC rework', 'QC_REJECT' => 'QC reject', 'FG_RECEIPT' => 'FG receipt', 'PICK' => 'Pick', 'SHIP' => 'Shipped', 'SHIP_REPLACEMENT' => 'Replacement shipped', 'RETURN_FROM_CUSTOMER' => 'Returned by customer', 'WO_CLOSE_SCRAP' => 'WO close scrap', 'OPENING_IN' => 'Opening balance',
+        'QC_RELEASE' => 'QC release', 'QC_HOLD' => 'QC hold', 'QC_REWORK' => 'QC rework', 'QC_REJECT' => 'QC reject', 'FG_RECEIPT' => 'FG receipt', 'PICK' => 'Pick', 'SHIP' => 'Shipped', 'SHIP_REPLACEMENT' => 'Replacement shipped', 'RETURN_FROM_CUSTOMER' => 'Returned by customer', 'RETURN_TO_SENDER' => 'Returned to sender', 'WO_CLOSE_SCRAP' => 'WO close scrap', 'OPENING_IN' => 'Opening balance',
     ];
 
     public function resource(): string

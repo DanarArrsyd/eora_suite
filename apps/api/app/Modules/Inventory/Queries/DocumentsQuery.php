@@ -14,11 +14,11 @@ use App\Platform\Query\QueryDefinition;
  */
 final class DocumentsQuery extends QueryDefinition
 {
-    public const array TYPES = ['RM_RECEIPT', 'INCOMING_RELEASE', 'MAT_TRANSFER', 'LOT_SPLIT', 'MAT_ISSUE', 'MAT_RETURN', 'PRODUCTION_POSTING', 'QC_DISPOSITION', 'FG_RECEIPT', 'PICK', 'SHIPMENT', 'CUSTOMER_RETURN', 'WO_CLOSE_EXCEPTION', 'STOCK_ADJUSTMENT', 'OPENING_BALANCE', 'REVERSAL'];
+    public const array TYPES = ['RM_RECEIPT', 'INCOMING_RELEASE', 'MAT_TRANSFER', 'LOT_SPLIT', 'MAT_ISSUE', 'MAT_RETURN', 'PRODUCTION_POSTING', 'QC_DISPOSITION', 'FG_RECEIPT', 'PICK', 'SHIPMENT', 'CUSTOMER_RETURN', 'RETURN_TO_SENDER', 'WO_CLOSE_EXCEPTION', 'STOCK_ADJUSTMENT', 'OPENING_BALANCE', 'REVERSAL'];
 
     public const array TYPE_LABELS = [
         'RM_RECEIPT' => 'Receipt', 'INCOMING_RELEASE' => 'Incoming release', 'MAT_TRANSFER' => 'Transfer', 'LOT_SPLIT' => 'Lot split',
-        'MAT_ISSUE' => 'Material issue', 'MAT_RETURN' => 'Material return', 'PRODUCTION_POSTING' => 'Production posting', 'QC_DISPOSITION' => 'QC disposition', 'FG_RECEIPT' => 'FG receipt', 'PICK' => 'Pick', 'SHIPMENT' => 'Shipment', 'CUSTOMER_RETURN' => 'Customer return', 'WO_CLOSE_EXCEPTION' => 'WO close exception', 'STOCK_ADJUSTMENT' => 'Adjustment', 'OPENING_BALANCE' => 'Opening balance', 'REVERSAL' => 'Reversal',
+        'MAT_ISSUE' => 'Material issue', 'MAT_RETURN' => 'Material return', 'PRODUCTION_POSTING' => 'Production posting', 'QC_DISPOSITION' => 'QC disposition', 'FG_RECEIPT' => 'FG receipt', 'PICK' => 'Pick', 'SHIPMENT' => 'Shipment', 'CUSTOMER_RETURN' => 'Customer return', 'RETURN_TO_SENDER' => 'Return to sender', 'WO_CLOSE_EXCEPTION' => 'WO close exception', 'STOCK_ADJUSTMENT' => 'Adjustment', 'OPENING_BALANCE' => 'Opening balance', 'REVERSAL' => 'Reversal',
     ];
 
     public function resource(): string

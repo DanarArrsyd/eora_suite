@@ -41,7 +41,7 @@ use stdClass;
 final class InventoryPostingService
 {
     /** Requests decided by a second person (D-060): never posted directly. */
-    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION', 'OPENING_BALANCE'];
+    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION', 'OPENING_BALANCE', 'RETURN_TO_SENDER'];
 
     /** Material-owner guards of the ledger (D-135) in the user's words (D-136); the database keeps its own wording. */
     private const array OWNER_REFUSALS = [
@@ -94,12 +94,14 @@ final class InventoryPostingService
         'WO_CLOSE_EXCEPTION' => ['WO_CLOSE_SCRAP'],
         // D-143: stock on the floor at go-live, asked by inventory control, decided by the controller
         'OPENING_BALANCE' => ['OPENING_IN'],
+        // A10 (D-152 R-6): defective raw material back to its supplier or owner customer (MAT asks, INV decides)
+        'RETURN_TO_SENDER' => ['RETURN_TO_SENDER'],
     ];
 
     private const array PREFIX = [
         'RM_RECEIPT' => 'RCV', 'INCOMING_RELEASE' => 'REL', 'MAT_ISSUE' => 'ISS', 'CUSTODY_ACCEPT' => 'CUS', 'MAT_TRANSFER' => 'TRF',
         'MAT_RETURN' => 'RTN', 'LOT_SPLIT' => 'SPL', 'PRODUCTION_POSTING' => 'PRD', 'QC_DISPOSITION' => 'QCD', 'FG_RECEIPT' => 'FGR',
-        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT',
+        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT', 'RETURN_TO_SENDER' => 'RTS',
     ];
 
     public function __construct(
@@ -246,6 +248,9 @@ final class InventoryPostingService
                 // doc 45 §3.1, R-2/R-3: back from the customer into a QC area on hold; the schedule line keeps what it delivered
                 'CUSTOMER_RETURN' => ($leg->woId === null && ($out ? $type === 'V_CUSTOMER' && $leg->stockStatus === 'UNRESTRICTED' : $type === 'QC_AREA' && $leg->stockStatus === 'HOLD'))
                     || $refuse('A customer return moves goods from the customer into a QC area on hold.'),
+                // doc 45 §3.5: raw material out of the warehouse to whoever sent it, in the status it has
+                'RETURN_TO_SENDER' => ($leg->woId === null && in_array($leg->stockStatus, ['UNRESTRICTED', 'BLOCKED'], true) && $type === ($out ? 'RM_WAREHOUSE' : 'V_SUPPLIER'))
+                    || $refuse('A return to sender moves raw material from a raw-material location back to its supplier or owner.'),
                 'PRODUCTION_POSTING' => ($leg->movementCode === 'CONSUME'
                         ? ($out ? $type === 'MAT_AT_PROD' && $leg->woId !== null && $leg->measurementMethod !== null : $type === 'V_CONSUMED' && $leg->woId === null)
                         : ($out ? $type === 'V_PRODUCED' : ! str_starts_with($type, 'V_')) && $leg->woId === null)
@@ -342,10 +347,10 @@ final class InventoryPostingService
             'stockStatus' => $l->stockStatus, 'qty' => $l->qty, 'woId' => $l->woId,
         ], $command->legs)] + $details;
         $id = (string) $db->selectOne(
-            "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, reason_code, note, request, idempotency_key)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?, ?::jsonb, ?)
+            "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, reason_code, note, request, idempotency_key, source_type, source_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?, ?::jsonb, ?, ?, ?)
              returning id",
-            [$command->plantId, $command->docType, $day, $reasonCode, $command->note, json_encode($request, JSON_THROW_ON_ERROR), $command->idempotencyKey],
+            [$command->plantId, $command->docType, $day, $reasonCode, $command->note, json_encode($request, JSON_THROW_ON_ERROR), $command->idempotencyKey, $command->sourceType, $command->sourceId],
         )->id;
         $this->audit->record($db, 'inventory_document.submitted', 'inventory_document', $id, null,
             (array) $db->selectOne('select * from inventory_documents where id = ?', [$id]), ['docType' => $command->docType, 'reasonCode' => $reasonCode], $command->plantId);
