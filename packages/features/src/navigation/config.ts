@@ -671,7 +671,21 @@ export const NAV_MODULES: readonly NavModule[] = [
           { id: 'proof-of-delivery', label: 'Proof of Delivery', icon: FileSignature, release: 'R2', phase: 'later' },
         ],
       },
-      { label: 'Monitoring', items: [{ id: 'outstanding-demand', label: 'Outstanding Demand', icon: Clock, release: 'R1', phase: 3 }] },
+      {
+        label: 'Monitoring',
+        items: [
+          { id: 'outstanding-demand', label: 'Outstanding Demand', icon: Clock, release: 'R1', phase: 3 },
+          {
+            id: 'customer-findings',
+            live: true,
+            label: 'Customer Findings',
+            icon: SearchCheck,
+            release: 'R1',
+            permission: 'delivery.customer_return.view',
+            phase: 4,
+          },
+        ],
+      },
     ],
   },
   {

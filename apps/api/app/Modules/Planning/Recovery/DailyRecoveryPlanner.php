@@ -64,6 +64,29 @@ final class DailyRecoveryPlanner
             ) x) protected on true
             where s.plant_id = ? and s.status in ('FIRM','PARTIALLY_FULFILLED','FULFILLED') and s.requirement_date <= ?::date
             order by s.requirement_date,s.id", [$today, $plant, $target]);
+        // what is owed for customer returns is demand of its own (A10, doc 45 §3.2): same netting, never a schedule line. Its
+        // rows carry `kind` and `reference`; schedule lines keep their shape, so saved fingerprints stay as they are.
+        $owed = $db->select("select o.id, o.item_id, o.customer_id, o.need_date::text as due, o.qty::text as required,
+               greatest(0,o.qty - coalesce(shipped.qty,0))::text as outstanding, coalesce(shipped.today_qty,0)::text as shipped_today,
+               coalesce(protected.qty,0)::text as protected_qty, 'REPLACEMENT' as kind, rd.doc_no as reference
+            from replacement_obligations o join inventory_documents rd on rd.id = o.return_document_id
+            left join lateral (select sum(m.qty_signed) as qty, sum(m.qty_signed) filter (where d.production_date = ?::date) as today_qty
+                from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'V_CUSTOMER'
+                join inventory_documents d on d.id = m.document_id where m.replacement_obligation_id = o.id) shipped on true
+            left join lateral (select sum(x.qty) as qty from (
+                select a.qty from stock_allocations a join stock_balances b on b.id = a.balance_id
+                 join locations l on l.id = b.location_id and l.location_type = 'FG_WAREHOUSE'
+                 where a.demand_type = 'REPLACEMENT' and a.demand_id = o.id and a.status = 'ACTIVE'
+                   and b.plant_id = o.plant_id and b.stock_status = 'UNRESTRICTED'
+                union all select m.qty_signed from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'STAGING'
+                 where m.replacement_obligation_id = o.id and m.stock_status = 'UNRESTRICTED'
+            ) x) protected on true
+            where o.plant_id = ? and o.need_date <= ?::date and (o.status in ('OPEN','PARTIALLY_REPLACED') or (o.status = 'REPLACED' and shipped.today_qty > 0))
+            order by o.need_date,o.id", [$today, $plant, $target]);
+        if ($owed !== []) {
+            $requirements = [...$requirements, ...$owed];
+            usort($requirements, static fn (stdClass $a, stdClass $b): int => [$a->due, $a->id] <=> [$b->due, $b->id]);
+        }
         $stocks = $db->select("select b.id, b.item_id, i.code as item_code, i.name as item_name, i.item_type,
               b.lot_id, lt.lot_no, b.stock_status, b.qty::text as qty, l.code as location_code, l.location_type,
               u.code as uom, coalesce(a.qty,0)::text as allocated, lt.owner_customer_id as owner_customer_id, oc.code as owner_code
@@ -259,6 +282,19 @@ final class DailyRecoveryPlanner
 
         return ['rows' => $rows, 'today' => $today, 'targetDate' => $target, 'fingerprint' => $fingerprint,
             'asOf' => $db->selectOne('select now()::text as t')->t, 'formulaCode' => 'DAILY_RECOVERY_V1'];
+    }
+
+    /**
+     * The schedule line a work order made for these demands pegs to: the only one, when nothing else is served with it. A
+     * replacement obligation is never a schedule line.
+     *
+     * @param  array<array-key,stdClass>  $demands
+     */
+    public static function scheduleLine(array $demands): ?string
+    {
+        $only = count($demands) === 1 ? array_values($demands)[0] : null;
+
+        return $only === null || isset($only->kind) ? null : (string) $only->id;
     }
 
     /**

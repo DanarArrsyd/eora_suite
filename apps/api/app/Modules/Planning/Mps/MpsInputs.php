@@ -20,6 +20,8 @@ use stdClass;
  *   the remaining output (qty − good posted) of RELEASED / IN_PROGRESS / ON_HOLD work orders, and of work orders released
  *   from the plan from their Draft on (D-125), on their due date;
  *   Before Check/Pending QC is provisional supply dated today (D-134), while delivery availability follows QC release and FG receipt;
+ * - what is still owed for customer returns (replacement obligations, A10 doc 45 §3.2) is firm demand on its need date, a kind
+ *   of its own (`REPLACEMENT`), never a schedule line;
  * - per item + plant planning parameters (safety stock, production lead time; NULL = not configured), working days;
  *   an FG / semi-finished item with a safety stock is planned even without demand in the horizon;
  * - owners (D-141, D-156): every demand carries its customer (the sales order's, the forecast's), every stock and supply
@@ -70,6 +72,20 @@ final class MpsInputs
             [$plant, $this->horizonEnd],
         ) as $r) {
             $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'FIRM', 'date' => (string) $r->date, 'qty' => MpsItemInput::num($r->qty),
+                'customer' => (string) $r->customer_id, 'customerCode' => (string) $r->customer_code];
+        }
+        // what is still owed for customer returns: firm demand of its own kind, never a schedule line (A10, doc 45 §3.2)
+        foreach ($db->select(
+            "select o.id, o.item_id, i.base_uom_id as uom_id, o.need_date::text as date, trim_scale(o.qty - x.shipped)::text as qty, c.id as customer_id, c.code as customer_code
+               from replacement_obligations o join items i on i.tenant_id = o.tenant_id and i.id = o.item_id join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
+               cross join lateral (select coalesce(sum(m.qty_signed), 0) as shipped from inventory_movements m
+                                     join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'V_CUSTOMER'
+                                    where m.tenant_id = o.tenant_id and m.replacement_obligation_id = o.id) x
+              where o.plant_id = ? and o.status in ('OPEN', 'PARTIALLY_REPLACED') and o.need_date <= ?::date and o.qty > x.shipped
+              order by o.id",
+            [$plant, $this->horizonEnd],
+        ) as $r) {
+            $this->item($r)->demands[] = ['key' => (string) $r->id, 'kind' => 'REPLACEMENT', 'date' => (string) $r->date, 'qty' => MpsItemInput::num($r->qty),
                 'customer' => (string) $r->customer_id, 'customerCode' => (string) $r->customer_code];
         }
         foreach ($db->select(
@@ -136,8 +152,10 @@ final class MpsInputs
                  join locations l on l.tenant_id = b.tenant_id and l.id = b.location_id and l.location_type in ('FG_WAREHOUSE', 'STAGING')
                  left join lots lt on lt.tenant_id = b.tenant_id and lt.id = b.lot_id
                  left join delivery_schedule_lines s on a.demand_type = 'SCHEDULE_LINE' and s.tenant_id = a.tenant_id and s.id = a.demand_id
+                 left join replacement_obligations o on a.demand_type = 'REPLACEMENT' and o.tenant_id = a.tenant_id and o.id = a.demand_id
                 where a.status = 'ACTIVE' and b.plant_id = ? and b.item_id in ({$in})
                   and not (s.status is not null and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date <= ?::date)
+                  and not (o.status is not null and o.status in ('OPEN', 'PARTIALLY_REPLACED') and o.need_date <= ?::date)
                union all
                select ol.item_id, lt.owner_customer_id, m.qty_signed from inventory_movements m
                  join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'STAGING'
@@ -146,13 +164,14 @@ final class MpsInputs
                 join sales_order_lines ol on ol.tenant_id = s.tenant_id and ol.id = s.so_line_id
                 where s.plant_id = ? and ol.item_id in ({$in}) and s.status in ('FIRM', 'PARTIALLY_FULFILLED') and s.requirement_date > ?::date
                union all
-               -- goods staged to replace what a customer sent back serve that obligation only (A10, doc 45 §3.3)
+               -- goods staged to replace a customer return needed beyond the horizon serve that obligation only (A10, doc 45 §3.3)
                select m.item_id, lt.owner_customer_id, m.qty_signed from inventory_movements m
                  join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'STAGING'
                  left join lots lt on lt.tenant_id = m.tenant_id and lt.id = m.lot_id
-                where m.replacement_obligation_id is not null and m.plant_id = ? and m.item_id in ({$in})
+                 join replacement_obligations o on o.tenant_id = m.tenant_id and o.id = m.replacement_obligation_id
+                where o.need_date > ?::date and m.plant_id = ? and m.item_id in ({$in})
              ) x group by item_id, owner_customer_id having sum(qty) > 0",
-            [$plant, ...$ids, $this->horizonEnd, $plant, ...$ids, $this->horizonEnd, $plant, ...$ids],
+            [$plant, ...$ids, $this->horizonEnd, $this->horizonEnd, $plant, ...$ids, $this->horizonEnd, $this->horizonEnd, $plant, ...$ids],
         ) as $r) {
             $this->items[(string) $r->item_id]->addStock(self::owner($r->owner_customer_id), 'outOfScope', MpsItemInput::num($r->qty));
         }

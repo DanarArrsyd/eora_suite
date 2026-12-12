@@ -131,10 +131,11 @@ final class MrpController
                 throw self::alreadyReleased();
             }
             // the firm delivery the MPS order (this customer's part, or the company part: deliveries of customers without
-            // a part of their own) covers alone (BR-DEM-12)
+            // a part of their own) covers alone (BR-DEM-12); an order that also replaces a customer return is pegged to none
             $line = $o->mps_planned_order_id === null ? null : $db->select(
                 "select distinct d.schedule_line_id from mps_pegs p join mps_demands d on d.id = p.mps_demand_id join delivery_schedule_lines s on s.id = d.schedule_line_id
                   where p.planned_order_id = ? and d.kind = 'FIRM' and s.status in ('FIRM', 'PARTIALLY_FULFILLED')
+                    and not exists (select 1 from mps_pegs rp join mps_demands rd on rd.id = rp.mps_demand_id where rp.planned_order_id = p.planned_order_id and rd.kind = 'REPLACEMENT')
                     and (d.customer_id is not distinct from ?::uuid or (?::uuid is null and not exists (
                           select 1 from mrp_orders y where y.mrp_run_id = ? and y.mps_planned_order_id = p.planned_order_id and y.customer_id = d.customer_id)))",
                 [$o->mps_planned_order_id, $o->customer_id, $o->customer_id, $r->id],

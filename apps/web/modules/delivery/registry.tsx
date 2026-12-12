@@ -1,6 +1,7 @@
 'use client';
 
 import { AllocationPickScreen } from './allocation-pick';
+import { CustomerFindingsScreen } from './customer-findings';
 import { CustomerReturnsScreen } from './customer-returns';
 import { ShipmentsScreen } from './shipments';
 
@@ -9,5 +10,6 @@ export function DeliveryScreen({ item }: { item: string }) {
   if (item === 'allocation-pick') return <AllocationPickScreen />;
   if (item === 'shipments') return <ShipmentsScreen />;
   if (item === 'customer-returns') return <CustomerReturnsScreen />;
+  if (item === 'customer-findings') return <CustomerFindingsScreen />;
   return null;
 }
