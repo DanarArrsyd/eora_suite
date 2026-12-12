@@ -19519,6 +19519,9 @@
                                                         "qty": {
                                                             "type": "string"
                                                         },
+                                                        "replacedQty": {
+                                                            "type": "string"
+                                                        },
                                                         "needDate": {
                                                             "type": "string"
                                                         },
@@ -19551,6 +19554,7 @@
                                                         "id",
                                                         "status",
                                                         "qty",
+                                                        "replacedQty",
                                                         "needDate",
                                                         "version",
                                                         "cancelReason",
@@ -19799,6 +19803,9 @@
                                                 "qty": {
                                                     "type": "string"
                                                 },
+                                                "replacedQty": {
+                                                    "type": "string"
+                                                },
                                                 "needDate": {
                                                     "type": "string"
                                                 },
@@ -19831,6 +19838,7 @@
                                                 "id",
                                                 "status",
                                                 "qty",
+                                                "replacedQty",
                                                 "needDate",
                                                 "version",
                                                 "cancelReason",
@@ -20301,6 +20309,189 @@
                         }
                     }
                 }
+            },
+            "get": {
+                "operationId": "v1.delivery.replacement-obligations.show",
+                "summary": "One replacement obligation for delivery (A10, doc 45 \u00a73.3): what it owes and has allocated, staged and shipped",
+                "tags": [
+                    "Delivery"
+                ],
+                "parameters": [
+                    {
+                        "name": "obligation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                404
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "NOT_FOUND"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/delivery/replacement-obligations/{obligation}/actions/request-cancel": {
@@ -20360,6 +20551,9 @@
                                                 "qty": {
                                                     "type": "string"
                                                 },
+                                                "replacedQty": {
+                                                    "type": "string"
+                                                },
                                                 "needDate": {
                                                     "type": "string"
                                                 },
@@ -20392,6 +20586,7 @@
                                                 "id",
                                                 "status",
                                                 "qty",
+                                                "replacedQty",
                                                 "needDate",
                                                 "version",
                                                 "cancelReason",
@@ -20901,6 +21096,9 @@
                                                 "qty": {
                                                     "type": "string"
                                                 },
+                                                "replacedQty": {
+                                                    "type": "string"
+                                                },
                                                 "needDate": {
                                                     "type": "string"
                                                 },
@@ -20933,6 +21131,7 @@
                                                 "id",
                                                 "status",
                                                 "qty",
+                                                "replacedQty",
                                                 "needDate",
                                                 "version",
                                                 "cancelReason",
@@ -21462,6 +21661,9 @@
                                                 "qty": {
                                                     "type": "string"
                                                 },
+                                                "replacedQty": {
+                                                    "type": "string"
+                                                },
                                                 "needDate": {
                                                     "type": "string"
                                                 },
@@ -21494,6 +21696,7 @@
                                                 "id",
                                                 "status",
                                                 "qty",
+                                                "replacedQty",
                                                 "needDate",
                                                 "version",
                                                 "cancelReason",
@@ -23421,109 +23624,8 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "id": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string"
-                                                },
-                                                "plantId": {
-                                                    "type": "string"
-                                                },
-                                                "plantCode": {
-                                                    "type": "string"
-                                                },
-                                                "salesOrderId": {
-                                                    "type": "string"
-                                                },
-                                                "soNo": {
-                                                    "type": "string"
-                                                },
-                                                "lineNo": {
-                                                    "type": "integer"
-                                                },
-                                                "scheduleNo": {
-                                                    "type": "integer"
-                                                },
-                                                "customerPoNo": {
-                                                    "type": "string"
-                                                },
-                                                "customerCode": {
-                                                    "type": "string"
-                                                },
-                                                "customerName": {
-                                                    "type": "string"
-                                                },
-                                                "itemId": {
-                                                    "type": "string"
-                                                },
-                                                "itemCode": {
-                                                    "type": "string"
-                                                },
-                                                "itemName": {
-                                                    "type": "string"
-                                                },
-                                                "requirementDate": {
-                                                    "type": "string"
-                                                },
-                                                "requiredQty": {
-                                                    "type": "string"
-                                                },
-                                                "allocatedQty": {
-                                                    "type": "string"
-                                                },
-                                                "stagedQty": {
-                                                    "type": "string"
-                                                },
-                                                "deliveredQty": {
-                                                    "type": "string"
-                                                },
-                                                "toAllocateQty": {
-                                                    "type": "string"
-                                                },
-                                                "uomCode": {
-                                                    "type": "string"
-                                                },
-                                                "uomDecimals": {
-                                                    "type": "integer"
-                                                },
-                                                "allocations": {
-                                                    "type": "array",
-                                                    "items": {}
-                                                },
-                                                "staged": {
-                                                    "type": "array",
-                                                    "items": {}
-                                                }
-                                            },
-                                            "required": [
-                                                "id",
-                                                "status",
-                                                "plantId",
-                                                "plantCode",
-                                                "salesOrderId",
-                                                "soNo",
-                                                "lineNo",
-                                                "scheduleNo",
-                                                "customerPoNo",
-                                                "customerCode",
-                                                "customerName",
-                                                "itemId",
-                                                "itemCode",
-                                                "itemName",
-                                                "requirementDate",
-                                                "requiredQty",
-                                                "allocatedQty",
-                                                "stagedQty",
-                                                "deliveredQty",
-                                                "toAllocateQty",
-                                                "uomCode",
-                                                "uomDecimals",
-                                                "allocations",
-                                                "staged"
-                                            ]
+                                            "type": "array",
+                                            "items": {}
                                         }
                                     },
                                     "required": [
@@ -23707,62 +23809,8 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "scheduleLineId": {
-                                                    "type": "string"
-                                                },
-                                                "toAllocate": {
-                                                    "type": "string"
-                                                },
-                                                "uomCode": {
-                                                    "type": "string"
-                                                },
-                                                "lines": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "stockLineId": {
-                                                                "type": "string"
-                                                            },
-                                                            "locationId": {
-                                                                "type": "string"
-                                                            },
-                                                            "locationCode": {
-                                                                "type": "string"
-                                                            },
-                                                            "lotId": {
-                                                                "type": "string"
-                                                            },
-                                                            "lotNo": {
-                                                                "type": "string"
-                                                            },
-                                                            "availableQty": {
-                                                                "type": "string"
-                                                            },
-                                                            "proposedQty": {
-                                                                "type": "string"
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "stockLineId",
-                                                            "locationId",
-                                                            "locationCode",
-                                                            "lotId",
-                                                            "lotNo",
-                                                            "availableQty",
-                                                            "proposedQty"
-                                                        ]
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "scheduleLineId",
-                                                "toAllocate",
-                                                "uomCode",
-                                                "lines"
-                                            ]
+                                            "type": "array",
+                                            "items": {}
                                         }
                                     },
                                     "required": [
@@ -23923,7 +23971,7 @@
         "/delivery/allocations": {
             "post": {
                 "operationId": "v1.delivery.allocations.store",
-                "summary": "Allocate available FG to one firm schedule line (Idempotency-Key header required): 201 with the allocations, 200 when\nthe same request was made before under the key, 409 when the key was used for another request",
+                "summary": "Allocate available FG to one firm schedule line, or to one open replacement obligation (A10): Idempotency-Key header\nrequired. 201 with the allocations, 200 when\nthe same request was made before under the key, 409 when the key was used for another request",
                 "tags": [
                     "Delivery"
                 ],
@@ -23952,6 +24000,11 @@
                                         "type": "string",
                                         "format": "uuid"
                                     },
+                                    "replacementObligationId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "instead of a schedule line: goods that replace what the customer sent back (doc 45 \u00a73.3)"
+                                    },
                                     "lines": {
                                         "type": "array",
                                         "items": {
@@ -23977,7 +24030,6 @@
                                     }
                                 },
                                 "required": [
-                                    "scheduleLineId",
                                     "lines"
                                 ]
                             }
@@ -25363,7 +25415,7 @@
         "/delivery/unpicks": {
             "post": {
                 "operationId": "v1.delivery.unpicks.store",
-                "summary": "Put staged goods of schedule lines back into an FG rack, unallocated (Idempotency-Key header required). 201 when\nposted, 200 when the same request was posted before under the key",
+                "summary": "Put staged goods of schedule lines or replacement obligations back into an FG rack, unallocated (Idempotency-Key header required). 201 when\nposted, 200 when the same request was posted before under the key",
                 "tags": [
                     "Delivery"
                 ],
@@ -25409,6 +25461,10 @@
                                                     "type": "string",
                                                     "format": "uuid"
                                                 },
+                                                "replacementObligationId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
                                                 "stockLineId": {
                                                     "type": "string",
                                                     "format": "uuid"
@@ -25419,7 +25475,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "scheduleLineId",
                                                 "stockLineId",
                                                 "qty"
                                             ]
@@ -26127,7 +26182,7 @@
         "/delivery/shipments": {
             "post": {
                 "operationId": "v1.delivery.shipments.store",
-                "summary": "Ship staged goods of one customer's schedule lines (Idempotency-Key header required): STAGING \u2192 the customer, with\nthe transport. 201 when posted, 200 when the same request was posted before under the key",
+                "summary": "Ship staged goods of one customer's schedule lines, or of its replacement obligations (A10; a shipment is one kind, never\nboth): Idempotency-Key header required. STAGING \u2192 the customer, with the transport. 201 when posted, 200 when the same request was posted before under the key",
                 "tags": [
                     "Delivery"
                 ],
@@ -26190,6 +26245,10 @@
                                                     "type": "string",
                                                     "format": "uuid"
                                                 },
+                                                "replacementObligationId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
                                                 "stockLineId": {
                                                     "type": "string",
                                                     "format": "uuid"
@@ -26200,7 +26259,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "scheduleLineId",
                                                 "stockLineId",
                                                 "qty"
                                             ]
@@ -26689,6 +26747,395 @@
                                 "description": "Seconds to wait before retrying.",
                                 "schema": {
                                     "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/delivery/replacement-obligations/{obligation}/proposal": {
+            "get": {
+                "operationId": "v1.delivery.replacement-obligations.proposal",
+                "summary": "What the obligation still needs and the FIFO proposal of available FG to allocate for it",
+                "tags": [
+                    "Delivery"
+                ],
+                "parameters": [
+                    {
+                        "name": "obligation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                404
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "NOT_FOUND"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/delivery/staged-replacements": {
+            "get": {
+                "operationId": "v1.delivery.staged-replacements.index",
+                "summary": "What is staged for a customer's open replacement obligations at a plant, ready to ship (A10, doc 45 \u00a73.3)",
+                "tags": [
+                    "Delivery"
+                ],
+                "parameters": [
+                    {
+                        "name": "plantId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                422
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "VALIDATION_FAILED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
                                 }
                             }
                         }

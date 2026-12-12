@@ -98,7 +98,7 @@ test('allocation: delivery confirms the FIFO proposal, never more than the line 
   await a1.fill('250');
   await page.getByRole('textbox', { name: 'Allocate from FG-A02 L2611-0002 (PCS)' }).fill('60');
   await page.getByRole('button', { name: 'Allocate', exact: true }).click();
-  await expect(page.getByText('The line needs only 300 PCS more.')).toBeVisible();
+  await expect(page.getByText('The schedule line needs only 300 PCS more.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Allocate from FG-A02 L2611-0002 (PCS)' }).fill('50');
   await axe(page);
   await page.getByRole('button', { name: 'Allocate', exact: true }).click();

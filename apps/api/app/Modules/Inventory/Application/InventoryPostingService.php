@@ -74,7 +74,8 @@ final class InventoryPostingService
         // M4 step 7a (D-115): allocated FG picked to staging for a schedule line, or staged goods put back (unpick)
         'PICK' => ['PICK'],
         // M4 step 7b (D-115, D-116): staged goods shipped to the customer
-        'SHIPMENT' => ['SHIP'],
+        // A10 (doc 45 §3.3): or goods that replace what the customer sent back
+        'SHIPMENT' => ['SHIP', 'SHIP_REPLACEMENT'],
         // A10 (D-152, doc 45 §3.1): goods of one shipment back from the customer, held at a QC area
         'CUSTOMER_RETURN' => ['RETURN_FROM_CUSTOMER'],
     ];
@@ -200,7 +201,7 @@ final class InventoryPostingService
             if ($leg->reversesMovementId !== null) {
                 $refuse('Only a reversal reverses a leg.');
             }
-            if ($leg->scheduleLineId !== null && ! in_array($command->docType, ['PICK', 'SHIPMENT'], true)) {
+            if (($leg->scheduleLineId !== null || $leg->replacementObligationId !== null) && ! in_array($command->docType, ['PICK', 'SHIPMENT'], true)) {
                 $refuse("A {$command->docType} does not name a schedule line.");
             }
             if ($leg->woId !== null && ! in_array($command->docType, ['MAT_ISSUE', 'MAT_RETURN', 'LOT_SPLIT', 'STOCK_ADJUSTMENT', 'PRODUCTION_POSTING', 'WO_CLOSE_EXCEPTION'], true)) {
@@ -233,14 +234,15 @@ final class InventoryPostingService
                 'FG_RECEIPT' => ($leg->woId === null && ($out ? $type === 'QC_AREA' && $leg->stockStatus === 'QC_RELEASED' : $type === 'FG_WAREHOUSE' && $leg->stockStatus === 'UNRESTRICTED'))
                     || $refuse('An FG receipt moves QC-released stock from the QC area into the FG warehouse as unrestricted stock.'),
                 // doc 04 row 11, D-115: UNRESTRICTED goods of a schedule line between an FG rack and staging
-                'PICK' => ($leg->woId === null && $leg->scheduleLineId !== null && $leg->stockStatus === 'UNRESTRICTED' && in_array($type, ['FG_WAREHOUSE', 'STAGING'], true))
-                    || $refuse('A pick moves unrestricted goods of a schedule line between an FG warehouse location and staging.'),
+                'PICK' => ($leg->woId === null && ($leg->scheduleLineId === null) !== ($leg->replacementObligationId === null) && $leg->stockStatus === 'UNRESTRICTED' && in_array($type, ['FG_WAREHOUSE', 'STAGING'], true))
+                    || $refuse('A pick moves unrestricted goods of a schedule line or a replacement between an FG warehouse location and staging.'),
                 // BR-PLN-03, D-117: a work order's UNRESTRICTED material from Material at Production to a scrap yard
                 'WO_CLOSE_EXCEPTION' => ($leg->stockStatus === 'UNRESTRICTED' && ($out ? $type === 'MAT_AT_PROD' && $leg->woId !== null : $type === 'SCRAP_YARD' && $leg->woId === null))
                     || $refuse('A close exception moves a work order\'s material from Material at Production to a scrap yard.'),
                 // doc 04 row 11, BR-FG-03: UNRESTRICTED goods of a schedule line from staging to the customer
-                'SHIPMENT' => ($leg->woId === null && $leg->scheduleLineId !== null && $leg->stockStatus === 'UNRESTRICTED' && $type === ($out ? 'STAGING' : 'V_CUSTOMER'))
-                    || $refuse('A shipment moves unrestricted goods of a schedule line from staging to the customer.'),
+                'SHIPMENT' => ($leg->woId === null && ($leg->movementCode === 'SHIP' ? $leg->scheduleLineId !== null && $leg->replacementObligationId === null
+                        : $leg->scheduleLineId === null && $leg->replacementObligationId !== null) && $leg->stockStatus === 'UNRESTRICTED' && $type === ($out ? 'STAGING' : 'V_CUSTOMER'))
+                    || $refuse('A shipment moves unrestricted goods of a schedule line or a replacement from staging to the customer.'),
                 // doc 45 §3.1, R-2/R-3: back from the customer into a QC area on hold; the schedule line keeps what it delivered
                 'CUSTOMER_RETURN' => ($leg->woId === null && ($out ? $type === 'V_CUSTOMER' && $leg->stockStatus === 'UNRESTRICTED' : $type === 'QC_AREA' && $leg->stockStatus === 'HOLD'))
                     || $refuse('A customer return moves goods from the customer into a QC area on hold.'),
@@ -380,8 +382,9 @@ final class InventoryPostingService
         $legs = array_map(static fn (stdClass $m) => [
             'movementCode' => $m->movement_code, 'locationId' => $m->location_id, 'itemId' => $m->item_id, 'lotId' => $m->lot_id,
             'stockStatus' => $m->stock_status, 'qty' => $m->qty, 'reversesMovementId' => $m->id, 'woId' => $m->wo_id, 'scheduleLineId' => $m->schedule_line_id,
+            'replacementObligationId' => $m->replacement_obligation_id,
         ], $db->select(
-            'select id, movement_code, location_id, item_id, lot_id, stock_status, trim_scale(-qty_signed)::text as qty, wo_id, schedule_line_id from inventory_movements where document_id = ? order by leg_no',
+            'select id, movement_code, location_id, item_id, lot_id, stock_status, trim_scale(-qty_signed)::text as qty, wo_id, schedule_line_id, replacement_obligation_id from inventory_movements where document_id = ? order by leg_no',
             [$documentId],
         ));
         $plant = (string) $original->plant_id;
@@ -467,7 +470,7 @@ final class InventoryPostingService
         }
         $command = new PostingCommand((string) $doc->doc_type, (string) $doc->plant_id, $key, array_values(array_map(static fn (array $l) => new PostingLeg(
             $l['movementCode'], $l['locationId'], $l['itemId'], $l['lotId'], $l['stockStatus'], $l['qty'], reversesMovementId: $l['reversesMovementId'] ?? null,
-            woId: $l['woId'] ?? null, scheduleLineId: $l['scheduleLineId'] ?? null,
+            woId: $l['woId'] ?? null, scheduleLineId: $l['scheduleLineId'] ?? null, replacementObligationId: $l['replacementObligationId'] ?? null,
         ), $request['legs'])), effectiveDate: (string) $doc->effective_date, note: $doc->note, requestHash: $hash);
         $this->checkLegs($db, $command);
         $reversed = $doc->reverses_document_id;
@@ -529,9 +532,10 @@ final class InventoryPostingService
             }
         }
         if ($original->doc_type === 'CUSTOMER_RETURN'
-            && $db->selectOne("select 1 as ok from replacement_obligations where return_document_id = ? and status not in ('OPEN', 'CANCELLED')", [$original->id]) !== null) {
-            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Replacement shipped',
-                "A replacement was shipped for {$original->doc_no}; it is no longer reversed.");
+            && $db->selectOne("select 1 as ok from replacement_obligations where return_document_id = ? and (status not in ('OPEN', 'CANCELLED') or eora_replacement_committed(tenant_id, id) > 0)",
+                [$original->id]) !== null) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Replacement under way',
+                "Goods are allocated, staged or shipped to replace {$original->doc_no}. Undo that first (release, put back, reverse the shipment).");
         }
         // QC decided (or was asked to decide) returned goods of its lots at its QC area since: their decision comes first
         if ($original->doc_type === 'CUSTOMER_RETURN' && $db->selectOne(
@@ -862,12 +866,12 @@ final class InventoryPostingService
             $db->insert(
                 'insert into inventory_movements (tenant_id, document_id, leg_no, movement_code, reverses_movement_id, plant_id, location_id, item_id, lot_id,
                                                   stock_status, uom_id, qty_signed, entered_qty, entered_uom_id, uom_conversion_id, wo_id, run_id,
-                                                  measurement_method, measured_qty, measurement_evidence, reason_code, reason_note, schedule_line_id, ownership)
-                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                                  measurement_method, measured_qty, measurement_evidence, reason_code, reason_note, schedule_line_id, replacement_obligation_id, ownership)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [$documentId, $i + 1, $leg->movementCode, $leg->reversesMovementId, $command->plantId, $leg->locationId, $leg->itemId, $leg->lotId,
                     $leg->stockStatus, $items[$leg->itemId]->base_uom_id, $leg->qty, $leg->enteredQty, $leg->enteredUomId, $leg->uomConversionId, $leg->woId,
                     $command->sourceType === 'production_run' ? $command->sourceId : null,
-                    $leg->measurementMethod, $leg->measuredQty, $leg->measurementEvidence, $leg->reasonCode, $leg->reasonNote, $leg->scheduleLineId, $owners[$leg->lotId] ?? 'OWN'],
+                    $leg->measurementMethod, $leg->measuredQty, $leg->measurementEvidence, $leg->reasonCode, $leg->reasonNote, $leg->scheduleLineId, $leg->replacementObligationId, $owners[$leg->lotId] ?? 'OWN'],
             );
         }
         foreach ($command->genealogy as $g) {

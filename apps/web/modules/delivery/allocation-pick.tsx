@@ -34,6 +34,7 @@ import { formatDay } from '@/components/format';
  * API. Delivery allocates FG to a firm schedule line from a FIFO proposal (oldest lot first) and may release what is
  * allocated, with the reason; the FG warehouse picks allocated FG to staging (part or all) and puts staged goods back
  * into an FG rack (unpick). On-hand stays until shipment; allocation lowers what is available to others.
+ * A10 PR-2 (doc 45 §3.3): the same page with `?replacement=<id>` serves a replacement obligation instead of a schedule line.
  */
 
 type OpenLine = {
@@ -81,6 +82,51 @@ type LineDetail = {
   allocations: { id: string; stockLineId: string; locationCode: string; lotNo: string | null; qty: string }[];
   staged: { stockLineId: string; locationCode: string; lotNo: string | null; qty: string }[];
 };
+
+/** A replacement obligation as the API answers it; shown on the same page as a schedule line. */
+type ReplacementDetail = Omit<LineDetail, 'soNo' | 'lineNo' | 'scheduleNo' | 'customerPoNo' | 'requirementDate'> & {
+  returnId: string;
+  returnCode: string;
+  needDate: string;
+  cancelAsked: boolean;
+};
+
+/** What the page needs of either kind of demand. */
+type Demand = Pick<
+  LineDetail,
+  | 'id'
+  | 'plantId'
+  | 'plantCode'
+  | 'customerCode'
+  | 'customerName'
+  | 'itemCode'
+  | 'itemName'
+  | 'requiredQty'
+  | 'allocatedQty'
+  | 'stagedQty'
+  | 'deliveredQty'
+  | 'toAllocateQty'
+  | 'uomCode'
+  | 'uomDecimals'
+  | 'allocations'
+  | 'staged'
+> & { name: string; due: string; reference: { label: string; value: string }; open: boolean; cancelAsked: boolean };
+
+const ofLine = (l: LineDetail): Demand => ({
+  ...l,
+  name: `${l.soNo} · ${l.lineNo}/${l.scheduleNo}`,
+  due: l.requirementDate,
+  reference: { label: 'Customer PO', value: l.customerPoNo ?? '—' },
+  open: true,
+  cancelAsked: false,
+});
+const ofReplacement = (r: ReplacementDetail): Demand => ({
+  ...r,
+  name: `Replacement ${r.returnCode}`,
+  due: r.needDate,
+  reference: { label: 'Replaces', value: r.returnCode },
+  open: ['OPEN', 'PARTIALLY_REPLACED'].includes(r.status) && !r.cancelAsked,
+});
 
 type Proposal = {
   toAllocate: string;
@@ -137,10 +183,13 @@ export const OPEN_DEMAND: MasterResource<OpenLine> = {
   readOnly: () => 'Schedule lines are changed on their sales order.',
 };
 
-/** Delivery → Allocation & Pick: open demand, or one schedule line's page with `?line=<id>`. */
+/** Delivery → Allocation & Pick: open demand, one schedule line with `?line=<id>`, or one replacement with `?replacement=<id>`. */
 export function AllocationPickScreen() {
-  const line = useSearchParams()?.get('line');
-  return line ? <LinePage key={line} id={line} /> : <MasterScreen config={OPEN_DEMAND} />;
+  const params = useSearchParams();
+  const replacement = params?.get('replacement');
+  if (replacement) return <DemandPage key={replacement} id={replacement} replacement />;
+  const line = params?.get('line');
+  return line ? <DemandPage key={line} id={line} /> : <MasterScreen config={OPEN_DEMAND} />;
 }
 
 function refusal(e: unknown, fallback: string): string {
@@ -152,7 +201,7 @@ function refusal(e: unknown, fallback: string): string {
   return failureMessage(e, fallback);
 }
 
-function LinePage({ id }: { id: string }) {
+function DemandPage({ id, replacement = false }: { id: string; replacement?: boolean }) {
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('delivery.shipment.view');
@@ -178,17 +227,30 @@ function LinePage({ id }: { id: string }) {
   };
 
   const detail = useQuery({
-    queryKey: ['master', 'delivery.schedule_lines', 'one', id],
-    queryFn: async () => (await call(() => api.GET('/delivery/schedule-lines/{line}', { params: { path: { line: id } } }))) as unknown as { data: LineDetail },
+    queryKey: ['master', 'delivery.schedule_lines', 'one', id, replacement],
+    queryFn: async () =>
+      replacement
+        ? ofReplacement(
+            (
+              (await call(() => api.GET('/delivery/replacement-obligations/{obligation}', { params: { path: { obligation: id } } }))) as unknown as {
+                data: ReplacementDetail;
+              }
+            ).data,
+          )
+        : ofLine(((await call(() => api.GET('/delivery/schedule-lines/{line}', { params: { path: { line: id } } }))) as unknown as { data: LineDetail }).data),
     enabled: canView,
     retry: false,
   });
-  const l = detail.data?.data;
+  const l = detail.data;
   const proposal = useQuery({
     queryKey: ['master', 'delivery.schedule_lines', 'proposal', id, l?.toAllocateQty],
     queryFn: async () =>
-      (await call(() => api.GET('/delivery/schedule-lines/{line}/proposal', { params: { path: { line: id } } }))) as unknown as { data: Proposal },
-    enabled: canAllocate && !!l && scaled(l.toAllocateQty) > 0n,
+      (await call(() =>
+        replacement
+          ? api.GET('/delivery/replacement-obligations/{obligation}/proposal', { params: { path: { obligation: id } } })
+          : api.GET('/delivery/schedule-lines/{line}/proposal', { params: { path: { line: id } } }),
+      )) as unknown as { data: Proposal },
+    enabled: canAllocate && !!l?.open && scaled(l.toAllocateQty) > 0n,
   });
   const locations = useQuery({
     queryKey: ['master', 'core.locations', 'delivery', l?.plantId],
@@ -202,7 +264,8 @@ function LinePage({ id }: { id: string }) {
     enabled: canPick && !!l,
   });
 
-  if (me.isPending || (canView && detail.isPending)) return <LoadingState title="Loading schedule line" />;
+  const what = replacement ? 'replacement' : 'schedule line';
+  if (me.isPending || (canView && detail.isPending)) return <LoadingState title={`Loading ${what}`} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
@@ -214,7 +277,7 @@ function LinePage({ id }: { id: string }) {
     return (
       <div className="p-6 max-md:p-4">
         <ErrorState
-          title="The schedule line could not be loaded"
+          title={`The ${what} could not be loaded`}
           description="It does not exist, is outside the plants you can see, or the connection failed."
           action={
             <Button size="sm" onClick={() => router.push('/delivery/allocation-pick')}>
@@ -234,6 +297,7 @@ function LinePage({ id }: { id: string }) {
   const staging = stagings.find((x) => x.id === stagingId) ?? stagings[0];
   const fgRack = fgRacks.find((x) => x.id === fgId) ?? fgRacks[0];
   const unit = l.uomCode;
+  const demand = replacement ? { replacementObligationId: l.id } : { scheduleLineId: l.id };
   const done = (message: string) => {
     fresh();
     setProblem(null);
@@ -250,7 +314,7 @@ function LinePage({ id }: { id: string }) {
         ? allocLines.map((p) => ({ name: `${p.locationCode} ${lotOf(p.lotNo)}`, q: alloc[p.stockLineId]!, max: p.availableQty, what: 'available there' }))
         : kind === 'pick'
           ? pickLines.map((a) => ({ name: `${a.locationCode} ${lotOf(a.lotNo)}`, q: pickQty[a.id]!, max: a.qty, what: 'allocated' }))
-          : backLines.map((s) => ({ name: `${s.locationCode} ${lotOf(s.lotNo)}`, q: backQty[s.stockLineId]!, max: s.qty, what: 'staged for this line' }));
+          : backLines.map((s) => ({ name: `${s.locationCode} ${lotOf(s.lotNo)}`, q: backQty[s.stockLineId]!, max: s.qty, what: 'staged for it' }));
     if (rows.length === 0) return 'Enter the quantity of at least one line.';
     let total = 0n;
     for (const r of rows) {
@@ -260,7 +324,7 @@ function LinePage({ id }: { id: string }) {
       if (scaled(r.q) > scaled(r.max)) return `${r.name}: only ${r.max} ${unit} is ${r.what}.`;
       total += scaled(r.q);
     }
-    if (kind === 'allocate' && total > scaled(l.toAllocateQty)) return `The line needs only ${l.toAllocateQty} ${unit} more.`;
+    if (kind === 'allocate' && total > scaled(l.toAllocateQty)) return `The ${what} needs only ${l.toAllocateQty} ${unit} more.`;
     if (kind === 'pick' && !staging) return 'The plant has no active staging location.';
     if (kind === 'unpick' && !fgRack) return 'The plant has no active FG warehouse location.';
     return null;
@@ -275,7 +339,7 @@ function LinePage({ id }: { id: string }) {
       await call(() =>
         api.POST('/delivery/allocations', {
           params: { header: { 'Idempotency-Key': key.current } },
-          body: { scheduleLineId: l.id, lines: allocLines.map((p) => ({ stockLineId: p.stockLineId, qty: alloc[p.stockLineId]! })) },
+          body: { ...demand, lines: allocLines.map((p) => ({ stockLineId: p.stockLineId, qty: alloc[p.stockLineId]! })) },
         }),
       );
       setAllocQty(null);
@@ -297,7 +361,7 @@ function LinePage({ id }: { id: string }) {
             plantId: l.plantId,
             locationId: fgRack!.id,
             note: null,
-            lines: backLines.map((s) => ({ scheduleLineId: l.id, stockLineId: s.stockLineId, qty: backQty[s.stockLineId]! })),
+            lines: backLines.map((s) => ({ ...demand, stockLineId: s.stockLineId, qty: backQty[s.stockLineId]! })),
           },
         }),
       )) as Posted;
@@ -308,9 +372,9 @@ function LinePage({ id }: { id: string }) {
 
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: 'Customer', value: `${l.customerCode} · ${l.customerName}` },
-    { label: 'Customer PO', value: l.customerPoNo ?? '—' },
+    l.reference,
     { label: 'Part', value: `${l.itemCode} · ${l.itemName}` },
-    { label: 'Due', value: formatDay(l.requirementDate) },
+    { label: 'Due', value: formatDay(l.due) },
   ];
   const figures: [string, string][] = [
     ['Required', l.requiredQty],
@@ -322,8 +386,8 @@ function LinePage({ id }: { id: string }) {
 
   return (
     <EnterprisePage
-      title={`${l.soNo} · ${l.lineNo}/${l.scheduleNo}`}
-      description={`${l.itemCode} · ${l.customerCode} · due ${formatDay(l.requirementDate)} · ${l.plantCode}`}
+      title={l.name}
+      description={`${l.itemCode} · ${l.customerCode} · due ${formatDay(l.due)} · ${l.plantCode}`}
       actions={
         <Button onClick={() => router.push('/delivery/allocation-pick')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -343,6 +407,7 @@ function LinePage({ id }: { id: string }) {
           }
         />
       ) : null}
+      {l.cancelAsked ? <InlineAlert tone="warning" title="A cancellation of this replacement is waiting for its decision" className="mb-4" /> : null}
       {problem ? (
         <InlineAlert tone="danger" title="Not done" className="mb-4">
           {problem}
@@ -372,7 +437,7 @@ function LinePage({ id }: { id: string }) {
         </CardContent>
       </Card>
 
-      {canAllocate && scaled(l.toAllocateQty) > 0n ? (
+      {canAllocate && l.open && scaled(l.toAllocateQty) > 0n ? (
         <Card className="mb-4">
           <CardHeader>
             <CardTitle>Allocate</CardTitle>
@@ -426,7 +491,7 @@ function LinePage({ id }: { id: string }) {
         </CardHeader>
         <CardContent>
           {l.allocations.length === 0 ? (
-            <p className="m-0 text-[13px] text-ink-2">Nothing is allocated to this line now.</p>
+            <p className="m-0 text-[13px] text-ink-2">Nothing is allocated now.</p>
           ) : (
             <>
               {canPick ? (
@@ -506,7 +571,7 @@ function LinePage({ id }: { id: string }) {
         </CardHeader>
         <CardContent>
           {l.staged.length === 0 ? (
-            <p className="m-0 text-[13px] text-ink-2">Nothing is picked for this line.</p>
+            <p className="m-0 text-[13px] text-ink-2">Nothing is picked.</p>
           ) : (
             <>
               {canPick ? (
@@ -553,7 +618,10 @@ function LinePage({ id }: { id: string }) {
               </ul>
               {canPick ? (
                 <div className="mt-4 flex justify-end">
-                  <Button onClick={() => ask('unpick')}>Put back</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => ask('unpick')}>Put back</Button>
+                    <Button onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>Ship</Button>
+                  </div>
                 </div>
               ) : null}
             </>
@@ -566,7 +634,7 @@ function LinePage({ id }: { id: string }) {
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
         title={
           confirm === 'allocate'
-            ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.soNo} ${l.lineNo}/${l.scheduleNo}?`
+            ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.name}?`
             : confirm === 'pick'
               ? `Pick ${pickLines.length} lot${pickLines.length === 1 ? '' : 's'} to ${staging?.code ?? 'staging'}?`
               : confirm
@@ -575,7 +643,7 @@ function LinePage({ id }: { id: string }) {
         }
         description={
           confirm === 'allocate'
-            ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for this line; on-hand stays.`
+            ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for it; on-hand stays.`
             : confirm === 'pick'
               ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit}; a posted pick is corrected by putting it back.`
               : `${backLines.map((s) => `${lotOf(s.lotNo)} ${backQty[s.stockLineId]}`).join(', ')} ${unit} back to ${fgRack?.code ?? ''}, unallocated.`

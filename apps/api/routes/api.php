@@ -340,6 +340,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('shipments/{shipment}/returnable', [CustomerReturnController::class, 'returnable'])->name('shipments.returnable');
         Route::post('customer-returns', [CustomerReturnController::class, 'store'])->name('customer-returns.store');
         Route::get('customer-returns/{return}', [CustomerReturnController::class, 'show'])->name('customer-returns.show');
+        // A10 PR-2 (doc 45 §3.3): the obligation allocated, picked and shipped like a schedule line
+        Route::get('replacement-obligations/{obligation}', [DeliveryController::class, 'replacement'])->name('replacement-obligations.show');
+        Route::get('replacement-obligations/{obligation}/proposal', [DeliveryController::class, 'replacementProposal'])->name('replacement-obligations.proposal');
+        Route::get('staged-replacements', [DeliveryController::class, 'stagedReplacements'])->name('staged-replacements.index');
         Route::patch('replacement-obligations/{obligation}', [CustomerReturnController::class, 'update'])->name('replacement-obligations.update');
         Route::post('replacement-obligations/{obligation}/actions/request-cancel', [CustomerReturnController::class, 'requestCancel'])->name('replacement-obligations.request-cancel');
         Route::post('replacement-obligations/{obligation}/actions/approve-cancel', [CustomerReturnController::class, 'approveCancel'])->name('replacement-obligations.approve-cancel');

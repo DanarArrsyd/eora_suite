@@ -237,7 +237,7 @@ final class LotTraceController
     }
 
     /**
-     * What was shipped of each lot, per shipment and schedule line (net of a reversal), in the viewer's plants.
+     * What was shipped of each lot, per shipment and schedule line or replaced return (net of a reversal), in the viewer's plants.
      *
      * @param  list<string>  $ids
      * @return array<string, list<array<string, mixed>>>
@@ -246,17 +246,18 @@ final class LotTraceController
     {
         $rows = $db->select(
             "select m.lot_id, d.doc_no, d.status, d.posted_at, up.display_name as posted_by_name, c.code as customer_code, c.name as customer_name,
-                    h.so_no, ol.line_no, s.schedule_no, ol.customer_po_no, trim_scale(sum(m.qty_signed))::text as qty, u.code as uom
+                    h.so_no, ol.line_no, s.schedule_no, ol.customer_po_no, rd.doc_no as return_no, trim_scale(sum(m.qty_signed))::text as qty, u.code as uom
                from inventory_movements m
                join locations l on l.id = m.location_id and l.location_type = 'V_CUSTOMER'
                join inventory_documents d on d.id = m.document_id and d.doc_type = 'SHIPMENT' and d.plant_id = any(?::uuid[])
                left join users up on up.id = d.posted_by
-               join delivery_schedule_lines s on s.id = m.schedule_line_id
-               join sales_order_lines ol on ol.id = s.so_line_id join sales_order_headers h on h.id = ol.sales_order_id
-               join customers c on c.id = ol.customer_id
+               left join delivery_schedule_lines s on s.id = m.schedule_line_id
+               left join sales_order_lines ol on ol.id = s.so_line_id left join sales_order_headers h on h.id = ol.sales_order_id
+               left join replacement_obligations o on o.id = m.replacement_obligation_id left join inventory_documents rd on rd.id = o.return_document_id
+               join customers c on c.id = coalesce(ol.customer_id, o.customer_id)
                join items i on i.id = m.item_id join uoms u on u.id = i.base_uom_id
               where m.lot_id = any(?::uuid[]) and m.qty_signed > 0 and (?::uuid is null or d.id = ?::uuid)
-              group by m.lot_id, d.id, d.doc_no, d.status, d.posted_at, up.display_name, c.code, c.name, h.so_no, ol.line_no, s.schedule_no, ol.customer_po_no, u.code
+              group by m.lot_id, d.id, d.doc_no, d.status, d.posted_at, up.display_name, c.code, c.name, h.so_no, ol.line_no, s.schedule_no, ol.customer_po_no, rd.doc_no, u.code
               order by d.posted_at, d.doc_no, h.so_no, ol.line_no, s.schedule_no",
             [$plants, '{'.implode(',', $ids).'}', $only, $only],
         );
@@ -265,7 +266,9 @@ final class LotTraceController
             $out[(string) $r->lot_id][] = [
                 'docNo' => (string) $r->doc_no, 'reversed' => $r->status === 'REVERSED', 'postedByName' => $r->posted_by_name, 'postedAt' => $r->posted_at,
                 'customerCode' => (string) $r->customer_code, 'customerName' => (string) $r->customer_name, 'customerPoNo' => $r->customer_po_no,
-                'soNo' => (string) $r->so_no, 'lineNo' => (int) $r->line_no, 'scheduleNo' => (int) $r->schedule_no, 'qty' => (string) $r->qty, 'uomCode' => (string) $r->uom,
+                'soNo' => $r->so_no, 'lineNo' => $r->line_no === null ? null : (int) $r->line_no, 'scheduleNo' => $r->schedule_no === null ? null : (int) $r->schedule_no,
+                // a shipment that replaced a customer return names the return instead of an order (A10)
+                'replacesReturn' => $r->return_no, 'qty' => (string) $r->qty, 'uomCode' => (string) $r->uom,
             ];
         }
 
