@@ -34,6 +34,11 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 - **Planning Parameters** — Lead time dan safety stock per item dan plant.
 
+**Delivery**
+
+- **Customer Returns** — Barang yang dikembalikan customer dan tanggal gantinya.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+
 Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128). Bila ada part, BOM, atau routing baru / berubah, sampaikan ke Supervisor.
 
 ## Langkah kerja
@@ -48,6 +53,7 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
    - MRP menghitung per pemilik (D-157). Planned WO dipecah per customer **hanya** bila customer itu mengirim bahan untuk item tersebut (kolom **Customer**); sisanya satu order **Company**.
    - **Material shortages**: **Customer to supply** = bahan customer kurang dan customer tidak ditandai *Company material may top up* (diatur Supervisor di Master Data → Customers); **Company to buy** = dibeli perusahaan.
    - **Release to WO** mengisi **Production customer** WO dari planned order; WO Semi-Finished ikut customer induknya. Bila customer sudah nonaktif, rilis ditolak.
+   - Barang pengganti retur customer yang belum dikirim muncul sebagai kebutuhan sendiri di MPS (**Replacement of a return**, nomor `CRT-…`) dan di Daily Recovery, tidak dobel dengan jadwal kirim.
 6. PPIC → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
    - Isi **Production customer** bila WO memakai bahan milik customer. Bahan customer hanya bisa dipakai untuk WO customer itu. Bila WO untuk delivery, customer-nya harus sama.
 
@@ -73,7 +79,6 @@ Catatan:
 - Tanpa BOM yang berlaku atau konversi batch, **Material capacity** tidak terhitung.
 - Stok milik customer dihitung per pemilik (D-141): stok dan bahan milik customer hanya menutup part customer itu sendiri dan dipakai lebih dulu; stok perusahaan dipakai bersama, sekali, mulai due date paling awal. Di **Lots and positions** tiap lot tertulis **Owner <kode customer>** atau **Company stock**. Safety stock hanya dijaga dari stok perusahaan.
 - Bahan yang biasa dikirim customer tidak ditambal bahan perusahaan, kecuali customer itu ditandai **Company material may top up** = Yes (Master Data → Customers, diubah Supervisor).
-- MPS dan MRP masih ditolak dengan pesan **Customer material in stock** selama plant menyimpan bahan milik customer; keduanya menyusul di langkah berikutnya (doc 39).
 
 ## SPK Line (D-138)
 

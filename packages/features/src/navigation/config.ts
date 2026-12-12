@@ -356,6 +356,16 @@ export const NAV_MODULES: readonly NavModule[] = [
             permission: 'materials.return.view',
             phase: 'later',
           },
+          {
+            id: 'return-to-sender',
+            live: true,
+            menu: ['materials.return_to_sender.create', 'materials.return_to_sender.approve'],
+            label: 'Return to Sender',
+            icon: RotateCcw,
+            release: 'R1',
+            permission: 'materials.return_to_sender.view',
+            phase: 'later',
+          },
           { id: 'substitution', label: 'Substitution Requests', icon: Replace, release: 'R2', phase: 'later' },
         ],
       },
@@ -661,7 +671,8 @@ export const NAV_MODULES: readonly NavModule[] = [
           {
             id: 'customer-returns',
             live: true,
-            menu: ['delivery.customer_return.post'],
+            // who decides or asks a cancellation of a replacement finds the return here too (R-5)
+            menu: ['delivery.customer_return.post', 'delivery.replacement.create', 'delivery.replacement.approve'],
             label: 'Customer Returns',
             icon: Undo2,
             release: 'R1',

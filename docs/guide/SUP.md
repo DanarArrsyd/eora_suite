@@ -23,6 +23,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 - **Incoming Release** — Pelepasan bahan yang menunggu inspeksi masuk.
 - **Material Issue** — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** — Pengembalian sisa bahan dari produksi ke gudang.
+- **Return to Sender** — Bahan cacat dikembalikan ke supplier atau customer pemiliknya, disetujui orang kedua.
 - **Material Lots** — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
 **Production**
@@ -52,6 +53,8 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
+- **Customer Returns** — Barang yang dikembalikan customer dan kewajiban gantinya.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 
@@ -92,6 +95,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 ## Persetujuan
 
+- Retur ke pengirim dan pembatalan kewajiban ganti yang Anda ajukan tetap harus disetujui orang lain.
 - Anda **tidak bisa** menyetujui atau merilis pekerjaan yang Anda buat sendiri (routing / BOM / conversion data yang Anda siapkan, MPS yang Anda hitung, WO yang Anda minta rilis, koreksi yang Anda ajukan). Penyetujunya **CSA**.
 - Data master tidak dihapus permanen: item, customer, supplier **dinonaktifkan**; routing, BOM, conversion data diganti **versi baru**; draft yang belum dipakai bisa dibatalkan.
 

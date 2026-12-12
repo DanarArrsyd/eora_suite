@@ -71,3 +71,50 @@ Bahan milik customer hanya dipakai untuk kebutuhan customer itu. Stok perusahaan
 | 21 | SPK Line → **Generate SPK** → hari produksi sebelum tanggal pengiriman. | SPK terbentuk tanpa error. WO baru (bila ada) untuk OEM-A ber-production customer OEM-A; satu baris SPK tidak mencampur pemilik. | |
 
 **Setelah A–E lolos:** owner memutuskan kapan bahan customer asli boleh diterima di server produksi (doc 37, syarat rilis). Sebelum itu, terima bahan customer hanya di tenant demo.
+
+## A10. Retur dan tukar guling (D-152, doc 45)
+
+Bagian ini membuktikan dua kejadian lapangan: barang dikembalikan customer lalu diganti tanpa kanban baru, dan bahan cacat dikembalikan ke pengirimnya.
+
+**Akun tambahan:** `fgw@`, `qci@`, `qcs@`, `inv@demo-stamping.test`. **Data:** satu shipment BRK-A100 ke OEM-A sebanyak 10 PCS yang sudah Posted (`SHP-…`), minimal 5 PCS BRK-A100 Unrestricted di rak FG, satu lot bahan milik OEM-A di RM-A01 (dari §A1–A3 langkah 4), dan dua RM Receipt yang sudah Posted dari SUP-STEEL: COIL-SPCC-12 milik Company dan OIL-PRESS.
+
+### F. Retur dari customer dan kirim pengganti
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 22 | Login `dlv` → Delivery → Customer Returns → **Receive return** → OEM-A → `SHP-…` tadi → BRK-A100 → Returned `11`. | Ditolak: paling banyak 10 PCS yang bisa kembali. | |
+| 23 | Ganti qty `5`, Reason **Rust** → **Receive return** → konfirmasi. | Nomor `CRT-…`; Replacement **Open**, 5 PCS. | |
+| 24 | Demand → Sales Orders → jadwal kirim asal. | Tetap terkirim 10 (Fulfilled); tidak terbuka lagi. | |
+| 25 | Login `ppc` → Calculate MPS → BRK-A100 → **Daily due dates and supply**. | Baris **Replacement of a return** 5 PCS dengan nomor `CRT-…`, terpisah dari Firm order. | |
+| 26 | Login `dlv` → buka retur → **Allocate & pick** → alokasikan 5. Login `fgw` → pick 5 ke staging. | Barang di staging untuk retur itu. | |
+| 27 | `dlv` → Shipments → **Ship** → **Ships** = *Replacements of returns* → kirim `3`. | Shipment jenis **Replacement**; kewajiban **Partially replaced**. | |
+| 28 | Kirim lagi `2`. | Kewajiban **Replaced**; jadwal kirim asal tetap tidak berubah. | |
+| 29 | Login `inv` / `dlv` → Reversals → minta reversal `SHP-…` asal. | Ditolak: returnya harus di-reversal dulu. | |
+
+### G. Keputusan QC atas barang retur
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 30 | Login `qci` → Quality → Pending QC Queue → lot BRK-A100 status **Hold** 5 PCS → isi qty Reject `3` dan alasan Reject → **Post decision**. | 3 PCS ke area NG, Rejected. Pilihan Rework tidak ada. | |
+| 31 | Lot yang sama → *Ask a release out of policy* → `2` + alasan → **Ask release**. | Menunggu persetujuan QCS; stok belum berubah. | |
+| 32 | Login `qcs` → Dispositions → setujui. Login `fgw` → FG Receipt. | 2 PCS QC released, lalu bisa diterima ke rak FG. | |
+| 33 | Login `csa` → PPIC → Work Orders → WO yang membuat lot itu → kartu rekonsiliasi (bandingkan dengan sebelum langkah 30). | Angka dan status hasilnya sama; keputusan QC barang retur tidak ikut dihitung. | |
+
+### H. Pembatalan kewajiban ganti dan laporan temuan
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 34 | `dlv` → retur kedua dari `SHP-…` yang sama, `1` PCS, Reason **Dent / deformed** → di halaman retur isi alasan → **Ask to cancel**. | Menunggu keputusan; `dlv` tidak punya tombol memutuskan. | |
+| 35 | Login `csa` → Delivery → Customer Returns → buka retur itu → **Cancel obligation**. | Replacement **Cancelled**; tidak lagi muncul di MPS setelah dihitung ulang. | |
+| 36 | `dlv` → Delivery → **Customer Findings**. | Bulan ini: Rust 5 dikembalikan, 5 diganti; Dent 1 dikembalikan, 1 Waived. Export menghasilkan Excel yang sama. | |
+
+### I. Bahan cacat kembali ke pengirim
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 37 | Login `mat` → Materials → **Return to Sender** → **New return** → pilih lot milik OEM-A. | **Returned to** = OEM-A dan nomor receipt-nya, walaupun yang mengantar SUP-STEEL. Tujuan tidak bisa diganti. | |
+| 38 | Isi qty lebih besar dari stok. | Ditolak: "Only … is on hand there." | |
+| 39 | Qty `4`, Reason **Dent / deformed** → **Request return** → konfirmasi. | Status Submitted; stok belum berkurang; `mat` tidak bisa menyetujui. | |
+| 40 | Login `inv` → inbox → buka permintaan → **Approve**. | Nomor `RTS-…`; stok lot berkurang 4; owner lot tetap OEM-A. Movement Ledger: **Returned to sender**. | |
+| 41 | `mat` → pilih lot milik Company hasil receipt biasa. | **Returned to** = supplier di receipt-nya. | |
+| 42 | `mat` → pilih OIL-PRESS (tanpa lot). | Kolom **Returned to** harus dipilih sendiri dari daftar supplier. | |
+| 43 | `mat` → Inventory → Reversals → minta reversal `RTS-…` tadi dengan alasan. Login `csa` → setujui. | `RTS-…` **Reversed**; stok lot OEM-A naik lagi 4. | |
+| 44 | `mat` → RM Receipts → terima pengganti 4 milik OEM-A. | Lot **baru**; lot lama tidak bertambah. | |
+
+**Setelah F–I lolos:** A10 selesai (doc 44, Exit M7 butir 9).
