@@ -22,7 +22,7 @@ EORA dibuka di browser, dan bisa dipasang supaya punya ikon sendiri dan tampil t
 - **HP Android (Chrome)**: buka alamat EORA → menu ⋮ → **Add to Home screen** / **Install app**.
 - **iPhone (Safari)**: tombol Share → **Add to Home Screen**.
 
-EORA tetap butuh koneksi. Saat terputus muncul halaman **No connection**; halaman Anda terbuka lagi sendiri begitu jaringan kembali. Isian form yang belum disimpan hilang bila halaman dimuat ulang. Data pabrik tidak disimpan di perangkat. Di perangkat yang dipakai bergantian, tetap **Sign out** setelah selesai.
+EORA tetap butuh koneksi. Saat terputus, halaman yang sedang terbuka menampilkan tulisan kuning **No connection. Figures on this page may be out of date.** di atas: jangan pakai angkanya untuk mengambil keputusan, dan tunggu tersambung sebelum menyimpan. Bila halaman dimuat ulang saat terputus, muncul halaman **No connection** yang terbuka lagi sendiri begitu jaringan kembali; isian form yang belum disimpan hilang. Data pabrik tidak disimpan di perangkat. Di perangkat yang dipakai bergantian, tetap **Sign out** setelah selesai.
 
 ## Tampilan daftar (semua menu)
 

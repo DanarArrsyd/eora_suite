@@ -11,6 +11,7 @@ export function ServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (process.env.NODE_ENV !== 'production') {
       void navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => void r.unregister()));
+      void caches.keys().then((names) => names.filter((n) => n.startsWith('eora-')).forEach((n) => void caches.delete(n)));
       return;
     }
     // EORA works without it: a browser that refuses it only loses the installation and the offline page

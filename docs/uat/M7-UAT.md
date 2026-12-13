@@ -128,7 +128,8 @@ Dikerjakan di alamat server (HTTPS), di satu komputer dan satu HP Android sunggu
 | 45 | Komputer, Chrome → buka EORA → ikon **Install** di address bar → **Install**. | EORA terbuka di jendela sendiri tanpa address bar; ikon EORA (bukan logo perusahaan) di daftar aplikasi. | |
 | 46 | Login di aplikasi itu → buka PPIC dan Stock Overview. | Sama seperti di browser. | |
 | 47 | HP Android, Chrome → buka EORA → menu ⋮ → **Add to Home screen** / **Install app** → buka dari ikonnya. | Ikon EORA utuh (tidak terpotong); terbuka tanpa address bar. | |
-| 48 | HP: nyalakan mode pesawat → pindah menu. | Halaman **No connection** dengan tombol **Try again**; tidak ada stok atau dokumen lama yang tampil di halaman itu. | |
-| 49 | Matikan mode pesawat. | Halaman terbuka lagi sendiri, atau setelah **Try again**. | |
+| 48 | HP: nyalakan mode pesawat. | Di atas halaman muncul tulisan kuning **No connection. Figures on this page may be out of date.** | |
+| 48a | Tutup aplikasinya, lalu buka lagi dari ikonnya (masih mode pesawat). | Halaman **No connection** dengan tombol **Try again**; tidak ada stok atau dokumen yang tampil. | |
+| 49 | Matikan mode pesawat. | Halaman terbuka lagi sendiri dalam beberapa detik, atau setelah **Try again**. | |
 | 50 | **Sign out** → mode pesawat → buka EORA dari ikonnya. | Hanya halaman **No connection**. | |
 | 51 | Setelah server di-update ke versi berikutnya: tutup dan buka aplikasinya. | Versi baru langsung tampil, tanpa install ulang atau hapus cache. | |

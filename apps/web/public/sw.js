@@ -1,8 +1,8 @@
 /*
  * EORA service worker (M7 A11, D-153, doc 07): makes EORA installable and shows a page when there is no connection.
  *
- * It keeps nothing of the business on the device. API calls and pages always come from the network; only the offline page,
- * the app icons and the build's own versioned files (`/_next/static`, whose names change with their content) are cached.
+ * It keeps nothing of the business on the device. API calls and pages always come from the network; only the offline page
+ * and the build's own versioned files (`/_next/static`, whose names change with their content) are cached.
  * Each build registers `/sw.js?v=<build>`: a new build gets its own cache and deletes the older ones. Signing out empties
  * the cache and keeps the offline page only.
  */
@@ -10,15 +10,11 @@ const PREFIX = 'eora-';
 const CACHE = PREFIX + (new URL(self.location.href).searchParams.get('v') || 'dev');
 const OFFLINE = '/offline.html';
 
-/** Opens the cache anew with the offline page as its only entry, read from the server and not from the browser's cache. */
-async function keepOfflinePageOnly() {
-  await caches.delete(CACHE);
-  const cache = await caches.open(CACHE);
-  await cache.add(new Request(OFFLINE, { cache: 'reload' }));
-}
-
 self.addEventListener('install', (event) => {
-  event.waitUntil(keepOfflinePageOnly().then(() => self.skipWaiting()));
+  // take over from an older build as soon as this one is installed, without waiting for every EORA window to close
+  void self.skipWaiting();
+  // read from the server, never from the browser's cache; an entry that is there already is replaced, not deleted first
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(new Request(OFFLINE, { cache: 'reload' }))));
 });
 
 self.addEventListener('activate', (event) => {
@@ -41,12 +37,15 @@ async function emptyCache() {
   await Promise.all(keys.filter((k) => new URL(k.url).pathname !== OFFLINE).map((k) => cache.delete(k)));
 }
 
-async function staticFile(request) {
-  const cache = await caches.open(CACHE);
-  const kept = await cache.match(request);
+/** A build file from the cache, else from the network. The cache only ever helps: when it fails (a full phone), the network answers. */
+async function staticFile(event) {
+  const cache = await caches.open(CACHE).catch(() => undefined);
+  const kept = await cache?.match(event.request).catch(() => undefined);
   if (kept) return kept;
-  const response = await fetch(request);
-  if (response.status === 200 && response.type === 'basic') await cache.put(request, response.clone());
+  const response = await fetch(event.request);
+  if (cache && response.status === 200 && response.type === 'basic') {
+    event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined));
+  }
   return response;
 }
 
@@ -60,5 +59,5 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error()));
     return;
   }
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) event.respondWith(staticFile(request));
+  if (url.pathname.startsWith('/_next/static/')) event.respondWith(staticFile(event));
 });
