@@ -53,6 +53,7 @@ const MEMBERS = [
     displayName: 'Review User',
     email: SESSION.user.email,
     status: 'ACTIVE',
+    mfaEnrolled: true,
     assignments: [assignment('a-self', 'm-self', ROLES[0]!, null)],
   },
   {
@@ -61,9 +62,10 @@ const MEMBERS = [
     displayName: 'Rina Wulandari',
     email: 'rina@example.test',
     status: 'ACTIVE',
+    mfaEnrolled: true,
     assignments: [assignment('a-rina', 'm-rina', ROLES[1]!, PLANT.id)],
   },
-  { membershipId: 'm-budi', userId: 'u-budi', displayName: 'Budi Santoso', email: 'budi@example.test', status: 'INVITED', assignments: [] },
+  { membershipId: 'm-budi', userId: 'u-budi', displayName: 'Budi Santoso', email: 'budi@example.test', status: 'INVITED', mfaEnrolled: false, assignments: [] },
 ];
 
 async function asAdmin(page: Page, permissions = ADMIN.permissions) {
@@ -257,3 +259,25 @@ for (const width of [1440, 768, 375]) {
     }
   });
 }
+
+test('users: an administrator resets the authenticator of a colleague who lost the phone', async ({ page }) => {
+  await mockApi(page, '/core/members', { status: 200, json: { data: MEMBERS } });
+  await mockApi(page, '/core/roles', { status: 200, json: { data: [] } });
+  let reset = 0;
+  await mockApi(page, '/core/members/m-rina/actions/reset-mfa', () => {
+    reset++;
+    return { status: 200, json: { data: { ...MEMBERS[1], mfaEnrolled: false } } };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin/users');
+  const row = page.getByRole('row', { name: /Rina Wulandari/ });
+  await expect(row).toContainText('On');
+  await expect(page.getByRole('row', { name: /Budi Santoso/ })).toContainText('Not set up');
+  await row.getByRole('button', { name: /Manage/ }).click();
+  await page.getByRole('button', { name: 'Reset two-step sign-in' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Reset two-step sign-in of Rina Wulandari?' });
+  await expect(confirm).toContainText('Every session ends; the next sign-in sets up a new phone.');
+  await confirm.getByRole('button', { name: 'Reset two-step sign-in' }).click();
+  await expect(page.getByText('Two-step sign-in of Rina Wulandari is reset.').first()).toBeVisible();
+  expect(reset).toBe(1);
+});

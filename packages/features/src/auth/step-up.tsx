@@ -1,0 +1,49 @@
+'use client';
+
+import * as React from 'react';
+import { Modal, ModalBody, ModalContent } from '@eora/ui';
+import { setCodePrompt } from './api';
+import { CodeForm } from './code-form';
+import { useSessionActions } from './session';
+
+/**
+ * Asks for a fresh code when an action wants one at most 15 minutes old (D-151, D-158). `call()` opens it on
+ * 403 STEP_UP_REQUIRED and sends the same request again once the code is accepted, so no screen handles this itself.
+ * Cancelling gives the screen the original refusal. Requests refused together share one question.
+ */
+export function StepUpPrompt() {
+  const { verifyCode } = useSessionActions();
+  const [answer, setAnswer] = React.useState<((ok: boolean) => void) | null>(null);
+
+  React.useEffect(() => {
+    let open: Promise<boolean> | null = null;
+    setCodePrompt(() => {
+      open ??= new Promise<boolean>((resolve) => setAnswer(() => resolve)).finally(() => {
+        open = null;
+      });
+      return open;
+    });
+    return () => setCodePrompt(null);
+  }, []);
+
+  const close = (ok: boolean) => {
+    answer?.(ok);
+    setAnswer(null);
+  };
+  return (
+    <Modal open={answer !== null} onOpenChange={(o) => (o ? undefined : close(false))}>
+      <ModalContent title="Enter a code to continue" className="max-w-sm">
+        <ModalBody>
+          <CodeForm
+            submitLabel="Continue"
+            onCancel={() => close(false)}
+            onCode={async (code) => {
+              await verifyCode.mutateAsync(code);
+              close(true);
+            }}
+          />
+        </ModalBody>
+      </ModalContent>
+    </Modal>
+  );
+}

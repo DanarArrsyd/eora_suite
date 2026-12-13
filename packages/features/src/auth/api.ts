@@ -52,11 +52,24 @@ export class ApiError extends Error {
 
 type Result<T> = { data?: T; error?: unknown; response: Response };
 
-/** Unwraps an openapi-fetch result: the data, or an ApiError. A 419 retries once with a fresh CSRF cookie. */
+let askForCode: (() => Promise<boolean>) | null = null;
+
+/** The dialog that asks for a fresh code (StepUpPrompt); resolves true once one was accepted. */
+export function setCodePrompt(prompt: (() => Promise<boolean>) | null): void {
+  askForCode = prompt;
+}
+
+/**
+ * Unwraps an openapi-fetch result: the data, or an ApiError. A 419 retries once with a fresh CSRF cookie; a
+ * 403 STEP_UP_REQUIRED asks for a code and then sends the same request again (the server did nothing the first time).
+ */
 export async function call<T>(request: () => Promise<Result<T>>): Promise<T> {
   let result = await request();
   if (result.response.status === 419) {
     await ensureCsrfCookie(true);
+    result = await request();
+  }
+  if (result.response.status === 403 && isProblemDetails(result.error) && result.error.code === 'STEP_UP_REQUIRED' && askForCode && (await askForCode())) {
     result = await request();
   }
   if (result.response.ok) return result.data as T;

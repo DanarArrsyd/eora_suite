@@ -91,8 +91,8 @@ export const INVITE_REASON = 'Requires the permission to invite users.';
 
 /** Why a member action is unavailable, or undefined when it may be tried (the server still decides, incl. scope). */
 export function memberActionBlock(
-  action: 'resend' | 'suspend' | 'reactivate' | 'assign',
-  member: Pick<Member, 'status' | 'userId'>,
+  action: 'resend' | 'suspend' | 'reactivate' | 'resetMfa' | 'assign',
+  member: Pick<Member, 'status' | 'userId' | 'mfaEnrolled'>,
   ctx: { selfId: string; canInvite: boolean; canManage: boolean },
 ): string | undefined {
   if (action === 'resend') {
@@ -102,6 +102,7 @@ export function memberActionBlock(
   if (!ctx.canManage) return MANAGE_REASON;
   if (member.userId === ctx.selfId) return SELF_REASON;
   if (action === 'suspend') return member.status === 'INVITED' || member.status === 'ACTIVE' ? undefined : 'Only invited or active members can be suspended.';
+  if (action === 'resetMfa') return member.mfaEnrolled ? undefined : 'This member has not set up two-step sign-in.';
   if (action === 'reactivate') return member.status === 'SUSPENDED' ? undefined : 'Only suspended members can be reactivated.';
   return member.status === 'INVITED' || member.status === 'ACTIVE' ? undefined : 'Roles can be assigned only to invited or active members.';
 }

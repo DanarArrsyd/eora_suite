@@ -31,6 +31,9 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 419 => ['CSRF_TOKEN_MISMATCH'], 503 => ['RETRYABLE_CONFLICT'],
     ];
 
+    /** Entering or asking for codes: throttled, and locked after ten wrong ones. */
+    private const array CODE = [419 => ['CSRF_TOKEN_MISMATCH'], 429 => ['RATE_LIMITED', 'MFA_LOCKED']];
+
     private const array SCOPED_403 = [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION']];
 
     private const array MASTER_403 = [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN']];
@@ -56,6 +59,15 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.health.live' => [],
         'v1.health.ready' => [], // 503 `degraded` is the documented readiness body, not a problem
         'v1.auth.login' => [401 => ['UNAUTHENTICATED'], 419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
+        // two-step sign-in (A4, D-158)
+        'v1.auth.mfa.verify' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 422 => ['VALIDATION_FAILED', 'MFA_CODE_INVALID']],
+        'v1.auth.mfa.show' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 429 => ['MFA_LOCKED']],
+        'v1.auth.mfa.enrollment.begin' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 403 => ['STEP_UP_REQUIRED', 'SIGN_IN_AGAIN']],
+        'v1.auth.mfa.enrollment.confirm' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED', 'MFA_CODE_INVALID']],
+        'v1.auth.mfa.recovery-codes' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 403 => ['STEP_UP_REQUIRED'], 409 => ['INVALID_STATE_TRANSITION']],
+        'v1.auth.mfa.disable' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 403 => ['STEP_UP_REQUIRED'], 409 => ['MFA_REQUIRED']],
+        'v1.core.members.reset-mfa' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION', 'STEP_UP_REQUIRED'], 404 => ['NOT_FOUND'],
+            409 => ['INVALID_STATE_TRANSITION', 'MFA_RESET_BY_OPERATOR']],
         'v1.auth.logout' => [419 => ['CSRF_TOKEN_MISMATCH']],
         'v1.auth.me' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED']],
         'v1.auth.tenant' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 404 => ['NOT_FOUND'], 419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED']],
@@ -420,6 +432,10 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             $subject->responses ?? [],
             static fn (Response|Reference $r) => ! ($r instanceof Reference || (int) $r->code >= 400),
         ));
+        if (in_array('tenant', array_map(static fn ($m) => is_string($m) ? explode(':', $m)[0] : '', $context->route->gatherMiddleware()), true)) {
+            // every tenant endpoint, until a role that requires an authenticator has one (D-158)
+            $errors[403] = [...($errors[403] ?? []), 'MFA_ENROLLMENT_REQUIRED'];
+        }
         ksort($errors);
         foreach ($errors as $status => $codes) {
             $response = Response::make($status)

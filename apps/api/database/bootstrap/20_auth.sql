@@ -30,6 +30,23 @@ CREATE TABLE IF NOT EXISTS auth.login_failures (
 CREATE INDEX IF NOT EXISTS login_failures_user_idx ON auth.login_failures (user_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS login_failures_ip_idx ON auth.login_failures (ip_hash, occurred_at DESC);
 
+-- Two-step sign-in (A4, D-057, D-158). The authenticator secret is encrypted by the API before it arrives (APP_KEY), the
+-- recovery codes are keyed hashes. `pending_secret_enc` waits for its first correct code; until then the old one works.
+CREATE TABLE IF NOT EXISTS auth.mfa_factors (
+  user_id uuid PRIMARY KEY REFERENCES auth.identities (user_id) ON DELETE CASCADE,
+  secret_enc text CHECK (length(secret_enc) BETWEEN 16 AND 1024),
+  pending_secret_enc text CHECK (length(pending_secret_enc) BETWEEN 16 AND 1024),
+  last_step bigint NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS auth.mfa_recovery_codes (
+  user_id uuid NOT NULL REFERENCES auth.mfa_factors (user_id) ON DELETE CASCADE,
+  code_hash text NOT NULL CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+  used_at timestamptz,
+  PRIMARY KEY (user_id, code_hash)
+);
+
 CREATE TABLE IF NOT EXISTS auth.rate_buckets (
   bucket_key text NOT NULL,
   window_start timestamptz NOT NULL,
@@ -176,6 +193,48 @@ BEGIN
   INSERT INTO public.users (id, display_name, email_display, locale)
   VALUES (uid, pg_catalog.split_part(e, '@', 1), e, 'en');
   RETURN uid;
+END
+$fn$;
+
+-- D-B1-06: 10 failures (password or authenticator code) within 15 minutes, counted after the last clearance
+CREATE OR REPLACE FUNCTION auth.is_locked(uid uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = '' AS $fn$
+  SELECT pg_catalog.count(*) >= 10 FROM auth.login_failures f JOIN auth.identities i ON i.user_id = f.user_id
+   WHERE f.user_id = uid AND f.occurred_at > GREATEST(pg_catalog.now() - interval '15 minutes', i.lockout_cleared_at)
+$fn$;
+
+-- one event per tenant in which the user is ACTIVE, so its administrators can see it (as consume_password_reset)
+CREATE OR REPLACE FUNCTION auth.mfa_event(uid uuid, event_action text) RETURNS void
+LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  -- plpgsql: the public tables come with the migrations, after this file has run on a new database
+  INSERT INTO public.security_events (id, occurred_at, tenant_id, user_id, membership_id, source, action)
+  SELECT pg_catalog.gen_random_uuid(), pg_catalog.now(), m.tenant_id, uid, m.id, 'auth_web', event_action
+    FROM public.memberships m WHERE m.user_id = uid AND m.status = 'ACTIVE';
+END
+$fn$;
+
+-- replaces the recovery codes: always ten, all of them new
+CREATE OR REPLACE FUNCTION auth.put_recovery_codes(uid uuid, code_hashes text[]) RETURNS void
+LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  IF pg_catalog.cardinality(code_hashes) IS DISTINCT FROM 10 THEN
+    RAISE EXCEPTION 'ten recovery codes' USING ERRCODE = '22023';
+  END IF;
+  DELETE FROM auth.mfa_recovery_codes WHERE user_id = uid;
+  INSERT INTO auth.mfa_recovery_codes (user_id, code_hash) SELECT uid, h FROM pg_catalog.unnest(code_hashes) h;
+END
+$fn$;
+
+-- forgets the authenticator and ends every session of the account
+CREATE OR REPLACE FUNCTION auth.remove_factor(uid uuid) RETURNS integer
+LANGUAGE plpgsql SET search_path = '' AS $fn$
+DECLARE
+  version integer;
+BEGIN
+  DELETE FROM auth.mfa_factors WHERE user_id = uid;
+  UPDATE public.users SET mfa_enrolled_at = NULL, credential_version = credential_version + 1 WHERE id = uid RETURNING credential_version INTO version;
+  RETURN version;
 END
 $fn$;
 
@@ -646,6 +705,156 @@ BEGIN
 END
 $fn$;
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Two-step sign-in (eora_auth_web; A4, D-158). The API checks the code; these functions keep what it needs for that and
+-- make every acceptance single-use and atomic. Nothing here proves who is calling: the API calls them for the user of its
+-- session, after the password.
+-- ---------------------------------------------------------------------------------------------------------------------
+
+-- What a check needs. While the account is locked no secret leaves the schema.
+CREATE OR REPLACE FUNCTION auth_api.mfa_factor(user_id uuid)
+RETURNS TABLE (secret_enc text, pending_secret_enc text, last_step bigint, recovery_left integer, locked boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  locked := auth.is_locked(mfa_factor.user_id);
+  SELECT CASE WHEN locked THEN NULL ELSE f.secret_enc END, CASE WHEN locked THEN NULL ELSE f.pending_secret_enc END, f.last_step,
+         (SELECT pg_catalog.count(*)::integer FROM auth.mfa_recovery_codes c WHERE c.user_id = f.user_id AND c.used_at IS NULL)
+    INTO secret_enc, pending_secret_enc, last_step, recovery_left
+    FROM auth.mfa_factors f WHERE f.user_id = mfa_factor.user_id;
+  recovery_left := coalesce(recovery_left, 0);
+  last_step := coalesce(last_step, 0);
+  RETURN NEXT;
+END
+$fn$;
+
+-- A new secret waits for its first correct code; an authenticator already in use keeps working until then.
+CREATE OR REPLACE FUNCTION auth_api.mfa_begin(user_id uuid, new_secret_enc text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  INSERT INTO auth.mfa_factors AS f (user_id, pending_secret_enc)
+  SELECT i.user_id, new_secret_enc FROM auth.identities i WHERE i.user_id = mfa_begin.user_id AND i.status = 'ACTIVE'
+  ON CONFLICT ON CONSTRAINT mfa_factors_pkey DO UPDATE SET pending_secret_enc = EXCLUDED.pending_secret_enc, updated_at = pg_catalog.now();
+END
+$fn$;
+
+-- The waiting secret takes over with ten new recovery codes. Every other session of the account ends; the caller gets the
+-- new credential version for its own. NULL when another secret was started meanwhile or the account is locked.
+CREATE OR REPLACE FUNCTION auth_api.mfa_confirm(user_id uuid, expected_secret_enc text, step bigint, code_hashes text[])
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+DECLARE
+  version integer;
+BEGIN
+  IF auth.is_locked(mfa_confirm.user_id) THEN
+    RETURN NULL;
+  END IF;
+  UPDATE auth.mfa_factors f SET secret_enc = f.pending_secret_enc, pending_secret_enc = NULL, last_step = mfa_confirm.step, updated_at = pg_catalog.now()
+   WHERE f.user_id = mfa_confirm.user_id AND f.pending_secret_enc = expected_secret_enc;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  PERFORM auth.put_recovery_codes(mfa_confirm.user_id, code_hashes);
+  UPDATE public.users u SET mfa_enrolled_at = pg_catalog.now(), credential_version = u.credential_version + 1
+   WHERE u.id = mfa_confirm.user_id RETURNING u.credential_version INTO version;
+  PERFORM auth.mfa_event(mfa_confirm.user_id, 'auth.mfa_enrolled');
+  RETURN version;
+END
+$fn$;
+
+-- A correct code is accepted once: its time step must be newer than the last one accepted.
+CREATE OR REPLACE FUNCTION auth_api.mfa_accept(user_id uuid, step bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  UPDATE auth.mfa_factors f SET last_step = mfa_accept.step, updated_at = pg_catalog.now()
+   WHERE f.user_id = mfa_accept.user_id AND f.secret_enc IS NOT NULL AND f.last_step < mfa_accept.step AND NOT auth.is_locked(f.user_id);
+  RETURN FOUND;
+END
+$fn$;
+
+CREATE OR REPLACE FUNCTION auth_api.mfa_use_recovery(user_id uuid, code_hash text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  UPDATE auth.mfa_recovery_codes c SET used_at = pg_catalog.now()
+   WHERE c.user_id = mfa_use_recovery.user_id AND c.code_hash = mfa_use_recovery.code_hash AND c.used_at IS NULL AND NOT auth.is_locked(c.user_id);
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  PERFORM auth.mfa_event(mfa_use_recovery.user_id, 'auth.mfa_recovery_used');
+  RETURN true;
+END
+$fn$;
+
+-- A wrong code counts like a wrong password, and is an event the tenant sees: the password was right.
+CREATE OR REPLACE FUNCTION auth_api.mfa_failure(user_id uuid, ip_hash text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  IF ip_hash IS NOT NULL AND ip_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'invalid ip hash' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO auth.login_failures (user_id, ip_hash)
+  SELECT i.user_id, mfa_failure.ip_hash FROM auth.identities i WHERE i.user_id = mfa_failure.user_id;
+  PERFORM auth.mfa_event(mfa_failure.user_id, 'auth.mfa_failed');
+END
+$fn$;
+
+CREATE OR REPLACE FUNCTION auth_api.mfa_replace_recovery(user_id uuid, code_hashes text[])
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = mfa_replace_recovery.user_id AND f.secret_enc IS NOT NULL) THEN
+    RETURN false;
+  END IF;
+  PERFORM auth.put_recovery_codes(mfa_replace_recovery.user_id, code_hashes);
+  PERFORM auth.mfa_event(mfa_replace_recovery.user_id, 'auth.mfa_recovery_replaced');
+  RETURN true;
+END
+$fn$;
+
+-- The account turns it off itself (only where no role requires it: the API decides). NULL when there was none.
+CREATE OR REPLACE FUNCTION auth_api.mfa_disable(user_id uuid)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = mfa_disable.user_id AND f.secret_enc IS NOT NULL) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM auth.mfa_event(mfa_disable.user_id, 'auth.mfa_disabled');
+  RETURN auth.remove_factor(mfa_disable.user_id);
+END
+$fn$;
+
+-- Reset by an administrator of `tenant_id` (the API authorizes it there). An account that also belongs to another tenant is
+-- refused: one tenant's administrator never weakens the sign-in of another tenant (D-158).
+CREATE OR REPLACE FUNCTION auth_api.mfa_reset(user_id uuid, tenant_id uuid)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.memberships m WHERE m.user_id = mfa_reset.user_id AND m.tenant_id <> mfa_reset.tenant_id AND m.status <> 'REVOKED') THEN
+    RETURN 'OTHER_TENANT';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.user_id = mfa_reset.user_id AND m.tenant_id = mfa_reset.tenant_id)
+     OR NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = mfa_reset.user_id AND f.secret_enc IS NOT NULL) THEN
+    RETURN 'NOT_ENROLLED';
+  END IF;
+  PERFORM auth.mfa_event(mfa_reset.user_id, 'auth.mfa_reset');
+  PERFORM auth.remove_factor(mfa_reset.user_id);
+  RETURN 'OK';
+END
+$fn$;
+
+-- The same by the operator of the server (eora_provisioner, `eora:mfa:reset`), for any account.
+CREATE OR REPLACE FUNCTION auth_api.mfa_operator_reset(email text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+DECLARE
+  uid uuid;
+BEGIN
+  SELECT i.user_id INTO uid FROM auth.identities i JOIN auth.mfa_factors f ON f.user_id = i.user_id AND f.secret_enc IS NOT NULL
+   WHERE i.email_normalized = pg_catalog.lower(pg_catalog.btrim(mfa_operator_reset.email));
+  IF uid IS NULL THEN
+    RETURN 'NOT_ENROLLED';
+  END IF;
+  PERFORM auth.mfa_event(uid, 'auth.mfa_operator_reset');
+  PERFORM auth.remove_factor(uid);
+  RETURN 'OK';
+END
+$fn$;
+
 -- Removes orphan identities (eora_auth_delivery scheduler; doc 25 §2.4, R-25): older than 7 days, never set a password,
 -- no membership, no open delivery, no unexpired sent invitation. Each candidate is re-checked under its row lock; the
 -- users DELETE policy re-checks "no membership" again and memberships.user_id is ON DELETE RESTRICT.
@@ -696,9 +905,12 @@ RESET ROLE;
 GRANT USAGE ON SCHEMA auth_api TO eora_auth_web, eora_auth_delivery, eora_provisioner;
 GRANT EXECUTE ON FUNCTION auth_api.login_lookup(text), auth_api.record_login_failure(uuid, text), auth_api.invite_identity(text),
   auth_api.record_security_event(text, text, text, text, text, text), auth_api.consume_invitation(text, text),
-  auth_api.request_password_reset(text, text), auth_api.consume_password_reset(text, text) TO eora_auth_web;
+  auth_api.request_password_reset(text, text), auth_api.consume_password_reset(text, text),
+  auth_api.mfa_factor(uuid), auth_api.mfa_begin(uuid, text), auth_api.mfa_confirm(uuid, text, bigint, text[]), auth_api.mfa_accept(uuid, bigint),
+  auth_api.mfa_use_recovery(uuid, text), auth_api.mfa_failure(uuid, text), auth_api.mfa_replace_recovery(uuid, text[]),
+  auth_api.mfa_disable(uuid), auth_api.mfa_reset(uuid, uuid) TO eora_auth_web;
 GRANT EXECUTE ON FUNCTION auth_api.claim_invitation_dispatch(text, integer), auth_api.claim_delivery(text),
   auth_api.issue_invitation_secret(uuid, uuid), auth_api.mark_delivery_result(uuid, uuid, boolean, text),
   auth_api.issue_reset_secret(uuid, uuid), auth_api.cleanup_orphan_identities(integer),
   auth_api.claim_console_delivery(text, uuid) TO eora_auth_delivery;
-GRANT EXECUTE ON FUNCTION auth_api.provision_identity(text) TO eora_provisioner;
+GRANT EXECUTE ON FUNCTION auth_api.provision_identity(text), auth_api.mfa_operator_reset(text) TO eora_provisioner;

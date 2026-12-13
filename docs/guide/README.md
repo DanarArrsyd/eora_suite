@@ -14,6 +14,20 @@ Panduan singkat per role: menu yang terlihat, untuk apa, langkah kerja harian, d
 8. **Pengiriman** — DLV mengalokasikan FG ke jadwal kirim, FGW mengambil (pick) ke staging, DLV mengirim (shipment).
 9. **Kontrol stok** — INV mengurus koreksi stok, reversal, dan tutup buku bulanan.
 
+## Login dua langkah (kode dari HP)
+
+Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADMIN) **wajib** memakai kode dari HP. Role lain boleh memakainya lewat menu akun (kanan atas) → **Two-step sign-in**.
+
+**Pertama kali** (muncul sendiri setelah login):
+1. Pasang **Google Authenticator** atau **Microsoft Authenticator** di HP.
+2. Di aplikasi itu, tambah akun lalu scan QR di layar. Tidak bisa scan? **Cannot scan? Show the key**, lalu ketik kuncinya di aplikasi.
+3. Ketik 6 angka yang tampil → **Turn on two-step sign-in**.
+4. Simpan 10 **recovery code** (**Download codes** atau tulis di kertas), jangan di HP yang sama → **I saved the codes**. Kode ini hanya tampil sekali.
+
+**Login berikutnya:** password, lalu 6 angka dari aplikasi. Satu kode hanya bisa dipakai sekali; tunggu angka berikutnya bila ditolak. Jam HP harus otomatis. Salah 10 kali dalam 15 menit mengunci akun selama 15 menit.
+
+**HP ketinggalan atau hilang:** di layar kode pilih **Use a recovery code**. Setiap kode sekali pakai. **Ganti HP:** menu akun → **Two-step sign-in** → **Change phone** selagi HP lama masih ada. **HP dan recovery code hilang:** minta administrator lain (CSA, SUP, atau TENANT_ADMIN) mereset di Administration → Users. Jangan pernah memberikan kode ke siapa pun, termasuk yang mengaku administrator.
+
 ## Pasang EORA sebagai aplikasi
 
 EORA dibuka di browser, dan bisa dipasang supaya punya ikon sendiri dan tampil tanpa address bar.

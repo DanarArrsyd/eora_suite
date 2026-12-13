@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { MailPlus, Plus, UserCheck, UserX } from 'lucide-react';
+import { MailPlus, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react';
 import { ConfirmDialog, DomainStatusBadge } from '@eora/features/patterns';
 import { Button, Drawer, DrawerContent, EmptyState, InlineAlert, Tooltip } from '@eora/ui';
 import { useAccessActions, type Assignment, type Member, type Role } from './api';
@@ -17,7 +17,7 @@ export function loadBlock(state: Loadable, what: string): string | undefined {
   return state.status === 'error' ? `${what} could not be loaded.` : undefined;
 }
 
-type MemberAction = 'resend' | 'suspend' | 'reactivate';
+type MemberAction = 'resend' | 'suspend' | 'reactivate' | 'resetMfa';
 
 /** Labels and confirmation copy for the membership actions (doc 25 §2.4; D-068: scope must cover every assignment). */
 export const MEMBER_ACTIONS: Record<
@@ -32,6 +32,16 @@ export const MEMBER_ACTIONS: Record<
       title: 'Suspend',
       body: 'Access ends on the next request; roles come back on reactivation.',
       label: 'Suspend member',
+      tone: 'danger',
+    },
+  },
+  resetMfa: {
+    label: 'Reset two-step sign-in',
+    done: (n) => `Two-step sign-in of ${n} is reset.`,
+    confirm: {
+      title: 'Reset two-step sign-in of',
+      body: 'Every session ends; the next sign-in sets up a new phone.',
+      label: 'Reset two-step sign-in',
       tone: 'danger',
     },
   },
@@ -183,6 +193,8 @@ export function MemberDrawer({
                 <dd className="m-0">
                   <DomainStatusBadge domain="membership" status={member.status} />
                 </dd>
+                <dt className="text-ink-2">Two-step sign-in</dt>
+                <dd className="m-0">{member.mfaEnrolled ? 'On' : 'Not set up'}</dd>
               </dl>
               <div className="flex flex-wrap gap-2">
                 {(
@@ -190,13 +202,15 @@ export function MemberDrawer({
                     ['resend', MailPlus],
                     ['suspend', UserX],
                     ['reactivate', UserCheck],
+                    ['resetMfa', ShieldOff],
                   ] as const
                 ).map(([action, Icon]) => {
                   const block = memberActionBlock(action, member, ctx);
                   const hidden =
                     (action === 'resend' && member.status !== 'INVITED') ||
                     (action === 'reactivate' && member.status !== 'SUSPENDED') ||
-                    (action === 'suspend' && member.status === 'SUSPENDED');
+                    (action === 'suspend' && member.status === 'SUSPENDED') ||
+                    (action === 'resetMfa' && !member.mfaEnrolled);
                   if (hidden) return null;
                   return block ? (
                     <Tooltip key={action} content={block}>
@@ -209,7 +223,7 @@ export function MemberDrawer({
                     <Button
                       key={action}
                       size="sm"
-                      variant={action === 'suspend' ? 'danger-outline' : 'secondary'}
+                      variant={action === 'suspend' || action === 'resetMfa' ? 'danger-outline' : 'secondary'}
                       onClick={() => memberActions.start(action, member)}
                     >
                       <Icon aria-hidden="true" className="size-4" />

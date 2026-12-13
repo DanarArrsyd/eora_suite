@@ -133,6 +133,24 @@ final class Authorizer
     }
 
     /**
+     * M7-D2, D-158: whether the actor's current roles in this tenant approve something or administer access. Such an account
+     * signs in with an authenticator.
+     */
+    public function privileged(EoraPostgresConnection $db): bool
+    {
+        return $db->selectOne(
+            "select 1 as yes
+               from role_assignments ra
+               join memberships m on m.tenant_id = ra.tenant_id and m.id = ra.membership_id and m.status = 'ACTIVE'
+                                 and m.user_id = (select c.actor from ctx_api.context() c)
+               join role_permissions rp on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id
+                                       and (rp.permission_code like '%.approve' or rp.permission_code in ('core.users_roles.create', 'core.users_roles.post'))
+              where ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_until is null or ra.valid_until > now())
+              limit 1",
+        ) !== null;
+    }
+
+    /**
      * Every permission the actor holds anywhere in the active tenant — a UX hint for navigation only; each endpoint
      * still authorizes its own scope.
      *

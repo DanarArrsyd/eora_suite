@@ -98,6 +98,10 @@ return [
         'ttl' => (int) env('EORA_CTX_TTL', 300),
     ],
 
+    // Two-step sign-in for roles that approve or administer access (A4, D-158). Off only on a development machine or in a
+    // test: a production server ignores this setting (App\Platform\Auth\Mfa\Mfa::enforced).
+    'mfa_required' => (bool) env('EORA_MFA_REQUIRED', true),
+
     // Public URL of the web app; invitation links point here (the secret travels in the URL fragment).
     'frontend_url' => env('EORA_FRONTEND_URL', env('APP_URL', 'http://localhost:3100')),
 

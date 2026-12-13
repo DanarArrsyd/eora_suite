@@ -44,7 +44,13 @@ export function useSessionActions() {
 
   const login = useMutation({
     mutationFn: (body: { email: string; password: string }) => call(() => api.POST('/auth/login', { body })),
-    onSuccess: replace,
+    // 202: the password was right and a code is still needed; nobody is signed in yet
+    onSuccess: (result) => ('user' in result ? replace(result) : undefined),
+  });
+  /** The second step of a sign-in, or a fresh code during a session: the tenant's data stays (only `me` is renewed). */
+  const verifyCode = useMutation({
+    mutationFn: (code: string) => call(() => api.POST('/auth/mfa/verify', { body: { code } })),
+    onSuccess: (me) => client.setQueryData(ME_KEY, me),
   });
   const selectTenant = useMutation({
     mutationFn: (tenantId: string) => call(() => api.POST('/auth/tenant', { body: { tenantId } })),
@@ -63,7 +69,7 @@ export function useSessionActions() {
     },
   });
 
-  return { login, selectTenant, selectPlant, logout };
+  return { login, verifyCode, selectTenant, selectPlant, logout };
 }
 
 /** Only same-origin relative paths are followed after sign-in (no open redirect). */

@@ -8,8 +8,10 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Access\Http\Resources\MemberResource;
 use App\Platform\Access\Scope;
 use App\Platform\Audit\AuditRecorder;
+use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Inbox\Notifier;
 use App\Platform\Outbox\OutboxPublisher;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +35,8 @@ final class MemberController
 
     private const string MANAGE = 'core.users_roles.post';
 
-    public function __construct(private readonly Authorizer $authorizer, private readonly AuditRecorder $audit, private readonly OutboxPublisher $outbox) {}
+    public function __construct(private readonly Authorizer $authorizer, private readonly AuditRecorder $audit, private readonly OutboxPublisher $outbox,
+        private readonly Mfa $mfa, private readonly Notifier $notifier) {}
 
     /**
      * Invite by e-mail. The identity is resolved first on the auth connection (`auth_api.invite_identity`: existing
@@ -109,6 +112,35 @@ final class MemberController
     }
 
     /**
+     * Forget the authenticator of a member who lost the phone and the recovery codes (M7-D3, D-158). The same reach as
+     * suspension, never the own account, and a code of the administrator at most 15 minutes old. Every session of the member
+     * ends and the next sign-in sets up a new authenticator. An account that also belongs to another tenant is reset only by
+     * the operator of the server.
+     */
+    public function resetMfa(string $membership): JsonResponse
+    {
+        $db = $this->db();
+        $row = $this->administered($db, $membership);
+        $this->mfa->requireRecent();
+        $member = $db->selectOne('select display_name, mfa_enrolled_at from users where id = ?', [$row->user_id]);
+        if ($member === null || $member->mfa_enrolled_at === null) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to reset', 'This member has not set up two-step sign-in.');
+        }
+        $event = $this->audit->record($db, 'membership.mfa_reset', 'membership', (string) $row->id, ['mfaEnrolled' => true], ['mfaEnrolled' => false], ['userId' => (string) $row->user_id]);
+        $this->notifier->mfaReset($db, $event, (string) $row->id, (string) $member->display_name);
+        // last: it commits on its own connection, after everything here was written
+        $result = DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_reset(?, ?) as r', [$row->user_id, $db->selectOne('select c.tenant from ctx_api.context() c')->tenant])->r;
+        if ($result === 'OTHER_TENANT') {
+            throw new DomainProblem(409, 'MFA_RESET_BY_OPERATOR', 'Reset by the operator', 'This account also belongs to another company workspace. Ask the operator of the EORA server to reset it.');
+        }
+        if ($result !== 'OK') {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to reset', 'This member has not set up two-step sign-in.');
+        }
+
+        return $this->member($db, (string) $row->id)->response();
+    }
+
+    /**
      * Suspension and reactivation change what the member can do everywhere it holds a role, so the administrator's
      * `core.users_roles.post` scope must cover every unrevoked assignment of the member (D-068, doc 25 §13), and never
      * its own membership (SoD-06). The member row is locked against concurrent transitions.
@@ -118,6 +150,21 @@ final class MemberController
     private function transition(string $membership, array $from, string $to, string $action): JsonResponse
     {
         $db = $this->db();
+        $row = $this->administered($db, $membership);
+        if (! in_array($row->status, $from, true)) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not allowed in this status', "This action is not possible for a member with status {$row->status}.");
+        }
+        $status = (string) $db->selectOne("update memberships set status = {$to} where id = ? returning status", [$row->id])->status;
+        $this->audit->record($db, $action, 'membership', (string) $row->id, ['status' => $row->status], ['status' => $status], ['from' => $row->status, 'to' => $status]);
+
+        return $this->member($db, (string) $row->id)->response();
+    }
+
+    /**
+     * The member, locked, when the administrator's scope covers every unrevoked assignment of it and it is someone else.
+     */
+    private function administered(EoraPostgresConnection $db, string $membership): stdClass
+    {
         $scopes = $this->authorizer->requireAnywhere($db, self::MANAGE, lock: true);
         $row = $this->find($db, $membership, lock: true);
         $this->authorizer->refuseSelf($db, (string) $row->user_id);
@@ -131,13 +178,8 @@ final class MemberController
         foreach ($assignments as $a) {
             $this->authorizer->requireCovered($scopes, Scope::of((string) $a->scope_type, $a->company_id, $a->plant_id, $a->plant_company_id));
         }
-        if (! in_array($row->status, $from, true)) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not allowed in this status', "This action is not possible for a member with status {$row->status}.");
-        }
-        $status = (string) $db->selectOne("update memberships set status = {$to} where id = ? returning status", [$row->id])->status;
-        $this->audit->record($db, $action, 'membership', (string) $row->id, ['status' => $row->status], ['status' => $status], ['from' => $row->status, 'to' => $status]);
 
-        return $this->member($db, (string) $row->id)->response();
+        return $row;
     }
 
     private function dispatch(EoraPostgresConnection $db, string $membership, string $reason): void
@@ -160,7 +202,7 @@ final class MemberController
     private function member(EoraPostgresConnection $db, string $membership): MemberResource
     {
         $m = $db->selectOne(
-            'select m.id, m.user_id, m.status, u.display_name, u.email_display from memberships m join users u on u.id = m.user_id where m.id = ?',
+            'select m.id, m.user_id, m.status, u.display_name, u.email_display, u.mfa_enrolled_at is not null as mfa_enrolled from memberships m join users u on u.id = m.user_id where m.id = ?',
             [$membership],
         );
         $m->assignments = $db->select(AccessController::ASSIGNMENT_SQL.' where ra.membership_id = ? and ra.revoked_at is null order by r.code, ra.id', [$membership]);

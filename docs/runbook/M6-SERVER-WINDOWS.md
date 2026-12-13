@@ -234,6 +234,16 @@ docker compose run --rm --entrypoint php db-migrate artisan eora:tenants:sync
 
 Lakukan di luar jam kerja; backup dulu (`bash scripts/server-backup.sh`).
 
+**Update yang membawa login dua langkah (D-158):** admin, CSA, SUP, INV dan QCS langsung diminta mendaftarkan HP saat login pertama setelah update. Beri tahu mereka dulu: siapkan Google / Microsoft Authenticator. `EORA_APP_KEY` di `.env` mengenkripsi kunci authenticator; jangan diganti.
+
+**Admin kehilangan HP dan recovery code, dan tidak ada admin lain** (pastikan orangnya sendiri yang meminta):
+
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:mfa:reset <email>
+```
+
+Semua sesinya berakhir; ia mendaftarkan HP baru saat login berikutnya. Reset tercatat di security events.
+
 ## 12. Sebelum data asli (D-148)
 
 Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run → posting → QC → FG → delivery) di server ini. Setelah lolos, master data dan opening balance asli boleh dimasukkan. Bahan milik customer asli baru diterima setelah `docs/uat/M7-UAT.md` §A1–A3 lolos di tenant demo (doc 37).
@@ -247,4 +257,5 @@ Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run →
 | `localhost:8080` juga tidak bisa | Docker Desktop belum jalan / PC baru nyala: tunggu, lalu `docker compose ps`; service yang tidak healthy → `docker compose logs <service>` |
 | Setelah update: `api-web` unhealthy, `docker compose logs api-web` berisi `connect() failed (111/113/110 …) … upstream: "fastcgi://…:9000"` | nginx masih memakai alamat lama container `api` (config sebelum fix resolver): `docker compose up -d --force-recreate api-web`, lalu `docker compose up -d --wait` |
 | Undangan / reset password tidak sampai | `docker compose logs delivery-worker`; cek mailbox & password SMTP di `.env` |
+| Kode authenticator selalu ditolak | jam HP tidak otomatis, atau jam PC server meleset: samakan jam Windows (Settings → Time → Sync now), lalu coba kode berikutnya |
 | Backup gagal | jalankan manual `bash scripts/server-backup.sh` dan baca pesannya (disk penuh, drive tidak tercolok, Google Drive belum login) |

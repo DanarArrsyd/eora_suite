@@ -37,6 +37,8 @@ it('leaves the liveness contract unchanged (200 only)', function () {
 
 it('documents every v1 error as problem+json with codes from the doc 24 §5 catalogue', function () {
     $catalogue = ['MALFORMED_REQUEST', 'UNAUTHENTICATED', 'SESSION_EXPIRED', 'FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION', 'STEP_UP_REQUIRED',
+        // two-step sign-in (A4, D-158)
+        'MFA_ENROLLMENT_REQUIRED', 'SIGN_IN_AGAIN', 'MFA_CODE_INVALID', 'MFA_LOCKED', 'MFA_REQUIRED', 'MFA_RESET_BY_OPERATOR',
         'NOT_FOUND', 'METHOD_NOT_ALLOWED', 'INVALID_STATE_TRANSITION', 'VERSION_CONFLICT', 'CSRF_TOKEN_MISMATCH', 'VALIDATION_FAILED',
         'RATE_LIMITED', 'RETRYABLE_CONFLICT', 'INTERNAL_ERROR', 'FILTER_NOT_ALLOWED', 'PRECONDITION_REQUIRED',
         // inventory postings (M3)

@@ -37,4 +37,24 @@ final class Notifier
             ],
         );
     }
+
+    /**
+     * D-158: the account and every other administrator are told when an administrator resets its authenticator: whoever
+     * signs in next with the password sets up a new phone.
+     */
+    public function mfaReset(EoraPostgresConnection $db, string $auditEventId, string $membership, string $name): int
+    {
+        return $db->affectingStatement(
+            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body)
+             select m.tenant_id, m.id, m.user_id, ?::uuid, 'access.mfa_reset', 'WARNING', ?, ?
+               from memberships m
+              where m.status = 'ACTIVE' and m.user_id <> (select c.actor from ctx_api.context() c)
+                and (m.id = ? or exists (select 1 from role_assignments ra
+                                           join role_permissions rp on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id and rp.permission_code = 'core.users_roles.post'
+                                          where ra.tenant_id = m.tenant_id and ra.membership_id = m.id and ra.revoked_at is null
+                                            and ra.valid_from <= now() and (ra.valid_until is null or ra.valid_until > now())))",
+            [$auditEventId, 'Two-step sign-in reset',
+                mb_substr("The authenticator of {$name} was reset. The next sign-in sets up a new one. If this was not expected, suspend the member in Administration → Users.", 0, 1000), $membership],
+        );
+    }
 }

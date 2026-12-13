@@ -45,6 +45,17 @@ final class SecurityBaseline
         'auth_api.provision_identity(text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_provisioner']],
         'auth_api.record_login_failure(uuid,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
         'auth_api.record_security_event(text,text,text,text,text,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        // two-step sign-in — D-057, D-158 (A4); the operator's reset belongs to the provisioner
+        'auth_api.mfa_factor(uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_begin(uuid,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_confirm(uuid,text,bigint,text[])' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_accept(uuid,bigint)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_use_recovery(uuid,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_failure(uuid,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_replace_recovery(uuid,text[])' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_disable(uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_reset(uuid,uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_operator_reset(text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_provisioner']],
         // provisioning registry — doc 25 §2.5 (M1 step 6), one grantee
         'prov_api.begin_provisioning(text,text,text)' => ['owner' => 'eora_prov_definer', 'execute' => ['eora_provisioner']],
         'prov_api.lock_request(text)' => ['owner' => 'eora_prov_definer', 'execute' => ['eora_provisioner']],

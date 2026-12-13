@@ -20,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         apiPrefix: 'api',
     )
-    ->withCommands([__DIR__.'/../app/Platform/Auth/Delivery', __DIR__.'/../app/Platform/Provisioning', __DIR__.'/../app/Platform/Outbox', __DIR__.'/../app/Platform/Demo', __DIR__.'/../app/Platform/Export', __DIR__.'/../app/Platform/Import', __DIR__.'/../app/Modules/Inventory/Console', __DIR__.'/../app/Modules/Delivery/Console', __DIR__.'/../app/Modules/Planning/Console', __DIR__.'/../app/Modules/Production/Console'])
+    ->withCommands([__DIR__.'/../app/Platform/Auth/Delivery', __DIR__.'/../app/Platform/Auth/Mfa', __DIR__.'/../app/Platform/Provisioning', __DIR__.'/../app/Platform/Outbox', __DIR__.'/../app/Platform/Demo', __DIR__.'/../app/Platform/Export', __DIR__.'/../app/Platform/Import', __DIR__.'/../app/Modules/Inventory/Console', __DIR__.'/../app/Modules/Delivery/Console', __DIR__.'/../app/Modules/Planning/Console', __DIR__.'/../app/Modules/Production/Console'])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(AssignCorrelationId::class);
         // Sanctum stateful SPA (ADR-0006): session cookie + XSRF for requests from the app's own origin
@@ -35,10 +35,12 @@ return Application::configure(basePath: dirname(__DIR__))
                 $response = ProblemDetails::render($e, (bool) config('app.debug'));
 
                 // denied access of a signed-in user becomes a durable security event (doc 25 §8, T-ISO-01)
-                if (in_array($response->getStatusCode(), [403, 404], true) && $request->hasSession() && app(AuthSession::class)->userId() !== null) {
+                // (being asked for a code or for the set-up of an authenticator is no denied access)
+                $code = $response->getData(true)['code'] ?? null;
+                if (in_array($response->getStatusCode(), [403, 404], true) && ! in_array($code, ['STEP_UP_REQUIRED', 'MFA_ENROLLMENT_REQUIRED', 'SIGN_IN_AGAIN'], true) && $request->hasSession() && app(AuthSession::class)->userId() !== null) {
                     $correlation = (string) (Context::get('correlation_id') ?? '');
                     app(SecurityEventRecorder::class)->record(new SecurityEvent(
-                        action: match ($response->getStatusCode() === 403 ? ($response->getData(true)['code'] ?? null) : 'NOT_FOUND') {
+                        action: match ($response->getStatusCode() === 403 ? $code : 'NOT_FOUND') {
                             'NOT_FOUND' => 'access.not_found',
                             'SCOPE_FORBIDDEN' => 'access.scope_forbidden',
                             'SOD_VIOLATION' => 'access.sod_violation',

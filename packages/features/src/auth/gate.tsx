@@ -6,6 +6,7 @@ import { Button, ErrorState, LoadingState } from '@eora/ui';
 import { ShellSessionProvider, type ShellIdentity } from '../shell/session';
 import { failureMessage } from './api';
 import { useMe, useSessionActions } from './session';
+import { StepUpPrompt } from './step-up';
 
 function currentPath(): string {
   return typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search;
@@ -13,14 +14,16 @@ function currentPath(): string {
 
 /**
  * Workspace guard (ADR-0006, doc 25 §4): the workspace renders only for a signed-in user with an active tenant. No
- * session → `/login?next=…`; no tenant → `/select-tenant?next=…`. The server enforces every permission and scope; this
+ * session → `/login?next=…`; no tenant → `/select-tenant?next=…`; a role that requires two-step sign-in and no
+ * authenticator yet → `/mfa?next=…` (D-158). The server enforces every permission and scope; this
  * gate only decides which screen to show.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const me = useMe();
   const actions = useSessionActions();
-  const target = me.data === null ? 'login' : me.data && !me.data.activeTenantId ? 'select-tenant' : null;
+  const target =
+    me.data === null ? 'login' : me.data && !me.data.activeTenantId ? 'select-tenant' : me.data?.mfa.required && !me.data.mfa.enrolled ? 'mfa' : null;
 
   React.useEffect(() => {
     if (target) router.replace(`/${target}?next=${encodeURIComponent(currentPath())}`);
@@ -62,12 +65,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
-  if (!identity) {
+  if (!identity || target) {
     return (
       <main className="grid min-h-dvh place-items-center bg-workspace">
-        <LoadingState title={target ? 'Redirecting to sign-in…' : 'Checking your session…'} />
+        <LoadingState title={target === 'mfa' ? 'Opening two-step sign-in…' : target ? 'Redirecting to sign-in…' : 'Checking your session…'} />
       </main>
     );
   }
-  return <ShellSessionProvider identity={identity}>{children}</ShellSessionProvider>;
+  return (
+    <ShellSessionProvider identity={identity}>
+      {children}
+      <StepUpPrompt />
+    </ShellSessionProvider>
+  );
 }
