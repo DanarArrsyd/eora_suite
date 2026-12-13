@@ -50,6 +50,7 @@ use App\Modules\Inventory\Queries\OpeningBalanceLinesQuery;
 use App\Modules\Inventory\Queries\OpeningBalancesQuery;
 use App\Modules\Inventory\Queries\PeriodsQuery;
 use App\Modules\Inventory\Queries\ReceiptsQuery;
+use App\Modules\Inventory\Queries\ReturnsToSenderQuery;
 use App\Modules\Inventory\Queries\ReversalsQuery;
 use App\Modules\Inventory\Queries\StockQuery;
 use App\Modules\Planning\ControlTower\DeliveryRiskQuery;
@@ -153,6 +154,7 @@ return [
         'inventory.stock' => StockQuery::class,
         'inventory.receipts' => ReceiptsQuery::class,
         'inventory.adjustments' => AdjustmentsQuery::class,
+        'materials.returns_to_sender' => ReturnsToSenderQuery::class,
         'inventory.opening_balances' => OpeningBalancesQuery::class,
         'inventory.opening_balance_lines' => OpeningBalanceLinesQuery::class,
         'demand.sales_orders' => SalesOrdersQuery::class,

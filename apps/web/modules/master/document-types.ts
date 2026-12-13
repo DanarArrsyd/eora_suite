@@ -12,6 +12,7 @@ export const DOCUMENT_TYPES: Record<string, string> = {
   PICK: 'Pick',
   SHIPMENT: 'Shipment',
   CUSTOMER_RETURN: 'Customer return',
+  RETURN_TO_SENDER: 'Return to sender',
   WO_CLOSE_EXCEPTION: 'WO close exception',
   STOCK_ADJUSTMENT: 'Adjustment',
   OPENING_BALANCE: 'Opening balance',

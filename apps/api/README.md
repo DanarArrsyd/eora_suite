@@ -5,8 +5,8 @@ Laravel 13 modular monolith (ADR-0007, doc 09). B0 contains **no business schema
 tests, CI). Tenancy, RBAC, Sanctum, RLS and the inventory ledger come in later slices (doc 11) after owner approval.
 
 ## Versions (pinned in composer.lock)
-PHP ≥ 8.4.12 (CI/Docker 8.4, also verified on 8.5) · Laravel 13.33.0 · Pest 5.2.1 (PHPUnit 13.3.4) · Larastan 3.12.2 · Pint 1.32.1 ·
-Predis 3.6.1 · Scramble 0.13.45 · PostgreSQL 18 · Redis 8.6 (Docker images `postgres:18-alpine`, `redis:8.6-alpine`).
+PHP ≥ 8.4.12 (CI/Docker 8.4, also verified on 8.5) · Laravel 13.46.0 · Pest 5.2.1 (PHPUnit 13.3.4) · Larastan 3.12.2 · Pint 1.32.3 ·
+Predis 3.8.0 · Scramble 0.13.45 · PostgreSQL 18 · Redis 8.6 (Docker images `postgres:18-alpine`, `redis:8.6-alpine`).
 
 ## Run locally
 Option A — everything in Docker (recommended):

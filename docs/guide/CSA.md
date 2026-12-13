@@ -52,6 +52,8 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
+- **Customer Returns** — Barang yang dikembalikan customer; Anda memutuskan pembatalan kewajiban ganti.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 
@@ -87,7 +89,8 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 2. PPIC → Work Orders → WO **Waiting for release** → **Release** (BOM dan routing disalin) atau **Return**.
 3. Inventory → Adjustments / Opening Balance / Reversals / Period Close → setujui permintaan yang menunggu.
 4. Master Data → Routings / BOMs / Conversion Data → setujui versi yang disubmit Supervisor.
-5. Master Data → **Calendars** → atur jam shift dan hari kerja plant (D-142, lihat panduan PPC bagian *Calendars*). Ini pengecualian dari aturan di bawah: CSA dan PPC sama-sama boleh mengubah kalender.
+5. Delivery → Customer Returns → buka retur yang pembatalannya diminta → **Cancel obligation** atau **Refuse cancellation** dengan alasan.
+6. Master Data → **Calendars** → atur jam shift dan hari kerja plant (D-142, lihat panduan PPC bagian *Calendars*). Ini pengecualian dari aturan di bawah: CSA dan PPC sama-sama boleh mengubah kalender.
 
 Master data diubah oleh **Supervisor** (D-128); CSA menyetujui, tidak menginput master.
 

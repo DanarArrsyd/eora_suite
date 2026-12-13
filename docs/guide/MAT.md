@@ -15,6 +15,7 @@ Mengurus bahan baku: kedatangan, penerimaan, pengeluaran ke produksi, dan pengem
 - **RM Receipts** — Penerimaan bahan baku dari supplier.
 - **Material Issue** — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** — Pengembalian sisa bahan dari produksi ke gudang.
+- **Return to Sender** — Bahan cacat dikembalikan ke supplier atau customer pemiliknya, disetujui INV.
 - **Material Lots** — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
 **Inventory**
@@ -37,9 +38,14 @@ Master data (item, supplier, satuan) diubah oleh **Supervisor** (D-128); minta k
 4. Materials → Material Issue → keluarkan bahan untuk WO yang sudah dirilis ke work center-nya.
    - Pilihan lot hanya menampilkan lot **Company** dan lot milik customer WO tersebut. Satu posting produksi memakai bahan satu pemilik saja.
 5. Materials → Material Return → terima sisa bahan yang dikembalikan produksi (timbang / hitung).
+6. Bahan cacat (penyok, karat, spec salah): Materials → **Return to Sender** → **New return** → pilih baris stok → cek **Returned to** → isi qty dan alasan → **Request return**. Stok baru berkurang setelah INV menyetujui.
+   - Tujuan ditentukan lot: bahan milik customer hanya bisa kembali ke customer itu; bahan Company ke supplier di receipt-nya. Bila EORA tidak punya receipt-nya (opening balance atau item tanpa lot), pilih supplier sendiri.
+   - Bahan yang sudah di produksi dikembalikan dulu ke gudang lewat Material Return.
+   - Penggantinya diterima sebagai **RM Receipt baru** (lot baru).
 
 ## Persetujuan
 
+- Retur ke pengirim disetujui INV; Anda tidak bisa menyetujui permintaan sendiri.
 - Pembatalan dokumen yang salah lewat Inventory → Reversals, disetujui INV / CSA.
 
 Kembali ke [Panduan Pengguna](README.md).

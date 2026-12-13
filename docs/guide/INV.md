@@ -17,6 +17,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 - **Incoming Release** — Pelepasan bahan yang menunggu inspeksi masuk.
 - **Material Issue** — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** — Pengembalian sisa bahan dari produksi ke gudang.
+- **Return to Sender** — Permintaan mengembalikan bahan cacat ke pengirimnya; Anda menyetujui atau menolak.
 - **Material Lots** — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
 **Production**
@@ -47,6 +48,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 - **Allocation & Pick** — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** — Pengiriman barang yang sudah di staging ke customer.
+- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 **Traceability**
 
@@ -81,8 +83,9 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 2. Inventory → Adjustments → ajukan koreksi stok dengan alasan (disetujui CSA).
    - Saat go-live: Inventory → Opening Balance → **New opening balance**, satu baris per lot / coil / bundel (RM dan blank ke rak RM, FG ke rak FG). Disetujui CSA; lot baru dibuat saat disetujui. Item yang sudah punya transaksi lain di plant itu dikoreksi lewat Adjustments.
 3. Inventory → Reversals → setujui pembatalan dokumen yang diajukan orang lain.
-4. Inventory → Period Close → ajukan tutup buku bulanan (disetujui CSA).
-5. PPIC → WO Close Exceptions → setujui sisa bahan dibuang ke scrap.
+4. Materials → Return to Sender → buka permintaan MAT → cocokkan barang fisik, qty, dan tujuan → **Approve** atau **Reject** dengan alasan. Setelah disetujui terbit nomor `RTS-…` dan stok berkurang.
+5. Inventory → Period Close → ajukan tutup buku bulanan (disetujui CSA).
+6. PPIC → WO Close Exceptions → setujui sisa bahan dibuang ke scrap.
 
 Menu Master Data hanya untuk dilihat; perubahannya oleh **Supervisor** (D-128).
 
