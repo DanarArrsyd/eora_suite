@@ -70,14 +70,17 @@
     <script>
       // This page is shown at the address the user asked for: loading it again opens that page. The browser says "online"
       // before the server can be reached, and only once, so the server itself is asked, then and every five seconds.
-      const again = () => window.location.reload();
+      const again = () => {
+        clearInterval(timer); // a slow page is left to load, never started over
+        window.location.reload();
+      };
       const ask = () =>
         fetch('/offline.html', { method: 'HEAD', cache: 'no-store' })
           .then((r) => r.ok && again())
           .catch(() => undefined);
       document.getElementById('retry').addEventListener('click', again);
       window.addEventListener('online', ask);
-      setInterval(() => document.visibilityState === 'visible' && ask(), 5000);
+      const timer = setInterval(() => document.visibilityState === 'visible' && ask(), 5000);
     </script>
   </body>
 </html>
