@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { Modal, ModalBody, ModalContent } from '@eora/ui';
-import { setCodePrompt } from './api';
+import { ApiError, setCodePrompt } from './api';
 import { CodeForm } from './code-form';
 import { useSessionActions } from './session';
 
@@ -17,13 +17,20 @@ export function StepUpPrompt() {
 
   React.useEffect(() => {
     let open: Promise<boolean> | null = null;
+    let settle: ((ok: boolean) => void) | undefined;
     setCodePrompt(() => {
-      open ??= new Promise<boolean>((resolve) => setAnswer(() => resolve)).finally(() => {
+      open ??= new Promise<boolean>((resolve) => {
+        settle = resolve;
+        setAnswer(() => resolve);
+      }).finally(() => {
         open = null;
       });
       return open;
     });
-    return () => setCodePrompt(null);
+    return () => {
+      setCodePrompt(null);
+      settle?.(false); // signed out while asking: the waiting action gets its refusal
+    };
   }, []);
 
   const close = (ok: boolean) => {
@@ -38,7 +45,13 @@ export function StepUpPrompt() {
             submitLabel="Continue"
             onCancel={() => close(false)}
             onCode={async (code) => {
-              await verifyCode.mutateAsync(code);
+              try {
+                await verifyCode.mutateAsync(code);
+              } catch (e) {
+                if (!(e instanceof ApiError && e.status === 401)) throw e;
+                close(false); // the session is over: the sign-in page takes it from here
+                return;
+              }
               close(true);
             }}
           />

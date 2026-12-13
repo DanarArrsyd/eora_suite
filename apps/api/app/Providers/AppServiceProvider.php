@@ -79,10 +79,12 @@ class AppServiceProvider extends ServiceProvider
         // Codes (A4): per account of the session or of the sign-in in progress, and per IP; the lockout counts on top
         RateLimiter::for('mfa', function (Request $request): array {
             $auth = app(AuthSession::class);
+            $ip = app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none';
 
             return [
-                Limit::perMinute(10)->by('mfa:account:'.($auth->userId() ?? $auth->pending()['user_id'] ?? 'none')),
-                Limit::perMinute(60)->by('mfa:ip:'.(app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none')),
+                // without a sign-in in progress nothing is checked: such calls never use up another user's attempts
+                Limit::perMinute(10)->by('mfa:account:'.($auth->userId() ?? $auth->pending()['user_id'] ?? "none:{$ip}")),
+                Limit::perMinute(60)->by('mfa:ip:'.$ip),
             ];
         });
         // Per-administrator cap on member invitations and resends: configurable, off unless EORA_MEMBER_INVITE_PER_HOUR is

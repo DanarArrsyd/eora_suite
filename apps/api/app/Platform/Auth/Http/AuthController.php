@@ -84,6 +84,8 @@ final class AuthController
         $version = (int) $account->credential_version;
         if ($account->mfa_enrolled_at !== null) {
             $this->auth->startPending((string) $row->user_id, $version);
+            // the password was right: worth a trace when no code follows
+            $this->authEvent('auth.login', $emailHmac, $ipHash, $request, 'CODE_PENDING');
 
             return response()->json(['status' => 'MFA_REQUIRED'], 202);
         }
@@ -103,8 +105,9 @@ final class AuthController
         $code = (string) $request->validate(['code' => ['required', 'string', 'max:20']])['code'];
         if ($this->auth->userId() !== null) {
             $user = $this->requireSession();
+            $this->assertCredentialVersion($this->account($user)->credential_version); // an ended session checks no codes
             $this->mfa->check($user, $code, $request->ip());
-            $this->auth->mfaPassed();
+            $this->auth->codeEntered();
 
             return $this->me();
         }
@@ -417,12 +420,12 @@ final class AuthController
         );
     }
 
-    private function authEvent(string $action, ?string $emailHmac, ?string $ipHash, Request $request): void
+    private function authEvent(string $action, ?string $emailHmac, ?string $ipHash, Request $request, ?string $detail = null): void
     {
         $correlation = (string) (Context::get('correlation_id') ?? '');
 
-        DB::connection('pgsql_auth')->select('select auth_api.record_security_event(?, null, ?, ?, ?, ?)', [
-            $action, $emailHmac, $ipHash, $this->hasher->hash((string) $request->userAgent()), $correlation !== '' ? $correlation : null,
+        DB::connection('pgsql_auth')->select('select auth_api.record_security_event(?, ?, ?, ?, ?, ?)', [
+            $action, $detail, $emailHmac, $ipHash, $this->hasher->hash((string) $request->userAgent()), $correlation !== '' ? $correlation : null,
         ]);
     }
 }

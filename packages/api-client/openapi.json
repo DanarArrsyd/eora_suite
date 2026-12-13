@@ -44586,7 +44586,7 @@
         "/auth/mfa": {
             "get": {
                 "operationId": "v1.auth.mfa.show",
-                "summary": "Whether two-step sign-in is on, whether a role of the active tenant requires it, and how many recovery codes are left",
+                "summary": "Whether two-step sign-in is on, whether a role requires it, and how many recovery codes are left",
                 "tags": [
                     "Mfa"
                 ],
@@ -44741,7 +44741,7 @@
             },
             "delete": {
                 "operationId": "v1.auth.mfa.disable",
-                "summary": "Turn it off. Refused while a role of the active tenant requires it; needs a code at most 15 minutes old",
+                "summary": "Turn it off. Refused while a role in any of the account's tenants requires it; needs a code at most 15 minutes old",
                 "tags": [
                     "Mfa"
                 ],

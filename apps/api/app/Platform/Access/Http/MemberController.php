@@ -129,9 +129,10 @@ final class MemberController
         $event = $this->audit->record($db, 'membership.mfa_reset', 'membership', (string) $row->id, ['mfaEnrolled' => true], ['mfaEnrolled' => false], ['userId' => (string) $row->user_id]);
         $this->notifier->mfaReset($db, $event, (string) $row->id, (string) $member->display_name);
         // last: it commits on its own connection, after everything here was written
-        $result = DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_reset(?, ?) as r', [$row->user_id, $db->selectOne('select c.tenant from ctx_api.context() c')->tenant])->r;
+        $context = $db->selectOne('select c.tenant, c.actor from ctx_api.context() c');
+        $result = DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_reset(?, ?, ?) as r', [$row->user_id, $context->tenant, $context->actor])->r;
         if ($result === 'OTHER_TENANT') {
-            throw new DomainProblem(409, 'MFA_RESET_BY_OPERATOR', 'Reset by the operator', 'This account also belongs to another company workspace. Ask the operator of the EORA server to reset it.');
+            throw new DomainProblem(409, 'MFA_RESET_BY_OPERATOR', 'Reset by the operator', 'Ask the operator of the EORA server to reset this account.');
         }
         if ($result !== 'OK') {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to reset', 'This member has not set up two-step sign-in.');

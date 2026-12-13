@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Platform\Auth\AuthSession;
 use App\Platform\Auth\Delivery\PasswordResetMail;
 use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Security\SecurityHasher;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
@@ -86,7 +88,7 @@ it('is required for the roles that approve or administer access and no others, a
     spa($this)->getJson('/api/v1/inbox')->assertForbidden()->assertJsonPath('code', 'MFA_ENROLLMENT_REQUIRED');
 })->group('integration', 'auth');
 
-it('ten wrong codes lock the account, also for the right code and the password; the lock ends by itself', function () {
+it('ten wrong codes stop codes and new sign-ins for a while, a password reset does not help; fifty leave only a recovery code', function () {
     $u = ($this->role)('CSA');
     signIn($this, $u, $this->t);
     $mfa = mfaEnroll($this);
@@ -101,7 +103,20 @@ it('ten wrong codes lock the account, also for the right code and the password; 
     mfaVerify($this, mfaCode($mfa['secret'], 1))->assertStatus(429)->assertJsonPath('code', 'MFA_LOCKED');
     mfaVerify($this, $mfa['codes'][0])->assertStatus(429);
     spa($this)->postJson('/api/v1/auth/login', $u)->assertUnauthorized();
-    expect(DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_use_recovery(?, ?) as ok', [$u['id'], str_repeat('0', 64)])->ok)->toBeFalse();
+    $auth = DB::connection('pgsql_auth');
+    expect($auth->selectOne('select locked from auth_api.mfa_factor(?)', [$u['id']])->locked)->toBeTrue()
+        ->and($auth->selectOne('select secret_enc from auth_api.mfa_factor(?)', [$u['id']])->secret_enc)->toBeNull();
+
+    // waiting does not help any more once fifty were wrong in a row; a recovery code still does when the fifteen minutes are over
+    for ($i = 0; $i < 39; $i++) {
+        $auth->select('select auth_api.mfa_failure(?, null)', [$u['id']]);
+    }
+    expect($auth->selectOne('select exhausted from auth_api.mfa_factor(?)', [$u['id']])->exhausted)->toBeFalse();
+    $auth->select('select auth_api.mfa_failure(?, null)', [$u['id']]);
+    expect($auth->selectOne('select exhausted from auth_api.mfa_factor(?)', [$u['id']])->exhausted)->toBeTrue()
+        ->and($auth->selectOne('select auth_api.mfa_accept(?, 99999999) as ok', [$u['id']])->ok)->toBeFalse();
+    ($this->calm)();
+    mfaVerify($this, mfaCode($mfa['secret'], 1))->assertStatus(429)->assertJsonPath('detail', 'Too many wrong codes. Use a recovery code, or ask an administrator to reset two-step sign-in.');
 })->group('integration', 'auth');
 
 it('a recovery code signs in once; new ones replace the old; the second step waits ten minutes at most', function () {
@@ -271,4 +286,51 @@ it('keeps the secret encrypted and the recovery codes hashed, out of reach of th
     }
     expect(fn () => DB::connection('pgsql_auth')->select('select * from auth.mfa_factors'))->toThrow(QueryException::class, 'permission denied');
     expect(fn () => DB::connection('pgsql_auth')->select('select auth_api.mfa_operator_reset(?)', [$u['email']]))->toThrow(QueryException::class, 'permission denied');
+})->group('integration', 'auth');
+
+it('wrong passwords, which anyone can send, never block the codes of a signed-in user', function () {
+    $u = ($this->role)('CSA');
+    signIn($this, $u, $this->t);
+    $mfa = mfaEnroll($this);
+    for ($i = 0; $i < 10; $i++) {
+        DB::connection('pgsql_auth')->select('select auth_api.record_login_failure(?, ?)', [$u['id'], hash('sha256', "ip-{$i}")]);
+    }
+    expect(DB::connection('pgsql_auth')->selectOne('select status from auth_api.login_lookup(?)', [$u['email']])->status)->toBe('LOCKED');
+    mfaVerify($this, mfaCode($mfa['secret'], 1))->assertOk();
+})->group('integration', 'auth');
+
+it('a fresh code keeps the session id and survives an older request that writes the session back', function () {
+    $auth = app(AuthSession::class);
+    $auth->start('00000000-0000-4000-8000-000000000001', 1, mfa: true);
+    $this->travel(16)->minutes();
+    expect(fn () => app(Mfa::class)->requireRecent())->toThrow(DomainProblem::class);
+    [$id, $before] = [session()->getId(), session()->all()];
+    $auth->codeEntered();
+    expect(session()->getId())->toBe($id);
+    app(Mfa::class)->requireRecent();
+    // the inbox poll that started before the code finishes now with the session it had read
+    session()->replace($before);
+    app(Mfa::class)->requireRecent();
+    $this->travel(16)->minutes();
+    expect(fn () => app(Mfa::class)->requireRecent())->toThrow(DomainProblem::class);
+    // another session of the same account gained nothing
+    $auth->start('00000000-0000-4000-8000-000000000001', 1);
+    expect($auth->lastCodeAt())->toBeNull();
+    $this->travelBack();
+})->group('auth');
+
+it('a session ended elsewhere checks no codes, and every tenant counts for turning it off', function () {
+    $u = ($this->role)('DLV');
+    signIn($this, $u, $this->t);
+    $mfa = mfaEnroll($this);
+    $other = TenantFixtures::provision(1);
+    AccessFixtures::roles($other);
+    AccessFixtures::run($other, fn (EoraPostgresConnection $db) => $db->insert("insert into memberships (tenant_id, user_id, status) values (?, ?, 'ACTIVE')", [$other['tenant'], $u['id']]));
+    AccessFixtures::grant($other, $u['id'], 'CSA');
+    spa($this)->getJson('/api/v1/auth/me')->assertJsonPath('mfa.required', false);
+    spa($this)->deleteJson('/api/v1/auth/mfa')->assertStatus(409)->assertJsonPath('code', 'MFA_REQUIRED');
+
+    DB::connection('pgsql_provisioner')->select('select auth_api.mfa_operator_reset(?)', [$u['email']]);
+    mfaVerify($this, '000000')->assertUnauthorized();
+    expect(DB::connection('pgsql_auth')->selectOne('select locked from auth_api.mfa_factor(?)', [$u['id']])->locked)->toBeFalse();
 })->group('integration', 'auth');

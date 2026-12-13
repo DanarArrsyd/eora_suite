@@ -32,7 +32,7 @@ final class MfaController
         private readonly Authorizer $authorizer,
     ) {}
 
-    /** Whether two-step sign-in is on, whether a role of the active tenant requires it, and how many recovery codes are left. */
+    /** Whether two-step sign-in is on, whether a role requires it, and how many recovery codes are left. */
     public function show(): JsonResponse
     {
         $user = $this->user();
@@ -68,7 +68,7 @@ final class MfaController
         $code = (string) $request->validate(['code' => ['required', 'string', 'max:20']])['code'];
         $user = $this->user();
         $result = $this->mfa->confirm((string) $user->id, $code, $request->ip());
-        $this->auth->mfaPassed($result['version']);
+        $this->auth->mfaEnrolled($result['version']);
 
         return response()->json(['data' => [
             /** @var list<string> */
@@ -88,11 +88,11 @@ final class MfaController
         ]]);
     }
 
-    /** Turn it off. Refused while a role of the active tenant requires it; needs a code at most 15 minutes old. */
+    /** Turn it off. Refused while a role in any of the account's tenants requires it; needs a code at most 15 minutes old. */
     public function disable(): Response
     {
         $user = $this->user();
-        if ($this->auth->tenantId() === null || $this->required($user)) {
+        if ($this->required($user)) {
             throw new DomainProblem(409, 'MFA_REQUIRED', 'Required for your roles', 'Your roles require two-step sign-in.');
         }
         $this->mfa->requireRecent();
@@ -118,11 +118,19 @@ final class MfaController
         return $user;
     }
 
+    /** The authenticator belongs to the account, so every tenant it is active in counts, not only the one that is open. */
     private function required(stdClass $user): bool
     {
-        $tenant = $this->auth->tenantId();
+        if (! Mfa::enforced()) {
+            return false;
+        }
+        $tenants = $this->transaction->run(TenantContext::tenantless((string) $user->id), fn (EoraPostgresConnection $db) => $db->select('select id from tenants'));
+        foreach ($tenants as $tenant) {
+            if ($this->transaction->run(new TenantContext((string) $tenant->id, (string) $user->id), fn (EoraPostgresConnection $db) => $this->authorizer->privileged($db))) {
+                return true;
+            }
+        }
 
-        return $tenant !== null && Mfa::enforced()
-            && $this->transaction->run(new TenantContext($tenant, (string) $user->id), fn (EoraPostgresConnection $db) => $this->authorizer->privileged($db));
+        return false;
     }
 }

@@ -7,7 +7,7 @@ import { ApiError, failureMessage } from './api';
 /** What to tell when a code was refused (doc 24 §5), in words that say what to do next. */
 export function codeMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === 'MFA_LOCKED') return 'Too many wrong codes. Wait 15 minutes, then try again.';
+    if (error.code === 'MFA_LOCKED') return error.problem?.detail ?? 'Too many wrong codes. Wait 15 minutes, then try again.';
     if (error.status === 429) return 'Too many attempts. Wait one minute, then try again.';
     if (error.code === 'MFA_CODE_INVALID' || error.status === 422) return 'This code is not correct or was already used. Enter the next one.';
   }

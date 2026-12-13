@@ -2101,11 +2101,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether two-step sign-in is on, whether a role of the active tenant requires it, and how many recovery codes are left */
+        /** Whether two-step sign-in is on, whether a role requires it, and how many recovery codes are left */
         get: operations["v1.auth.mfa.show"];
         put?: never;
         post?: never;
-        /** Turn it off. Refused while a role of the active tenant requires it; needs a code at most 15 minutes old */
+        /** Turn it off. Refused while a role in any of the account's tenants requires it; needs a code at most 15 minutes old */
         delete: operations["v1.auth.mfa.disable"];
         options?: never;
         head?: never;

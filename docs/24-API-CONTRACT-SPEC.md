@@ -84,7 +84,7 @@ Offset (`total`) for master data and small lists; **cursor/keyset** for ledgers,
 | 412 | `VERSION_CONFLICT` |
 | 428 | `PRECONDITION_REQUIRED` (edit without `If-Match`, M2) |
 | 422 | `VALIDATION_FAILED`, `FILTER_NOT_ALLOWED`, `UOM_MISMATCH`, `MEASUREMENT_REQUIRED`; M3 postings also `INVALID_LEGS`, `INVALID_EFFECTIVE_DATE`, `POSTING_REFUSED` (a ledger check refused it) |
-| 429 | `RATE_LIMITED`, `MFA_LOCKED` (ten wrong codes or passwords in 15 minutes) |
+| 429 | `RATE_LIMITED`, `MFA_LOCKED` (ten wrong codes in 15 minutes, or fifty in a row) |
 | 503 | `RETRYABLE_CONFLICT`, `READ_MODEL_UNAVAILABLE` |
 The frontend maps `403 FORBIDDEN/SCOPE_FORBIDDEN` → `SourceError('forbidden')` (PermissionDeniedState), 5xx → `SourceError('server')` with `reference`; `422 errors` → form field errors (EoraForm already maps them).
 

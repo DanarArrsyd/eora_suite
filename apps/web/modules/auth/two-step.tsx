@@ -33,7 +33,7 @@ export function TwoStepSignIn() {
   }, [signedOut, next, router]);
 
   const state = useQuery({ queryKey: KEY, queryFn: async () => (await call(() => api.GET('/auth/mfa'))).data, enabled: !!me.data });
-  const signOut = () => logout.mutate(undefined, { onSettled: () => router.replace('/login') });
+  const signOut = () => logout.mutate(undefined, { onSettled: () => router.replace(`/login?next=${encodeURIComponent(next)}`) });
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ME_KEY }), client.invalidateQueries({ queryKey: KEY, exact: true })]);
 
   if (me.isPending || !me.data || (state.isPending && !state.isError)) return <LoadingState title="Checking your session…" />;
@@ -193,7 +193,8 @@ function RecoveryCodes({ codes, account, onDone }: { codes: string[]; account: s
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={() =>
-              void navigator.clipboard.writeText(text).then(
+              // no clipboard outside https and localhost
+              void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))).then(
                 () => setCopied(true),
                 () => setCopied(false),
               )

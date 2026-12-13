@@ -54,7 +54,7 @@ final class SecurityBaseline
         'auth_api.mfa_failure(uuid,text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
         'auth_api.mfa_replace_recovery(uuid,text[])' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
         'auth_api.mfa_disable(uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
-        'auth_api.mfa_reset(uuid,uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
+        'auth_api.mfa_reset(uuid,uuid,uuid)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_auth_web']],
         'auth_api.mfa_operator_reset(text)' => ['owner' => 'eora_auth_definer', 'execute' => ['eora_provisioner']],
         // provisioning registry — doc 25 §2.5 (M1 step 6), one grantee
         'prov_api.begin_provisioning(text,text,text)' => ['owner' => 'eora_prov_definer', 'execute' => ['eora_provisioner']],

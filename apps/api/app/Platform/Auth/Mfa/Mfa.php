@@ -44,8 +44,8 @@ final class Mfa
      */
     public function check(string $user, string $input, ?string $ip): void
     {
-        $factor = $this->factor($user);
         $code = self::normalize($input);
+        $factor = $this->factor($user, appCode: preg_match('/^\d{6}$/', $code) === 1);
         $accepted = false;
         if (preg_match('/^\d{6}$/', $code) === 1 && $factor->secret_enc !== null) {
             $step = Totp::match(Crypt::decryptString((string) $factor->secret_enc), $code, Date::now()->getTimestamp(), (int) $factor->last_step);
@@ -121,17 +121,20 @@ final class Mfa
      */
     public function requireRecent(): void
     {
-        $at = $this->auth->mfaAt();
+        $at = $this->auth->lastCodeAt();
         if ($at !== null && $at + self::RECENT < Date::now()->getTimestamp()) {
             throw new DomainProblem(403, 'STEP_UP_REQUIRED', 'Code needed', 'Enter a code from your authenticator app to continue.');
         }
     }
 
-    private function factor(string $user): stdClass
+    private function factor(string $user, bool $appCode = false): stdClass
     {
-        $factor = DB::connection('pgsql_auth')->selectOne('select secret_enc, pending_secret_enc, last_step, recovery_left, locked from auth_api.mfa_factor(?)', [$user]);
+        $factor = DB::connection('pgsql_auth')->selectOne('select secret_enc, pending_secret_enc, last_step, recovery_left, locked, exhausted from auth_api.mfa_factor(?)', [$user]);
+        if ($appCode && (bool) $factor->exhausted) {
+            throw new DomainProblem(429, 'MFA_LOCKED', 'Too many wrong codes', 'Too many wrong codes. Use a recovery code, or ask an administrator to reset two-step sign-in.');
+        }
         if ((bool) $factor->locked) {
-            throw new DomainProblem(429, 'MFA_LOCKED', 'Too many wrong codes', 'Wait 15 minutes, then try again.');
+            throw new DomainProblem(429, 'MFA_LOCKED', 'Too many wrong codes', 'Too many wrong codes. Wait 15 minutes, then try again.');
         }
 
         return $factor;

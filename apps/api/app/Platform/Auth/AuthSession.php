@@ -7,6 +7,7 @@ namespace App\Platform\Auth;
 use App\Platform\Tenancy\TenantContext;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -69,11 +70,36 @@ final class AuthSession
         return $at === null ? null : (int) $at;
     }
 
-    /** A code was accepted now; enrolment also raised the credential version, which ends every other session. */
-    public function mfaPassed(?int $credentialVersion = null): void
+    /**
+     * A fresh code during the session. The session id stays: the screens behind the question keep polling, and a request that
+     * arrives with the old id would sign the user out. The time is also kept beside the session, because such a request,
+     * started before the code and finished after it, writes the older session back.
+     */
+    public function codeEntered(): void
+    {
+        $now = Date::now()->getTimestamp();
+        $this->session->put(self::KEY, ['mfa_at' => $now] + $this->state());
+        Cache::put($this->codeKey(), $now, self::ABSOLUTE_LIFETIME);
+    }
+
+    /** When this session last entered a code: the later of the session's own time and the one kept beside it. */
+    public function lastCodeAt(): ?int
+    {
+        $at = $this->mfaAt();
+
+        return $at === null ? null : max($at, (int) Cache::get($this->codeKey(), 0));
+    }
+
+    /** The authenticator was set up or changed with a code; the credential version rose, which ends every other session. */
+    public function mfaEnrolled(int $credentialVersion): void
     {
         $this->session->regenerate(true);
-        $this->session->put(self::KEY, ['mfa_at' => Date::now()->getTimestamp(), 'credential_version' => $credentialVersion ?? $this->credentialVersion()] + $this->state());
+        $this->session->put(self::KEY, ['mfa_at' => Date::now()->getTimestamp(), 'credential_version' => $credentialVersion] + $this->state());
+    }
+
+    private function codeKey(): string
+    {
+        return 'eora:mfa-at:'.hash('sha256', $this->session->getId());
     }
 
     public function mfaRemoved(int $credentialVersion): void

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { z } from 'zod';
 import { ApiError, CodeForm, failureMessage, safeNext, useMe, useSessionActions, type Me } from '@eora/features/auth';
 import { EoraForm, FormTextField, type SubmitResult } from '@eora/features/patterns';
-import { Button, LoadingState } from '@eora/ui';
+import { Button, InlineAlert, LoadingState } from '@eora/ui';
 import { AuthCard } from './auth-card';
 
 const schema = z.object({
@@ -20,6 +20,7 @@ export function LoginForm() {
   const me = useMe();
   const { login, verifyCode, selectTenant } = useSessionActions();
   const [codeStep, setCodeStep] = React.useState(false);
+  const [expired, setExpired] = React.useState(false);
   const signedIn = Boolean(me.data);
   // a sign-in in progress navigates by itself once the workspace is chosen: leaving earlier would read the session
   // with the cookie the workspace choice is about to rotate, and that request would sign the user out again
@@ -46,6 +47,7 @@ export function LoginForm() {
     try {
       const result = await login.mutateAsync(values);
       if (!('user' in result)) {
+        setExpired(false);
         setCodeStep(true);
         return { ok: true, message: 'Password accepted' };
       }
@@ -90,6 +92,7 @@ export function LoginForm() {
               // the first step is ten minutes old, or the password changed meanwhile
               if (e instanceof ApiError && e.status === 401) {
                 submitting.current = false;
+                setExpired(true);
                 setCodeStep(false);
                 return;
               }
@@ -107,6 +110,7 @@ export function LoginForm() {
       description="Use the e-mail address your administrator invited."
       footer={<>New to EORA? Ask your administrator for an invitation. It contains the link to set your password.</>}
     >
+      {expired ? <InlineAlert tone="warning" title="This sign-in took too long. Enter your password again." className="mb-4" /> : null}
       <EoraForm schema={schema} defaultValues={{ email: '', password: '' }} onSubmit={onSubmit} label="Sign in" submitLabel="Sign in" actionsLayout="stack">
         <FormTextField name="email" label="E-mail" type="email" autoComplete="username" inputMode="email" />
         <FormTextField name="password" label="Password" type="password" autoComplete="current-password" />

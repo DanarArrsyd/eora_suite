@@ -79,7 +79,7 @@ test('sign-in with an authenticator: the password, then a code; a wrong one can 
 });
 
 test('sign-in with a recovery code, and back to the first step when the sign-in took too long', async ({ page }) => {
-  await server(page, { signedIn: false, enrolled: true, required: true });
+  const s = await server(page, { signedIn: false, enrolled: true, required: true });
   await mockApi(page, '/auth/login', { status: 202, json: { status: 'MFA_REQUIRED' } });
   const first = async () => {
     await page.getByRole('textbox', { name: 'E-mail' }).fill('csa@example.test');
@@ -90,6 +90,16 @@ test('sign-in with a recovery code, and back to the first step when the sign-in 
   await first();
   await page.getByRole('button', { name: 'Back to sign-in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+  await first();
+  // ten minutes after the password nobody remembers who this was
+  await mockApi(page, '/auth/mfa/verify', problem(401, 'UNAUTHENTICATED', 'Sign in'));
+  await page.getByRole('textbox', { name: '6-digit code' }).fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('This sign-in took too long. Enter your password again.')).toBeVisible();
+  await mockApi(page, '/auth/mfa/verify', () => {
+    s.signedIn = true;
+    return { status: 200, json: SESSION };
+  });
   await first();
   await page.getByRole('button', { name: 'Use a recovery code' }).click();
   await page.getByRole('textbox', { name: 'Recovery code' }).fill('abcde-fghij');
