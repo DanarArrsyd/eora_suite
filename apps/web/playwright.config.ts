@@ -12,7 +12,8 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: true,
   reporter: [['list']],
-  use: { baseURL: origin, channel: 'chrome', trace: 'off' },
+  // the specs mock requests, which a service worker would answer out of their reach; pwa.spec.ts allows it for itself
+  use: { baseURL: origin, channel: 'chrome', trace: 'off', serviceWorkers: 'block' },
   webServer: {
     command: `NEXT_TELEMETRY_DISABLED=1 npx next start --hostname 127.0.0.1 --port ${port}`,
     url: `${origin}/ppic`,

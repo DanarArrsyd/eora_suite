@@ -25,6 +25,15 @@ export function useMe() {
   });
 }
 
+/** On sign-out the service worker keeps nothing but the offline page (D-153); without one there is nothing to empty. */
+function emptyDeviceCache() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  void navigator.serviceWorker
+    .getRegistration()
+    .then((r) => r?.active?.postMessage({ type: 'signed-out' }))
+    .catch(() => undefined);
+}
+
 /** Mutations that change the session: every one replaces the cached `me` and drops tenant-scoped data. */
 export function useSessionActions() {
   const client = useQueryClient();
@@ -50,6 +59,7 @@ export function useSessionActions() {
     onSettled: () => {
       client.clear();
       client.setQueryData(ME_KEY, null);
+      emptyDeviceCache();
     },
   });
 

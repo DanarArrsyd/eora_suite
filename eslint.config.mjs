@@ -44,7 +44,8 @@ const config = [
     },
   },
   {
-    files: ['packages/design-tokens/**', 'apps/web/app/layout.tsx', '**/*.test.tsx', '**/*.test.ts', 'apps/web/e2e/**'],
+    // the browser reads the theme colour of the page and of the manifest as plain values, never CSS variables
+    files: ['packages/design-tokens/**', 'apps/web/app/layout.tsx', 'apps/web/app/manifest.ts', '**/*.test.tsx', '**/*.test.ts', 'apps/web/e2e/**'],
     rules: { 'no-restricted-syntax': 'off' },
   },
 ];
