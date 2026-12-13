@@ -14,6 +14,16 @@ Panduan singkat per role: menu yang terlihat, untuk apa, langkah kerja harian, d
 8. **Pengiriman** — DLV mengalokasikan FG ke jadwal kirim, FGW mengambil (pick) ke staging, DLV mengirim (shipment).
 9. **Kontrol stok** — INV mengurus koreksi stok, reversal, dan tutup buku bulanan.
 
+## Pasang EORA sebagai aplikasi
+
+EORA dibuka di browser, dan bisa dipasang supaya punya ikon sendiri dan tampil tanpa address bar.
+
+- **Komputer (Chrome / Edge)**: buka alamat EORA → klik ikon **Install** di ujung kanan address bar → **Install**.
+- **HP Android (Chrome)**: buka alamat EORA → menu ⋮ → **Add to Home screen** / **Install app**.
+- **iPhone (Safari)**: tombol Share → **Add to Home Screen**.
+
+EORA tetap butuh koneksi. Saat terputus muncul halaman **No connection**; halaman Anda terbuka lagi sendiri begitu jaringan kembali. Isian form yang belum disimpan hilang bila halaman dimuat ulang. Data pabrik tidak disimpan di perangkat. Di perangkat yang dipakai bergantian, tetap **Sign out** setelah selesai.
+
 ## Tampilan daftar (semua menu)
 
 - **Kolom**: tombol kolom di kanan toolbar memilih kolom yang tampil; kolom penting (mis. jumlah dan status) selalu tampil.
@@ -37,6 +47,8 @@ Panduan singkat per role: menu yang terlihat, untuk apa, langkah kerja harian, d
 | Conversion data (berat, coil/sheet) | SUP | CSA atau QCS |
 | Release QC di luar kebijakan | QCI / QCS | QCS (bukan pemintanya) |
 | WO close exception | PPC | CSA / INV |
+| Retur bahan ke pengirim | MAT | INV |
+| Batal kewajiban ganti retur customer | DLV / PPC | CSA |
 
 Aturan ini juga dijaga database: siapa pun — termasuk Supervisor — tidak bisa menyetujui pekerjaannya sendiri.
 

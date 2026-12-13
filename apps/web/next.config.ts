@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 // Server image (M6, doc 43): a self-contained Node server with only the files it needs, traced from the monorepo root.
 const standalone = process.env.EORA_NEXT_OUTPUT === 'standalone';
 
+// Names this build for its service worker (D-153): set once, because the build's worker processes read this file again.
+const build = (process.env.EORA_BUILD_ID ??= Date.now().toString(36));
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_EORA_BUILD: build },
   reactStrictMode: true,
   // Keep a verification build separate from the locally running release.
   distDir: process.env.EORA_NEXT_DIST_DIR ?? '.next',

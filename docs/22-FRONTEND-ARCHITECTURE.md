@@ -43,6 +43,8 @@ Dependency direction: `apps/web → features → ui → design-tokens`. Packages
 | **4 Production Reconciliation** | Run detail, consumption, outputs, remnant/return, variance, investigation, approval, audit timeline | Gates green |
 | **5 Mobile PWA foundation** | Mobile shell, role navigation, My Shift, My Tasks, Scan UI, Production reporting UI, QC UI, Inbox; no offline final posting | Gates green; device validation list updated |
 
+The installable shell (manifest, service worker, offline page) came earlier, in M7 A11 (D-153, doc 07); e2e specs block the service worker because it would answer requests out of reach of the mocks, except `pwa.spec.ts`.
+
 ## 4. Quality gates (every phase)
 | Gate | Command / method | Pass condition |
 |---|---|---|

@@ -118,3 +118,17 @@ Bagian ini membuktikan dua kejadian lapangan: barang dikembalikan customer lalu 
 | 44 | `mat` → RM Receipts → terima pengganti 4 milik OEM-A. | Lot **baru**; lot lama tidak bertambah. | |
 
 **Setelah F–I lolos:** A10 selesai (doc 44, Exit M7 butir 9).
+
+## A11. EORA sebagai aplikasi (D-153)
+
+Dikerjakan di alamat server (HTTPS), di satu komputer dan satu HP Android sungguhan. Di `http://localhost:3100` langkah 45–46 juga bisa.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 45 | Komputer, Chrome → buka EORA → ikon **Install** di address bar → **Install**. | EORA terbuka di jendela sendiri tanpa address bar; ikon EORA (bukan logo perusahaan) di daftar aplikasi. | |
+| 46 | Login di aplikasi itu → buka PPIC dan Stock Overview. | Sama seperti di browser. | |
+| 47 | HP Android, Chrome → buka EORA → menu ⋮ → **Add to Home screen** / **Install app** → buka dari ikonnya. | Ikon EORA utuh (tidak terpotong); terbuka tanpa address bar. | |
+| 48 | HP: nyalakan mode pesawat → pindah menu. | Halaman **No connection** dengan tombol **Try again**; tidak ada stok atau dokumen lama yang tampil di halaman itu. | |
+| 49 | Matikan mode pesawat. | Halaman terbuka lagi sendiri, atau setelah **Try again**. | |
+| 50 | **Sign out** → mode pesawat → buka EORA dari ikonnya. | Hanya halaman **No connection**. | |
+| 51 | Setelah server di-update ke versi berikutnya: tutup dan buka aplikasinya. | Versi baru langsung tampil, tanpa install ulang atau hapus cache. | |
