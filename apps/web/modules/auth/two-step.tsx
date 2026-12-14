@@ -64,9 +64,10 @@ export function TwoStepSignIn() {
     return (
       <SetUp
         change={state.data.enrolled}
-        required={state.data.required}
+        // what the open workspace asks for: a role elsewhere never shuts the way back to this one
+        required={me.data.mfa.required}
         onCodes={setCodes}
-        onLeave={state.data.enrolled ? () => setChanging(false) : state.data.required ? signOut : () => router.replace(next)}
+        onLeave={state.data.enrolled ? () => setChanging(false) : me.data.mfa.required ? signOut : () => router.replace(next)}
         onSignOut={signOut}
       />
     );

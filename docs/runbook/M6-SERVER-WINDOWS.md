@@ -244,6 +244,12 @@ docker compose run --rm --entrypoint php db-migrate artisan eora:mfa:reset <emai
 
 Semua sesinya berakhir; ia mendaftarkan HP baru saat login berikutnya. Reset tercatat di security events.
 
+**Bila migration `2026_12_13_007000` pernah di-rollback lalu dijalankan lagi:** jalankan bootstrap sekali lagi setelah migration, supaya akun yang sudah mendaftarkan HP tidak kembali login dengan password saja:
+
+```bash
+docker compose run --rm db-bootstrap
+```
+
 ## 12. Sebelum data asli (D-148)
 
 Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run → posting → QC → FG → delivery) di server ini. Setelah lolos, master data dan opening balance asli boleh dimasukkan. Bahan milik customer asli baru diterima setelah `docs/uat/M7-UAT.md` §A1–A3 lolos di tenant demo (doc 37).

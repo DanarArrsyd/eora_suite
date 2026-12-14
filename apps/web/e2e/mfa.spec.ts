@@ -138,6 +138,14 @@ for (const [label, width] of [
   });
 }
 
+test('a role in another workspace requires it: this one stays reachable', async ({ page }) => {
+  await server(page, { signedIn: true, enrolled: false, required: true });
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, mfa: { enrolled: false, required: false } } });
+  await page.goto('/mfa?next=%2Fppic');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(page).toHaveURL(/\/ppic$/);
+});
+
 test('an account whose sign-in is old signs in again before setting up', async ({ page }) => {
   await server(page, { signedIn: true, enrolled: false, required: true });
   await mockApi(page, '/auth/mfa/enrollment', problem(403, 'SIGN_IN_AGAIN', 'Sign in again'));
