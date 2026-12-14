@@ -163,6 +163,6 @@ Pakai `inv` dan `csa` yang sudah mendaftarkan HP (bagian 1). Kode diminta lagi b
 | 65 | Segera setelah itu **Reject** permintaan kedua dengan alasan. | Tidak diminta kode. | |
 | 66 | `csa`, 15 menit setelah kode terakhir: Administration → Users → beri atau cabut satu role. | Diminta kode; setelah diisi perubahan tersimpan tanpa mengisi ulang role dan alasan. | |
 | 67 | `ppc` menjalankan **Generate SPK**; `inv` meminta adjustment baru. | Keduanya tanpa kode. | |
-| 68 | `inv`: sign out → login → isi kode yang salah 10 kali dalam 15 menit. Bila muncul "Wait one minute", tunggu lalu lanjutkan. | "Too many wrong codes. Wait 15 minutes, then try again." | |
+| 68 | `inv`: sign out → login → isi kode yang salah 10 kali dalam 15 menit, lalu coba sekali lagi. Bila muncul "Wait one minute", tunggu lalu lanjutkan. | "Too many wrong codes. Wait 15 minutes, then try again." | |
 | 69 | Buka lonceng `csa`. Setelah 15 menit login `inv` dan buka loncengnya. | Keduanya menerima **Two-step sign-in locked**; `ppc` tidak. | |
 | 70 | Ulangi langkah 62–64 di HP. | Dialog kode muat di layar dan bisa diisi. | |

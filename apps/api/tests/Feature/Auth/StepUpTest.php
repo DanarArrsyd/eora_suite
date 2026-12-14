@@ -126,7 +126,9 @@ it('documents the code on every decision route', function () {
     $decisions = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => in_array('POST', $r->methods(), true))->map->getName()
         ->filter(fn ($n) => is_string($n) && preg_match('/\.(approve|reject|return|validate|periods\.(re)?(close|open)(-return)?|approve-cancel|reject-cancel)$/', $n) === 1)
         ->reject(fn ($n) => $n === 'v1.exchange.imports.reject'); // who uploads a file withdraws it
-    expect($decisions->diff(ProblemResponses::STEP_UP)->values()->all())->toBe([])
+    $named = ['v1.planning.work-orders.release', 'v1.core.members.invite', 'v1.core.members.resend-invitation', 'v1.core.members.reset-mfa', 'v1.core.members.suspend',
+        'v1.core.members.reactivate', 'v1.core.role-assignments.store', 'v1.core.role-assignments.revoke']; // decisions by another name, and access
+    expect([...$decisions->values()->all(), ...$named])->toEqualCanonicalizing(ProblemResponses::STEP_UP)
         ->and(array_diff(ProblemResponses::STEP_UP, array_keys(ProblemResponses::ERRORS)))->toBe([]);
 })->group('auth');
 

@@ -61,7 +61,7 @@ final class Authorizer
      *
      * Every command passes here (lists and details use requireAnyOf() and scopes()), so this is also where a decision on an
      * approval or a change of access asks for a code at most 15 minutes old (D-151, D-158): 403 STEP_UP_REQUIRED, before
-     * anything is read or written.
+     * anything is written.
      *
      * @return list<Scope>
      */
