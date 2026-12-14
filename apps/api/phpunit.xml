@@ -37,6 +37,8 @@
         <env name="DB_DATABASE" value="eora_test" force="true"/>
         <env name="LOG_CHANNEL" value="null" force="true"/>
         <env name="DB_URL" value="" force="true"/>
+        <!-- the suite signs in hundreds of approvers with a password; the two-step sign-in tests switch this on -->
+        <env name="EORA_MFA_REQUIRED" value="false" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
@@ -46,6 +48,7 @@
         <!-- Laravel reads $_SERVER before $_ENV, and the CLI copies the process environment into $_SERVER,
              so the forced values must be set there too. -->
         <server name="APP_ENV" value="testing" force="true"/>
+        <server name="EORA_MFA_REQUIRED" value="false" force="true"/>
         <server name="DB_CONNECTION" value="pgsql" force="true"/>
         <server name="DB_DATABASE" value="eora_test" force="true"/>
         <server name="DB_URL" value="" force="true"/>

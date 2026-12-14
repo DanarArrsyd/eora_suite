@@ -74,7 +74,7 @@ final class AccessController
         $scopes = $this->authorizer->requireAnywhere($db, self::VIEW);
 
         $members = $db->select(
-            'select m.id, m.user_id, m.status, u.display_name, u.email_display
+            'select m.id, m.user_id, m.status, u.display_name, u.email_display, u.mfa_enrolled_at is not null as mfa_enrolled
                from memberships m join users u on u.id = m.user_id
               order by u.display_name, m.id',
         );

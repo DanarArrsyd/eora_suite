@@ -1,4 +1,5 @@
 import { EoraMark } from '@eora/ui';
+import { StepUpPrompt } from '@eora/features/auth';
 import { EoraQueryProvider } from '@eora/features/data';
 
 /**
@@ -39,6 +40,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </main>
         </div>
       </div>
+      <StepUpPrompt />
     </EoraQueryProvider>
   );
 }

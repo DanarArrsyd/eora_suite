@@ -37,7 +37,16 @@ function assignment(over: Partial<Assignment> = {}): Assignment {
 }
 
 function member(over: Partial<Member> = {}): Member {
-  return { membershipId: 'm1', userId: 'u1', displayName: 'Ana Putri', email: 'ana@example.test', status: 'ACTIVE', assignments: [assignment()], ...over };
+  return {
+    membershipId: 'm1',
+    userId: 'u1',
+    displayName: 'Ana Putri',
+    email: 'ana@example.test',
+    status: 'ACTIVE',
+    mfaEnrolled: false,
+    assignments: [assignment()],
+    ...over,
+  };
 }
 
 describe('admin presentation rules', () => {
@@ -79,6 +88,9 @@ describe('admin presentation rules', () => {
     expect(memberActionBlock('resend', member({ status: 'INVITED' }), ctx)).toBeUndefined();
     expect(memberActionBlock('resend', member(), ctx)).toMatch(/pending invitation/);
     expect(memberActionBlock('assign', member({ status: 'SUSPENDED' }), ctx)).toMatch(/invited or active/);
+    expect(memberActionBlock('resetMfa', member(), ctx)).toMatch(/not set up/);
+    expect(memberActionBlock('resetMfa', member({ mfaEnrolled: true }), ctx)).toBeUndefined();
+    expect(memberActionBlock('resetMfa', member({ mfaEnrolled: true, userId: 'u9' }), ctx)).toBe(SELF_REASON);
   });
 
   it('suggests the template scope and offers a plant only when the workspace has one', () => {

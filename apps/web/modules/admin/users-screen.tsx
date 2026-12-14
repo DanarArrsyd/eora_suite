@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { MailPlus, Settings2, UserCheck, UserX } from 'lucide-react';
+import { MailPlus, Settings2, ShieldOff, UserCheck, UserX } from 'lucide-react';
 import { useMe } from '@eora/features/auth';
 import { useDensityPreference } from '@eora/features/data';
 import {
@@ -84,6 +84,7 @@ export function UsersScreen() {
     },
     { id: 'email', header: 'E-mail', textCol: true, cell: (m) => m.email, title: (m) => m.email },
     { id: 'status', header: 'Status', critical: true, cell: (m) => <DomainStatusBadge domain="membership" status={m.status} /> },
+    { id: 'mfa', header: 'Two-step sign-in', cell: (m) => (m.mfaEnrolled ? 'On' : 'Not set up') },
     {
       id: 'roles',
       header: 'Roles in your scope',
@@ -185,6 +186,7 @@ export function UsersScreen() {
                   ['resend', MailPlus],
                   ['suspend', UserX],
                   ['reactivate', UserCheck],
+                  ['resetMfa', ShieldOff],
                 ] as const
               ).map(([action, icon]) => ({
                 id: action,

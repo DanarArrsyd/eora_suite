@@ -7,6 +7,7 @@ namespace App\Platform\Auth\Http;
 use App\Platform\Access\Authorizer;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Auth\AuthSession;
+use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Auth\PasswordHasher;
 use App\Platform\Auth\PasswordPolicy;
 use App\Platform\Auth\SessionExpiredException;
@@ -44,8 +45,13 @@ final class AuthController
         private readonly SecurityHasher $hasher,
         private readonly Authorizer $authorizer,
         private readonly AuditRecorder $audit,
+        private readonly Mfa $mfa,
     ) {}
 
+    /**
+     * Sign in with e-mail and password. 200 with the session, or 202 when the account has an authenticator: nobody is signed
+     * in until its code arrives at `POST /auth/mfa/verify` within ten minutes.
+     */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -74,9 +80,47 @@ final class AuthController
             throw new AuthenticationException; // one uniform 401 for every failure
         }
 
-        $version = $this->credentialVersion((string) $row->user_id);
+        $account = $this->account((string) $row->user_id);
+        $version = (int) $account->credential_version;
+        if ($account->mfa_enrolled_at !== null) {
+            $this->auth->startPending((string) $row->user_id, $version);
+            // the password was right: worth a trace when no code follows
+            $this->authEvent('auth.login', $emailHmac, $ipHash, $request, 'CODE_PENDING');
+
+            return response()->json(['status' => 'MFA_REQUIRED'], 202);
+        }
         $this->auth->start((string) $row->user_id, $version);
         $this->authEvent('auth.login', $emailHmac, $ipHash, $request);
+
+        return $this->me();
+    }
+
+    /**
+     * A six-digit code from the authenticator app, or a recovery code: the second step of a sign-in, or a fresh code for an
+     * action that wants one at most 15 minutes old (D-151). Each code is accepted once; ten wrong ones in 15 minutes lock the
+     * account for a while, as wrong passwords do.
+     */
+    public function verifyMfa(Request $request): JsonResponse
+    {
+        $code = (string) $request->validate(['code' => ['required', 'string', 'max:20']])['code'];
+        if ($this->auth->userId() !== null) {
+            $user = $this->requireSession();
+            $this->assertCredentialVersion($this->account($user)->credential_version); // an ended session checks no codes
+            $this->mfa->check($user, $code, $request->ip());
+            $this->auth->codeEntered();
+
+            return $this->me();
+        }
+        $pending = $this->auth->pending() ?? throw new AuthenticationException;
+        $account = $this->account($pending['user_id']);
+        if ((int) $account->credential_version !== $pending['credential_version']) {
+            $this->auth->end(); // the password changed, or the authenticator was reset, since the first step
+
+            throw new AuthenticationException;
+        }
+        $this->mfa->check($pending['user_id'], $code, $request->ip());
+        $this->auth->start($pending['user_id'], $pending['credential_version'], mfa: true);
+        $this->authEvent('auth.login', $this->hasher->hash(mb_strtolower((string) $account->email_display)), $this->hasher->hash($request->ip()), $request);
 
         return $this->me();
     }
@@ -96,13 +140,14 @@ final class AuthController
         $user = $this->requireSession();
 
         $profile = $this->transaction->run(TenantContext::tenantless($user), fn (EoraPostgresConnection $db) => [
-            'user' => $db->selectOne('select id, display_name, email_display, locale, credential_version from users where id = ?', [$user]),
+            'user' => $db->selectOne('select id, display_name, email_display, locale, credential_version, mfa_enrolled_at from users where id = ?', [$user]),
             'tenants' => $db->select('select t.id, t.code, t.name, t.timezone from tenants t order by t.name'),
         ]);
         $this->assertCredentialVersion($profile['user']->credential_version ?? null);
 
         $plants = [];
         $permissions = [];
+        $mfaRequired = false;
         if ($this->auth->tenantId() !== null) {
             $tenant = $this->transaction->run(new TenantContext($this->auth->tenantId(), $user), function (EoraPostgresConnection $db) use ($user) {
                 // the active tenant stays valid only while the membership is ACTIVE
@@ -110,14 +155,15 @@ final class AuthController
                     return null;
                 }
 
-                return ['plants' => $this->authorizer->plants($db), 'permissions' => $this->authorizer->permissions($db)];
+                return ['plants' => $this->authorizer->plants($db), 'permissions' => $this->authorizer->permissions($db),
+                    'mfaRequired' => Mfa::enforced() && $this->authorizer->privileged($db)];
             });
             if ($tenant === null) {
                 $this->auth->end();
 
                 throw new SessionExpiredException('Membership no longer active.');
             }
-            ['plants' => $plants, 'permissions' => $permissions] = $tenant;
+            ['plants' => $plants, 'permissions' => $permissions, 'mfaRequired' => $mfaRequired] = $tenant;
             $active = $this->auth->plantId();
             if ($active !== null && ! in_array($active, array_map(static fn (stdClass $p) => (string) $p->id, $plants), true)) {
                 $this->auth->clearPlant();
@@ -152,6 +198,13 @@ final class AuthController
              * @var list<string>
              */
             'permissions' => $permissions,
+            /**
+             * Two-step sign-in of the account: whether it is set up, and whether a role of the active tenant requires it. Required
+             * and not set up: every tenant endpoint answers 403 MFA_ENROLLMENT_REQUIRED until it is.
+             *
+             * @var array{enrolled: bool, required: bool}
+             */
+            'mfa' => ['enrolled' => $profile['user']->mfa_enrolled_at !== null, 'required' => $mfaRequired],
         ]);
     }
 
@@ -343,11 +396,11 @@ final class AuthController
         }
     }
 
-    private function credentialVersion(string $user): int
+    private function account(string $user): stdClass
     {
-        return (int) $this->transaction->run(TenantContext::tenantless($user), fn (EoraPostgresConnection $db) => $db->selectOne(
-            'select credential_version from users where id = ?', [$user],
-        )->credential_version);
+        return $this->transaction->run(TenantContext::tenantless($user), fn (EoraPostgresConnection $db) => $db->selectOne(
+            'select credential_version, mfa_enrolled_at, email_display from users where id = ?', [$user],
+        ));
     }
 
     private function workspaceEvent(string $action, string $resource, string $id, int $status, Request $request, ?string $detail = null): SecurityEvent
@@ -367,12 +420,12 @@ final class AuthController
         );
     }
 
-    private function authEvent(string $action, ?string $emailHmac, ?string $ipHash, Request $request): void
+    private function authEvent(string $action, ?string $emailHmac, ?string $ipHash, Request $request, ?string $detail = null): void
     {
         $correlation = (string) (Context::get('correlation_id') ?? '');
 
-        DB::connection('pgsql_auth')->select('select auth_api.record_security_event(?, null, ?, ?, ?, ?)', [
-            $action, $emailHmac, $ipHash, $this->hasher->hash((string) $request->userAgent()), $correlation !== '' ? $correlation : null,
+        DB::connection('pgsql_auth')->select('select auth_api.record_security_event(?, ?, ?, ?, ?, ?)', [
+            $action, $detail, $emailHmac, $ipHash, $this->hasher->hash((string) $request->userAgent()), $correlation !== '' ? $correlation : null,
         ]);
     }
 }

@@ -12,6 +12,8 @@ export function EoraQueryProvider({ children }: { children: React.ReactNode }) {
     // gate sees `me = null` and redirects to sign-in.
     const onError = (error: unknown) => {
       if (error instanceof ApiError && error.status === 401) client.setQueryData(ME_KEY, null);
+      // a role granted during the session requires an authenticator (D-158): reading the session again opens its set-up
+      if (error instanceof ApiError && error.code === 'MFA_ENROLLMENT_REQUIRED') void client.invalidateQueries({ queryKey: ME_KEY });
     };
     const client: QueryClient = new QueryClient({
       queryCache: new QueryCache({ onError }),

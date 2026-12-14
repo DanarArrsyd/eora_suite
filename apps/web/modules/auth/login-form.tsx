@@ -4,9 +4,9 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { z } from 'zod';
-import { ApiError, failureMessage, safeNext, useMe, useSessionActions } from '@eora/features/auth';
+import { ApiError, CodeForm, failureMessage, safeNext, useMe, useSessionActions, type Me } from '@eora/features/auth';
 import { EoraForm, FormTextField, type SubmitResult } from '@eora/features/patterns';
-import { LoadingState } from '@eora/ui';
+import { Button, InlineAlert, LoadingState } from '@eora/ui';
 import { AuthCard } from './auth-card';
 
 const schema = z.object({
@@ -18,7 +18,9 @@ export function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get('next'));
   const me = useMe();
-  const { login, selectTenant } = useSessionActions();
+  const { login, verifyCode, selectTenant } = useSessionActions();
+  const [codeStep, setCodeStep] = React.useState(false);
+  const [expired, setExpired] = React.useState(false);
   const signedIn = Boolean(me.data);
   // a sign-in in progress navigates by itself once the workspace is chosen: leaving earlier would read the session
   // with the cookie the workspace choice is about to rotate, and that request would sign the user out again
@@ -29,21 +31,29 @@ export function LoginForm() {
     if (signedIn && !submitting.current) router.replace(next);
   }, [signedIn, next, router]);
 
+  /** Signed in: the only workspace opens by itself, several are offered. */
+  const enter = async (me: Me) => {
+    let session = me;
+    try {
+      if (!session.activeTenantId && session.tenants.length === 1) session = await selectTenant.mutateAsync(session.tenants[0]!.id);
+    } catch {
+      // the workspace did not open: the workspace picker says why and offers it again
+    }
+    router.replace(session.activeTenantId ? next : `/select-tenant?next=${encodeURIComponent(next)}`);
+  };
+
   const onSubmit = async (values: z.output<typeof schema>): Promise<SubmitResult> => {
     submitting.current = true;
-    let signedInNow = false;
     try {
-      let session = await login.mutateAsync(values);
-      signedInNow = true;
-      if (!session.activeTenantId && session.tenants.length === 1) session = await selectTenant.mutateAsync(session.tenants[0]!.id);
-      router.replace(session.activeTenantId ? next : `/select-tenant?next=${encodeURIComponent(next)}`);
+      const result = await login.mutateAsync(values);
+      if (!('user' in result)) {
+        setExpired(false);
+        setCodeStep(true);
+        return { ok: true, message: 'Password accepted' };
+      }
+      await enter(result);
       return { ok: true, message: 'Signed in' };
     } catch (e) {
-      // signed in, but the workspace did not open: the workspace picker says why and offers it again
-      if (signedInNow) {
-        router.replace(`/select-tenant?next=${encodeURIComponent(next)}`);
-        return { ok: false, message: failureMessage(e, 'The workspace could not be opened.') };
-      }
       submitting.current = false;
       if (e instanceof ApiError && e.status === 401) {
         return { ok: false, message: 'The e-mail or password is not correct, or the account is temporarily locked. Try again or reset your password.' };
@@ -54,7 +64,45 @@ export function LoginForm() {
     }
   };
 
-  if (me.isPending || signedIn) return <LoadingState title={signedIn ? 'Opening your workspace…' : 'Checking your session…'} />;
+  if (me.isPending || (signedIn && !codeStep)) return <LoadingState title={signedIn ? 'Opening your workspace…' : 'Checking your session…'} />;
+
+  if (codeStep) {
+    return (
+      <AuthCard
+        title="Enter your code"
+        description="Open your authenticator app and enter the code it shows for EORA."
+        footer={
+          <Button
+            variant="link"
+            onClick={() => {
+              submitting.current = false;
+              setCodeStep(false);
+            }}
+          >
+            Back to sign-in
+          </Button>
+        }
+      >
+        <CodeForm
+          submitLabel="Sign in"
+          onCode={async (code) => {
+            try {
+              await enter(await verifyCode.mutateAsync(code));
+            } catch (e) {
+              // the first step is ten minutes old, or the password changed meanwhile
+              if (e instanceof ApiError && e.status === 401) {
+                submitting.current = false;
+                setExpired(true);
+                setCodeStep(false);
+                return;
+              }
+              throw e;
+            }
+          }}
+        />
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard
@@ -62,6 +110,7 @@ export function LoginForm() {
       description="Use the e-mail address your administrator invited."
       footer={<>New to EORA? Ask your administrator for an invitation. It contains the link to set your password.</>}
     >
+      {expired ? <InlineAlert tone="warning" title="This sign-in took too long. Enter your password again." className="mb-4" /> : null}
       <EoraForm schema={schema} defaultValues={{ email: '', password: '' }} onSubmit={onSubmit} label="Sign in" submitLabel="Sign in" actionsLayout="stack">
         <FormTextField name="email" label="E-mail" type="email" autoComplete="username" inputMode="email" />
         <FormTextField name="password" label="Password" type="password" autoComplete="current-password" />

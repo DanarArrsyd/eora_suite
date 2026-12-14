@@ -2,7 +2,22 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Bell, Building2, Calendar, ChevronDown, ChevronRight, ChevronsUpDown, LogOut, Menu, PanelLeft, Search, User, Warehouse } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import {
+  Bell,
+  Building2,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  LogOut,
+  Menu,
+  PanelLeft,
+  Search,
+  ShieldCheck,
+  User,
+  Warehouse,
+} from 'lucide-react';
 import {
   cn,
   DropdownMenu,
@@ -362,6 +377,7 @@ export function NotificationBell({ actionCount: mockCount }: { actionCount: numb
 /* ===================== User menu (profile; prototype role switch) ===================== */
 export function UserMenu() {
   const { user, role, setRole, identity } = useShellSession();
+  const router = useRouter();
   const [signingOut, setSigningOut] = React.useState(false);
   const subtitle = identity ? identity.tenant.name : ROLE_LABELS[role];
   return (
@@ -400,10 +416,17 @@ export function UserMenu() {
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
-          <User aria-hidden="true" />
-          Profile & devices (later)
-        </DropdownMenuItem>
+        {identity ? (
+          <DropdownMenuItem onSelect={() => router.push(`/mfa?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>
+            <ShieldCheck aria-hidden="true" />
+            Two-step sign-in
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem disabled>
+            <User aria-hidden="true" />
+            Profile & devices (later)
+          </DropdownMenuItem>
+        )}
         {identity ? (
           <DropdownMenuItem
             disabled={signingOut}

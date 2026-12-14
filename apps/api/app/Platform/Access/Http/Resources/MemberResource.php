@@ -27,6 +27,8 @@ final class MemberResource extends JsonResource
             'email' => (string) $m->email_display,
             /** @var 'INVITED'|'ACTIVE'|'SUSPENDED'|'REVOKED' */
             'status' => (string) $m->status,
+            /** Two-step sign-in is set up (D-158). */
+            'mfaEnrolled' => (bool) $m->mfa_enrolled,
             'assignments' => RoleAssignmentResource::collection($m->assignments),
         ];
     }

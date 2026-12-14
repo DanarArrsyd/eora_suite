@@ -42,6 +42,7 @@ use App\Platform\Access\Http\AccessController;
 use App\Platform\Access\Http\MemberController;
 use App\Platform\Approvals\Http\ApprovalController;
 use App\Platform\Auth\Http\AuthController;
+use App\Platform\Auth\Http\MfaController;
 use App\Platform\Export\ExportController;
 use App\Platform\Http\Controllers\HealthController;
 use App\Platform\Import\ImportController;
@@ -60,6 +61,13 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
     // Authentication (doc 25 §4, ADR-0006). Stateful SPA: GET /sanctum/csrf-cookie first, then X-XSRF-TOKEN.
     Route::prefix('auth')->name('auth.')->group(function (): void {
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+        // two-step sign-in (A4, D-158)
+        Route::post('mfa/verify', [AuthController::class, 'verifyMfa'])->middleware('throttle:mfa')->name('mfa.verify');
+        Route::get('mfa', [MfaController::class, 'show'])->name('mfa.show');
+        Route::post('mfa/enrollment', [MfaController::class, 'begin'])->middleware('throttle:mfa')->name('mfa.enrollment.begin');
+        Route::post('mfa/enrollment/confirm', [MfaController::class, 'confirm'])->middleware('throttle:mfa')->name('mfa.enrollment.confirm');
+        Route::post('mfa/recovery-codes', [MfaController::class, 'recoveryCodes'])->middleware('throttle:mfa')->name('mfa.recovery-codes');
+        Route::delete('mfa', [MfaController::class, 'disable'])->middleware('throttle:mfa')->name('mfa.disable');
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('tenant', [AuthController::class, 'selectTenant'])->name('tenant');
@@ -93,6 +101,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('members', [AccessController::class, 'members'])->name('members.index');
         Route::post('members/invitations', [MemberController::class, 'invite'])->middleware('throttle:member-invite')->name('members.invite');
         Route::post('members/{membership}/actions/resend-invitation', [MemberController::class, 'resendInvitation'])->middleware('throttle:member-invite')->name('members.resend-invitation');
+        Route::post('members/{membership}/actions/reset-mfa', [MemberController::class, 'resetMfa'])->name('members.reset-mfa');
         Route::post('members/{membership}/actions/suspend', [MemberController::class, 'suspend'])->name('members.suspend');
         Route::post('members/{membership}/actions/reactivate', [MemberController::class, 'reactivate'])->name('members.reactivate');
         Route::post('role-assignments', [AccessController::class, 'assign'])->name('role-assignments.store');

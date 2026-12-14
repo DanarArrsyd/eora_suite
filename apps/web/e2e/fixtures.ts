@@ -28,6 +28,7 @@ export const SESSION = {
   activePlantId: '00000000-0000-7000-8000-0000000000b1',
   // a Supervisor by default (D-126): every built page is a menu; specs that test a role pass their own permissions
   permissions: ALL_PERMISSIONS,
+  mfa: { enrolled: true, required: true },
 };
 
 /** Synthetic inbox (doc 07 shape): two items need action, one unread warning, one read. */

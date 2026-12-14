@@ -52,6 +52,10 @@ export function useAccessActions() {
       mutationFn: (id: string) => call(() => api.POST('/core/members/{membership}/actions/reactivate', membership(id))),
       onSuccess: refresh,
     }),
+    resetMfa: useMutation({
+      mutationFn: (id: string) => call(() => api.POST('/core/members/{membership}/actions/reset-mfa', membership(id))),
+      onSuccess: refresh,
+    }),
     assign: useMutation({
       mutationFn: (body: AssignBody) => call(() => api.POST('/core/role-assignments', { body })),
       onSuccess: refresh,

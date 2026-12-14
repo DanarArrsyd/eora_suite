@@ -133,3 +133,20 @@ Dikerjakan di alamat server (HTTPS), di satu komputer dan satu HP Android sunggu
 | 49 | Matikan mode pesawat. | Halaman terbuka lagi sendiri dalam beberapa detik, atau setelah **Try again**. | |
 | 50 | **Sign out** → mode pesawat → buka EORA dari ikonnya. | Hanya halaman **No connection**. | |
 | 51 | Setelah server di-update ke versi berikutnya: tutup dan buka aplikasinya. | Versi baru langsung tampil, tanpa install ulang atau hapus cache. | |
+
+## A4. Login dua langkah (D-158) — bagian 1: daftar, login, reset
+
+Siapkan satu HP dengan Google Authenticator atau Microsoft Authenticator. Di laptop lokal, pastikan `.env` tidak berisi `EORA_MFA_REQUIRED=false`.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 52 | Login `csa` dengan password. | Layar **Set up two-step sign-in** dengan QR; menu EORA belum bisa dibuka. | |
+| 53 | Scan QR dengan aplikasi authenticator → isi angka yang salah. | Ditolak: "This code is not correct or was already used…". | |
+| 54 | Isi 6 angka dari aplikasi → **Turn on two-step sign-in**. | 10 recovery code; **Download codes** → **I saved the codes** → EORA terbuka. | |
+| 55 | Sign out → login lagi. | Setelah password diminta 6 angka; angka yang sudah dipakai ditolak, angka berikutnya diterima. | |
+| 56 | Sign out → login → **Use a recovery code** → satu kode. Ulangi dengan kode yang sama. | Pertama masuk, kedua ditolak. | |
+| 57 | Menu akun → **Two-step sign-in**. | Sisa recovery code 9 of 10; tidak ada tombol **Turn off** untuk `csa`. | |
+| 58 | Login `ppc`. | Tidak diminta mendaftar. Lewat menu akun boleh memasang, dan **Turn off** ada. | |
+| 59 | Login `inv` dan daftarkan HP. Lalu `csa` → Administration → Users → `inv` → **Reset two-step sign-in**. | Kolom **Two-step sign-in** `inv` menjadi *Not set up*; sesi `inv` berakhir; login berikutnya mendaftar lagi; `inv` dan admin lain menerima pesan di lonceng. | |
+| 60 | `csa` → Users → akunnya sendiri. | Tombol reset tidak bisa dipakai. | |
+| 61 | Di server: `eora:mfa:reset <email demo>` (runbook §11). | "Two-step sign-in of … is reset". | |
