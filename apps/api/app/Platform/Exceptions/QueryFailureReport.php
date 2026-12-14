@@ -36,12 +36,12 @@ final class QueryFailureReport
         ]);
     }
 
-    /** The first line only: DETAIL and CONTEXT carry values of the row. A data error (class 22) quotes its input: from quote to quote goes. */
+    /** The first line only: DETAIL and CONTEXT carry values of the row. A data error (class 22) quotes its input: cut there. */
     private static function reason(QueryException|DeadlockException $e): string
     {
         $message = $e instanceof QueryException ? $e->getPrevious()?->getMessage() ?? '' : $e->getMessage();
         $first = (string) strtok($message, "\n");
 
-        return str_starts_with((string) $e->getCode(), '22') ? (string) preg_replace('/".*"|".*$/', '"…"', $first) : $first;
+        return str_starts_with((string) $e->getCode(), '22') ? (string) preg_replace('/".*$/', '"…"', $first) : $first;
     }
 }
