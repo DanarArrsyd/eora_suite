@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS auth.mfa_factors (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- when the account and its administrators were last told that codes were locked
+ALTER TABLE auth.mfa_factors ADD COLUMN IF NOT EXISTS lock_told_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS auth.mfa_recovery_codes (
   user_id uuid NOT NULL REFERENCES auth.mfa_factors (user_id) ON DELETE CASCADE,
   code_hash text NOT NULL CHECK (code_hash ~ '^[0-9a-f]{64}$'),
@@ -227,6 +230,31 @@ BEGIN
     INSERT INTO public.security_events (id, occurred_at, user_id, source, action, requested_id)
     VALUES (pg_catalog.gen_random_uuid(), pg_catalog.now(), uid, 'auth_web', event_action, pg_catalog.replace(actor::text, '-', ''));
   END IF;
+END
+$fn$;
+
+-- Tells every tenant in which the user is ACTIVE that wrong codes locked the account (doc 25 §2.11): LOCKED after ten in 15
+-- minutes, at most one message an hour; EXHAUSTED once, at the fiftieth in a row. An account still setting up its first
+-- authenticator has nothing to guess and tells nobody. The caller holds the row of the account.
+CREATE OR REPLACE FUNCTION auth.tell_codes_locked(uid uuid) RETURNS void
+LANGUAGE plpgsql SET search_path = '' AS $fn$
+DECLARE
+  f auth.mfa_factors;
+  reason text;
+BEGIN
+  SELECT * INTO f FROM auth.mfa_factors WHERE user_id = uid AND secret_enc IS NOT NULL;
+  reason := CASE WHEN f.failed_codes = 50 THEN 'EXHAUSTED'
+                 WHEN f.failed_codes < 50 AND auth.codes_locked(uid) AND coalesce(f.lock_told_at < pg_catalog.now() - interval '1 hour', true) THEN 'LOCKED' END;
+  IF reason IS NULL THEN
+    RETURN;
+  END IF;
+  UPDATE auth.mfa_factors SET lock_told_at = pg_catalog.now() WHERE user_id = uid;
+  INSERT INTO public.outbox_events (tenant_id, id, source, event_type, aggregate_type, aggregate_id, payload)
+  SELECT m.tenant_id, pg_catalog.gen_random_uuid(), 'auth_web', 'auth.mfa_locked', 'user', uid, pg_catalog.jsonb_build_object('user_id', uid, 'reason', reason)
+    FROM public.memberships m WHERE m.user_id = uid AND m.status = 'ACTIVE';
+EXCEPTION WHEN insufficient_privilege THEN
+  -- migration 2026_12_14_007100 is not there (yet, or rolled back): counting the wrong code matters more than the message
+  RAISE WARNING 'auth.mfa_locked not published: %', SQLERRM;
 END
 $fn$;
 
@@ -810,10 +838,12 @@ BEGIN
   IF ip_hash IS NOT NULL AND ip_hash !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'invalid ip hash' USING ERRCODE = '22023';
   END IF;
+  -- first: it holds the account's row, so of wrong codes sent together exactly one is the tenth or the fiftieth
+  UPDATE auth.mfa_factors f SET failed_codes = f.failed_codes + 1 WHERE f.user_id = mfa_failure.user_id;
   INSERT INTO auth.login_failures (user_id, ip_hash, kind)
   SELECT i.user_id, mfa_failure.ip_hash, 'CODE' FROM auth.identities i WHERE i.user_id = mfa_failure.user_id;
-  UPDATE auth.mfa_factors f SET failed_codes = f.failed_codes + 1 WHERE f.user_id = mfa_failure.user_id;
   PERFORM auth.mfa_event(mfa_failure.user_id, 'auth.mfa_failed');
+  PERFORM auth.tell_codes_locked(mfa_failure.user_id);
 END
 $fn$;
 

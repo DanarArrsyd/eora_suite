@@ -8,7 +8,6 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Access\Http\Resources\MemberResource;
 use App\Platform\Access\Scope;
 use App\Platform\Audit\AuditRecorder;
-use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Inbox\Notifier;
@@ -35,8 +34,7 @@ final class MemberController
 
     private const string MANAGE = 'core.users_roles.post';
 
-    public function __construct(private readonly Authorizer $authorizer, private readonly AuditRecorder $audit, private readonly OutboxPublisher $outbox,
-        private readonly Mfa $mfa, private readonly Notifier $notifier) {}
+    public function __construct(private readonly Authorizer $authorizer, private readonly AuditRecorder $audit, private readonly OutboxPublisher $outbox, private readonly Notifier $notifier) {}
 
     /**
      * Invite by e-mail. The identity is resolved first on the auth connection (`auth_api.invite_identity`: existing
@@ -121,7 +119,6 @@ final class MemberController
     {
         $db = $this->db();
         $row = $this->administered($db, $membership);
-        $this->mfa->requireRecent();
         $member = $db->selectOne('select display_name, mfa_enrolled_at from users where id = ?', [$row->user_id]);
         if ($member === null || $member->mfa_enrolled_at === null) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to reset', 'This member has not set up two-step sign-in.');

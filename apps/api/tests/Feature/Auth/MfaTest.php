@@ -35,13 +35,6 @@ beforeEach(function () {
     $this->calm = fn () => RateLimiter::clear(md5('mfa'.'mfa:account:'.($this->user ?? '')));
 });
 
-/** Actions of the auth events the tenant sees about $user. @return list<string> */
-function mfaEvents(array $t, string $user): array
-{
-    return array_column(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->select(
-        "select action from security_events where user_id = ? and action like 'auth.mfa%' order by occurred_at, id", [$user])), 'action');
-}
-
 it('a role that approves gets nothing from the tenant until an authenticator is set up, then signs in in two steps', function () {
     $u = ($this->role)('CSA');
     signIn($this, $u, $this->t);

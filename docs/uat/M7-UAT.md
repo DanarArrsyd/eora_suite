@@ -150,3 +150,19 @@ Siapkan satu HP dengan Google Authenticator atau Microsoft Authenticator. Di lap
 | 59 | Login `inv` dan daftarkan HP. Lalu `csa` → Administration → Users → `inv` → **Reset two-step sign-in**. | Kolom **Two-step sign-in** `inv` menjadi *Not set up*; sesi `inv` berakhir; login berikutnya mendaftar lagi; `inv` dan admin lain menerima pesan di lonceng. | |
 | 60 | `csa` → Users → akunnya sendiri. | Tombol reset tidak bisa dipakai. | |
 | 61 | Di server: `eora:mfa:reset <email demo>` (runbook §11). | "Two-step sign-in of … is reset". | |
+
+## A4. Login dua langkah — bagian 2: kode ulang dan pesan terkunci
+
+Pakai `inv` dan `csa` yang sudah mendaftarkan HP (bagian 1). Kode diminta lagi bila kode terakhir sudah lebih dari 15 menit, jadi sediakan waktu tunggu. Siapkan dua permintaan adjustment dari `inv`.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 62 | `csa`, 15 menit setelah kode terakhir: buka permintaan adjustment → **Approve**. | Muncul **Enter a code to continue**. | |
+| 63 | Tekan **Cancel**. | Permintaan tetap *Submitted*; tidak ada stok yang berubah. | |
+| 64 | **Approve** lagi → isi kode → **Continue**. | Langsung disetujui, satu kali; tidak perlu menekan Approve lagi. | |
+| 65 | Segera setelah itu **Reject** permintaan kedua dengan alasan. | Tidak diminta kode. | |
+| 66 | `csa`, 15 menit setelah kode terakhir: Administration → Users → beri atau cabut satu role. | Diminta kode; setelah diisi perubahan tersimpan tanpa mengisi ulang role dan alasan. | |
+| 67 | `ppc` menjalankan **Generate SPK**; `inv` meminta adjustment baru. | Keduanya tanpa kode. | |
+| 68 | `inv`: sign out → login → isi kode yang salah 10 kali dalam 15 menit, lalu coba sekali lagi. Bila muncul "Wait one minute", tunggu lalu lanjutkan. | "Too many wrong codes. Wait 15 minutes, then try again." | |
+| 69 | Buka lonceng `csa`. Setelah 15 menit login `inv` dan buka loncengnya. | Keduanya menerima **Two-step sign-in locked**; `ppc` tidak. | |
+| 70 | Ulangi langkah 62–64 di HP. | Dialog kode muat di layar dan bisa diisi. | |

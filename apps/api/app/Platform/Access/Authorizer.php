@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Platform\Access;
 
+use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use stdClass;
@@ -16,6 +17,11 @@ use stdClass;
  */
 final class Authorizer
 {
+    /** Inviting a member, granting or revoking a role, suspending, reactivating, resetting an authenticator. */
+    private const array ACCESS = ['core.users_roles.create', 'core.users_roles.post'];
+
+    public function __construct(private readonly Mfa $mfa) {}
+
     /**
      * Scopes in which the actor currently holds $permission. With $lock the underlying assignment rows are locked
      * FOR SHARE until the transaction ends, so a concurrent revocation of the actor's own grant waits for (or deadlocks
@@ -53,13 +59,30 @@ final class Authorizer
      * The actor's scopes for $permission, or 403 FORBIDDEN when there is none — checked before anything about the
      * addressed records is looked up, so a caller without the permission learns nothing about them.
      *
+     * Every command passes here (lists and details use requireAnyOf() and scopes()), so this is also where a decision on an
+     * approval or a change of access asks for a code at most 15 minutes old (D-151, D-158): 403 STEP_UP_REQUIRED, before
+     * anything is written.
+     *
      * @return list<Scope>
      */
     public function requireAnywhere(EoraPostgresConnection $db, string $permission, bool $lock = false): array
     {
         $scopes = $this->scopes($db, $permission, $lock);
 
-        return $scopes !== [] ? $scopes : throw new DomainProblem(403, 'FORBIDDEN', 'Forbidden');
+        if ($scopes === []) {
+            throw new DomainProblem(403, 'FORBIDDEN', 'Forbidden');
+        }
+        if (self::wantsCode($permission)) {
+            $this->mfa->requireRecent();
+        }
+
+        return $scopes;
+    }
+
+    /** Approving, returning or rejecting what someone else asked for, and administering access. */
+    public static function wantsCode(string $permission): bool
+    {
+        return str_ends_with($permission, '.approve') || in_array($permission, self::ACCESS, true);
     }
 
     /**

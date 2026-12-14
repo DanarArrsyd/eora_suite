@@ -88,7 +88,7 @@ final class SecurityBaseline
         'memberships.definer_read' => 'doc 25 §2.1: eora_auth_definer reads membership status to validate invitations (NOLOGIN, reviewed functions only)',
         'invitation_dispatch_requests.definer_dispatch' => 'doc 25 §2.4 R-40: delivery definer converts pending dispatch requests',
         'invitation_dispatch_requests.definer_dispatch_update' => 'doc 25 §2.4 R-40: delivery definer sets the request outcome',
-        'outbox_events.definer_insert' => 'doc 25 §2.3 R-26: consume_password_reset inserts auth.password_reset_consumed from auth_web only',
+        'outbox_events.definer_insert' => 'doc 25 §2.3 R-26: the auth functions insert auth.password_reset_consumed and auth.mfa_locked from auth_web only',
         'outbox_events.relay_claim_read' => 'doc 25 §6.4 R-30/R-33: outbox definer reads ids, tenant ids and claim columns only (column grants)',
         'outbox_events.relay_claim_update' => 'doc 25 §6.4 R-33: outbox definer writes claim columns only (column grants)',
         'security_events.outbox_definer_insert' => 'doc 25 §6.4: claim_events records outbox.dead for exhausted events (fixed action/resource, INSERT only)',
