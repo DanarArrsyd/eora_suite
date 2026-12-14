@@ -66,7 +66,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.auth.mfa.enrollment.confirm' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED', 'MFA_CODE_INVALID']],
         'v1.auth.mfa.recovery-codes' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 403 => ['STEP_UP_REQUIRED'], 409 => ['INVALID_STATE_TRANSITION']],
         'v1.auth.mfa.disable' => self::CODE + [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 403 => ['STEP_UP_REQUIRED'], 409 => ['MFA_REQUIRED']],
-        'v1.core.members.reset-mfa' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION', 'STEP_UP_REQUIRED'], 404 => ['NOT_FOUND'],
+        'v1.core.members.reset-mfa' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => ['INVALID_STATE_TRANSITION', 'MFA_RESET_BY_OPERATOR']],
         'v1.auth.logout' => [419 => ['CSRF_TOKEN_MISMATCH']],
         'v1.auth.me' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED']],
@@ -384,6 +384,22 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.exchange.exports.file' => self::TENANT_READ + [404 => ['NOT_FOUND']],
     ];
 
+    /** Decisions on an approval and changes of access: a code at most 15 minutes old (D-151, D-158; Authorizer::wantsCode). */
+    public const array STEP_UP = [
+        'v1.core.members.invite', 'v1.core.members.resend-invitation', 'v1.core.members.reset-mfa', 'v1.core.members.suspend', 'v1.core.members.reactivate',
+        'v1.core.role-assignments.store', 'v1.core.role-assignments.revoke',
+        'v1.planning.mps-versions.approve', 'v1.planning.mps-versions.return', 'v1.planning.work-orders.release', 'v1.planning.work-orders.return',
+        'v1.planning.routing-versions.approve', 'v1.planning.routing-versions.reject', 'v1.planning.bom-versions.approve', 'v1.planning.bom-versions.reject',
+        'v1.planning.bom-routing-maps.approve', 'v1.planning.bom-routing-maps.reject', 'v1.planning.item-weights.validate', 'v1.planning.item-weights.reject',
+        'v1.planning.conversion-profile-versions.validate', 'v1.planning.conversion-profile-versions.reject',
+        'v1.planning.wo-close-exceptions.approve', 'v1.planning.wo-close-exceptions.reject',
+        'v1.inventory.adjustments.approve', 'v1.inventory.adjustments.reject', 'v1.inventory.opening-balances.approve', 'v1.inventory.opening-balances.reject',
+        'v1.inventory.returns-to-sender.approve', 'v1.inventory.returns-to-sender.reject', 'v1.inventory.reversals.approve', 'v1.inventory.reversals.reject',
+        'v1.inventory.periods.close', 'v1.inventory.periods.close-return', 'v1.inventory.periods.reopen', 'v1.inventory.periods.reopen-return',
+        'v1.quality.release-requests.approve', 'v1.quality.release-requests.reject', 'v1.traceability.recon-cases.approve', 'v1.traceability.recon-cases.reject',
+        'v1.delivery.replacement-obligations.approve-cancel', 'v1.delivery.replacement-obligations.reject-cancel',
+    ];
+
     /** Posting routes (doc 24 §5.3): the Idempotency-Key header and the posted document, 201 first time, 200 on replay. */
     private const array POSTINGS = ['v1.inventory.receipts.store', 'v1.inventory.incoming-releases.store', 'v1.inventory.transfers.store', 'v1.inventory.lot-splits.store',
         'v1.inventory.adjustments.approve', 'v1.inventory.opening-balances.approve', 'v1.inventory.returns-to-sender.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store',
@@ -435,6 +451,9 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         if (in_array('tenant', array_map(static fn ($m) => is_string($m) ? explode(':', $m)[0] : '', $context->route->gatherMiddleware()), true)) {
             // every tenant endpoint, until a role that requires an authenticator has one (D-158)
             $errors[403] = [...($errors[403] ?? []), 'MFA_ENROLLMENT_REQUIRED'];
+        }
+        if (in_array($context->route->getName(), self::STEP_UP, true)) {
+            $errors[403] = [...($errors[403] ?? []), 'STEP_UP_REQUIRED'];
         }
         ksort($errors);
         foreach ($errors as $status => $codes) {

@@ -4645,7 +4645,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4658,7 +4658,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -4812,7 +4812,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4825,7 +4825,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -5284,7 +5284,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5297,7 +5297,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -5469,7 +5469,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5482,7 +5482,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -7866,7 +7866,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7879,7 +7879,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -8209,7 +8209,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8222,7 +8222,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -9242,7 +9242,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9255,7 +9255,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -9585,7 +9585,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9598,7 +9598,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -12358,7 +12358,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12371,7 +12371,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -12701,7 +12701,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12714,7 +12714,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -14138,7 +14138,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14151,7 +14151,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -14383,7 +14383,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14396,7 +14396,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -21225,7 +21225,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21238,7 +21238,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -21568,7 +21568,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21581,7 +21581,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -23573,7 +23573,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23586,7 +23586,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -23753,7 +23753,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23766,7 +23766,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -23935,7 +23935,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, STEP_UP_REQUIRED, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23948,7 +23948,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "STEP_UP_REQUIRED" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -24093,7 +24093,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24106,7 +24106,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -24251,7 +24251,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24264,7 +24264,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -26214,7 +26214,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26227,7 +26227,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -26442,7 +26442,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26455,7 +26455,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -27519,7 +27519,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27532,7 +27532,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -27704,7 +27704,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27717,7 +27717,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -32907,7 +32907,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32920,7 +32920,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -33075,7 +33075,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33088,7 +33088,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -33455,7 +33455,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33468,7 +33468,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -33623,7 +33623,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33636,7 +33636,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -35706,7 +35706,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35719,7 +35719,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -35891,7 +35891,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35904,7 +35904,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -37102,7 +37102,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37115,7 +37115,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -37311,7 +37311,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37324,7 +37324,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -39433,7 +39433,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39446,7 +39446,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -39618,7 +39618,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39631,7 +39631,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -40096,7 +40096,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40109,7 +40109,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -40281,7 +40281,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40294,7 +40294,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -42337,7 +42337,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -42350,7 +42350,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -42680,7 +42680,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -42693,7 +42693,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -47615,7 +47615,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47628,7 +47628,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -47800,7 +47800,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47813,7 +47813,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "SOD_VIOLATION" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -48939,7 +48939,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48952,7 +48952,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;
@@ -49167,7 +49167,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -49180,7 +49180,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 403;
                         /** @enum {string} */
-                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED" | "STEP_UP_REQUIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;

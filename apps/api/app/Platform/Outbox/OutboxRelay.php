@@ -22,6 +22,7 @@ final class OutboxRelay
     /** @var array<string, list<class-string<OutboxConsumer>>> event type => consumers */
     public const array CONSUMERS = [
         'auth.password_reset_consumed' => [PrivilegedResetNotifier::class],
+        'auth.mfa_locked' => [MfaLockedNotifier::class],
     ];
 
     public function __construct(private readonly TenantTransaction $transaction) {}

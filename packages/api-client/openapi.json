@@ -407,7 +407,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -432,7 +432,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -775,7 +776,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -800,7 +801,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -1870,7 +1872,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1895,7 +1897,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -2280,7 +2283,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2305,7 +2308,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -7624,7 +7628,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7649,7 +7653,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -8360,7 +8365,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8385,7 +8390,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -10594,7 +10600,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -10619,7 +10625,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -11329,7 +11336,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -11354,7 +11361,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -17623,7 +17631,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -17648,7 +17656,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -18359,7 +18368,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -18384,7 +18393,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -21709,7 +21719,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -21733,7 +21743,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -22275,7 +22286,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -22299,7 +22310,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -37474,7 +37486,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -37499,7 +37511,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -38210,7 +38223,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -38235,7 +38248,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -42870,7 +42884,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -42893,7 +42907,8 @@
                                             "type": "string",
                                             "enum": [
                                                 "FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -43257,7 +43272,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -43280,7 +43295,8 @@
                                             "type": "string",
                                             "enum": [
                                                 "FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -43650,7 +43666,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, STEP_UP_REQUIRED, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -43675,8 +43691,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "STEP_UP_REQUIRED",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -43991,7 +44007,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -44016,7 +44032,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -44330,7 +44347,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -44355,7 +44372,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -48566,7 +48584,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -48590,7 +48608,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -49058,7 +49077,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -49082,7 +49101,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -51464,7 +51484,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -51489,7 +51509,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -51874,7 +51895,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -51899,7 +51920,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -63923,7 +63945,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -63948,7 +63970,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -64301,7 +64324,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -64325,7 +64348,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -65151,7 +65175,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -65176,7 +65200,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -65528,7 +65553,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -65552,7 +65577,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -70374,7 +70400,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -70399,7 +70425,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -70784,7 +70811,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -70809,7 +70836,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -73553,7 +73581,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -73578,7 +73606,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -74010,7 +74039,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -74035,7 +74064,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -78824,7 +78854,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -78849,7 +78879,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -79234,7 +79265,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -79259,7 +79290,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -80323,7 +80355,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -80348,7 +80380,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -80735,7 +80768,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -80760,7 +80793,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -85326,7 +85360,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -85351,7 +85385,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -86062,7 +86097,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -86087,7 +86122,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -96986,7 +97022,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -97011,7 +97047,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -97396,7 +97433,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, SOD_VIOLATION, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -97421,7 +97458,8 @@
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
                                                 "SOD_VIOLATION",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -99883,7 +99921,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -99907,7 +99945,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {
@@ -100375,7 +100414,7 @@
                         }
                     },
                     "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED, STEP_UP_REQUIRED",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -100399,7 +100438,8 @@
                                             "enum": [
                                                 "FORBIDDEN",
                                                 "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
+                                                "MFA_ENROLLMENT_REQUIRED",
+                                                "STEP_UP_REQUIRED"
                                             ]
                                         },
                                         "detail": {

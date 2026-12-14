@@ -26,6 +26,10 @@ Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADM
 
 **Login berikutnya:** password, lalu 6 angka dari aplikasi. Satu kode hanya bisa dipakai sekali; tunggu angka berikutnya bila ditolak. Jam HP harus otomatis. Salah kode 10 kali dalam 15 menit: tunggu 15 menit. Salah 50 kali berturut-turut: pakai recovery code, atau minta administrator mereset.
 
+**Saat bekerja:** EORA meminta kode lagi (**Enter a code to continue**) saat Anda menyetujui, mengembalikan, atau menolak permintaan, dan saat mengatur user atau role, bila kode terakhir sudah lebih dari 15 menit. Isi kodenya → **Continue**, dan pekerjaan tadi langsung diteruskan. **Cancel** berarti belum ada yang tersimpan. Generate SPK dan rilis SPK tidak meminta kode.
+
+**Pesan "Two-step sign-in locked" di lonceng:** ada yang salah mengisi kode berkali-kali di akun itu. Bila bukan Anda, orang itu tahu password Anda atau memakai sesi Anda: **Sign out**, lalu segera ganti password lewat **Forgot your password?** di halaman login, dan beri tahu administrator.
+
 **HP ketinggalan atau hilang:** di layar kode pilih **Use a recovery code**. Setiap kode sekali pakai. **Ganti HP:** menu akun → **Two-step sign-in** → **Change phone** selagi HP lama masih ada. **HP dan recovery code hilang:** minta administrator lain (CSA, SUP, atau TENANT_ADMIN) mereset di Administration → Users. Jangan pernah memberikan kode ke siapa pun, termasuk yang mengaku administrator.
 
 ## Pasang EORA sebagai aplikasi

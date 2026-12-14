@@ -191,3 +191,138 @@ test('from the account menu: new recovery codes ask for a fresh code first; an o
   await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off' }).click();
   await expect(page).toHaveURL(/\/ppic$/);
 });
+
+/** Refuses until a code was accepted, then answers `done`; keeps the header and body of every attempt. */
+async function guarded(page: Page, path: string, done: { status: number; json: unknown }) {
+  const s = { fresh: false, sent: [] as { key: string | undefined; body: unknown }[] };
+  await mockApi(page, '/auth/mfa/verify', (route) => {
+    if ((route.request().postDataJSON() as { code: string }).code !== '123456') return wrong;
+    s.fresh = true;
+    return { status: 200, json: { ...SESSION, mfa: { enrolled: true, required: true } } };
+  });
+  await mockApi(page, path, (route) => {
+    s.sent.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+    return s.fresh ? done : problem(403, 'STEP_UP_REQUIRED', 'Code needed', { detail: 'Enter a code from your authenticator app to continue.' });
+  });
+  return s;
+}
+
+for (const [label, width] of [
+  ['desktop', 1440],
+  ['phone', 375],
+] as const) {
+  test(`an access change asks for a code over the drawer and its confirmation, which keep what was typed (${label})`, async ({ page }) => {
+    const role = { id: 'r-qci', code: 'QCI', name: 'Quality Inspector', templateCode: 'QCI', defaultScopeType: 'PLANT', permissions: [] };
+    const grant = {
+      id: 'a-rina',
+      membershipId: 'm-rina',
+      roleId: role.id,
+      roleCode: role.code,
+      scopeType: 'TENANT',
+      companyId: null,
+      plantId: null,
+      validFrom: '2026-10-01T00:00:00+07:00',
+      validUntil: null,
+      grantedBy: 'u-x',
+      grantReason: 'setup',
+      revokedAt: null,
+      revokeReason: null,
+      effective: true,
+    };
+    const rina = {
+      membershipId: 'm-rina',
+      userId: 'u-rina',
+      displayName: 'Rina Wulandari',
+      email: 'rina@example.test',
+      status: 'ACTIVE',
+      mfaEnrolled: true,
+      assignments: [grant],
+    };
+    await mockApi(page, '/auth/me', {
+      status: 200,
+      json: { ...SESSION, permissions: ['core.users_roles.create', 'core.users_roles.post', 'core.users_roles.view'], mfa: { enrolled: true, required: true } },
+    });
+    await mockApi(page, '/core/members', { status: 200, json: { data: [rina] } });
+    await mockApi(page, '/core/roles', { status: 200, json: { data: [role] } });
+    const s = await guarded(page, '/core/role-assignments/a-rina/actions/revoke', { status: 200, json: { data: { ...grant, effective: false } } });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Manage Rina Wulandari' }).click();
+    await page.getByRole('button', { name: /^Revoke QCI/ }).click();
+    const confirm = page.getByRole('alertdialog', { name: /^Revoke QCI/ });
+    await confirm.getByLabel(/^Reason/).fill('moved to another team');
+    await confirm.getByRole('button', { name: 'Revoke role' }).click();
+
+    const prompt = page.getByRole('dialog', { name: 'Enter a code to continue' });
+    const field = prompt.getByRole('textbox', { name: '6-digit code' });
+    await expect(field).toBeFocused();
+    await axe(page);
+    // Escape closes the question only
+    await page.keyboard.press('Escape');
+    await expect(prompt).toBeHidden();
+    await expect(confirm).toContainText('Enter a code from your authenticator app to continue.');
+    await expect(confirm.getByLabel(/^Reason/)).toHaveValue('moved to another team');
+
+    await confirm.getByRole('button', { name: 'Revoke role' }).click();
+    await field.fill('999999');
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt.getByText('This code is not correct or was already used. Enter the next one.')).toBeVisible();
+    await field.fill('123456');
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt).toBeHidden();
+    await expect(confirm).toBeHidden();
+    expect(s.sent).toHaveLength(3);
+    expect(s.sent.map((r) => r.body)).toEqual(Array(3).fill({ reason: 'moved to another team' }));
+  });
+}
+
+test('an approval asks for a code and goes through as the same request', async ({ page }) => {
+  const id = '00000000-0000-7000-8000-000000000007';
+  await mockApi(page, '/auth/me', {
+    status: 200,
+    json: { ...SESSION, permissions: ['inventory.adjustment.approve'], mfa: { enrolled: true, required: true } },
+  });
+  const row = {
+    id,
+    code: null,
+    version: 1,
+    status: 'SUBMITTED',
+    plantId: 'p1',
+    plantCode: 'P1',
+    effectiveDate: '2026-11-06',
+    reasonCode: 'DAMAGE',
+    note: 'Edge bent',
+    direction: 'MINUS',
+    itemId: 'i1',
+    itemCode: 'SHEET-SPCC-12',
+    itemName: 'SPCC sheet 1.2 mm',
+    lotNo: 'L2611-0001',
+    locationCode: 'RM-A01',
+    stockStatus: 'UNRESTRICTED',
+    qty: '15',
+    uomCode: 'KG',
+    requestedById: 'u-other',
+    requestedByName: 'Inventory controller',
+    submittedAt: '2026-11-06T09:00:00Z',
+    decidedByName: null,
+    decidedAt: null,
+    rejectReason: null,
+  };
+  await mockApi(page, '/query/inventory.adjustments?*', {
+    status: 200,
+    json: { data: [row], meta: { total: 1, page: { number: 1, size: 20 }, asOf: '2026-11-06T02:00:00Z', timezone: 'Asia/Jakarta' } },
+  });
+  const s = await guarded(page, `/inventory/adjustments/${id}/approve`, {
+    status: 201,
+    json: { data: { documentId: id, docNo: 'ADJ-P1-2026-0001', productionDate: '2026-11-06', replayed: false, lotId: null, lotNo: null } },
+  });
+  await page.goto(`/inventory/adjustments?request=${id}`);
+  await page.getByRole('button', { name: 'Approve' }).click();
+  const prompt = page.getByRole('dialog', { name: 'Enter a code to continue' });
+  await prompt.getByRole('textbox', { name: '6-digit code' }).fill('123456');
+  await prompt.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Adjustment approved and posted')).toBeVisible();
+  expect(s.sent).toHaveLength(2);
+  expect(s.sent[0]!.key).toMatch(/^adj-approve-/);
+  expect(s.sent[1]!.key).toBe(s.sent[0]!.key);
+});
