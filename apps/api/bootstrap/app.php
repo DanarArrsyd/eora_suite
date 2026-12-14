@@ -9,6 +9,7 @@ use App\Platform\Http\Middleware\AssignCorrelationId;
 use App\Platform\Http\Middleware\SecurityHeaders;
 use App\Platform\Security\SecurityEvent;
 use App\Platform\Security\SecurityEventRecorder;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -33,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // the values of a failed query never reach the log (D-159)
-        $exceptions->report(function (QueryException $e): void {
+        $exceptions->report(function (QueryException|DeadlockException $e): void {
             QueryFailureReport::log($e);
         })->stop();
         // Every /api/* error is RFC 9457 problem+json (doc 24 §5); other paths keep Laravel defaults.

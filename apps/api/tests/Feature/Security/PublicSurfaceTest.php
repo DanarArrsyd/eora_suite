@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Platform\Security\SecurityHasher;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,11 +38,29 @@ it('a failed query is logged with its SQL and place, never with its values', fun
             $this->fail('The query should fail.');
         } catch (QueryException $e) {
             report($e);
+            expect((string) $e)->not->toContain('hash-value');
         }
     }
-    expect($logged)->toHaveCount(3);
+    // a deadlock inside a nested transaction: Laravel wraps the failed query in an exception of another kind
+    $db = DB::connection('pgsql_owner');
+    try {
+        $db->transaction(fn () => $db->transaction(fn () => $db->statement("do $$ begin raise exception 'deadlock detected' using errcode = '40P01', detail = 'token-' || 'value'; end $$")));
+        $this->fail('The transaction should fail.');
+    } catch (DeadlockException $e) {
+        report($e);
+        expect((string) $e)->not->toContain('hash-value');
+    }
+    expect($logged)->toHaveCount(4)->and($logged[3])->toContain('40P01')->toContain('deadlock detected');
     foreach ($logged as $line) {
         expect($line)->toStartWith('query_failed')->toContain('sqlstate')->not->toContain('token-value')->not->toContain('hash-value')->not->toContain('core.users_roles.post');
     }
     expect($logged[0])->toContain('consume_password_reset(?, ?, ?)');
 })->group('integration');
+
+it('counts an IPv6 client by its network, an IPv4 client by its address', function () {
+    $client = app(SecurityHasher::class)->client(...);
+    expect($client('2001:db8:1:2::1'))->toBe($client('2001:db8:1:2:ffff:abcd:1:9'))->not->toBe($client('2001:db8:1:3::1'))
+        ->and($client('203.0.113.7'))->not->toBe($client('203.0.113.8'))->toBe(app(SecurityHasher::class)->hash('203.0.113.7'))
+        ->and($client('::ffff:203.0.113.7'))->not->toBe($client('::ffff:203.0.113.8'))
+        ->and($client(null))->toBe('none');
+});

@@ -4812,7 +4812,7 @@
         "/auth/password/forgot": {
             "post": {
                 "operationId": "v1.auth.password.forgot",
-                "summary": "Forgot password (doc 25 \u00a72.3): always 202 with the same body and headers after a fixed minimum duration (D-B1-21:\n400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The limit\nper email (3/min, HMAC) runs here rather than as throttle middleware, which would answer 429 or add rate-limit\nheaders. The limit per IP (10/min) says nothing about an email and answers 429 at once: the wait holds a PHP worker,\nand a flood of requests that all wait would leave none for anybody else (D-159)",
+                "summary": "Forgot password (doc 25 \u00a72.3): 202 with the same body and headers for every email after a fixed minimum duration (D-B1-21:\n400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The limit\nper email (3/min, HMAC) runs here rather than as throttle middleware, which would answer 429 or add rate-limit\nheaders. The limit per IP (10/min) says nothing about an email and answers 429 at once: the wait holds a PHP worker,\nand a flood of requests that all wait would leave none for anybody else (D-159)",
                 "tags": [
                     "Auth"
                 ],

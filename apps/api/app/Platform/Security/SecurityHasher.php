@@ -23,6 +23,20 @@ final class SecurityHasher
         $this->key = (string) hex2bin($hexKey);
     }
 
+    /**
+     * The hash that counts attempts per client: an IPv4 address, or the /64 network of an IPv6 address, because one line owns
+     * all 2^64 addresses of its network and could use a new one for every request (D-159).
+     */
+    public function client(?string $ip): string
+    {
+        $bytes = $ip === null ? false : @inet_pton($ip);
+        if ($bytes !== false && strlen($bytes) === 16 && ! str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff")) {
+            $ip = (string) inet_ntop(substr($bytes, 0, 8).str_repeat("\0", 8));
+        }
+
+        return $this->hash($ip) ?? 'none';
+    }
+
     public function hash(?string $value): ?string
     {
         return $value === null || $value === '' ? null : hash_hmac('sha256', $value, $this->key);

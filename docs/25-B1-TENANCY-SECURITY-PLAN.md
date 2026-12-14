@@ -706,7 +706,7 @@ Nothing below is decided until the owner approves it. Numbers are recommendation
 | D-B1-06 | Login limits | 5/min per account + 20/min per IP, progressive delay; 60/min per IP for allow-listed factory NAT; DB lockout after 10 failures for 15 min | shared NAT lockouts vs brute force |
 | D-B1-07 | Password policy | argon2id m = 64 MiB, t = 3, p = 1; min length 12; offline breached-password list | memory per login vs cracking resistance |
 | D-B1-11 | Timeouts | `statement_timeout` 5 s read / 10 s command / 120 s job; `lock_timeout` 3 s; `idle_in_transaction_session_timeout` 30 s | spurious failures at peaks vs runaway locks |
-| D-B1-21 | Secret TTLs and throttles | invitation 72 h; reset 30 min; ≤ 3 reset requests created per identity per hour (a new request cancels older open ones); delivery retries 5 with backoff, rotating secret; forgot-password minimum response time 400 ms; platform-wide reset-delivery cap per minute (sized from expected users, e.g. 60/min) | shorter = safer, more resends |
+| D-B1-21 | Secret TTLs and throttles | invitation 72 h; reset 30 min; ≤ 3 reset requests created per identity per hour (a new request cancels older open ones); delivery retries 5 with backoff, rotating secret; forgot-password minimum response time 400 ms (not for the limit per IP, D-159); platform-wide reset-delivery cap per minute (sized from expected users, e.g. 60/min) | shorter = safer, more resends |
 | D-B1-22 | Pepper/HMAC key for `email_hmac`, `ip_hash` | 256-bit key from the secrets manager, rotated yearly (old key kept for lookup) | rotation complexity vs correlation ability |
 
 

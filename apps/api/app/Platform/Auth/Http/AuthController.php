@@ -324,7 +324,7 @@ final class AuthController
     }
 
     /**
-     * Forgot password (doc 25 §2.3): always 202 with the same body and headers after a fixed minimum duration (D-B1-21:
+     * Forgot password (doc 25 §2.3): 202 with the same body and headers for every email after a fixed minimum duration (D-B1-21:
      * 400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The limit
      * per email (3/min, HMAC) runs here rather than as throttle middleware, which would answer 429 or add rate-limit
      * headers. The limit per IP (10/min) says nothing about an email and answers 429 at once: the wait holds a PHP worker,
@@ -336,7 +336,7 @@ final class AuthController
         $email = $request->validate(['email' => ['required', 'string', 'max:254']])['email'];
 
         $ipHash = $this->hasher->hash($request->ip());
-        $ipKey = 'forgot:ip:'.$ipHash;
+        $ipKey = 'forgot:ip:'.$this->hasher->client($request->ip());
         if (! RateLimiter::attempt($ipKey, 10, static fn (): bool => true)) {
             throw new ThrottleRequestsException(headers: ['Retry-After' => (string) RateLimiter::availableIn($ipKey)]);
         }

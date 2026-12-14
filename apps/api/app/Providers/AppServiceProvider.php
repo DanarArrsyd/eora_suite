@@ -74,13 +74,13 @@ class AppServiceProvider extends ServiceProvider
 
             return [
                 Limit::perMinute(5)->by('login:account:'.($hasher->hash($email) ?? 'none')),
-                Limit::perMinute($nat ? 60 : 20)->by('login:ip:'.($hasher->hash((string) $request->ip()) ?? 'none')),
+                Limit::perMinute($nat ? 60 : 20)->by('login:ip:'.$hasher->client($request->ip())),
             ];
         });
         // Codes (A4): per account of the session or of the sign-in in progress, and per IP; the lockout counts on top
         RateLimiter::for('mfa', function (Request $request): array {
             $auth = app(AuthSession::class);
-            $ip = app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none';
+            $ip = app(SecurityHasher::class)->client($request->ip());
 
             return [
                 // without a sign-in in progress nothing is checked: such calls never use up another user's attempts
@@ -98,7 +98,7 @@ class AppServiceProvider extends ServiceProvider
                 : Limit::none();
         });
         RateLimiter::for('invitation-accept', fn (Request $request) => Limit::perMinute(10)->by(
-            'invite:ip:'.(app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none'),
+            'invite:ip:'.app(SecurityHasher::class)->client($request->ip()),
         ));
     }
 }
