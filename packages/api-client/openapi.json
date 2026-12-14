@@ -4812,7 +4812,7 @@
         "/auth/password/forgot": {
             "post": {
                 "operationId": "v1.auth.password.forgot",
-                "summary": "Forgot password (doc 25 \u00a72.3): always 202 with the same body and headers after a fixed minimum duration (D-B1-21:\n400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The HTTP\nlimits (3/min per email HMAC, 10/min per IP) run here rather than as throttle middleware, which would answer 429\nor add rate-limit headers",
+                "summary": "Forgot password (doc 25 \u00a72.3): always 202 with the same body and headers after a fixed minimum duration (D-B1-21:\n400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The limit\nper email (3/min, HMAC) runs here rather than as throttle middleware, which would answer 429 or add rate-limit\nheaders. The limit per IP (10/min) says nothing about an email and answers 429 at once: the wait holds a PHP worker,\nand a flood of requests that all wait would leave none for anybody else (D-159)",
                 "tags": [
                     "Auth"
                 ],
@@ -4940,6 +4940,62 @@
                                         "status",
                                         "code"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                429
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "RATE_LIMITED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying.",
+                                "schema": {
+                                    "type": "integer"
                                 }
                             }
                         }

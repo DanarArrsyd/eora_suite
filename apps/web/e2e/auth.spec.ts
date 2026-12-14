@@ -94,6 +94,48 @@ test('workspace picker lists only the user’s workspaces and opens the chosen o
   expect(chosen).toBe('00000000-0000-7000-8000-0000000000a2');
 });
 
+for (const next of ['/%09/evil.example/x', '/%0A/evil.example/x', '/%09%5Cevil.example/x']) {
+  test(`sign-in never leaves the site: next=${next}`, async ({ page }) => {
+    let inside = false;
+    await mockApi(page, '/auth/me', () => (inside ? { status: 200, json: SESSION } : problem(401, 'UNAUTHENTICATED', 'Authentication required')));
+    await mockApi(page, '/auth/login', () => {
+      inside = true;
+      return { status: 200, json: SESSION };
+    });
+    const left: string[] = [];
+    await page.route(
+      (u) => u.hostname === 'evil.example',
+      (r) => {
+        left.push(r.request().url());
+        return r.abort();
+      },
+    );
+    await page.goto(`/login?next=${next}`);
+    await page.getByLabel('E-mail').fill('someone@example.test');
+    await page.getByLabel(/^Password/).fill('a long passphrase');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/ppic$/);
+    expect(left).toEqual([]);
+  });
+}
+
+test('pages forbid framing and type guessing (D-159)', async ({ page }) => {
+  for (const path of ['/login', '/', '/sw.js', '/no-such-page']) {
+    const headers = (await page.request.get(path, { maxRedirects: 0 })).headers();
+    expect([path, headers['x-frame-options'], headers['x-content-type-options'], headers['referrer-policy']]).toEqual([path, 'DENY', 'nosniff', 'same-origin']);
+    expect(headers['content-security-policy']).toBe("frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  }
+});
+
+test('forgot password: too many requests say when to try again', async ({ page }) => {
+  await signedOut(page);
+  await mockApi(page, '/auth/password/forgot', problem(429, 'RATE_LIMITED', 'Too many requests'));
+  await page.goto('/password/forgot');
+  await page.getByLabel('E-mail').fill('maybe@example.test');
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Too many attempts. Wait one minute, then try again.');
+});
+
 test('forgot password answers the same way for any address', async ({ page }) => {
   await signedOut(page);
   await mockApi(page, '/auth/password/forgot', { status: 202 });

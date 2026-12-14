@@ -29,6 +29,23 @@ const nextConfig: NextConfig = {
       { source: '/system/exports', destination: '/master/exports', permanent: false },
     ];
   },
+  // Browser protections on every page (A5, D-159). API answers get theirs from Laravel (SecurityHeaders middleware). A policy for
+  // scripts needs a nonce per request and comes later. HSTS names this host only: the company runs other sites on its domain.
+  async headers() {
+    return [
+      {
+        source: '/((?!api/|sanctum/).*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=()' },
+          ...(standalone ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }] : []),
+        ],
+      },
+    ];
+  },
   async rewrites() {
     const api = process.env.EORA_API_ORIGIN ?? 'http://127.0.0.1:8000';
 

@@ -72,7 +72,16 @@ export function useSessionActions() {
   return { login, verifyCode, selectTenant, selectPlant, logout };
 }
 
-/** Only same-origin relative paths are followed after sign-in (no open redirect). */
+/**
+ * Only paths of this site are followed after sign-in (no open redirect). The address is read the way the browser reads it:
+ * tabs and line breaks vanish and `\\` counts as `/`, so `/<tab>/evil.example` would otherwise leave the site.
+ */
 export function safeNext(next: string | null | undefined, fallback = '/'): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : fallback;
+  if (!next?.startsWith('/')) return fallback;
+  try {
+    const url = new URL(next, 'https://eora.invalid');
+    return url.origin === 'https://eora.invalid' && !url.pathname.startsWith('//') ? url.pathname + url.search + url.hash : fallback;
+  } catch {
+    return fallback;
+  }
 }

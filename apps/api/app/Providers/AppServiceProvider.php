@@ -66,7 +66,8 @@ class AppServiceProvider extends ServiceProvider
         // never stores an email address or a client IP, and a low-entropy email cannot be dictionary-tested from it.
         RateLimiter::for('login', function (Request $request): array {
             $hasher = app(SecurityHasher::class);
-            $email = mb_strtolower(trim((string) $request->input('email')));
+            $email = $request->input('email');
+            $email = is_string($email) ? mb_strtolower(trim($email)) : ''; // anything else fails validation after the limit
 
             // D-B1-06: allow-listed factory NAT addresses (many workers behind one IP) get 60/min per IP
             $nat = IpUtils::checkIp((string) $request->ip(), (array) config('eora.login_nat_allowlist'));

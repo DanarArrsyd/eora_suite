@@ -20,6 +20,7 @@ export function ForgotPassword() {
       return { ok: true };
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) return { ok: false, message: 'Check the highlighted field.', fieldErrors: e.fieldErrors };
+      if (e instanceof ApiError && e.status === 429) return { ok: false, message: 'Too many attempts. Wait one minute, then try again.' };
       return { ok: false, message: failureMessage(e, 'The request could not be sent.') };
     }
   };

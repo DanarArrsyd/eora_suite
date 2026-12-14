@@ -24,7 +24,7 @@
     "lucide-react": "1.53.0",
     "radix-ui": "1.7.0",
     "react-hook-form": "7.88.0",
-    "zod": "4.6.5"
+    "zod": "4.6.6"
   },
   "peerDependencies": {
     "next": "^16.0.0",

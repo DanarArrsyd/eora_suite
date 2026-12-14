@@ -32,6 +32,8 @@ jobs:
           package-manager-cache: false
       - name: Install
         run: $PNPM install --frozen-lockfile
+      - name: Dependency audit
+        run: $PNPM audit --prod
       - name: Format
         run: $PNPM format:check
       - name: Typecheck
