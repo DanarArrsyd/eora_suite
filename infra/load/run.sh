@@ -35,8 +35,9 @@ network="$(docker inspect "$(compose ps -q web)" -f '{{range $k, $v := .NetworkS
 sampler=$!
 trap 'kill $sampler 2>/dev/null || true' EXIT
 status=0
-docker run --rm --network "$network" --cpus 0.5 -v "$PWD/infra/load:/scripts:ro" -v "$PWD/$out:/out" \
-  -e EORA_BASE=http://web:3000 -e EORA_TENANT="$tenant" -e EORA_PASSWORD="$password" -e EORA_MINUTES="$minutes" -e EORA_SCALE="${EORA_SCALE:-1}" \
+# the password reaches k6 from this shell's environment (-e NAME without a value), never as a visible argument
+EORA_PASSWORD="$password" docker run --rm --network "$network" --cpus 0.5 -v "$PWD/infra/load:/scripts:ro" -v "$PWD/$out:/out" \
+  -e EORA_BASE=http://web:3000 -e EORA_TENANT="$tenant" -e EORA_PASSWORD -e EORA_MINUTES="$minutes" -e EORA_SCALE="${EORA_SCALE:-1}" \
   "$k6_image" run --quiet --summary-export /out/summary.json /scripts/pilot.js > "$out/k6.txt" 2>&1 || status=$?
 echo "run: results in $out (k6 exit $status)"
 exit "$status"
