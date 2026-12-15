@@ -8,8 +8,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | Item | Posisi | Langkah berikutnya |
 |---|---|---|---|
-| ◐ | A13 Compact saja (D-160) | PR #151, CI belum lengkap (docker) | owner: "cek ci dan merge" |
-| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 | branch `docs/unplanned-output`, belum di-push (dibangun di atas #151) | push + PR setelah #151 merge |
+| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 (D-163) | branch `docs/unplanned-output`, belum di-push | owner: push + PR |
 
 ## 2. M7 Fase A — sisa sebelum pilot (doc 44)
 
@@ -21,7 +20,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 | ☐ | A8 | UAT alur utama | SO → WO → SPK → run → posting → QC → FG → delivery di tenant demo server; sebaiknya setelah A13–A15 | owner |
 | ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
 
-Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
+Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat doc 44 dan register).
 
 ## 3. M7 Fase B — nilai untuk PPIC (doc 44 §2)
 
