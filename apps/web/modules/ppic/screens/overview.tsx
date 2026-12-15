@@ -193,7 +193,6 @@ export function ControlTowerOverview() {
                 empty={<p className="m-0 px-5 py-8 text-center text-[13.5px] text-ink-2">Nothing needs action in this scope.</p>}
                 sort={[]}
                 onSortChange={() => {}}
-                density="compact"
                 rowActions={{ primary: (r) => ({ id: 'open', label: 'Open', onSelect: () => router.push(r.href) }) }}
               />
             </section>

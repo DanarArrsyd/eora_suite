@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
-import { useDensityPreference, usePageSizePreference } from '@eora/features/data';
+import { usePageSizePreference } from '@eora/features/data';
 import {
   DataTable,
   DomainStatusBadge,
@@ -78,7 +78,6 @@ export function ExportsScreen() {
   const canExport = (me.data?.permissions ?? []).includes('exchange.export.export');
   const focus = useSearchParams()?.get('job') ?? null;
   const [prefSize, setPrefSize] = usePageSizePreference();
-  const [density] = useDensityPreference();
   const source = React.useMemo(() => querySource<ExportJob>(RESOURCE), []);
   const urlConfig = React.useMemo<ListUrlConfig>(
     () => ({ filterKeys: [], defaultSort: [{ id: 'createdAt', desc: true }], defaultView: 'all', defaultPageSize: Number(prefSize), keepParams: ['job'] }),
@@ -202,7 +201,6 @@ export function ExportsScreen() {
           isFetching={rows.isFetching && !rows.isPending}
           sort={query.sort}
           onSortChange={list.setSort}
-          density={density}
           skeletonRows={6}
           empty={<EmptyState title="No exports yet — use Export on a list" />}
           rowActions={{

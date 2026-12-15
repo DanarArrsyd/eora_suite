@@ -49,7 +49,7 @@
 ## 5. Kriteria terima
 
 1. Tidak ada sel tabel dengan dua baris di desktop; HP tetap kartu.
-2. User baru melihat tabel Compact; pilihan Comfortable tetap tersimpan per user.
+2. User baru melihat tabel Compact; pilihan Comfortable tetap tersimpan per user. *(Sejak D-160, 2026-12-15: semua tabel Compact, tanpa pilihan.)*
 3. Tidak ada kalimat di bawah judul halaman; dialog konfirmasi maks 1 kalimat; halaman kosong 1 baris.
 4. Setiap layar/dialog punya maks satu tombol primary; aksi merusak selalu merah (outline di halaman, terisi di dialog); tombol ✕ dan ⋯ ghost.
 5. Card mengikuti U-9 di 1440 / 1024 / 390 px tanpa teks terpotong per huruf.

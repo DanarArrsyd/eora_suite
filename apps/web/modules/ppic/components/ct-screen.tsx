@@ -3,20 +3,11 @@
 import * as React from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
-import {
-  activeFilterCount,
-  useDensityPreference,
-  usePageSizePreference,
-  type FilterValues,
-  type ListQuery,
-  type ListSource,
-  type SortRule,
-} from '@eora/features/data';
+import { activeFilterCount, usePageSizePreference, type FilterValues, type ListQuery, type ListSource, type SortRule } from '@eora/features/data';
 import {
   ActiveFilters,
   ColumnSettings,
   DataTable,
-  DensityToggle,
   EnterprisePage,
   ExportMenu,
   FilterBar,
@@ -94,7 +85,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
   const source = config.source(sources);
   const { workspace } = useShellSession();
   const me = useMe();
-  const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const cfg = React.useMemo<ListUrlConfig>(
     () => ({
@@ -204,7 +194,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
                 />
               )}
               <span aria-hidden="true" className="h-6 w-px bg-line max-md:hidden" />
-              <DensityToggle value={density} onChange={setDensity} />
               <ColumnSettings columns={config.columns} value={visibility} onChange={setVisibility} />
             </div>
           </>
@@ -258,7 +247,6 @@ export function CtScreen<T extends CtRow>({ config }: { config: CtScreenConfig<T
           isFetching={rows.isFetching && !rows.isPending}
           sort={query.sort}
           onSortChange={list.setSort}
-          density={density}
           columnVisibility={visibility}
           onColumnVisibilityChange={setVisibility}
           skeletonRows={Math.min(query.pageSize, 8)}

@@ -490,7 +490,6 @@ function ResultTable<T extends object>({
         status="ready"
         sort={[]}
         onSortChange={() => undefined}
-        density="comfortable"
         empty={<EmptyState title={`No ${title.toLowerCase()}`} />}
       />
     </section>
@@ -1032,7 +1031,6 @@ function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; ca
           status="ready"
           sort={[]}
           onSortChange={() => undefined}
-          density="comfortable"
           empty={<EmptyState title="No work planned on this line yet" />}
         />
       </CardContent>
@@ -1417,7 +1415,6 @@ function CarryOverSpk({ id }: { id: string }) {
           status="ready"
           sort={[]}
           onSortChange={() => undefined}
-          density="comfortable"
           empty={<EmptyState title="Nothing left — every line made its plan" />}
         />
         <p className="m-0 text-xs text-ink-2">

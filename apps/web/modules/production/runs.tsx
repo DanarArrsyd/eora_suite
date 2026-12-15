@@ -725,7 +725,6 @@ function RunPage({ id }: { id: string }) {
                 status="ready"
                 sort={[]}
                 onSortChange={() => undefined}
-                density="compact"
                 empty={<EmptyState title="No material here — issue it to this work center first" />}
               />
             </CardContent>
@@ -960,7 +959,6 @@ function RunPage({ id }: { id: string }) {
                 status={postings.isError ? 'error' : postings.isPending ? 'loading' : 'ready'}
                 sort={[]}
                 onSortChange={() => undefined}
-                density="compact"
                 empty={<EmptyState title="Nothing posted yet" />}
               />
             </CardContent>

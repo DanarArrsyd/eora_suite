@@ -680,7 +680,6 @@ function OpeningPage({ id }: { id: string }) {
             onRetry={() => void detail.refetch()}
             sort={[]}
             onSortChange={() => undefined}
-            density="comfortable"
             empty={<EmptyState title="No lines" />}
           />
         </div>

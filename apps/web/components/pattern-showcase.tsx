@@ -109,7 +109,7 @@ export function PatternShowcase() {
       <Section
         id="list"
         title="Enterprise list (page template, status tabs, filter bar, data table)"
-        description="The full composition runs on its own page so URL state, density and responsive reflow can be reviewed."
+        description="The full composition runs on its own page so URL state, row height and responsive reflow can be reviewed."
       >
         <Link href="/system/examples/raw-material-lots" className="font-medium text-link hover:underline">
           Open the raw material lots example →

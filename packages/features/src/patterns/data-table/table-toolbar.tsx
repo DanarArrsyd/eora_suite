@@ -1,37 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Columns3, Rows3, Rows4 } from 'lucide-react';
+import { Columns3 } from 'lucide-react';
 import { Button, Checkbox, IconButton, Popover, PopoverContent, PopoverTrigger, cn } from '@eora/ui';
-import type { Density } from '../../data';
 import type { BulkAction, ColumnVisibility, EoraColumn } from './types';
-
-/** Comfortable | Compact segmented control (D-029; aria-pressed). Hidden on phones, where rows reflow to cards. */
-export function DensityToggle({ value, onChange }: { value: Density; onChange: (d: Density) => void }) {
-  const opts: { v: Density; label: string; Icon: typeof Rows3 }[] = [
-    { v: 'comfortable', label: 'Comfortable', Icon: Rows3 },
-    { v: 'compact', label: 'Compact', Icon: Rows4 },
-  ];
-  return (
-    <div role="group" aria-label="Row density" className="inline-flex overflow-hidden rounded-md border border-line-strong max-md:hidden">
-      {opts.map(({ v, label, Icon }) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={value === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            'inline-flex h-[34px] items-center gap-1.5 px-2.5 text-[12.5px] font-medium text-ink-2 not-first:border-l not-first:border-line-strong hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:h-11',
-            value === v && 'bg-accent-subtle font-semibold text-accent hover:bg-accent-subtle',
-          )}
-        >
-          <Icon aria-hidden="true" className="size-4" />
-          <span className="max-xl:sr-only">{label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** Column visibility; critical/identity columns are always shown (EORA-COMPONENT-STANDARDS §5). */
 export function ColumnSettings<T>({

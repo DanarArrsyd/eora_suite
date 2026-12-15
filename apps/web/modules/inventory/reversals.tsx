@@ -375,7 +375,6 @@ function ReversalPage({ id }: { id: string }) {
                   status="ready"
                   sort={[]}
                   onSortChange={() => undefined}
-                  density="compact"
                   empty={<EmptyState title="This document posted no legs" />}
                 />
               )}

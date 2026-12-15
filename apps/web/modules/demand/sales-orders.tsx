@@ -545,7 +545,6 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                     status="ready"
                     sort={[]}
                     onSortChange={() => undefined}
-                    density="compact"
                     empty={<EmptyState title="No deliveries" />}
                   />
                 </CardContent>

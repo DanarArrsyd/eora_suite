@@ -7,7 +7,7 @@
 Breadcrumb (topbar)
 Page title                                                 [Primary action]
 VIEW BY  All 11 │ Unrestricted 6 │ Allocated 2 │ At production 3 │ Hold 1 │ Blocked 1
-[🔍 Search…] [⚙ filters] 214 lots     [Views ▾] [Import] [Export ▾] │ [Comfortable|Compact] [▥ columns]
+[🔍 Search…] [⚙ filters] 214 lots     [Views ▾] [Import] [Export ▾] │ [▥ columns]
 ┌Filter by│Plant ▾│Warehouse ▾│Material type ▾│Grade ▾│Receipt date 📅│Apply│Reset┐
 Active: (Plant A) (RM-WH1 ×)  Save as view
 │        │          │ Warehouse stock (base UOM)              │               │          │         │       │

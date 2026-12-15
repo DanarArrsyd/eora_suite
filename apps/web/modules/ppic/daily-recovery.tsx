@@ -6,11 +6,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ClipboardList, RefreshCw } from 'lucide-react';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
-import { useDensityPreference, usePageSizePreference, type FilterValues, type SortRule } from '@eora/features/data';
+import { usePageSizePreference, type FilterValues, type SortRule } from '@eora/features/data';
 import {
   ColumnSettings,
   DataTable,
-  DensityToggle,
   EnterprisePage,
   FilterBar,
   FilterToggle,
@@ -126,7 +125,6 @@ export function DailyRecoveryScreen() {
   const params = useSearchParams();
   const client = useQueryClient();
   const panel = useFilterPanel();
-  const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const [visibility, setVisibility] = React.useState<ColumnVisibility>(DEFAULT_HIDDEN);
   const saved = useSavedViews('daily-recovery');
@@ -332,7 +330,6 @@ export function DailyRecoveryScreen() {
                 }
                 onDelete={saved.remove}
               />
-              <DensityToggle value={density} onChange={setDensity} />
               <ColumnSettings columns={columns} value={visibility} onChange={setVisibility} />
             </div>
           </>
@@ -381,7 +378,6 @@ export function DailyRecoveryScreen() {
           isFetching={query.isFetching && !query.isPending}
           sort={sort}
           onSortChange={(rules) => setParams({ sort: rules[0] ? `${rules[0].desc ? '-' : ''}${rules[0].id}` : '' })}
-          density={density}
           columnVisibility={visibility}
           onColumnVisibilityChange={setVisibility}
           empty={

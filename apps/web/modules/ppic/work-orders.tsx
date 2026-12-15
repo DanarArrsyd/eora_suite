@@ -529,7 +529,6 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
                 status="ready"
                 sort={[]}
                 onSortChange={() => undefined}
-                density="compact"
                 empty={<EmptyState title="The BOM version has no lines" />}
               />
             )}

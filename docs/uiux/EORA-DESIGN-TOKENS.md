@@ -81,7 +81,7 @@ Rendered-page verification (real foreground/background combinations, hover/selec
 - Spacing scale (4 px grid): 4, 8, 12, 16, 20, 24, 32, 40.
 - Radius: 4 badges/checkbox · 6 inputs/buttons · 8 cards/menus/panels · 12 mobile cards/sheets. No pill-shaped controls except count pills and avatars.
 - Elevation: cards `0 1px 2px` (hierarchy only); popovers/menus/notification panel; drawer. No decorative shadows.
-- Layout: primary sidebar 64 px, secondary sidebar 248 px, topbar 56 px, control height 36 px (sm 32), table row 44 px comfortable / 34 px compact (no compound rows), PWA touch target 48 px (minimum 44 px).
+- Layout: primary sidebar 64 px, secondary sidebar 248 px, topbar 56 px, control height 36 px (sm 32), table row 34 px, Compact only (D-160; no compound rows), PWA touch target 48 px (minimum 44 px).
 - Breakpoints: ≥1280 full dual sidebar; 1024–1279 secondary sidebar becomes overlay; 768–1023 compact topbar; <768 mobile shell (hamburger opens both sidebars as a sheet) — PWA task screens use bottom navigation.
 
 ## 6. Motion

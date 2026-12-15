@@ -3,14 +3,13 @@
 import * as React from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowRightLeft, BookOpen, Eye, FlaskConical, GitBranch, Printer, SlidersHorizontal } from 'lucide-react';
-import { activeFilterCount, useDensityPreference, usePageSizePreference, type FilterValues } from '@eora/features/data';
+import { activeFilterCount, usePageSizePreference, type FilterValues } from '@eora/features/data';
 import {
   ActiveFilters,
   BulkBar,
   ColumnSettings,
   ConfirmDialog,
   DataTable,
-  DensityToggle,
   DomainStatusBadge,
   EnterprisePage,
   ExportMenu,
@@ -174,7 +173,6 @@ const SIMULATIONS: { value: SimulateMode; label: string }[] = [
 export function RmLotsExample({ simulate }: { simulate: SimulateMode }) {
   const notify = useFeedback();
   const { role, workspace } = useShellSession();
-  const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const cfg = React.useMemo<ListUrlConfig>(
     () => ({
@@ -306,7 +304,6 @@ export function RmLotsExample({ simulate }: { simulate: SimulateMode }) {
               </span>
               <ExportMenu resource="Raw material lots" source={mockExportSource as ExportSource} filtersApplied={filtersApplied} />
               <span aria-hidden="true" className="h-6 w-px bg-line max-md:hidden" />
-              <DensityToggle value={density} onChange={setDensity} />
               <ColumnSettings columns={COLUMNS} value={visibility} onChange={setVisibility} />
             </div>
           </>
@@ -373,7 +370,6 @@ export function RmLotsExample({ simulate }: { simulate: SimulateMode }) {
           isFetching={rows.isFetching && !rows.isPending}
           sort={query.sort}
           onSortChange={list.setSort}
-          density={density}
           columnVisibility={visibility}
           onColumnVisibilityChange={setVisibility}
           selection={selection}

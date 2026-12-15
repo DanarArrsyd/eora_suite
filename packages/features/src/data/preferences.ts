@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 /**
- * Per-user UI preferences (density, page size, column visibility). Production: stored server-side per user
+ * Per-user UI preferences (page size, column visibility). Production: stored server-side per user
  * (doc 22 §5); this localStorage adapter is a cached convenience only and never holds business data.
  */
 export interface PreferenceSource {
@@ -55,12 +55,6 @@ export function usePreference<T extends string>(
   const value = (raw !== null ? parse(raw) : undefined) ?? fallback;
   const set = React.useCallback((v: T) => source.write(key, v), [key, source]);
   return [value, set] as const;
-}
-
-export type Density = 'comfortable' | 'compact';
-/** D-154 (doc 46 U-2): Compact is the default for new users; a stored choice is kept. */
-export function useDensityPreference() {
-  return usePreference<Density>('eora.pref.table-density', 'compact', (r) => (r === 'compact' || r === 'comfortable' ? r : undefined));
 }
 
 /** Column widths the user dragged, per table (content width in px); a missing column keeps its natural width. */
