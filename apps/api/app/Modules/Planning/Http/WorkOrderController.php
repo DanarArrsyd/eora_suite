@@ -52,8 +52,8 @@ final class WorkOrderController
     /** G-MPS-6 planning-exception reasons (D-109; tenant configuration later); OTHER needs a note. */
     public const array REASONS = ['URGENT_ORDER', 'NO_MPS_YET', 'SAMPLE_TRIAL', 'NG_REPLACEMENT', 'OTHER'];
 
-    /** Reasons a work order shows: the exceptions, PLANNED for one released from the plan (D-125), SPK for one made by Generate SPK (D-139). */
-    public const array ALL_REASONS = [...self::REASONS, 'PLANNED', 'SPK'];
+    /** Reasons a work order shows: the exceptions, PLANNED for one released from the plan (D-125), SPK for one made by Generate SPK (D-139), UNPLANNED for one made by an unplanned output report (D-162). */
+    public const array ALL_REASONS = [...self::REASONS, 'PLANNED', 'SPK', 'UNPLANNED'];
 
     public const string QTY = '/^\d{1,14}(\.\d{1,6})?$/';
 
@@ -234,9 +234,9 @@ final class WorkOrderController
     }
 
     /**
-     * Generate SPK (D-139 G-2): a work order the generate drafted with reason SPK is asked for and released at once by the
-     * generating planner — no second person, no approval notice; the database checks the generated record and the
-     * planner's SPK permission. Same snapshot as any release (BR-PLN-01).
+     * Generate SPK (D-139 G-2) and the unplanned output report (D-162): a work order drafted with reason SPK or UNPLANNED
+     * is asked for and released at once by who made it — no second person, no approval notice; the database checks the
+     * generated record or the report and the maker's permission. Same snapshot as any release (BR-PLN-01).
      */
     public function releaseGenerated(EoraPostgresConnection $db, string $id): void
     {
@@ -361,6 +361,21 @@ final class WorkOrderController
         $this->outbox->publish($db, 'wo.closed', 'work_order', (string) $wo->id, ['plantId' => $wo->plant_id]);
 
         return $this->respondOrder($db, (string) $wo->id);
+    }
+
+    /**
+     * Close the work order of an unplanned output report once its run is closed (D-162 (1), doc 49 U-9): same blockers and
+     * reconciliation as a planner's close; the database lets the reporter through for that work order only.
+     */
+    public function closeReported(EoraPostgresConnection $db, string $id): void
+    {
+        $wo = $db->selectOne('select w.*, w.due_date::text as due_date from work_orders w where w.id = ? for update', [$id]) ?? throw new LogicException('Reported WO not visible.');
+        foreach ($this->closeBlockers($db, $id) as $why) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not closable', "{$wo->wo_no}: {$why}");
+        }
+        $this->transition($db, $wo, (int) $wo->version, "status = 'CLOSED', closed_by = ?, closed_at = now()", [$this->actor($db)], 'work_order.closed');
+        $this->reconciler->reconcile($db, $id);
+        $this->outbox->publish($db, 'wo.closed', 'work_order', $id, ['plantId' => $wo->plant_id]);
     }
 
     /**

@@ -325,6 +325,10 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.spk.carry-over' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION', 'SPK_EXISTS', 'NOTHING_TO_CARRY'], 422 => ['VALIDATION_FAILED']],
         'v1.production.spk.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.postings.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION']] + self::POSTING,
+        // A15 (D-162): output without a work order, and its review by someone other than the reporter
+        'v1.production.unplanned.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION', 'WO_MASTER_MISSING']] + self::POSTING,
+        'v1.production.unplanned.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
+        'v1.production.unplanned.review' => self::SCOPED_403 + self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-113: quality disposition (inspector, never the output reporter) and releases out of policy (second person)
         'v1.quality.dispositions.store' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION']] + self::POSTING,
         'v1.quality.release-requests.store' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'],
@@ -408,7 +412,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.planning.wo-close-exceptions.approve'];
 
     /** Other writes taking the Idempotency-Key header (ADR-0014), answering with their own body: an allocation (D-115). */
-    private const array KEYED = ['v1.delivery.allocations.store'];
+    private const array KEYED = ['v1.delivery.allocations.store', 'v1.production.unplanned.store'];
 
     /** Requests decided by a second person (D-060): the Idempotency-Key header and the submitted request, 201 first time, 200 on replay. */
     private const array REQUESTS = ['v1.inventory.adjustments.store', 'v1.inventory.opening-balances.store', 'v1.inventory.returns-to-sender.store', 'v1.inventory.reversals.store', 'v1.inventory.material-returns.store', 'v1.quality.release-requests.store', 'v1.planning.work-orders.close-exceptions.store'];

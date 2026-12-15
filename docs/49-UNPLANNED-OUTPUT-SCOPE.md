@@ -71,4 +71,5 @@ Jadi kebutuhan sebenarnya hanya baris ketiga. Tanpa fitur ini, kejadian di §1 a
 ## 7. Rencana PR (setelah approval)
 
 - **PR-1 backend:** satu migrasi (sumber WO *Unplanned*, alasan U-6, kolom review, alih alokasi lot, izin `production.unplanned.report` dan review), endpoint `POST /api/v1/production/unplanned-reports`, review, aturan di database, test domain dan concurrency.
+  *Status PR-1 (2026-12-16, `feat/unplanned-output`):* migrasi `2026_12_16_007300` (WO alasan `UNPLANNED`, `unplanned_output_reports`, dokumen `MAT_REALLOCATE` `RAL-…`, izin view/report/review, jalur reporter di guard database hanya untuk WO *Unplanned* miliknya dan hanya sebelum posting tercatat), endpoint lapor/lihat/review, test. **Batasan PR-1:** material hanya bisa diambil dari WO lain yang sedang jalan di work center itu (U-4 bagian pertama). Jalur "MAT issue ke WO *Unplanned*" (U-4 bagian kedua) butuh alur dua langkah, karena laporan memposting semuanya dalam satu transaksi; menunggu keputusan owner.
 - **PR-2 frontend + dokumen:** form laporan (desktop dan PWA), daftar review, penanda *Unplanned* di daftar WO, panduan role, UAT, baris keputusan dan BR.

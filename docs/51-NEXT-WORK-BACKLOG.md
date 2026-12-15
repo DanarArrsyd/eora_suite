@@ -8,19 +8,19 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | Item | Posisi | Langkah berikutnya |
 |---|---|---|---|
-| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 (D-163) | PR #152 terbuka | owner: "cek ci dan merge" |
+| ◐ | A15 PR-1 backend produksi tanpa WO | branch `feat/unplanned-output`, lokal | owner: push + PR |
 
 ## 2. M7 Fase A — sisa sebelum pilot (doc 44)
 
 | | # | Item | Isi singkat | Butuh |
 |---|---|---|---|---|
-| ☐ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend (migrasi, endpoint laporan, review, izin, test concurrency); PR-2 form desktop/PWA, daftar review, panduan, UAT | owner: "Gas PR-1"; owner konfirmasi kasus nyata untuk alasan U-6 |
+| ◐ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend selesai lokal di `feat/unplanned-output` (migrasi 007300, endpoint lapor/lihat/review, test); PR-2 form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: push PR-1; keputusan jalur "MAT issue ke WO *Unplanned*" (doc 49 §7); konfirmasi kasus nyata U-6 |
 | ☐ | A14 | Dua bahasa EN/ID (D-161) | rencana dulu: inventaris teks per layar tahap 1, glosarium Indonesia, satu migrasi (bahasa user, default tenant); lalu tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA), tahap 2 (layar kantor) | approval rencana A14 |
 | ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
 | ☐ | A8 | UAT alur utama | SO → WO → SPK → run → posting → QC → FG → delivery di tenant demo server; sebaiknya setelah A13–A15 | owner |
 | ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
 
-Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat doc 44 dan register).
+Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat doc 44 dan register). Dokumen D-162/D-163 dan doc 49–52: #152, main `2ac1d26`.
 
 ## 3. M7 Fase B — nilai untuk PPIC (doc 44 §2)
 
