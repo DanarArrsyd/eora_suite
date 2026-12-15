@@ -17,9 +17,13 @@ umask 077
 [ -s "$pass_file" ] || printf 'Load-%s\n' "$(openssl rand -hex 12)" > "$pass_file"
 password="$(cat "$pass_file")"
 
-# 1. demo data, once: the demo commands refuse a production environment, so they run as a one-off local container
-if ! local_artisan eora:demo:seed --code="$tenant" --password="$password" >/dev/null 2>&1; then
-  echo "run: the demo tenant exists already (or seeding failed); continuing with what is there"
+out="infra/load/results/$(date +%Y%m%d-%H%M)"
+mkdir -p "$out"
+
+# 1. demo data, once: the demo commands refuse a production environment, so they run as a one-off local container. The
+# seed takes the password as an option, so it shows in the process list while it runs (a throwaway password, local only).
+if ! local_artisan eora:demo:seed --code="$tenant" --password="$password" > "$out/seed.log" 2>&1; then
+  echo "run: no new demo tenant (it exists already, or seeding failed: see $out/seed.log); continuing with what is there"
 else
   local_artisan eora:demo:master --code="$tenant" --wait=300
   local_artisan eora:demo:stock --code="$tenant"
@@ -28,8 +32,6 @@ else
 fi
 
 # 2. the run, with a sample of every container's memory and CPU each 15 s
-out="infra/load/results/$(date +%Y%m%d-%H%M)"
-mkdir -p "$out"
 network="$(docker inspect "$(compose ps -q web)" -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
 ( while :; do docker stats --no-stream --format '{{.Name}},{{.MemUsage}},{{.CPUPerc}}' | sed "s/^/$(date +%H:%M:%S),/"; sleep 15; done ) > "$out/stats.csv" &
 sampler=$!

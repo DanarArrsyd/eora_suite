@@ -47,6 +47,8 @@ export const options = {
     'http_req_duration{kind:posting}': ['p(95)<3000'],
     'http_req_failed{kind:list}': ['rate<0.01'],
     'http_req_failed{kind:posting}': ['rate<0.01'],
+    // reported, not judged: each sign-in checks a deliberately slow password hash
+    'http_req_duration{kind:auth}': ['p(95)<10000'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };

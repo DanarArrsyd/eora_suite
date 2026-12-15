@@ -31,17 +31,25 @@ Run 2026-12-15 on `main` 2f9f777 for M7-D4 (D-151): **15 people at the same time
 
 | | 15 people, 10 min | 30 people, 6 min |
 |---|---|---|
-| List screens, median / p95 / max | 47 / 80 / 422 ms | 39 / 74 / 292 ms |
-| Postings (receipts), median / p95 / max | 81 / 105 / 220 ms | 69 / 98 / 178 ms |
-| Daily Recovery and MPS, median / p95 / max | 78 / 100 / 129 ms | 80 / 105 / 139 ms |
-| Failed list and posting requests | 0 of 1,781 requests | 0 (22 sign-ins refused, see below) |
-| Memory of the whole stack at its peak | 0.63 GB | 0.63 GB |
-| Highest CPU | PostgreSQL 23 %, API 17 % | API 110 % of its 200 %, PostgreSQL 22 % |
+| List screens, median / p95 / p99 / max | 48 / 84 / 124 / 2,387 ms | 39 / 74 / 114 / 292 ms |
+| Postings (receipts), median / p95 / max | 81 / 104 / 190 ms | 69 / 98 / 178 ms |
+| Daily Recovery and MPS, median / p95 / max | 82 / 103 / 110 ms | 80 / 105 / 139 ms |
+| Sign-in, median / p95 / max | 23 / 291 / 318 ms | not measured |
+| Failed list and posting requests | 0 of 1,694 (1,779 in all) | 0 of 1,898 (2,076 in all) |
+| Memory of the whole stack at its peak | 0.70 GB | 0.61 GB |
+| Highest CPU | API 72 % of its 200 %, scheduler 35 % | API 110 % of its 200 %, PostgreSQL 22 % |
 
-- **Targets:** M7-D4 asks for 2 s and 3 s. Both are met by a factor of about 25.
-- **Sign-ins:** in the run with 30 people, 8 people share one demo account. 22 sign-ins were refused by the limit of 5 a minute per account (D-B1-06) and succeeded on the retry, as designed. In the pilot every person has their own account.
-- **Peaks:** the highest times come from the minute when everybody signs in: each password check is deliberately slow, and the API's CPU peaked then.
+Runs `20261215-1305` (15 people) and `20261215-1226` (30 people).
+
+- **Targets:** M7-D4 asks for 2 s and 3 s. Both are met by a factor of about 25 at p95.
+- **One slow request:** in the 15-person run one list request took 2.4 s. The p99 stayed at 124 ms, so it was a single event. It came at the same time as a scheduled job (the scheduler reached 35 % CPU), though that is not proven.
+- **Sign-ins:** they cost the most CPU (each password check is deliberately slow) and are reported, not judged.
+- **Shared accounts at 30 people:** 8 people share one demo account, so 22 sign-ins were refused by the limit of 5 a minute per account (D-B1-06). They succeeded on the retry, as designed. In the pilot every person has their own account.
 - **First to give way (W-11):** nothing gave way at 30 people. The API's CPU is the closest to its limit, during sign-ins.
+
+## Safety of the set-up
+
+`infra/load/compose.sh` starts no Compose profile and refuses an env file that holds a Cloudflare tunnel token, so a copy of the office `.env` cannot connect the test stack to the public address. The demo password lives in a file readable by its owner only. It reaches k6 through the environment; the one-off seeding command takes it as an option, so it shows in the process list for those seconds.
 
 ## Not covered
 
