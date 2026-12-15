@@ -2,10 +2,8 @@
 
 import * as React from 'react';
 import { Eye, Plus } from 'lucide-react';
-import { useDensityPreference } from '@eora/features/data';
 import {
   DataTable,
-  DensityToggle,
   DomainStatusBadge,
   EnterprisePage,
   ListSearch,
@@ -168,7 +166,6 @@ export function RolesScreen() {
   const { ctx, canView, pending } = useAccessContext();
   const roles = useRoles(canView);
   const members = useMembers(canView);
-  const [density, setDensity] = useDensityPreference();
   const list = useListUrlState(URL_CONFIG);
   const [openId, setOpenId] = React.useState<string | null>(null);
 
@@ -219,7 +216,6 @@ export function RolesScreen() {
                 <b className="font-semibold text-ink tabular-nums">{roles.data ? rows.length : '…'}</b> roles
               </span>
             </div>
-            <DensityToggle value={density} onChange={setDensity} />
           </>
         }
         footnote="Roles marked None yet carry permissions once the modules they serve are released."
@@ -235,7 +231,6 @@ export function RolesScreen() {
           onRetry={() => roles.refetch()}
           sort={[]}
           onSortChange={() => undefined}
-          density={density}
           skeletonRows={6}
           empty={
             q ? (

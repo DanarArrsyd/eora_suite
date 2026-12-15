@@ -515,7 +515,6 @@ function VersionBody({ version, can, onChanged, onNotice }: { version: BomDetail
           status="ready"
           sort={[]}
           onSortChange={() => undefined}
-          density="comfortable"
           empty={<EmptyState title={editable ? 'No lines yet — add one before submitting' : 'No lines'} />}
           rowActions={
             editable
@@ -955,7 +954,6 @@ function MapsSection({ version, can, onNotice }: { version: BomDetail; can: Can;
         onRetry={() => maps.refetch()}
         sort={[]}
         onSortChange={() => undefined}
-        density="comfortable"
         empty={
           <EmptyState title={['DRAFT', 'REJECTED'].includes(version.status) ? 'No routing maps yet — submit this version first' : 'No routing maps yet'} />
         }

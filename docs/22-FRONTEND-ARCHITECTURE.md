@@ -21,7 +21,7 @@ packages/
     src/data/                  ListSource / ListQuery contract, SourceError, preferences (density, page size), Query provider
     src/patterns/              EnterprisePage + ListWorkspace, StatusTabs, DomainStatusBadge catalogue, list URL state,
                                filter-bar/ (FilterBar, FilterToggle, ActiveFilters, SavedViewsMenu, ListSearch),
-                               data-table/ (DataTable, Pagination, DensityToggle, ColumnSettings, BulkBar),
+                               data-table/ (DataTable, Pagination, ColumnSettings, BulkBar),
                                form/ (EoraForm + bound fields), feedback/ (ConfirmDialog, FeedbackProvider),
                                import-export/ (ExportMenu, ImportWizard), notifications/ (NotificationCenter + mock)
   config/                      tsconfig base

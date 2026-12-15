@@ -28,13 +28,7 @@ const COLS: EoraColumn<Row>[] = [
   { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => `${r.qty} kg`, sub: () => 'qty-sub' },
 ];
 
-function TableHarness(props: {
-  status?: 'loading' | 'error' | 'ready';
-  error?: unknown;
-  rows?: Row[];
-  density?: 'comfortable' | 'compact';
-  onSort?: (s: SortRule[]) => void;
-}) {
+function TableHarness(props: { status?: 'loading' | 'error' | 'ready'; error?: unknown; rows?: Row[]; onSort?: (s: SortRule[]) => void }) {
   const [sel, setSel] = React.useState<RowSelection>({});
   const [sort, setSort] = React.useState<SortRule[]>([{ id: 'lot', desc: false }]);
   return (
@@ -55,7 +49,6 @@ function TableHarness(props: {
           setSort(s);
           props.onSort?.(s);
         }}
-        density={props.density ?? 'comfortable'}
         selection={sel}
         onSelectionChange={setSel}
         rowActions={{
@@ -130,22 +123,19 @@ describe('DataTable', () => {
     expect(item).toHaveTextContent('Requires Inventory Controller role');
   });
 
-  it('keeps desktop cells on one line in both densities (secondary text inline) and keeps critical columns', () => {
-    const { rerender } = render(<TableHarness density="comfortable" />);
-    for (const density of ['comfortable', 'compact'] as const) {
-      rerender(<TableHarness density={density} />);
-      const subs = screen.getAllByText('sub-line');
-      expect(subs).toHaveLength(2);
-      // D-154 U-1: same line as the value on desktop, stacked in the phone card reflow
-      for (const s of subs) {
-        expect(s.parentElement).toHaveClass('flex', 'max-md:block');
-        // read as "value, secondary" — never run together (the visual · is hidden from assistive tech)
-        expect(s.previousElementSibling).toHaveClass('sr-only');
-        expect(s.previousElementSibling).toHaveTextContent(',');
-      }
-      // numeric columns stay right-aligned with their secondary text
-      for (const s of screen.getAllByText('qty-sub')) expect(s.parentElement).toHaveClass('justify-end');
+  it('keeps desktop cells on one line (secondary text inline) and keeps critical columns', () => {
+    render(<TableHarness />);
+    const subs = screen.getAllByText('sub-line');
+    expect(subs).toHaveLength(2);
+    // D-154 U-1: same line as the value on desktop, stacked in the phone card reflow
+    for (const s of subs) {
+      expect(s.parentElement).toHaveClass('flex', 'max-md:block');
+      // read as "value, secondary" — never run together (the visual · is hidden from assistive tech)
+      expect(s.previousElementSibling).toHaveClass('sr-only');
+      expect(s.previousElementSibling).toHaveTextContent(',');
     }
+    // numeric columns stay right-aligned with their secondary text
+    for (const s of screen.getAllByText('qty-sub')) expect(s.parentElement).toHaveClass('justify-end');
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toBeInTheDocument();
   });
 

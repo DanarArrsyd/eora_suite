@@ -149,7 +149,6 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
           empty={<p className="m-0 px-5 py-6 text-[13.5px] text-ink-2">No demand in these buckets.</p>}
           sort={[]}
           onSortChange={() => {}}
-          density="compact"
           skeletonRows={4}
         />
         {weekly.data && weekly.data.meta.total > 0 ? (
@@ -191,7 +190,6 @@ function WeeklyAndBlanketPanel({ query, sources, mode }: { query: ListQuery; sou
           empty={<p className="m-0 px-5 py-6 text-[13.5px] text-ink-2">No blanket orders in this scope.</p>}
           sort={[]}
           onSortChange={() => {}}
-          density="compact"
           skeletonRows={2}
         />
         <CardContent className="pt-3 text-xs text-ink-2">

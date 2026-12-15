@@ -30,6 +30,8 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | A10 | **Retur & tukar guling** | retur dari customer ke QC HOLD + kewajiban ganti sebagai demand + shipment Replacement; retur material cacat ke pengirim (MAT minta, INV setuju) — doc 45 | D-152 |
 | A11 | **PWA minimal (bisa diinstal)** | manifest (nama, ikon EORA — bukan logo tenant, warna Corporate Blue, tampil tanpa address bar) + service worker sederhana: bisa "Add to Home Screen" / "Install app", halaman "Tidak ada koneksi" saat offline; service worker network-only untuk `/api/*` dan navigasi, cache hanya aset statis berversi + halaman offline, cache versi lama dihapus saat activate; saat logout cache dibersihkan dan hanya halaman offline yang disimpan lagi; **tanpa** data offline, posting offline, push atau scan. *Progress:* kode selesai (`feat/pwa-install`, 2026-12-13); uji install di perangkat sungguhan lewat M7-UAT §A11 | D-153 |
 | A12 | **UI ringkas** | tabel satu baris, default Compact, teks minimal, palet tombol menurut akibat, layout card tetap — doc 46 U-1..U-11, frontend saja, sebelum UAT A8 | D-154 |
+| A13 | **Compact saja** | hapus pilihan Comfortable/Compact; semua tabel Compact, termasuk grid isian; frontend saja | D-160 |
+| A14 | **Dua bahasa (EN/ID) per user** | pilihan bahasa di profil user, default per tenant; kamus bertipe tanpa dependency baru; format angka/tanggal/satuan tetap; tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA) sebelum UAT A8, tahap 2 layar kantor; scope + migrasi disetujui sebelum kode | D-161 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
@@ -55,7 +57,7 @@ Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per c
 
 ## 4. Urutan PR dan kriteria exit
 
-Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A13 (`feat/ui-compact-only`) lalu A14 tahap 1 sebelum UAT A8 · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
@@ -69,7 +71,9 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 9. Retur & tukar guling memenuhi doc 45 §5 kriteria 1–8 (A10, D-152).
 10. EORA bisa diinstal dari Chrome desktop dan Chrome Android, terbuka tanpa address bar, menampilkan halaman "Tidak ada koneksi" saat offline, dan tidak menyimpan data bisnis di perangkat (A11, D-153).
 11. UI memenuhi doc 46 §5 kriteria 1–6 (A12, D-154).
-12. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+12. Tidak ada pilihan density; semua tabel Compact 34 px (A13, D-160).
+13. User lapangan bisa memakai layar tahap 1 dalam bahasa Indonesia; tidak ada key yang hilang di salah satu bahasa; format angka sama di kedua bahasa (A14, D-161).
+14. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 

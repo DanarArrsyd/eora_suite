@@ -5,12 +5,11 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ArrowLeft, Check, Download, FileSpreadsheet, FolderOpen, Plus, Upload, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError, call, failureMessage, useMe } from '@eora/features/auth';
-import { activeFilterCount, useDensityPreference, usePageSizePreference, type FilterValues } from '@eora/features/data';
+import { activeFilterCount, usePageSizePreference, type FilterValues } from '@eora/features/data';
 import {
   ActiveFilters,
   ConfirmDialog,
   DataTable,
-  DensityToggle,
   DomainStatusBadge,
   EnterprisePage,
   FilterBar,
@@ -140,7 +139,6 @@ function JobList() {
   const router = useRouter();
   const templates = useTemplates(true);
   const source = React.useMemo(() => querySource<ImportJob>(RESOURCE), []);
-  const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const titles = React.useMemo(() => new Map((templates.data ?? []).map((t) => [t.code, t.title])), [templates.data]);
   const filters = React.useMemo<FilterField[]>(
@@ -211,7 +209,6 @@ function JobList() {
                 <b className="font-semibold text-ink tabular-nums">{meta ? meta.total.toLocaleString('en-US') : '…'}</b> {meta?.total === 1 ? 'job' : 'jobs'}
               </span>
             </div>
-            <DensityToggle value={density} onChange={setDensity} />
           </>
         }
         filterBar={<FilterBar id="import-filters" fields={filters} values={query.filters} onApply={(v: FilterValues) => list.applyFilters(v)} panel={panel} />}
@@ -253,7 +250,6 @@ function JobList() {
           isFetching={rows.isFetching && !rows.isPending}
           sort={query.sort}
           onSortChange={list.setSort}
-          density={density}
           skeletonRows={Math.min(query.pageSize, 8)}
           empty={
             hasFilters ? (
@@ -786,7 +782,6 @@ function JobFacts({ job, onOpen }: { job: ImportJob; onOpen: (id: string) => voi
 function JobRows({ job, template }: { job: ImportJob; template: ImportTemplateInfo }) {
   const [view, setView] = React.useState<RowView>(job.errorRows > 0 ? 'ERROR' : 'ALL');
   const [page, setPage] = React.useState(1);
-  const [density, setDensity] = useDensityPreference();
   const rows = useQuery({
     // the job's state is part of the key: rows change when it is checked or committed
     queryKey: ['import', 'rows', job.id, job.status, job.committedRows, view, page],
@@ -854,9 +849,6 @@ function JobRows({ job, template }: { job: ImportJob; template: ImportTemplateIn
           setPage(1);
         }}
       >
-        <div className="flex items-center justify-end border-b border-line px-5 py-2 max-md:hidden">
-          <DensityToggle value={density} onChange={setDensity} />
-        </div>
         <DataTable
           label="Rows of this file"
           columns={columns}
@@ -867,7 +859,6 @@ function JobRows({ job, template }: { job: ImportJob; template: ImportTemplateIn
           error={rows.error}
           onRetry={() => rows.refetch()}
           isFetching={rows.isFetching && !rows.isPending}
-          density={density}
           skeletonRows={8}
           empty={<EmptyState title="No rows in this view" />}
           sort={NO_SORT}

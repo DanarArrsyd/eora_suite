@@ -3,10 +3,8 @@
 import * as React from 'react';
 import { MailPlus, Settings2, ShieldOff, UserCheck, UserX } from 'lucide-react';
 import { useMe } from '@eora/features/auth';
-import { useDensityPreference } from '@eora/features/data';
 import {
   DataTable,
-  DensityToggle,
   DomainStatusBadge,
   EnterprisePage,
   ListSearch,
@@ -49,7 +47,6 @@ export function UsersScreen() {
   const { ctx, canView, pending } = useAccessContext();
   const members = useMembers(canView);
   const roles = useRoles(canView);
-  const [density, setDensity] = useDensityPreference();
   const list = useListUrlState(URL_CONFIG);
   const { query } = list;
   const view = (MEMBER_VIEWS.some((v) => v.value === query.view) ? query.view : 'all') as MemberView;
@@ -140,7 +137,6 @@ export function UsersScreen() {
                 <b className="font-semibold text-ink tabular-nums">{members.data ? rows.length : '…'}</b> users
               </span>
             </div>
-            <DensityToggle value={density} onChange={setDensity} />
           </>
         }
       >
@@ -156,7 +152,6 @@ export function UsersScreen() {
           isFetching={members.isFetching && !members.isPending}
           sort={[]}
           onSortChange={() => undefined}
-          density={density}
           skeletonRows={5}
           empty={
             query.search || view !== 'all' ? (

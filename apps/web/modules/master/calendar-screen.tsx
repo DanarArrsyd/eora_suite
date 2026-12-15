@@ -408,7 +408,6 @@ function BusinessTab({
             status="ready"
             sort={[]}
             onSortChange={() => undefined}
-            density="comfortable"
             empty={<EmptyState title="No business calendar — ask your administrator" />}
             rowActions={{
               primary: () => undefined,
@@ -446,7 +445,6 @@ function BusinessTab({
             status="ready"
             sort={[]}
             onSortChange={() => undefined}
-            density="comfortable"
             empty={<EmptyState title="No exception days" />}
             rowActions={{
               primary: (e) => (e.editable ? { id: 'edit', label: 'Edit', icon: Pencil, onSelect: () => onEditException(e.id) } : undefined),

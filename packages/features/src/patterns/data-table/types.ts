@@ -19,7 +19,7 @@ export type EoraColumn<T> = {
   /** Right-aligned tabular numerals. */
   numeric?: boolean;
   sortable?: boolean;
-  /** Never hidden by density or column settings (quantity + UOM, critical status). */
+  /** Never hidden by column settings (quantity + UOM, critical status). */
   critical?: boolean;
   hideable?: boolean;
   /** Grouped header label id (two-row header). Adjacent columns with the same group share one group cell. */

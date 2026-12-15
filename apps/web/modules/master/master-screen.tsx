@@ -4,12 +4,11 @@ import * as React from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, Pencil, Plus } from 'lucide-react';
 import { useMe } from '@eora/features/auth';
-import { activeFilterCount, useDensityPreference, usePageSizePreference, type FilterValues } from '@eora/features/data';
+import { activeFilterCount, usePageSizePreference, type FilterValues } from '@eora/features/data';
 import {
   ActiveFilters,
   ColumnSettings,
   DataTable,
-  DensityToggle,
   EnterprisePage,
   ExportMenu,
   FilterBar,
@@ -63,7 +62,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   );
   const client = useQueryClient();
   const router = useRouter();
-  const [density, setDensity] = useDensityPreference();
   const [prefSize, setPrefSize] = usePageSizePreference();
   const urlConfig = React.useMemo<ListUrlConfig>(
     () => ({
@@ -270,7 +268,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
                 formats={EXCEL_ONLY}
                 disabledReason={permissions.includes('exchange.export.export') ? undefined : 'Your roles do not allow exports.'}
               />
-              <DensityToggle value={density} onChange={setDensity} />
               <ColumnSettings columns={config.columns} value={visibility} onChange={setVisibility} />
             </div>
           </>
@@ -318,7 +315,6 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
           isFetching={rows.isFetching && !rows.isPending}
           sort={query.sort}
           onSortChange={list.setSort}
-          density={density}
           columnVisibility={visibility}
           onColumnVisibilityChange={setVisibility}
           skeletonRows={Math.min(query.pageSize, 8)}

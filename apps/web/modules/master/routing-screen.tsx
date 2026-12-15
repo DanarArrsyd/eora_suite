@@ -632,7 +632,6 @@ function VersionBody({
           status="ready"
           sort={[]}
           onSortChange={() => undefined}
-          density="comfortable"
           empty={<EmptyState title={editable ? 'No operations yet — add one before submitting' : 'No operations'} />}
           rowActions={
             editable

@@ -27,7 +27,7 @@ import {
   Skeleton,
   cn,
 } from '@eora/ui';
-import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, isSourceError, useColumnWidths, type Density, type SortRule } from '../../data';
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, isSourceError, useColumnWidths, type SortRule } from '../../data';
 import type { ColumnGroup, ColumnVisibility, EoraColumn, RowAction, RowSelection } from './types';
 
 const features = tableFeatures({ rowSortingFeature, rowSelectionFeature, columnVisibilityFeature });
@@ -52,7 +52,6 @@ export type DataTableProps<T extends RowData> = {
   empty: React.ReactNode;
   sort: SortRule[];
   onSortChange: (sort: SortRule[]) => void;
-  density: Density;
   columnVisibility?: ColumnVisibility;
   onColumnVisibilityChange?: (v: ColumnVisibility) => void;
   selection?: RowSelection;
@@ -96,7 +95,7 @@ function resolve<V>(u: Updater<V>, prev: V): V {
 
 /**
  * EoraDataTable — one table for every module (EORA-COMPONENT-STANDARDS §5): manual (server) sorting/paging,
- * density presets, grouped headers, pinned identity/actions columns, row actions with disabled reasons,
+ * Compact rows (D-160), grouped headers, pinned identity/actions columns, row actions with disabled reasons,
  * selection for bulk actions, card reflow on phones, and loading / error / empty / no-permission states.
  */
 export function DataTable<T extends RowData>(props: DataTableProps<T>) {
@@ -114,7 +113,6 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     empty,
     sort,
     onSortChange,
-    density,
     rowActions,
     skeletonRows = 8,
     widthKey,
@@ -158,7 +156,6 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     .map((tc) => ({ tc, col: byId.get(tc.id)! }))
     .filter((v) => v.col);
   const hasActions = !!(rowActions?.primary || rowActions?.menu);
-  const compact = density === 'compact';
 
   const [scroll, setScroll] = React.useState({ start: false, end: false, overflow: false });
 
@@ -304,10 +301,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const forbidden = status === 'error' && isSourceError(error) && error.kind === 'forbidden';
   const errorRef = isSourceError(error) ? error.reference : undefined;
 
-  // 12 px in both presets: two paddings hold one 24 px resize edge between columns (D-155, WCAG 2.5.8)
+  // 12 px: two paddings hold one 24 px resize edge between columns (D-155, WCAG 2.5.8)
   const cellPad = 'px-3';
-  const rowH = compact ? 'h-[34px]' : 'h-11';
-  const hdrH = compact ? 'h-8' : 'h-[38px]';
+  // one row height for every table (D-160): 34 px rows, 32 px headers
+  const rowH = 'h-[34px]';
+  const hdrH = 'h-8';
   const leadOffset = selectable ? 'left-11' : 'left-0';
   const stickyShadowStart = scroll.start ? 'shadow-[6px_0_6px_-6px_rgb(15_23_42/0.25)]' : '';
   const stickyShadowEnd = scroll.end ? 'shadow-[-6px_0_6px_-6px_rgb(15_23_42/0.25)]' : '';
@@ -340,9 +338,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 
   return (
     <div
-      data-density={density}
-      style={{ '--hdr-h': compact ? '32px' : '38px' } as React.CSSProperties}
-      className={cn('relative', compact && '[&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11.5px]')}
+      style={{ '--hdr-h': '32px' } as React.CSSProperties}
+      className="relative [&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11.5px]"
     >
       {isFetching && !showSkeleton ? (
         <span role="status" className="sr-only">
@@ -363,10 +360,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
         aria-label={scroll.overflow ? `${label}, scrolls sideways` : undefined}
         className="relative overflow-x-auto overscroll-x-contain max-md:overflow-visible"
       >
-        <table
-          aria-busy={showSkeleton || isFetching ? true : undefined}
-          className={cn('w-full border-separate border-spacing-0 max-md:block', compact ? 'text-[12.5px]' : 'text-[13px]')}
-        >
+        <table aria-busy={showSkeleton || isFetching ? true : undefined} className="w-full border-separate border-spacing-0 text-[12.5px] max-md:block">
           <caption className="sr-only">{label}</caption>
           <thead className="max-md:hidden">
             {groupRow ? (
@@ -602,12 +596,12 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                                 onClick={() => {
                                   if (!primary.disabledReason) primary.onSelect(r);
                                 }}
-                                className={cn('text-link', compact && 'h-7', 'max-md:h-11')}
+                                className="h-7 text-link max-md:h-11"
                               >
                                 {primary.label}
                               </Button>
                             ) : null}
-                            {menu.length ? <RowMenu row={r} name={name} items={menu} compact={compact} /> : null}
+                            {menu.length ? <RowMenu row={r} name={name} items={menu} /> : null}
                           </span>
                         </td>
                       ) : null}
@@ -622,11 +616,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   );
 }
 
-function RowMenu<T extends RowData>({ row, name, items, compact }: { row: T; name: string; items: (RowAction<T> | 'separator')[]; compact: boolean }) {
+function RowMenu<T extends RowData>({ row, name, items }: { row: T; name: string; items: (RowAction<T> | 'separator')[] }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton aria-label={`More actions for ${name}`} size={compact ? 'icon-sm' : 'icon'} className={cn(compact ? 'size-7' : 'size-8', 'max-md:size-11')}>
+        <IconButton aria-label={`More actions for ${name}`} size="icon-sm" className="size-7 max-md:size-11">
           <Ellipsis aria-hidden="true" />
         </IconButton>
       </DropdownMenuTrigger>
