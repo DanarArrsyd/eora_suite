@@ -10,7 +10,8 @@
 # - Redis keeps its data on a volume (sessions and queued jobs survive a restart);
 # - every long-running service restarts by itself (after a crash, a reboot or a Docker Desktop restart);
 # - cloudflared connects out to Cloudflare: the PC needs no public IP and no open port;
-# - nginx gives PHP the client IP from CF-Connecting-IP and drops X-Forwarded-* (no trusted proxy, no host spoofing).
+# - nginx gives PHP the client IP from CF-Connecting-IP and drops X-Forwarded-* (no trusted proxy, no host spoofing);
+# - container logs rotate: at most 5 files of 10 MB per container (D-159), so a busy day never fills the disk.
 
 x-server-env: &server-env
   APP_ENV: production
@@ -31,18 +32,28 @@ x-server-env: &server-env
   MAIL_FROM_ADDRESS: ${EORA_MAIL_USERNAME}
   MAIL_FROM_NAME: EORA Suite
 
+# D-159: Docker keeps container logs without a limit unless told; json-file is what Docker Desktop uses, rotated here
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
 x-php-server: &php-server
+  logging: *logging
   image: eora-api:server
   pull_policy: never
   user: www-data
 
 services:
   postgres:
+    logging: *logging
     restart: unless-stopped
     ports: !reset []
     configs: !reset []
 
   redis:
+    logging: *logging
     restart: unless-stopped
     command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec']
     ports: !reset []
@@ -50,15 +61,22 @@ services:
       - redisdata:/data
 
   pgbouncer:
+    logging: *logging
     restart: unless-stopped
 
   seaweedfs:
+    logging: *logging
     restart: unless-stopped
 
   mailpit:
+    logging: *logging
     profiles: ['dev']
 
+  seaweedfs-init:
+    logging: *logging
+
   db-bootstrap:
+    logging: *logging
     build: !reset null
     image: eora-api:server
     pull_policy: never
@@ -94,6 +112,7 @@ services:
       <<: *server-env
 
   api:
+    logging: *logging
     build:
       context: ./apps/api
       dockerfile: Dockerfile.server
@@ -110,6 +129,7 @@ services:
 
   # nginx in front of PHP-FPM: every request goes to Laravel's front controller (the API serves no static files)
   api-web:
+    logging: *logging
     image: nginx:1.31.10-alpine
     restart: unless-stopped
     configs:
@@ -125,6 +145,7 @@ services:
       retries: 10
 
   web:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/web/Dockerfile.server
@@ -140,6 +161,7 @@ services:
 
   # on once the tunnel exists: COMPOSE_PROFILES=tunnel in .env (runbook step "Cloudflare")
   cloudflared:
+    logging: *logging
     image: cloudflare/cloudflared:2026.12.0
     profiles: ['tunnel']
     command: ['tunnel', '--no-autoupdate', 'run']

@@ -451,6 +451,8 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         if (in_array('tenant', array_map(static fn ($m) => is_string($m) ? explode(':', $m)[0] : '', $context->route->gatherMiddleware()), true)) {
             // every tenant endpoint, until a role that requires an authenticator has one (D-158)
             $errors[403] = [...($errors[403] ?? []), 'MFA_ENROLLMENT_REQUIRED'];
+            // and every tenant endpoint counts the requests of its user (D-159)
+            $errors[429] = array_values(array_unique([...($errors[429] ?? []), 'RATE_LIMITED']));
         }
         if (in_array($context->route->getName(), self::STEP_UP, true)) {
             $errors[403] = [...($errors[403] ?? []), 'STEP_UP_REQUIRED'];

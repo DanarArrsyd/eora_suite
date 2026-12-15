@@ -183,6 +183,21 @@ it('refuses more than the row limit up front, and again when the list grew befor
     expect(expInbox($this->t, (string) expJob($this->t, $id)->requested_by_user, 'exchange.export_failed'))->title->toBe('Export failed');
 })->group('integration', 'export');
 
+it('D-159: one user has at most the allowed number of exports waiting; another user is not held up', function () {
+    orgUser($this, $this->t, 'SUP');
+    config(['eora.export.max_open' => 2]);
+    $export = fn () => spa($this)->postJson('/api/v1/exchange/exports', ['resource' => 'core.uoms']);
+    $first = $export()->assertCreated()->json('data.id');
+    $export()->assertCreated();
+    $export()->assertStatus(429)->assertJsonPath('code', 'RATE_LIMITED')->assertJsonPath('detail', 'You have 2 exports waiting. Wait until one is ready, then export again.');
+    expect(expRun($this->t, $first))->status->toBe('DONE');
+    $export()->assertCreated();
+
+    spa($this)->postJson('/api/v1/auth/logout');
+    orgUser($this, $this->t, 'SUP');
+    $export()->assertCreated();
+})->group('integration', 'export');
+
 it('exports only what the requester may see, checks the permissions again when the job runs, and refuses lists that cannot be exported', function () {
     [$p1] = $this->t['plants'];
     $admin = orgUser($this, $this->t, 'SUP');

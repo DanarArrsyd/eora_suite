@@ -56,6 +56,14 @@ final class ExportController
             throw ValidationException::withMessages(['query' => Exports::tooMany($count)]);
         }
 
+        // D-159: one user's exports waiting or being written at the same time in this tenant (the list is tenant-scoped); requests
+        // of the same user are counted one after another
+        $db->selectOne("select pg_advisory_xact_lock(hashtextextended('eora-export:' || (select c.actor from ctx_api.context() c)::text, 0)) as l");
+        $open = (int) $db->selectOne("select count(*) as n from export_jobs where requested_by_user = (select c.actor from ctx_api.context() c) and status in ('QUEUED', 'RUNNING')")->n;
+        if ($open >= Exports::maxOpen()) {
+            throw new DomainProblem(429, 'RATE_LIMITED', 'Too many exports', sprintf('You have %d exports waiting. Wait until one is ready, then export again.', $open));
+        }
+
         $id = (string) $db->selectOne('select uuidv7()::text as id')->id;
         $db->insert(
             'insert into export_jobs (tenant_id, id, resource, query, requested_by_user)

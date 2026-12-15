@@ -50,6 +50,12 @@ EORA tetap butuh koneksi. Saat terputus, halaman yang sedang terbuka menampilkan
 - **Angka dan tanggal**: kuantitas memakai pemisah ribuan dan satuan (mis. `1,000 PCS`, `44.500 KG`); nol tampil sebagai `–`; tanggal seperti `27 Nov 2026`.
 - **Owner**: di Stock Overview, RM Receipts dan Material Lots, filter **Owner** memilih bahan **Company** atau milik satu customer.
 
+## Batas pemakaian
+
+- **Import**: satu file Excel maksimal 20.000 baris data. File yang lebih besar ditolak dengan pesan *This file has more than 20,000 rows*; pecah menjadi beberapa file, lalu upload satu per satu.
+- **Export**: maksimal 5 export yang masih menunggu per orang. Bila muncul *You have 5 exports waiting*, tunggu sampai salah satunya siap (lihat **Exports**), lalu export lagi.
+- **Terlalu banyak permintaan**: bila muncul *Too many requests*, tunggu satu menit. Pemakaian biasa tidak pernah sampai ke batas ini.
+
 ## Siapa menyetujui apa (pembuat ≠ penyetuju)
 
 | Pekerjaan | Dibuat oleh | Disetujui / dirilis oleh |

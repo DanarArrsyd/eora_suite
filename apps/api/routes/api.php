@@ -45,6 +45,7 @@ use App\Platform\Auth\Http\AuthController;
 use App\Platform\Auth\Http\MfaController;
 use App\Platform\Export\ExportController;
 use App\Platform\Http\Controllers\HealthController;
+use App\Platform\Http\Middleware\InsideServerOnly;
 use App\Platform\Import\ImportController;
 use App\Platform\Inbox\Http\InboxController;
 use App\Platform\ListViews\Http\ListViewController;
@@ -56,7 +57,8 @@ use Illuminate\Support\Facades\Route;
 */
 Route::prefix('v1')->name('v1.')->group(function (): void {
     Route::get('health', [HealthController::class, 'live'])->name('health.live');
-    Route::get('health/ready', [HealthController::class, 'ready'])->name('health.ready');
+    // D-159: the readiness probe asks the database and Redis; it answers checks inside the server only
+    Route::get('health/ready', [HealthController::class, 'ready'])->middleware(InsideServerOnly::class)->name('health.ready');
 
     // Authentication (doc 25 §4, ADR-0006). Stateful SPA: GET /sanctum/csrf-cookie first, then X-XSRF-TOKEN.
     Route::prefix('auth')->name('auth.')->group(function (): void {
