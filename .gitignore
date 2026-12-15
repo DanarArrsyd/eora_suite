@@ -16,3 +16,6 @@ next-env.d.ts
 
 # Separate local verification builds
 .next-*/
+
+# load test results (M7 A6, docs/48)
+infra/load/results/

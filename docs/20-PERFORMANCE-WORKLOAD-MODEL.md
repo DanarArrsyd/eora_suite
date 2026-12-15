@@ -46,6 +46,8 @@ Planning figure: **~60–80 read requests/s sustained, ~200/s burst**, read:writ
 | Read-model consumers | lag target p95 < 2 min (doc 19) |
 | Nightly jobs | projection vs ledger reconciliation, read-model verification, per tenant, outside peak |
 
+> **Pilot check (M7 A6, 2026-12-15):** the pilot target of M7-D4 (15 people, 4 GB) was measured on a copy of the office set-up, doc 48. W-01..W-11 below stay the scale targets of D-019.
+
 ## 5. Scenarios (k6 + DB-level concurrency tests)
 | ID | Scenario | Pass criteria (proposed) |
 |---|---|---|

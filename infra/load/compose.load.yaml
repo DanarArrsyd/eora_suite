@@ -1,0 +1,31 @@
+# EORA load test (M7 A6, D-151, M7-D4): the office server set-up (compose.yaml + compose.server.yaml) on a development
+# machine, never on the operational server. Use it as a third file:
+#   docker compose -p eora_load --env-file <load env> -f compose.yaml -f compose.server.yaml -f infra/load/compose.load.yaml …
+# The office PC runs everything inside WSL with 4 GB; Docker Desktop on the test machine should have about the same
+# memory. CPU is capped per container to roughly what a 4-core office PC gives (see docs/48-M7-LOAD-TEST.md).
+x-small: &small
+  cpus: '0.5'
+
+services:
+  postgres:
+    cpus: '1.5'
+  redis:
+    <<: *small
+  pgbouncer:
+    <<: *small
+  seaweedfs:
+    <<: *small
+  api:
+    cpus: '2'
+  api-web:
+    <<: *small
+  web:
+    cpus: '1'
+  import-worker:
+    <<: *small
+  scheduler:
+    <<: *small
+  delivery-worker:
+    <<: *small
+  outbox-relay:
+    <<: *small
