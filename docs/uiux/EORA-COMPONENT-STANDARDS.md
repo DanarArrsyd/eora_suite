@@ -97,7 +97,7 @@ Method: every visible text node's computed colour against its effective (blended
 Not yet verified: screen-reader walkthrough (NVDA/VoiceOver), 200 % zoom reflow, Windows high-contrast mode, real-device touch testing.
 
 ## 9. QA checklist (before showing any UI)
-Typography (Inter only, scale respected) · palette (tokens only, one accent) · navigation badges actionable only (navigation doc §10) · density presets exact · rendered-page contrast audit (§8a method) · spacing scale · icons (Lucide, one size per context) · buttons and form controls consistent · filter bar and data table consistent with this file · widths 1920/1440/1024/768/390/375 with no page-level horizontal scroll · keyboard path through shell, tabs, filters, table, drawer · contrast per tokens doc · overflow/truncation with tooltips · touch targets · empty/loading/error/no-permission states · business labels per constitution §4 · sample data labelled.
+Typography (Inter only, scale respected) · palette (tokens only, one accent) · navigation badges actionable only (navigation doc §10) · Compact row/header heights exact (34/32 px, D-160) · rendered-page contrast audit (§8a method) · spacing scale · icons (Lucide, one size per context) · buttons and form controls consistent · filter bar and data table consistent with this file · widths 1920/1440/1024/768/390/375 with no page-level horizontal scroll · keyboard path through shell, tabs, filters, table, drawer · contrast per tokens doc · overflow/truncation with tooltips · touch targets · empty/loading/error/no-permission states · business labels per constitution §4 · sample data labelled.
 
 ## 10. Phase 2 implementation map (D-036, 2026-10-08)
 | Standard | Implementation | Notes |

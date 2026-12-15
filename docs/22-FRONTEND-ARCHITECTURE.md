@@ -18,7 +18,7 @@ packages/
   features/                    shell (AppShell, PrimarySidebar, SecondarySidebar, Topbar, Breadcrumb,
                                MobileNavSheet, WorkspaceSwitcher, UserMenu, NotificationBell,
                                GlobalSearch trigger/dialog), PageHeader, navigation config + selectors + mock adapter
-    src/data/                  ListSource / ListQuery contract, SourceError, preferences (density, page size), Query provider
+    src/data/                  ListSource / ListQuery contract, SourceError, preferences (page size, column visibility), Query provider
     src/patterns/              EnterprisePage + ListWorkspace, StatusTabs, DomainStatusBadge catalogue, list URL state,
                                filter-bar/ (FilterBar, FilterToggle, ActiveFilters, SavedViewsMenu, ListSearch),
                                data-table/ (DataTable, Pagination, ColumnSettings, BulkBar),
@@ -65,7 +65,7 @@ The installable shell (manifest, service worker, offline page) came earlier, in 
 - Styling only through Tailwind utilities mapped to tokens; no raw hex in components.
 - Icons: named imports from `lucide-react`, 16 px in controls, 20 px in navigation, `aria-hidden` with visible or accessible text.
 - Routes: `/{module}/{item}` derived from the navigation config; unknown routes → `notFound()`.
-- Preferences (density, collapsed groups) stored per user via a preference adapter (Phase 2); localStorage only as a cached convenience.
+- Preferences (page size, collapsed groups; density removed by D-160) stored per user via a preference adapter (Phase 2); localStorage only as a cached convenience.
 
 ## 6. Accessibility release validation (tracked, not yet done)
 Automated checks above do not replace these; each must be completed before pilot release (O-021):

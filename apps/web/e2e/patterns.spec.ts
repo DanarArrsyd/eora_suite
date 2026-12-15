@@ -65,6 +65,8 @@ test.describe('enterprise list example (desktop)', () => {
     await expect(table(page).locator('thead tr').first()).toHaveJSProperty('offsetHeight', 32);
     await expect(page.getByRole('group', { name: 'Row density' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Comfortable' })).toHaveCount(0);
+    // row actions 28 px on desktop (≥ 24 px target, WCAG 2.5.8)
+    await expect(firstRow.getByRole('button', { name: /^More actions for lot/ })).toHaveJSProperty('offsetHeight', 28);
     await expect(table(page).getByRole('columnheader', { name: 'Available' })).toBeVisible();
   });
 
