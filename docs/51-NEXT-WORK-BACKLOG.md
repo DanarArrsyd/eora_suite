@@ -30,7 +30,7 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 | ☐ | B0 | Lembar keputusan Fase B (siapa input NG trial, definisi Miss per cohort) | dibuat setelah Fase A |
 | ☐ | B1 | Material Monitoring bulanan (doc 35) | approval B0 |
 | ☐ | B2 | Asal NG: NG produksi, NG trial/line, NG QC final terpisah tanpa dobel hitung | approval B0 |
-| ☐ | B3 | Stock & Availability (doc 52): % ketersediaan FG dan material global + per customer, qty per tahap, CT-1/CT-2/CT-3 jadi data asli | keputusan S-1..S-14 |
+| ☐ | B3 | Stock & Availability (doc 52, D-163 approved): % ketersediaan FG dan material global + per customer, qty per tahap, CT-1/CT-2/CT-3 jadi data asli | setelah Fase A; owner cek contoh hitung §4 dengan data nyata |
 
 ## 4. Kandidat M8 (butuh approval milestone M8)
 
@@ -54,7 +54,6 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 - O-002, O-005, O-006, O-014 (sisa): tenggat ke M8 (M7-D7).
 - O-001 data konversi aktual per part pilot: diisi owner per item.
 - Doc 50 K-1..K-12 (Achievement).
-- Doc 52 S-1..S-14 (Stock & Availability).
 
 ## 6. Perawatan dan risiko
 
@@ -72,4 +71,4 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 - Cocokkan semua record DNS hPanel (MX, TXT) dengan Cloudflare.
 - Konfirmasi kasus nyata produksi tanpa WO (doc 49 U-6).
 - Jawab doc 50 K-1..K-12 saat siap merencanakan M8.
-- Jawab doc 52 S-1..S-14 dan periksa contoh hitung §4.
+- Periksa contoh hitung doc 52 §4 dengan data nyata.

@@ -39,6 +39,7 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 |---|---|---|---|
 | B1 | **Material Monitoring bulanan** | tabel PPIC yang dipilih: Customer · Part Name · Part No. · Spec Material · IN RM · OUT ke Produksi · Terpakai · Good · NG · Miss, detail lot/event yang bisa dibuka, filter owner/customer/bulan; Export Excel | doc 35 |
 | B2 | **Asal NG** | NG produksi, NG trial/line dan NG QC final tercatat terpisah tanpa dobel hitung; NG QC final mengurangi Good, bukan menambah konsumsi | doc 35, handoff |
+| B3 | **Stock & Availability** | satu layar Control Tower: % ketersediaan FG dan material global + per customer, qty per tahap, rincian part/lot; CT-1, CT-2, CT-3 jadi data asli — doc 52 | D-163 |
 
 Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per cohort) sebelum kode — dibuat setelah Fase A selesai.
 
@@ -75,7 +76,8 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 12. Tidak ada pilihan density; semua tabel Compact 34 px (A13, D-160).
 13. User lapangan bisa memakai layar tahap 1 dalam bahasa Indonesia; tidak ada key yang hilang di salah satu bahasa; format angka sama di kedua bahasa (A14, D-161).
 14. Hasil produksi tanpa WO bisa dilaporkan dan direview sesuai doc 49 §5 kriteria 1–8 (A15, D-162).
-15. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+15. Stock & Availability memenuhi doc 52 §5 kriteria 1–8 (B3, D-163).
+16. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 

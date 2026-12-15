@@ -1,6 +1,6 @@
 # 52 — Stock & Availability (ketersediaan material dan FG) — lembar keputusan
 
-**Status:** **PROPOSED** — menunggu keputusan owner untuk S-1..S-14. Belum ada kode.
+**Status:** **APPROVED (D-163, 2026-12-15)** — owner: "Approve, pakai usulan"; S-1..S-14 sesuai usulan. Masuk M7 Fase B sebagai **B3**. Contoh hitung §4 tetap diperiksa owner dengan data nyata sebelum PR-1 digabung.
 
 **Dasar:** permintaan owner 2026-12-15: persentase ketersediaan material dan finish good, global dan per customer, ditambah sisa stok RM/pcs, material di produksi, Before Check, FG, dan tabel selisih material, yang mudah dipantau di web. Aturan terkait: doc 19 (Control Tower = ruang baca; CT-1 rumus estimasi pcs; CT-7; CT-8), D-043 (kelas supply A Firm Available / B Projected / C Pending QC), D-134 (Before Check = supply sementara untuk perencanaan, bukan untuk kirim), D-141 / D-157 (netting owner-aware: material milik customer hanya untuk customer itu, stok company dibagi menurut due date paling awal), D-123 (hari kerja Senin–Sabtu), BR-DEM-10 (outstanding schedule line), D-152 (kewajiban ganti retur), BR-REC-02 (label "Material Variance", bukan "hilang", sebelum case dikonfirmasi), ADR-0016 (proyeksi bila query langsung terlalu lambat).
 
