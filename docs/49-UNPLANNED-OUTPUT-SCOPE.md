@@ -1,6 +1,6 @@
 # 49 — Produksi tanpa WO (laporan produksi tanpa rencana) — lembar keputusan
 
-**Status:** **PROPOSED** — menunggu keputusan owner untuk U-1..U-10. Belum ada kode, migrasi atau perubahan aturan.
+**Status:** **APPROVED (D-162, 2026-12-15)** — owner: "Approve, pakai usulan"; U-1..U-10 sesuai usulan. Masuk M7 Fase A sebagai **A15**, sebelum UAT A8. Kasus nyata di §1 masih perlu dikonfirmasi owner untuk daftar alasan U-6.
 
 **Dasar:** permintaan owner 2026-12-15: ada FG yang dihasilkan tanpa WO/SPK dari planner, dan tim produksi harus bisa menginput hasil itu. Aturan yang terkait: D-109 / BR-PLN-08 (WO manual: PPC membuat, orang kedua merilis), D-110 (issue material hanya ke WO yang sudah rilis, per baris material WO), BR-CON-03 (konsumsi tidak melebihi lot WO di work center), D-111 (satu lot output per posting), D-034 (satu identitas demand), D-043 (Pending QC tidak pernah dihitung sebagai stok tersedia), D-061/D-075 (selisih material yang tidak terjelaskan membuka case).
 
