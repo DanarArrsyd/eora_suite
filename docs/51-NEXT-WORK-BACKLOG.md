@@ -1,0 +1,73 @@
+# 51 — Daftar kerja berikutnya (per 2026-12-15)
+
+Daftar ini mengumpulkan pekerjaan yang belum selesai dan yang direncanakan. Sumber keputusan tetap `docs/13-DECISION-REGISTER.md` dan dokumen scope tiap item; daftar ini hanya urutan kerja. Perbarui saat item selesai (isi PR dan commit merge).
+
+Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
+
+## 1. Sedang jalan
+
+| | Item | Posisi | Langkah berikutnya |
+|---|---|---|---|
+| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 (D-163) | PR #152 terbuka | owner: "cek ci dan merge" |
+
+## 2. M7 Fase A — sisa sebelum pilot (doc 44)
+
+| | # | Item | Isi singkat | Butuh |
+|---|---|---|---|---|
+| ☐ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend (migrasi, endpoint laporan, review, izin, test concurrency); PR-2 form desktop/PWA, daftar review, panduan, UAT | owner: "Gas PR-1"; owner konfirmasi kasus nyata untuk alasan U-6 |
+| ☐ | A14 | Dua bahasa EN/ID (D-161) | rencana dulu: inventaris teks per layar tahap 1, glosarium Indonesia, satu migrasi (bahasa user, default tenant); lalu tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA), tahap 2 (layar kantor) | approval rencana A14 |
+| ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
+| ☐ | A8 | UAT alur utama | SO → WO → SPK → run → posting → QC → FG → delivery di tenant demo server; sebaiknya setelah A13–A15 | owner |
+| ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
+
+Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat doc 44 dan register).
+
+## 3. M7 Fase B — nilai untuk PPIC (doc 44 §2)
+
+| | # | Item | Butuh |
+|---|---|---|---|
+| ☐ | B0 | Lembar keputusan Fase B (siapa input NG trial, definisi Miss per cohort) | dibuat setelah Fase A |
+| ☐ | B1 | Material Monitoring bulanan (doc 35) | approval B0 |
+| ☐ | B2 | Asal NG: NG produksi, NG trial/line, NG QC final terpisah tanpa dobel hitung | approval B0 |
+| ☐ | B3 | Stock & Availability (doc 52, D-163 approved): % ketersediaan FG dan material global + per customer, qty per tahap, CT-1/CT-2/CT-3 jadi data asli | setelah Fase A; owner cek contoh hitung §4 dengan data nyata |
+
+## 4. Kandidat M8 (butuh approval milestone M8)
+
+| | Item | Catatan |
+|---|---|---|
+| ☐ | **Achievement Delivery + Production** (doc 50), di grup Control Tower; CT-4 dan CT-5 jadi data asli | keputusan K-1..K-12 dulu |
+| ☐ | **SPK Quality Final Inspection** (doc 50 §4) | lembar keputusan sendiri: sumber Before Check, rencana produksi, kanban; lalu tab Achievement Quality |
+| ☐ | Stock count / blind count (O-006) | tenggat keputusan dari M7-D7 |
+| ☐ | Multi-plant transfer, subcontract, consignment (O-005 sisa) | idem |
+| ☐ | Penjualan salvage, toleransi per proses (O-002 sisa) | idem |
+| ☐ | Data Correction Center, handling unit/polybox (O-014 sisa) | idem |
+| ☐ | Blanket order + import jadwal kirim (D-039) | — |
+| ☐ | Eksekusi rework, lampiran bukti case, rantai case penuh (doc 16 §7), `PHYSICAL_DISCREPANCY_CONFIRMED` | — |
+| ☐ | PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan | — |
+| ☐ | Label barcode/QR, scan di PWA, PWA offline; Web Push / realtime | O-009 |
+| ☐ | Aturan retensi audit sebelum tenant kedua (M7-D6) | — |
+
+## 5. Keputusan yang masih terbuka
+
+- O-021 aksesibilitas: tetap OPEN sampai A9.
+- O-002, O-005, O-006, O-014 (sisa): tenggat ke M8 (M7-D7).
+- O-001 data konversi aktual per part pilot: diisi owner per item.
+- Doc 50 K-1..K-12 (Achievement).
+
+## 6. Perawatan dan risiko
+
+| | Item | Catatan |
+|---|---|---|
+| ☐ | Database stack validasi lokal (`eora_m2s2`) gagal migrate di `2026_12_08_006200` | dibangun ulang supaya layar asli bisa dicek di browser; database milik Claude, bukan data owner |
+| ☐ | Stack `eora` milik owner di Mac: worker terus restart, API mati | dicek bersama owner; tidak disentuh tanpa izin |
+| ☐ | `gitleaks` tidak terpasang; scan secret sebelum push masih regex | pemasangan alat = dependency baru, butuh izin owner |
+| ☐ | `composer.json` mengabaikan advisory PKSA-4hy6 / PKSA-8qx3 (rentang Packagist salah) | hapus begitu Packagist memperbaikinya |
+| ☐ | Update PC kantor ke `main` terbaru (migrasi A10, A4, A5, dan seterusnya) | owner, ikuti runbook |
+
+## 7. Tugas owner
+
+- UAT di tenant demo: M7-UAT §A1–A4, §A10, §A11, lalu A8.
+- Cocokkan semua record DNS hPanel (MX, TXT) dengan Cloudflare.
+- Konfirmasi kasus nyata produksi tanpa WO (doc 49 U-6).
+- Jawab doc 50 K-1..K-12 saat siap merencanakan M8.
+- Periksa contoh hitung doc 52 §4 dengan data nyata.

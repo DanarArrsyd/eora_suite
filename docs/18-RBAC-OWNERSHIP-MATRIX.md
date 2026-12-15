@@ -36,6 +36,8 @@ Legend: **V** view · **C** create/edit draft · **S** submit · **P** post/exec
 | production.spk (SPK per Line, D-138; ¹ Generate SPK D-139 also needs `planning.wo.create` + `planning.wo.submit`, and releases the WOs it creates without a second person) | VP (release) | VCP (create, release, close, generate¹) | — | V | — | — | — | — | — | — | V |
 | production.run | V | V | V | VCSP | VCS (own) | V | V | — | — | V | V |
 | production.posting (consume/output/scrap) | V | V | V | VCSP | VCS | V | V | — | — | V | V |
+| production.unplanned.report (D-162) | V | V | — | VCP | VCP (own WC) | V | V | — | — | V | V |
+| production.unplanned.review (D-162, never own report) | V | VP | — | VP | — | — | — | — | — | — | V |
 | production.lot_split (remnant) | V | V | V (accept) | VCSP | VC | — | — | — | — | V | V |
 | quality.inspection | V | V | — | V | — | VCSP | VCSP | V | — | V | V |
 | quality.disposition.release | V | V | — | — | — | P (≤ threshold) | P A | V | — | V | V |
