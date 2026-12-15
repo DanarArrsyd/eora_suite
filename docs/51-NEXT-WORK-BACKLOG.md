@@ -9,7 +9,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 | | Item | Posisi | Langkah berikutnya |
 |---|---|---|---|
 | ◐ | A13 Compact saja (D-160) | PR #151, CI belum lengkap (docker) | owner: "cek ci dan merge" |
-| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51 | branch `docs/unplanned-output`, belum di-push (dibangun di atas #151) | push + PR setelah #151 merge |
+| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 | branch `docs/unplanned-output`, belum di-push (dibangun di atas #151) | push + PR setelah #151 merge |
 
 ## 2. M7 Fase A — sisa sebelum pilot (doc 44)
 
@@ -30,12 +30,13 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 | ☐ | B0 | Lembar keputusan Fase B (siapa input NG trial, definisi Miss per cohort) | dibuat setelah Fase A |
 | ☐ | B1 | Material Monitoring bulanan (doc 35) | approval B0 |
 | ☐ | B2 | Asal NG: NG produksi, NG trial/line, NG QC final terpisah tanpa dobel hitung | approval B0 |
+| ☐ | B3 | Stock & Availability (doc 52): % ketersediaan FG dan material global + per customer, qty per tahap, CT-1/CT-2/CT-3 jadi data asli | keputusan S-1..S-14 |
 
 ## 4. Kandidat M8 (butuh approval milestone M8)
 
 | | Item | Catatan |
 |---|---|---|
-| ☐ | **Achievement Delivery + Production** (doc 50) | keputusan K-1..K-12 dulu |
+| ☐ | **Achievement Delivery + Production** (doc 50), di grup Control Tower; CT-4 dan CT-5 jadi data asli | keputusan K-1..K-12 dulu |
 | ☐ | **SPK Quality Final Inspection** (doc 50 §4) | lembar keputusan sendiri: sumber Before Check, rencana produksi, kanban; lalu tab Achievement Quality |
 | ☐ | Stock count / blind count (O-006) | tenggat keputusan dari M7-D7 |
 | ☐ | Multi-plant transfer, subcontract, consignment (O-005 sisa) | idem |
@@ -53,6 +54,7 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 - O-002, O-005, O-006, O-014 (sisa): tenggat ke M8 (M7-D7).
 - O-001 data konversi aktual per part pilot: diisi owner per item.
 - Doc 50 K-1..K-12 (Achievement).
+- Doc 52 S-1..S-14 (Stock & Availability).
 
 ## 6. Perawatan dan risiko
 
@@ -70,3 +72,4 @@ Sudah selesai di M7: A1–A6, A10, A11, A12 (lihat doc 44 dan register).
 - Cocokkan semua record DNS hPanel (MX, TXT) dengan Cloudflare.
 - Konfirmasi kasus nyata produksi tanpa WO (doc 49 U-6).
 - Jawab doc 50 K-1..K-12 saat siap merencanakan M8.
+- Jawab doc 52 S-1..S-14 dan periksa contoh hitung §4.

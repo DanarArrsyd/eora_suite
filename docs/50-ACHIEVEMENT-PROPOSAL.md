@@ -16,7 +16,7 @@ Semua: rentang 1 hari sampai beberapa hari, total semua customer, rincian per cu
 
 ## 2. Arah yang gw rekomendasikan
 
-1. **Satu modul baca "Achievement"**, bukan dashboard terpisah di tiap modul: satu menu dengan tab **Delivery · Production · Quality**, plus tautan "Achievement" dari layar tiap modul yang membuka tab-nya dengan filter yang sama. Satu rumus per tab, satu tempat cek, export Excel dengan cakupan yang sama.
+1. **Satu layar baca "Achievement" di grup Control Tower** (ruang monitoring PPIC, doc 19; lihat juga doc 52), bukan dashboard terpisah di tiap modul: satu layar dengan tab **Delivery · Production · Quality**, plus tautan "Achievement" dari layar tiap modul yang membuka tab-nya dengan filter yang sama. Satu rumus per tab, satu tempat cek, export Excel dengan cakupan yang sama.
 2. **Server menghitung semua angka**, langsung dari ledger dan dokumen (shipment, posting produksi, disposisi QC), dengan `as of` di layar. Tidak ada tabel total yang bisa diedit, tidak ada hitungan di browser.
 3. **Tampilan kerja, bukan hiasan:** baris angka utama (pencapaian %, target, selisih qty), tabel per customer, tabel per hari, lalu rincian sampai ke baris kanban / SPK line yang kurang. Grafik hanya batang harian sederhana bila memang membantu membaca tren.
 4. **Persen tidak boleh menyesatkan:** pencapaian per baris dibatasi 100 % (kelebihan di satu part tidak menutup kekurangan di part lain); kelebihan dan hasil di luar rencana ditampilkan terpisah, tidak masuk persen.
@@ -26,7 +26,7 @@ Semua: rentang 1 hari sampai beberapa hari, total semua customer, rincian per cu
 
 | # | Keputusan | Pilihan | Usulan |
 |---|---|---|---|
-| K-1 | Bentuk | (a) **satu menu Achievement dengan tab per modul + tautan dari tiap modul**; (b) layar achievement di dalam tiap modul | **(a)** |
+| K-1 | Bentuk | (a) **satu layar Achievement di grup Control Tower dengan tab per modul + tautan dari tiap modul**; (b) layar achievement di dalam tiap modul | **(a)** — semua monitoring di satu tempat (doc 52) |
 | K-2 | Rumus Delivery | (a) **dua angka: Qty achievement = Σ min(terkirim sampai akhir rentang, qty kanban) ÷ Σ qty kanban yang jatuh tempo di rentang; On-time = % baris kanban yang terkirim penuh pada atau sebelum tanggal jatuh temponya**; (b) hanya qty %; (c) hanya on-time % | **(a)** — qty % menjawab "berapa yang terpenuhi", on-time % menjawab "tepat waktu atau tidak" |
 | K-3 | Kanban terlambat dari sebelum rentang | (a) **ditampilkan terpisah sebagai "Backlog dari sebelumnya" (qty dan jumlah baris), tidak masuk persen rentang ini**; (b) dimasukkan ke persen | **(a)** — persen hari ini tidak turun karena utang kemarin, tapi utangnya tetap terlihat |
 | K-4 | Yang tidak dihitung di Delivery | **shipment Replacement (D-152) dan kelebihan kirim tidak menambah pencapaian kanban; kanban yang dibatalkan tidak jadi pembagi; revisi kanban memakai qty yang berlaku (D-038)** | **sesuai kolom ini** |
