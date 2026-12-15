@@ -225,13 +225,20 @@ return [
     ],
     'import' => [
         'lease_seconds' => (int) env('EORA_IMPORT_LEASE_SECONDS', 300),
+        // D-159: data rows per file (doc 20 plans 5,000; a larger file is split by its owner)
+        'max_rows' => (int) env('EORA_IMPORT_MAX_ROWS', 20_000),
     ],
     // D-092: queued exports — row limit, signed link lifetime, file lifetime
     'export' => [
         'max_rows' => (int) env('EORA_EXPORT_MAX_ROWS', 100_000),
+        // D-159: exports of one user waiting or being written at the same time
+        'max_open' => (int) env('EORA_EXPORT_MAX_OPEN', 5),
         'link_minutes' => 15,
         'file_hours' => 24,
     ],
+
+    // D-159: requests of one signed-in user per minute to the tenant endpoints (a screen sends a few at a time)
+    'requests_per_minute' => (int) env('EORA_REQUESTS_PER_MINUTE', 600),
 
     'member_invite_per_hour' => env('EORA_MEMBER_INVITE_PER_HOUR') === null ? null : (int) env('EORA_MEMBER_INVITE_PER_HOUR'),
 ];

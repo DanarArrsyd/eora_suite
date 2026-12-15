@@ -92,6 +92,20 @@ it('imports items: validation with an error file, submit, commit by a poster, au
     expect((int) $audits->items)->toBe(3)->and((int) $audits->jobs)->toBe(1);
 })->group('integration', 'import');
 
+it('D-159: fails a file with more rows than an import holds, before anything is staged', function () {
+    orgUser($this, $this->t, 'SUP');
+    config(['eora.import.max_rows' => 3]);
+    $id = impUpload($this, impFile(IMP_ITEM_HEADER, impItems(4)))->assertCreated()->json('data.id');
+    impWork($this->t, $id, 'validate');
+    spa($this)->getJson("/api/v1/exchange/imports/{$id}")->assertOk()->assertJsonPath('data.status', 'FAILED')->assertJsonPath('data.failureCode', 'TOO_MANY_ROWS')
+        ->assertJsonPath('data.failureDetail', 'This file has more than 3 rows. Split it into files of at most 3 rows and upload them one by one.');
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select count(*) as n from import_rows where job_id = ?', [$id])->n))->toBe(0);
+
+    $ok = impUpload($this, impFile(IMP_ITEM_HEADER, impItems(3)))->assertCreated()->json('data.id');
+    impWork($this->t, $ok, 'validate');
+    spa($this)->getJson("/api/v1/exchange/imports/{$ok}")->assertOk()->assertJsonPath('data.status', 'VALIDATED');
+})->group('integration', 'import');
+
 it('fails a file whose header does not match the template version', function () {
     orgUser($this, $this->t, 'SUP');
     $id = impUpload($this, impFile(['Code', 'Name', 'Type'], [['A', 'B', 'C']]))->assertCreated()->json('data.id');

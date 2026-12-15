@@ -7,6 +7,8 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\AccessFixtures;
+use Tests\Support\TenantFixtures;
 
 /* A5 (D-159): what every answer of the API tells the browser, and what a failed query leaves in the log. */
 
@@ -64,3 +66,25 @@ it('counts an IPv6 client by its network, an IPv4 client by its address', functi
         ->and($client('::ffff:203.0.113.7'))->not->toBe($client('::ffff:203.0.113.8'))
         ->and($client(null))->toBe('none');
 });
+
+it('D-159: a signed-in user sends at most the allowed number of requests a minute; other users and signing in are not counted', function () {
+    $t = TenantFixtures::provision(1);
+    AccessFixtures::roles($t);
+    config(['eora.requests_per_minute' => 3]);
+    $first = orgUser($this, $t, 'PPC');
+    for ($i = 0; $i < 3; $i++) {
+        spa($this)->getJson('/api/v1/inbox')->assertOk();
+    }
+    $refused = spa($this)->getJson('/api/v1/inbox')->assertStatus(429)->assertJsonPath('code', 'RATE_LIMITED');
+    expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+    spa($this)->getJson('/api/v1/auth/me')->assertOk();
+
+    spa($this)->postJson('/api/v1/auth/logout');
+    orgUser($this, $t, 'PPC');
+    spa($this)->getJson('/api/v1/inbox')->assertOk();
+    $this->travel(61)->seconds();
+    spa($this)->postJson('/api/v1/auth/logout');
+    signIn($this, $first, $t);
+    spa($this)->getJson('/api/v1/inbox')->assertOk();
+    $this->travelBack();
+})->group('integration');

@@ -115,6 +115,17 @@ final class ImportProcessor
 
             return;
         }
+        // D-159: counted before anything is staged, reading no further than one row past the limit
+        $max = (int) config('eora.import.max_rows');
+        $count = -1; // the header row
+        foreach (XlsxFile::rows($source) as $ignored) {
+            if (++$count > $max) {
+                $this->fail($context, $lease, 'TOO_MANY_ROWS', sprintf('This file has more than %s rows. Split it into files of at most %s rows and upload them one by one.',
+                    number_format($max), number_format($max)));
+
+                return;
+            }
+        }
         // column position of each template header in this file (order may differ)
         $position = [];
         foreach ($headers as $header) {

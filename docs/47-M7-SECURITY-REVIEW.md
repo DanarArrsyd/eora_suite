@@ -1,6 +1,6 @@
 # 47 — M7 security review of the public surface (A5)
 
-Reviewed 2026-12-14 on `main` f8438e6 with `laravel-security-checklist`: sign-in, session, CSRF, rate limits, uploads (Excel, logo), exports, HTTP headers, cookies, error answers, logs, dependencies, the server compose file and nginx. Findings marked *proven* were reproduced on a local copy of the server set-up (PHP-FPM and nginx with the configuration of `compose.server.yaml`) or a production web build, never on the office server. Fixes decided in D-159.
+Reviewed 2026-12-14 on `main` f8438e6 with `laravel-security-checklist`: sign-in, session, CSRF, rate limits, uploads (Excel, logo), exports, HTTP headers, cookies, error answers, logs, dependencies, the server compose file and nginx. Findings marked *proven* were reproduced on a local copy of the server set-up (PHP-FPM and nginx with the configuration of `compose.server.yaml`) or a production web build, never on the office server. Fixes decided in D-159: PR-1 is #148, PR-2 `chore/hardening-2`. Limits are settings (`EORA_IMPORT_MAX_ROWS`, `EORA_EXPORT_MAX_OPEN`, `EORA_REQUESTS_PER_MINUTE`).
 
 | # | Severity | Finding | Fix | PR |
 |---|---|---|---|---|

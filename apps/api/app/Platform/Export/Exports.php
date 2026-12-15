@@ -24,6 +24,12 @@ final class Exports
         return (int) config('eora.export.max_rows', 100_000);
     }
 
+    /** D-159: exports of one user waiting or being written at the same time. */
+    public static function maxOpen(): int
+    {
+        return (int) config('eora.export.max_open', 5);
+    }
+
     public static function linkMinutes(): int
     {
         return (int) config('eora.export.link_minutes', 15);
