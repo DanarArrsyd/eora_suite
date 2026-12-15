@@ -8,7 +8,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | Item | Posisi | Langkah berikutnya |
 |---|---|---|---|
-| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 (D-163) | branch `docs/unplanned-output`, belum di-push | owner: push + PR |
+| ◐ | Doc 49 produksi tanpa WO (D-162), doc 50, doc 51, doc 52 (D-163) | PR #152 terbuka | owner: "cek ci dan merge" |
 
 ## 2. M7 Fase A — sisa sebelum pilot (doc 44)
 

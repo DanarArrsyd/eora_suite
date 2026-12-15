@@ -41,7 +41,7 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | B2 | **Asal NG** | NG produksi, NG trial/line dan NG QC final tercatat terpisah tanpa dobel hitung; NG QC final mengurangi Good, bukan menambah konsumsi | doc 35, handoff |
 | B3 | **Stock & Availability** | satu layar Control Tower: % ketersediaan FG dan material global + per customer, qty per tahap, rincian part/lot; CT-1, CT-2, CT-3 jadi data asli — doc 52 | D-163 |
 
-Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per cohort) sebelum kode — dibuat setelah Fase A selesai.
+B1–B2 butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per cohort) sebelum kode — dibuat setelah Fase A selesai. B3 sudah diputuskan (doc 52, D-163).
 
 ## 3. Keputusan yang dibutuhkan
 
@@ -59,7 +59,7 @@ Fase B butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per c
 
 ## 4. Urutan PR dan kriteria exit
 
-Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A13 (`feat/ui-compact-only`) lalu A14 tahap 1 sebelum UAT A8 · A15 (`feat/unplanned-output`, 2 PR, doc 49 §7) sebelum UAT A8 · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A13 (`feat/ui-compact-only`) lalu A14 tahap 1 sebelum UAT A8 · A15 (`feat/unplanned-output`, 2 PR, doc 49 §7) sebelum UAT A8 · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B · B3 sudah diputuskan (D-163), dikerjakan setelah Fase A. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
