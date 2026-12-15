@@ -2,6 +2,12 @@
 
 use App\Platform\Health\HealthChecker;
 
+it('D-159: the readiness probe does not exist for a request that came through Cloudflare', function () {
+    $this->getJson('/api/v1/health/ready', ['CF-Connecting-IP' => '198.51.100.7'])->assertNotFound();
+    $this->getJson('/api/v1/health/ready/', ['CF-Connecting-IP' => '198.51.100.7'])->assertNotFound();
+    $this->getJson('/api/v1/health', ['CF-Connecting-IP' => '198.51.100.7'])->assertOk();
+});
+
 it('answers liveness without touching dependencies and returns a correlation id', function () {
     $this->getJson('/api/v1/health')
         ->assertOk()

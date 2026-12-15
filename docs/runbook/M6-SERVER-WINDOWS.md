@@ -203,7 +203,7 @@ Retensi otomatis: 14 harian + 8 mingguan di hardisk, 7 harian + 8 mingguan di Go
 ## 8. Monitoring
 
 1. Daftar **UptimeRobot** (gratis) → *New monitor* HTTP(s): `https://eora.kencomanufactur.co.id/api/v1/health`, interval 5 menit, notifikasi email owner.
-   `/api/v1/health/ready` (cek database dan Redis) tidak bisa dibuka dari internet (D-159). Dari PC server: `docker compose exec api-web wget -qO- http://127.0.0.1:8080/api/v1/health/ready`.
+   `/api/v1/health/ready` (cek database dan Redis) tidak bisa dibuka dari internet (D-159). Dari PC server: `docker compose exec api-web wget -qO- http://127.0.0.1:8080/api/v1/health/ready || echo NOT READY`.
 2. Untuk backup: daftar **Healthchecks.io** (gratis) → buat check *EORA backup* (period 1 hari, grace 2 jam) → salin URL ping → `.env`: `EORA_BACKUP_HEARTBEAT_URL=<url>`. Bila backup gagal atau tidak jalan, email terkirim.
 
 **Cek:** matikan stack sebentar (`docker compose stop web`) → email "down" masuk dalam ±5–10 menit → `docker compose up -d --wait`.

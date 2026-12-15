@@ -101,6 +101,19 @@ it('D-159: fails a file with more rows than an import holds, before anything is 
         ->assertJsonPath('data.failureDetail', 'This file has more than 3 rows. Split it into files of at most 3 rows and upload them one by one.');
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select count(*) as n from import_rows where job_id = ?', [$id])->n))->toBe(0);
 
+    // a workbook that breaks part of the way fails at once, it is not retried for hours
+    $broken = impFile(IMP_ITEM_HEADER, impItems(200, 100));
+    $zip = new ZipArchive;
+    $zip->open($broken->getRealPath());
+    $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+    $zip->addFromString('xl/worksheets/sheet1.xml', substr($sheet, 0, (int) (strlen($sheet) * 0.6)));
+    $zip->close();
+    config(['eora.import.max_rows' => 20_000]);
+    $bad = impUpload($this, $broken)->assertCreated()->json('data.id');
+    impWork($this->t, $bad, 'validate');
+    spa($this)->getJson("/api/v1/exchange/imports/{$bad}")->assertOk()->assertJsonPath('data.status', 'FAILED')->assertJsonPath('data.failureCode', 'UNREADABLE_FILE');
+    config(['eora.import.max_rows' => 3]);
+
     $ok = impUpload($this, impFile(IMP_ITEM_HEADER, impItems(3)))->assertCreated()->json('data.id');
     impWork($this->t, $ok, 'validate');
     spa($this)->getJson("/api/v1/exchange/imports/{$ok}")->assertOk()->assertJsonPath('data.status', 'VALIDATED');

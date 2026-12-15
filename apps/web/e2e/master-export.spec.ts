@@ -107,12 +107,12 @@ test('too many exports waiting: the message says what to do (D-159)', async ({ p
   await mockApi(
     page,
     '/exchange/exports',
-    problem(429, 'RATE_LIMITED', 'Too many exports', { detail: 'You have 5 exports waiting. Download one when it is ready, then export again.' }),
+    problem(429, 'RATE_LIMITED', 'Too many exports', { detail: 'You have 5 exports waiting. Wait until one is ready, then export again.' }),
   );
   await page.goto('/master/items');
   await page.getByRole('button', { name: 'Export' }).click();
   await page.getByRole('menuitem', { name: /Excel/ }).click();
-  await expect(page.getByText('You have 5 exports waiting. Download one when it is ready, then export again.').first()).toBeVisible();
+  await expect(page.getByText('You have 5 exports waiting. Wait until one is ready, then export again.').first()).toBeVisible();
 });
 
 test('the Exports page lists the requester’s exports; Download fetches a signed link', async ({ page }) => {

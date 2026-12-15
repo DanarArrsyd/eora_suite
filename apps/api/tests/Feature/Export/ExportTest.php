@@ -189,7 +189,7 @@ it('D-159: one user has at most the allowed number of exports waiting; another u
     $export = fn () => spa($this)->postJson('/api/v1/exchange/exports', ['resource' => 'core.uoms']);
     $first = $export()->assertCreated()->json('data.id');
     $export()->assertCreated();
-    $export()->assertStatus(429)->assertJsonPath('code', 'RATE_LIMITED')->assertJsonPath('detail', 'You have 2 exports waiting. Download one when it is ready, then export again.');
+    $export()->assertStatus(429)->assertJsonPath('code', 'RATE_LIMITED')->assertJsonPath('detail', 'You have 2 exports waiting. Wait until one is ready, then export again.');
     expect(expRun($this->t, $first))->status->toBe('DONE');
     $export()->assertCreated();
 
