@@ -319,6 +319,25 @@ it('T-RSTU-10: a forgot-password request throttled at HTTP gets the same delayed
     Mail::assertNotSent(PasswordResetMail::class);
 })->group('integration', 'auth');
 
+it('D-159: more forgot-password requests than an IP may send are refused at once, without holding a worker', function () {
+    $ip = 'forgot:ip:'.app(SecurityHasher::class)->hash('127.0.0.1');
+    RateLimiter::clear($ip);
+    for ($i = 0; $i < 10; $i++) {
+        RateLimiter::hit($ip);
+    }
+    $started = hrtime(true);
+    $refused = $this->postJson('/api/v1/auth/password/forgot', ['email' => 'nobody@example.test']);
+    expect((hrtime(true) - $started) / 1e6)->toBeLessThan(400.0);
+    $refused->assertStatus(429)->assertJsonPath('code', 'RATE_LIMITED');
+    expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+    RateLimiter::clear($ip);
+    $this->postJson('/api/v1/auth/password/forgot', ['email' => 'nobody@example.test'])->assertStatus(202);
+})->group('integration', 'auth');
+
+it('D-159: a sign-in whose e-mail is not text is an invalid request, not an error', function () {
+    $this->postJson('/api/v1/auth/login', ['email' => ['a@example.test'], 'password' => ['x' => 1]])->assertStatus(422)->assertJsonValidationErrors(['email', 'password']);
+})->group('auth');
+
 it('D-B1-06: limits logins per IP to 20/min, 60/min for an allow-listed factory NAT', function () {
     $key = md5('login'.'login:ip:'.app(SecurityHasher::class)->hash('127.0.0.1'));
     $attempt = fn () => spa($this)->postJson('/api/v1/auth/login', ['email' => IdentityFixtures::email(), 'password' => 'whatever12345']);

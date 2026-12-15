@@ -73,7 +73,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.auth.tenant' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 404 => ['NOT_FOUND'], 419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED']],
         'v1.auth.plant' => [401 => ['UNAUTHENTICATED', 'SESSION_EXPIRED'], 404 => ['NOT_FOUND'], 419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED']],
         'v1.auth.invitations.accept' => [409 => ['INVALID_STATE_TRANSITION'], 419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
-        'v1.auth.password.forgot' => [419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED']],
+        'v1.auth.password.forgot' => [419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
         'v1.auth.password.reset' => [419 => ['CSRF_TOKEN_MISMATCH'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
         // tenant routes answer 403 FORBIDDEN while no tenant is selected
         'v1.inbox.index' => self::TENANT_READ,

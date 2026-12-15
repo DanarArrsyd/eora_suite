@@ -4,9 +4,13 @@ use App\Platform\Auth\AuthSession;
 use App\Platform\Auth\Http\Middleware\FlushSecurityEvents;
 use App\Platform\Auth\Http\Middleware\TenantRequest;
 use App\Platform\Exceptions\ProblemDetails;
+use App\Platform\Exceptions\QueryFailureReport;
 use App\Platform\Http\Middleware\AssignCorrelationId;
+use App\Platform\Http\Middleware\SecurityHeaders;
 use App\Platform\Security\SecurityEvent;
 use App\Platform\Security\SecurityEventRecorder;
+use Illuminate\Database\DeadlockException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,13 +26,17 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([__DIR__.'/../app/Platform/Auth/Delivery', __DIR__.'/../app/Platform/Auth/Mfa', __DIR__.'/../app/Platform/Provisioning', __DIR__.'/../app/Platform/Outbox', __DIR__.'/../app/Platform/Demo', __DIR__.'/../app/Platform/Export', __DIR__.'/../app/Platform/Import', __DIR__.'/../app/Modules/Inventory/Console', __DIR__.'/../app/Modules/Delivery/Console', __DIR__.'/../app/Modules/Planning/Console', __DIR__.'/../app/Modules/Production/Console'])
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(AssignCorrelationId::class);
+        $middleware->prepend([SecurityHeaders::class, AssignCorrelationId::class]);
         // Sanctum stateful SPA (ADR-0006): session cookie + XSRF for requests from the app's own origin
         $middleware->statefulApi();
         $middleware->api(prepend: [FlushSecurityEvents::class]);
         $middleware->alias(['tenant' => TenantRequest::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // the values of a failed query never reach the log (D-159)
+        $exceptions->report(function (QueryException|DeadlockException $e): void {
+            QueryFailureReport::log($e);
+        })->stop();
         // Every /api/* error is RFC 9457 problem+json (doc 24 §5); other paths keep Laravel defaults.
         $exceptions->render(function (Throwable $e, Request $request) {
             if ($request->is('api/*')) {

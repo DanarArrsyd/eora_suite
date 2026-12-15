@@ -66,20 +66,21 @@ class AppServiceProvider extends ServiceProvider
         // never stores an email address or a client IP, and a low-entropy email cannot be dictionary-tested from it.
         RateLimiter::for('login', function (Request $request): array {
             $hasher = app(SecurityHasher::class);
-            $email = mb_strtolower(trim((string) $request->input('email')));
+            $email = $request->input('email');
+            $email = is_string($email) ? mb_strtolower(trim($email)) : ''; // anything else fails validation after the limit
 
             // D-B1-06: allow-listed factory NAT addresses (many workers behind one IP) get 60/min per IP
             $nat = IpUtils::checkIp((string) $request->ip(), (array) config('eora.login_nat_allowlist'));
 
             return [
                 Limit::perMinute(5)->by('login:account:'.($hasher->hash($email) ?? 'none')),
-                Limit::perMinute($nat ? 60 : 20)->by('login:ip:'.($hasher->hash((string) $request->ip()) ?? 'none')),
+                Limit::perMinute($nat ? 60 : 20)->by('login:ip:'.$hasher->client($request->ip())),
             ];
         });
         // Codes (A4): per account of the session or of the sign-in in progress, and per IP; the lockout counts on top
         RateLimiter::for('mfa', function (Request $request): array {
             $auth = app(AuthSession::class);
-            $ip = app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none';
+            $ip = app(SecurityHasher::class)->client($request->ip());
 
             return [
                 // without a sign-in in progress nothing is checked: such calls never use up another user's attempts
@@ -97,7 +98,7 @@ class AppServiceProvider extends ServiceProvider
                 : Limit::none();
         });
         RateLimiter::for('invitation-accept', fn (Request $request) => Limit::perMinute(10)->by(
-            'invite:ip:'.(app(SecurityHasher::class)->hash((string) $request->ip()) ?? 'none'),
+            'invite:ip:'.app(SecurityHasher::class)->client($request->ip()),
         ));
     }
 }

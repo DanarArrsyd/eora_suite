@@ -86,6 +86,7 @@ return [
 
         'pgsql' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
@@ -104,6 +105,7 @@ return [
         // Web authentication role (doc 25 §2.1): EXECUTE on the web auth_api functions only; used only by App\Platform\Auth.
         'pgsql_auth' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => null,
             'host' => env('DB_AUTH_WEB_HOST', env('DB_OWNER_HOST', env('DB_HOST', '127.0.0.1'))),
             'port' => env('DB_AUTH_WEB_PORT', env('DB_OWNER_PORT', env('DB_PORT', '5432'))),
@@ -121,6 +123,7 @@ return [
         // Secret delivery role (doc 25 §2.1): EXECUTE on the delivery auth_api functions only; separate worker process.
         'pgsql_delivery' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => null,
             'host' => env('DB_AUTH_DELIVERY_HOST', env('DB_OWNER_HOST', env('DB_HOST', '127.0.0.1'))),
             'port' => env('DB_AUTH_DELIVERY_PORT', env('DB_OWNER_PORT', env('DB_PORT', '5432'))),
@@ -139,6 +142,7 @@ return [
         // table privilege, never payloads. Handlers run as eora_app (default connection) in the claimed tenant.
         'pgsql_relay' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => null,
             'host' => env('DB_RELAY_HOST', env('DB_HOST', '127.0.0.1')),
             'port' => env('DB_RELAY_PORT', env('DB_PORT', '5432')),
@@ -157,6 +161,7 @@ return [
         // may bypass the pooler, doc 25 §7). Used by the provisioning command and by test fixtures.
         'pgsql_provisioner' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => null,
             'host' => env('DB_PROVISIONER_HOST', env('DB_OWNER_HOST', env('DB_HOST', '127.0.0.1'))),
             'port' => env('DB_PROVISIONER_PORT', env('DB_OWNER_PORT', env('DB_PORT', '5432'))),
@@ -175,6 +180,7 @@ return [
         // Run migrations with `php artisan migrate --database=pgsql_owner`.
         'pgsql_owner' => [
             'driver' => 'pgsql',
+            'mask_bindings_in_exception_messages' => true, // D-159: logs, failed_jobs and consoles never show the bound values
             'url' => null,
             'host' => env('DB_OWNER_HOST', env('DB_HOST', '127.0.0.1')),
             'port' => env('DB_OWNER_PORT', env('DB_PORT', '5432')),

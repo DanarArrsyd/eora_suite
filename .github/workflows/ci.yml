@@ -48,6 +48,9 @@ jobs:
       - name: E2E (responsive, accessibility, keyboard, media preferences)
         working-directory: apps/web
         run: npx playwright test --workers=2
+      # last: a new advisory never hides the other results
+      - name: Dependency audit
+        run: $PNPM audit --prod
 
   backend:
     runs-on: ubuntu-24.04

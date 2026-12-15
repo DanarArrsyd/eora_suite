@@ -87,6 +87,9 @@ test('the device keeps only the build files and the offline page; after sign-out
   await expect.poll(async () => (await cached(page)).includes('/_next/static/marker.js')).toBe(false);
   expect(await cached(page)).toContain('/offline.html');
 
+  // the sign-in page may still load a build file of its own after the click: wait until it has, or that file lands in the
+  // cache after it was emptied (it would be allowed there, but this step checks the emptying itself)
+  await page.waitForLoadState('networkidle');
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.active!.postMessage({ type: 'signed-out' }));
   await expect.poll(() => cached(page)).toEqual(['/offline.html']);
 });

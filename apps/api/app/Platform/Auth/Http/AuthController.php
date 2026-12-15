@@ -19,6 +19,7 @@ use App\Platform\Security\SecurityHasher;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -323,10 +324,11 @@ final class AuthController
     }
 
     /**
-     * Forgot password (doc 25 §2.3): always 202 with the same body and headers after a fixed minimum duration (D-B1-21:
-     * 400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The HTTP
-     * limits (3/min per email HMAC, 10/min per IP) run here rather than as throttle middleware, which would answer 429
-     * or add rate-limit headers.
+     * Forgot password (doc 25 §2.3): 202 with the same body and headers for every email after a fixed minimum duration (D-B1-21:
+     * 400 ms), so whether the email exists, is throttled or was queued is not observable (T-RST-07, T-RSTU-10). The limit
+     * per email (3/min, HMAC) runs here rather than as throttle middleware, which would answer 429 or add rate-limit
+     * headers. The limit per IP (10/min) says nothing about an email and answers 429 at once: the wait holds a PHP worker,
+     * and a flood of requests that all wait would leave none for anybody else (D-159).
      */
     public function forgotPassword(Request $request): Response
     {
@@ -334,16 +336,13 @@ final class AuthController
         $email = $request->validate(['email' => ['required', 'string', 'max:254']])['email'];
 
         $ipHash = $this->hasher->hash($request->ip());
-        $keys = ['forgot:account:'.$this->hasher->hash(mb_strtolower(trim($email))) => 3, 'forgot:ip:'.$ipHash => 10];
-        $throttled = false;
-        foreach ($keys as $key => $max) {
-            $throttled = RateLimiter::tooManyAttempts($key, $max) || $throttled;
+        $ipKey = 'forgot:ip:'.$this->hasher->client($request->ip());
+        if (! RateLimiter::attempt($ipKey, 10, static fn (): bool => true)) {
+            throw new ThrottleRequestsException(headers: ['Retry-After' => (string) RateLimiter::availableIn($ipKey)]);
         }
 
-        if (! $throttled) {
-            foreach (array_keys($keys) as $key) {
-                RateLimiter::hit($key, 60);
-            }
+        // an email over its limit waits like any other: the answer must not tell
+        if (RateLimiter::attempt('forgot:account:'.$this->hasher->hash(mb_strtolower(trim($email))), 3, static fn (): bool => true)) {
             try {
                 DB::connection('pgsql_auth')->select('select auth_api.request_password_reset(?, ?)', [$email, $ipHash]);
             } catch (Throwable $e) {

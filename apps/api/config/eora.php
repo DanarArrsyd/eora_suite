@@ -121,6 +121,7 @@ return [
 
     // D-B1-06: factory NAT addresses/CIDRs that get the higher per-IP login limit (60/min instead of 20/min), e.g.
     // "203.0.113.10,198.51.100.0/24". Empty by default.
+    // an IPv6 client counts by its /64 network (D-159): list the factory's /64, not one address
     'login_nat_allowlist' => array_values(array_filter(array_map('trim', explode(',', (string) env('EORA_LOGIN_NAT_ALLOWLIST', ''))))),
 
     /*
