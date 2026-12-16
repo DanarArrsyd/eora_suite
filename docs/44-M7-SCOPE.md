@@ -33,7 +33,7 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | A13 | **Compact saja** | hapus pilihan Comfortable/Compact; semua tabel Compact, termasuk grid isian; frontend saja | D-160 |
 | A14 | **Dua bahasa (EN/ID) per user** | pilihan bahasa di profil user, default per tenant; kamus bertipe tanpa dependency baru; format angka/tanggal/satuan tetap; tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA) sebelum UAT A8, tahap 2 layar kantor; scope + migrasi disetujui sebelum kode | D-161 |
 | A15 | **Produksi tanpa WO** | PRL/OPR melaporkan hasil produksi tanpa WO; sistem membuat WO *Unplanned* dan memposting run biasa; BOM wajib; alih lot antar-WO di work center; review PPC/PRL lain ≤ 2 hari kerja; tidak jadi supply MPS — doc 49 | D-162 |
-| A16 | **Part RH/LH proses pertama bersama** | paired output untuk input coil (pcs per sisi per stroke), output paired boleh finished bila satu operasi, MRP/SPK/posting per sisi, import kolom pasangan + item semi-finished `-B`; ubah lewat revisi routing — doc 53 | D-164 |
+| A16 | **Part RH/LH proses pertama bersama** | paired output untuk input coil (pcs per sisi per stroke), output paired boleh finished bila satu operasi, MRP/SPK/posting per sisi, import kolom pasangan + item semi-finished `<ID PART>-<TAHAP>`; ubah lewat revisi routing — doc 53 | D-164 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
