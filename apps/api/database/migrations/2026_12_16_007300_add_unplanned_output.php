@@ -260,6 +260,25 @@ return new class extends Migration
             CREATE CONSTRAINT TRIGGER check_unplanned_wo_report AFTER INSERT ON work_orders DEFERRABLE INITIALLY DEFERRED
               FOR EACH ROW WHEN (NEW.reason_code = 'UNPLANNED') EXECUTE FUNCTION eora_check_wo_unplanned_report();
 
+            -- D-162 (4): an unplanned work order closes after its review — not while it waits, not before a correction reversed its
+            -- posting, not while a reversal of its posting waits for its decision
+            CREATE OR REPLACE FUNCTION eora_guard_unplanned_close() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM public.unplanned_output_reports r LEFT JOIN public.inventory_documents d ON d.tenant_id = r.tenant_id AND d.id = r.posting_document_id
+                          WHERE r.tenant_id = NEW.tenant_id AND r.work_order_id = NEW.id
+                            AND (r.review_status = 'PENDING' OR (r.review_status = 'CORRECTION_NEEDED' AND d.status = 'POSTED')))
+                 OR EXISTS (SELECT 1 FROM public.inventory_documents v JOIN public.inventory_documents o ON o.tenant_id = v.tenant_id AND o.id = v.reverses_document_id
+                              JOIN public.production_runs pr ON pr.tenant_id = o.tenant_id AND pr.id = o.source_id
+                             WHERE v.tenant_id = NEW.tenant_id AND v.doc_type = 'REVERSAL' AND v.status = 'SUBMITTED'
+                               AND o.doc_type = 'PRODUCTION_POSTING' AND pr.work_order_id = NEW.id) THEN
+                RAISE EXCEPTION 'an unplanned work order closes after its review and its correction' USING ERRCODE = '23514';
+              END IF;
+              RETURN NEW;
+            END $fn$;
+            REVOKE ALL ON FUNCTION eora_guard_unplanned_close() FROM PUBLIC;
+            CREATE TRIGGER guard_unplanned_close BEFORE UPDATE OF status ON work_orders FOR EACH ROW
+              WHEN (NEW.status = 'CLOSED' AND NEW.reason_code = 'UNPLANNED') EXECUTE FUNCTION eora_guard_unplanned_close();
+
             -- reason UNPLANNED: never given or taken by an edit
             CREATE OR REPLACE FUNCTION eora_guard_wo_unplanned_reason() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             BEGIN
@@ -327,6 +346,8 @@ return new class extends Migration
             DROP FUNCTION eora_check_material_reallocation();
             DROP TRIGGER guard_material_reallocation ON inventory_documents;
             DROP FUNCTION eora_guard_material_reallocation();
+            DROP TRIGGER guard_unplanned_close ON work_orders;
+            DROP FUNCTION eora_guard_unplanned_close();
             DROP TRIGGER guard_unplanned_reason ON work_orders;
             DROP FUNCTION eora_guard_wo_unplanned_reason();
             DROP TRIGGER check_unplanned_wo_report ON work_orders;

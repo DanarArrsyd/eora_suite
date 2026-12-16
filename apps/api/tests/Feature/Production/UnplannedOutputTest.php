@@ -238,6 +238,43 @@ it('opens the reporter path only in the transaction that writes the report (D-16
         return $id;
     });
     // a later transaction: the report row alone gives the production leader nothing over that work order
-    expect(fn () => asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $db->update(
-        "update work_orders set status = 'SUBMITTED', submitted_by = ?, submitted_at = now() where id = ?", [$prl, $wo])))->toThrow(QueryException::class);
+    try {
+        asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $db->update(
+            "update work_orders set status = 'SUBMITTED', submitted_by = ?, submitted_at = now() where id = ?", [$prl, $wo]));
+        $this->fail('a later transaction submitted the unplanned work order');
+    } catch (QueryException $e) {
+        expect($e->getCode())->toBe('42501')->and($e->getMessage())->toContain('a release is requested by a planner of its plant');
+    }
+})->group('integration', 'production');
+
+it('keeps an unplanned work order open until its review and correction, and returns re-allocated material to its source (D-162 (4))', function () {
+    $f = upFixture($this, $this->t);
+    $report = upReport($this, $f)->assertCreated()->json('data');
+    $close = function () use ($report) {
+        $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$report['workOrderId']}")->assertOk()->json('data');
+
+        return woAct($this, $wo['id'], 'close', $wo['version']);
+    };
+    // a planner does not close it while the report waits for its review
+    rtSwitch($this, $this->t, 'PPC');
+    $close()->assertStatus(409)->assertJsonPath('code', 'INVALID_STATE_TRANSITION');
+    spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'CORRECTION_NEEDED', 'note' => 'Made on the wrong part'],
+        ['If-Match' => '"'.$report['version'].'"'])->assertOk();
+    // nor before its posting is reversed
+    $close()->assertStatus(409);
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $report['postingDocumentId'], 'up-reverse-0002', 'Made on the wrong part')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv, 'up-reverse-approve-0002')->assertCreated();
+    // the re-allocation is reversed too: the material goes back to the work order it came from
+    rtSwitch($this, $this->t, 'INV');
+    $ral = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("select id from inventory_documents where doc_type = 'MAT_REALLOCATE'")->id);
+    $rv2 = rvRequest($this, $ral, 'up-reverse-0003', 'Material back to its work order')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv2, 'up-reverse-approve-0003')->assertCreated();
+    expect(upAtProduction($this->t))->toBe([$f['wo']['code'].' / COIL-9' => '60', $f['wo']['code'].' / NUT-9' => '200', "{$report['woNo']} / COIL-9" => '0', "{$report['woNo']} / NUT-9" => '0']);
+    // nothing is left and nothing waits: the planner closes it
+    rtSwitch($this, $this->t, 'PPC');
+    $close()->assertOk()->assertJsonPath('data.status', 'CLOSED');
 })->group('integration', 'production');

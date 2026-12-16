@@ -120,7 +120,7 @@ final class UnplannedOutputController
         $hash = hash('sha256', json_encode(['UNPLANNED_OUTPUT', $data], JSON_THROW_ON_ERROR));
         // one request per key at a time (a parallel retry waits here, then replays); a retried request answers with what
         // its reporter reported, whatever happened since
-        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['unplanned-output:'.$key]);
+        $db->select("select pg_advisory_xact_lock(hashtextextended(c.tenant::text || ':unplanned-output:' || ?, 0)) from ctx_api.context() c", [$key]);
         $previous = $db->selectOne('select r.id, r.request_hash, r.reported_by = c.actor as mine from unplanned_output_reports r cross join ctx_api.context() c
                                      where r.idempotency_key = ?', [$key]);
         if ($previous !== null) {

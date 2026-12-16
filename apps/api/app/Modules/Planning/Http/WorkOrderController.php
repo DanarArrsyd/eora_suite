@@ -371,7 +371,7 @@ final class WorkOrderController
     public function completeReported(EoraPostgresConnection $db, string $id): void
     {
         $wo = $db->selectOne('select w.*, w.due_date::text as due_date from work_orders w where w.id = ? for update', [$id]) ?? throw new LogicException('Reported WO not visible.');
-        foreach (array_slice($this->closeBlockers($db, $id), 0, 2) as $why) {
+        foreach ($this->closeBlockers($db, $id, complete: true) as $why) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not complete', "{$wo->wo_no}: {$why}");
         }
         $this->transition($db, $wo, (int) $wo->version, "status = 'PRODUCTION_COMPLETE'", [], 'work_order.production_complete');
@@ -399,7 +399,7 @@ final class WorkOrderController
      *
      * @return list<string>
      */
-    private function closeBlockers(EoraPostgresConnection $db, string $id): array
+    private function closeBlockers(EoraPostgresConnection $db, string $id, bool $complete = false): array
     {
         $why = [];
         $runs = (int) $db->selectOne("select count(*) as n from production_runs where work_order_id = ? and status = 'OPEN'", [$id])->n;
@@ -411,11 +411,29 @@ final class WorkOrderController
               where m.wo_id = ? group by m.location_id, m.item_id, m.lot_id having sum(m.qty_signed) <> 0 limit 1", [$id]) !== null) {
             $why[] = 'material is still at production; return it, or ask for a close exception.';
         }
+        // production complete needs only the two above; a close also waits for what is decided about it
+        if ($complete) {
+            return $why;
+        }
+        // D-162 (4): an unplanned work order closes after its review and its correction
+        $report = $db->selectOne(
+            "select r.review_status, d.status as posting_status from unplanned_output_reports r left join inventory_documents d on d.id = r.posting_document_id where r.work_order_id = ?",
+            [$id],
+        );
+        if ($report !== null && $report->review_status === 'PENDING') {
+            $why[] = 'its unplanned output report waits for its review.';
+        }
+        if ($report !== null && $report->review_status === 'CORRECTION_NEEDED' && $report->posting_status === 'POSTED') {
+            $why[] = 'its unplanned output report needs a correction; reverse its posting and post the correction first.';
+        }
         if ($db->selectOne(
             "select 1 as ok from inventory_documents d where d.status = 'SUBMITTED'
-                and ((d.doc_type = 'MAT_RETURN' and d.source_id = ?) or (d.doc_type = 'WO_CLOSE_EXCEPTION' and d.request -> 'legs' -> 0 ->> 'woId' = ?::text)) limit 1",
-            [$id, $id]) !== null) {
-            $why[] = 'a return or close exception is still waiting for its decision.';
+                and ((d.doc_type = 'MAT_RETURN' and d.source_id = ?) or (d.doc_type = 'WO_CLOSE_EXCEPTION' and d.request -> 'legs' -> 0 ->> 'woId' = ?::text)
+                     or (d.doc_type = 'REVERSAL' and exists (select 1 from inventory_documents o join production_runs r on r.id = o.source_id
+                                                              join work_orders w on w.id = r.work_order_id and w.reason_code = 'UNPLANNED'
+                                                              where o.id = d.reverses_document_id and o.doc_type = 'PRODUCTION_POSTING' and r.work_order_id = ?))) limit 1",
+            [$id, $id, $id]) !== null) {
+            $why[] = 'a return or close exception (or, for an unplanned work order, a reversal of its posting) is still waiting for its decision.';
         }
 
         return $why;
