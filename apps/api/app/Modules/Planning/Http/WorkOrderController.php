@@ -417,7 +417,7 @@ final class WorkOrderController
         }
         // D-162 (4): an unplanned work order closes after its review and its correction
         $report = $db->selectOne(
-            "select r.review_status, d.status as posting_status from unplanned_output_reports r left join inventory_documents d on d.id = r.posting_document_id where r.work_order_id = ?",
+            'select r.review_status, d.status as posting_status from unplanned_output_reports r left join inventory_documents d on d.id = r.posting_document_id where r.work_order_id = ?',
             [$id],
         );
         if ($report !== null && $report->review_status === 'PENDING') {
