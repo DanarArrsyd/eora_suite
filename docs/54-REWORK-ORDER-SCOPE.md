@@ -1,6 +1,6 @@
 # 54 — Rework Order (repair sebelum final QC) — lembar keputusan
 
-**Status:** **PROPOSED** — menunggu keputusan owner untuk W-1..W-10. Belum ada kode.
+**Status:** **PROPOSED** — menunggu keputusan owner untuk W-1..W-11. Belum ada kode.
 
 **Dasar:** owner 2026-12-16: (1) hasil produksi yang sudah diinput ternyata harus masuk **area repair** dulu sebelum final QC; (2) tim **Final Inspect QC** menemukan barang yang harus direpair saat pengecekan; (3) barang **retur customer** (tukar guling, A10) harus direpair, dicek QC lagi, lalu masuk FG. Repair dikerjakan **tim/MP khusus repair**. Untuk sekarang cukup qty **Good** dan **Reject**; laporan harian repair dibahas nanti. Aturan terkait: BR-OUT-06 (Rework Order, D-011, ditunda ke M8), D-113 (disposisi QC: Rework → NG area `REWORK`; dari HOLD hanya Reject), BR-QC-02, BR-QC-03 (SoD), D-152 R-9 (barang retur di HOLD belum boleh rework sampai eksekusi rework ada) dan R-10 (keputusan atas barang retur tidak membuka hasil WO asal), D-043 (kelas supply), doc 16 §Quality (Rework → Rework Order).
 
@@ -20,7 +20,8 @@ Akibatnya barang berstatus `REWORK` hari ini hanya bisa menumpuk di NG area; sat
 ```
 Posting produksi (NG rework) ──┐
 Final QC: disposisi Rework ────┼──→ Area repair (status REWORK) ──→ Rework Order ──→ Good   → Pending QC → final QC lagi → QC release → FG Receipt → FG
-Barang retur (HOLD): Rework ───┘                                                  └→ Reject → NG area (REJECTED)
+Barang retur (HOLD): Rework ───┤                                                  └→ Reject → NG area (REJECTED)
+FG di gudang: tarik ke repair ─┘  (QCI ajukan, QCS setuju)
 ```
 
 ## 3. Keputusan yang diminta (usulan dicetak **tebal**)
@@ -36,11 +37,14 @@ Barang retur (HOLD): Rework ───┘                                        
 | W-7 | Pemisahan tugas | **yang memposting hasil repair tidak boleh me-release lot itu di final QC (sama seperti SoD-01 untuk output produksi); juga ditolak database** | sesuai kolom ini |
 | W-8 | Rekonsiliasi WO | **repair tidak membuka hasil WO yang sudah FINAL; qty repair dicatat per lot dan dilaporkan terpisah (asal NG, Fase B2)** | sesuai kolom ini |
 | W-9 | Planning | **stok `REWORK` tampil sebagai kolom "dalam repair" di Daily Recovery dan Stock & Availability (B3), tidak dihitung sebagai FG siap kirim atau supply** | sesuai kolom ini |
+| W-11 | FG di gudang ditemukan perlu repair (jaga-jaga) | (a) **dokumen baru "tarik FG ke repair" (`FG_RECALL`, `FRC-<plant>-<tahun>-NNNN`): inspector mengajukan lot + qty + alasan, QCS menyetujui (orang kedua, karena stok siap kirim berkurang); stok `UNRESTRICTED` di gudang FG pindah ke area repair sebagai `REWORK`, lot dan owner tetap; stok yang sudah dialokasikan atau di-pick harus dilepas dulu; lalu ikut Rework Order seperti W-4** ; (b) pakai koreksi stok | **(a)** — tercatat, bisa ditelusuri, tidak lewat koreksi stok |
 | W-10 | Kapan | (a) **M7 Fase A sebagai A17, sebelum UAT A8**; (b) M8 | **(a)** — kasus ini akan muncul di minggu pertama pilot |
 
 ## 4. Contoh
 
 Final QC memeriksa 100 pcs lot L-0412: 90 release, **10 rework (BURR)** → `REPAIR-01` / `REWORK`. Tim repair membuat `RWO-P1-2026-0001` untuk 10 pcs, lalu memposting **8 Good, 2 Reject**: 8 pcs kembali ke `QC-01` / `PENDING_QC`, 2 pcs ke `NG-01` / `REJECTED`. Inspector lain me-release 8 pcs → FG Receipt. Trace lot L-0412 menunjukkan produksi → QC → repair → QC → FG.
+
+Barang di gudang FG ternyata ada 20 pcs penyok: inspector mengajukan **tarik ke repair** dengan alasan VISUAL, QCS menyetujui → 20 pcs pindah ke `REPAIR-01` / `REWORK` → Rework Order seperti di atas.
 
 Barang retur 5 pcs karat (HOLD): inspector memutus **Rework** → repair 5 Good → final QC → release → FG Receipt; bisa dipakai untuk pengiriman tukar guling.
 
@@ -52,12 +56,12 @@ Barang retur 5 pcs karat (HOLD): inspector memutus **Rework** → repair 5 Good 
 4. Barang retur yang direpair tidak mengubah rekonsiliasi WO asal.
 5. Stok `REWORK` tampil terpisah dan tidak dihitung sebagai FG siap kirim.
 6. Reversal posting repair mengembalikan qty ke `REWORK` (dengan persetujuan seperti reversal lain).
-7. Panduan role RPR, QCI dan PRL serta skrip UAT diperbarui.
+7. FG di gudang bisa ditarik ke repair lewat pengajuan inspector dan persetujuan QCS (bukan orang yang sama); stok yang dialokasikan atau di-pick ditolak; setelah repair dan final QC, barang masuk FG lagi lewat FG Receipt.
+8. Panduan role RPR, QCI, QCS dan PRL serta skrip UAT diperbarui.
 
 ## 6. Tidak termasuk
 
 - Jam kerja repair, material tambahan, laporan harian repair (dibahas nanti).
-- Menarik FG yang sudah di gudang FG kembali ke repair (bukan kasus saat ini; barang yang sudah dikirim memakai retur A10).
 - Perencanaan kapasitas tim repair.
 
-**Dokumen yang ikut diubah saat PR:** D-113 (3), D-152 R-9 di doc 45, BR-QC-02, BR-OUT-06 (dipakai sesuai W-4), doc 04 baris `REWORK_POSTING`, doc 18 (role RPR, izin `production.rework.*`).
+**Dokumen yang ikut diubah saat PR:** D-113 (3), D-152 R-9 di doc 45, BR-QC-02, BR-OUT-06 (dipakai sesuai W-4), doc 04 baris `REWORK_POSTING` dan `FG_RECALL` (baru), doc 18 (role RPR, izin `production.rework.*`).
