@@ -1,6 +1,6 @@
 # 53 — Part RH/LH dengan proses pertama bersama — lembar keputusan
 
-**Status:** **PROPOSED** — menunggu keputusan owner untuk R-1..R-10. Belum ada kode.
+**Status:** **APPROVED (D-164, 2026-12-16)** — owner: "Approve, pakai usulan"; R-1..R-10 sesuai usulan. Masuk M7 Fase A sebagai **A16**, sebelum import Routing/BOM ke produksi.
 
 **Dasar:** permintaan owner 2026-12-16 saat merapikan data master untuk import ke produksi (`List Part_ID Part (rapi) 3.xlsx`): beberapa part RH/LH dibuat dalam **satu proses pertama** (1 stroke = 1 RH + 1 LH), lalu proses berikutnya berjalan terpisah per sisi. Contoh: REINF G RH/LH (coil, progressive, lalu bending 1 dan 2), PLATE GRIP RH/LH (sheet, blanking, lalu bending), PLATE FOOTREST NUT RH/LH (sheet, satu proses BLANK+PI). Owner juga ingin sifat seperti ini bisa diubah setelah data diimport. Aturan terkait: D-059 (Semi-Finished Material per tahap), D-131 (blank bersama Beam Inner), D-132 (paired blanking Plate Grip), D-080 (conversion data berversi), BR-OUT-09, BR-PLN-01 (snapshot rilis WO), doc 26 §Import (routing/BOM hasil import masuk DRAFT dan butuh approval).
 
