@@ -12,8 +12,9 @@ minimumReleaseAgeExclude:
 allowBuilds:
   unrs-resolver: false
 
-# GHSA-rfgr-cjwv-66j6 (semver ReDoS) reaches us only through next > sharp and next > styled-jsx > @babel/core: the
-# vulnerable ranges are lifted to their patched releases. Remove once next ships them itself.
+# GHSA-rfgr-cjwv-66j6 (semver ReDoS) reaches us through next (sharp, styled-jsx > @babel/core) and the eslint toolchain:
+# the vulnerable ranges are lifted to their patched releases. Remove once `pnpm why semver` shows no version below
+# 6.3.2 / 7.8.6 without the override.
 overrides:
   'semver@>=7.0.0 <7.8.6': 7.8.6
   'semver@>=6.0.0 <6.3.2': 6.3.2
