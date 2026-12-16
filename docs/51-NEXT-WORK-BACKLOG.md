@@ -44,7 +44,7 @@ Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat d
 | ☐ | Penjualan salvage, toleransi per proses (O-002 sisa) | idem |
 | ☐ | Data Correction Center, handling unit/polybox (O-014 sisa) | idem |
 | ☐ | Blanket order + import jadwal kirim (D-039) | — |
-| ☐ | Eksekusi rework, lampiran bukti case, rantai case penuh (doc 16 §7), `PHYSICAL_DISCREPANCY_CONFIRMED` | — |
+| ☐ | Lampiran bukti case, rantai case penuh (doc 16 §7), `PHYSICAL_DISCREPANCY_CONFIRMED` | — |
 | ☐ | PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan | — |
 | ☐ | Label barcode/QR, scan di PWA, PWA offline; Web Push / realtime | O-009 |
 | ☐ | Aturan retensi audit sebelum tenant kedua (M7-D6) | — |

@@ -85,6 +85,6 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 
 ## 5. Tidak termasuk (M8+)
 
-Stock count / blind count (O-006), transfer antar plant (retur customer dan retur ke pengirim masuk M7 lewat A10, D-152), subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), eksekusi rework, lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline dan scan (PWA yang bisa diinstal masuk M7 lewat A11, D-153).
+Stock count / blind count (O-006), transfer antar plant (retur customer dan retur ke pengirim masuk M7 lewat A10, D-152), subcontract, consignment (O-005), penjualan salvage (O-002), Data Correction Center, handling unit/polybox, blanket order + import jadwal kirim (D-039), lampiran file sebagai bukti case, rantai case penuh doc 16 §7, `PHYSICAL_DISCREPANCY_CONFIRMED`, PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan, toleransi per operasi, Web Push / realtime, label barcode/QR, PWA offline dan scan (PWA yang bisa diinstal masuk M7 lewat A11, D-153).
 
 **Pilihan owner:** ☑ Setuju scope M7 · ☑ M7-D1..D9 sesuai usulan (2026-12-09)
