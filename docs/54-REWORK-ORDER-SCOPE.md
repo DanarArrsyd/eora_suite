@@ -1,6 +1,6 @@
 # 54 — Rework Order (repair sebelum final QC) — lembar keputusan
 
-**Status:** **PROPOSED** — menunggu keputusan owner untuk W-1..W-11. Belum ada kode.
+**Status:** **APPROVED (D-165, 2026-12-16)** — owner: "Approve, pakai usulan"; W-1..W-11 sesuai usulan. Masuk M7 Fase A sebagai **A17**, sebelum UAT A8.
 
 **Dasar:** owner 2026-12-16: (1) hasil produksi yang sudah diinput ternyata harus masuk **area repair** dulu sebelum final QC; (2) tim **Final Inspect QC** menemukan barang yang harus direpair saat pengecekan; (3) barang **retur customer** (tukar guling, A10) harus direpair, dicek QC lagi, lalu masuk FG. Repair dikerjakan **tim/MP khusus repair**. Untuk sekarang cukup qty **Good** dan **Reject**; laporan harian repair dibahas nanti. Aturan terkait: BR-OUT-06 (Rework Order, D-011, ditunda ke M8), D-113 (disposisi QC: Rework → NG area `REWORK`; dari HOLD hanya Reject), BR-QC-02, BR-QC-03 (SoD), D-152 R-9 (barang retur di HOLD belum boleh rework sampai eksekusi rework ada) dan R-10 (keputusan atas barang retur tidak membuka hasil WO asal), D-043 (kelas supply), doc 16 §Quality (Rework → Rework Order).
 
