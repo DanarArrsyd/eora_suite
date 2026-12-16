@@ -122,6 +122,18 @@ final class ProductionController
             throw ValidationException::withMessages(['machineId' => 'Choose an active machine of this work center.']);
         }
 
+        $id = $this->startRun($db, $wo, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine);
+
+        return $this->respondRun($db, $id, 201);
+    }
+
+    /**
+     * Open a run of a released work order at a work center of its routing (authorization and the checks of the request
+     * are the caller's); the first run puts the work order into production (D-111). Also used by the unplanned output
+     * report (D-162).
+     */
+    public function startRun(EoraPostgresConnection $db, stdClass $wo, string $wc, ?string $machine, ?string $note, ?stdClass $spkLine = null): string
+    {
         $year = (int) substr($this->calendar->resolve($db, (string) $wo->plant_id, new DateTimeImmutable)->calendarDate, 0, 4);
         $number = (int) $db->selectOne(
             "insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, 'PRODUCTION_RUN', ?, 1)
@@ -131,7 +143,7 @@ final class ProductionController
         $id = (string) $db->selectOne(
             'insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, note, spk_line_id)
              values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, ?) returning id',
-            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine?->id],
+            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, $note, $spkLine?->id],
         )->id;
         $this->audit->record($db, 'production_run.opened', 'production_run', $id, null, $this->state($db, 'production_runs', $id), [], (string) $wo->plant_id);
         // D-111: the first run puts the work order into production
@@ -142,7 +154,7 @@ final class ProductionController
         }
         $this->outbox->publish($db, 'production.run_opened', 'production_run', $id, ['plantId' => $wo->plant_id, 'workOrderId' => $wo->id]);
 
-        return $this->respondRun($db, $id, 201);
+        return $id;
     }
 
     /** One run with its postings and the work order's material at its work center (what a posting consumes). */
@@ -230,22 +242,40 @@ final class ProductionController
             throw new DomainProblem(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency key required', 'Send an Idempotency-Key header (8–200 letters, digits, . _ : -).');
         }
         $db = $this->db();
-        $r = $db->selectOne(
+        $r = $this->runForPosting($db, strtolower($data['runId']));
+        $this->authorizer->authorize($db, self::POST, Scope::plant((string) $r->plant_id, (string) $r->company_id));
+
+        return $this->posted($db, $this->postRun($db, $r, $data, $key));
+    }
+
+    /** A run with what a posting needs of it: its work order, item, unit, plant and Material at Production location. */
+    public function runForPosting(EoraPostgresConnection $db, string $runId): stdClass
+    {
+        return $db->selectOne(
             "select r.id, r.plant_id, r.status, r.work_order_id, r.work_center_id, w.wo_no, w.status as wo_status, w.item_id, v.paired_item_id, i.item_type, i.lot_controlled, i.inspection_required, i.base_uom_id,
                     u.code as uom, u.decimals, p.company_id,
                     (select l.id from locations l where l.plant_id = r.plant_id and l.location_type = 'MAT_AT_PROD' and l.work_center_id = r.work_center_id) as map_id
                from production_runs r join work_orders w on w.id = r.work_order_id join routing_versions v on v.id = w.routing_version_id
                join items i on i.id = w.item_id join uoms u on u.id = i.base_uom_id join plants p on p.id = r.plant_id where r.id = ?",
-            [strtolower($data['runId'])],
+            [$runId],
         ) ?? throw ValidationException::withMessages(['runId' => 'Unknown run.']);
-        $this->authorizer->authorize($db, self::POST, Scope::plant((string) $r->plant_id, (string) $r->company_id));
+    }
+
+    /**
+     * Post production of a run (authorization is the caller's; the Idempotency-Key replays the stored result). Also used
+     * by the unplanned output report (D-162).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function postRun(EoraPostgresConnection $db, stdClass $r, array $data, string $key): PostingResult
+    {
         $normalized = $data;
         unset($normalized['runId']);
         $hash = hash('sha256', json_encode(['PRODUCTION_POSTING', (string) $r->id, $normalized], JSON_THROW_ON_ERROR));
         // a retried request answers with what it posted, whatever the stock or the run did since
         $previous = $this->postings->claim($db, $key, $hash);
         if ($previous !== null) {
-            return $this->posted($db, $previous);
+            return $previous;
         }
 
         // locked until the posting commits: the run stays as it is meanwhile; a closed run takes only a correction (D-111)
@@ -469,7 +499,7 @@ final class ProductionController
         $this->outbox->publish($db, 'production.output_posted', 'inventory_document', $result->documentId,
             ['plantId' => $plant, 'runId' => $r->id, 'workOrderId' => $r->work_order_id, 'pendingQc' => $pendingQc]);
 
-        return $this->posted($db, $result);
+        return $result;
     }
 
     /** M4: a measured quantity may be zero (nothing left) — consumed is checked above zero separately. */

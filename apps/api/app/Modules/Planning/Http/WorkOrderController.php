@@ -52,8 +52,8 @@ final class WorkOrderController
     /** G-MPS-6 planning-exception reasons (D-109; tenant configuration later); OTHER needs a note. */
     public const array REASONS = ['URGENT_ORDER', 'NO_MPS_YET', 'SAMPLE_TRIAL', 'NG_REPLACEMENT', 'OTHER'];
 
-    /** Reasons a work order shows: the exceptions, PLANNED for one released from the plan (D-125), SPK for one made by Generate SPK (D-139). */
-    public const array ALL_REASONS = [...self::REASONS, 'PLANNED', 'SPK'];
+    /** Reasons a work order shows: the exceptions, PLANNED for one released from the plan (D-125), SPK for one made by Generate SPK (D-139), UNPLANNED for one made by an unplanned output report (D-162). */
+    public const array ALL_REASONS = [...self::REASONS, 'PLANNED', 'SPK', 'UNPLANNED'];
 
     public const string QTY = '/^\d{1,14}(\.\d{1,6})?$/';
 
@@ -234,9 +234,9 @@ final class WorkOrderController
     }
 
     /**
-     * Generate SPK (D-139 G-2): a work order the generate drafted with reason SPK is asked for and released at once by the
-     * generating planner — no second person, no approval notice; the database checks the generated record and the
-     * planner's SPK permission. Same snapshot as any release (BR-PLN-01).
+     * Generate SPK (D-139 G-2) and the unplanned output report (D-162): a work order drafted with reason SPK or UNPLANNED
+     * is asked for and released at once by who made it — no second person, no approval notice; the database checks the
+     * generated record or the report and the maker's permission. Same snapshot as any release (BR-PLN-01).
      */
     public function releaseGenerated(EoraPostgresConnection $db, string $id): void
     {
@@ -364,12 +364,42 @@ final class WorkOrderController
     }
 
     /**
+     * An unplanned output report's work order stops at production complete once its run is closed (D-162, doc 49 U-9 as
+     * decided 2026-12-15): no open run and nothing left at production; the database lets the reporter through for that work
+     * order only. It is no supply for planning and its posting can still be reversed until the review.
+     */
+    public function completeReported(EoraPostgresConnection $db, string $id): void
+    {
+        $wo = $db->selectOne('select w.*, w.due_date::text as due_date from work_orders w where w.id = ? for update', [$id]) ?? throw new LogicException('Reported WO not visible.');
+        foreach ($this->closeBlockers($db, $id, complete: true) as $why) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not complete', "{$wo->wo_no}: {$why}");
+        }
+        $this->transition($db, $wo, (int) $wo->version, "status = 'PRODUCTION_COMPLETE'", [], 'work_order.production_complete');
+        $this->outbox->publish($db, 'wo.production_complete', 'work_order', $id, ['plantId' => $wo->plant_id]);
+    }
+
+    /**
+     * Close the work order of an unplanned output report on its accepted review (D-162): same blockers and reconciliation as
+     * a planner's close; the database lets the reviewer through for that work order only.
+     */
+    public function closeReported(EoraPostgresConnection $db, string $id): void
+    {
+        $wo = $db->selectOne('select w.*, w.due_date::text as due_date from work_orders w where w.id = ? for update', [$id]) ?? throw new LogicException('Reported WO not visible.');
+        foreach ($this->closeBlockers($db, $id) as $why) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not closable', "{$wo->wo_no}: {$why}");
+        }
+        $this->transition($db, $wo, (int) $wo->version, "status = 'CLOSED', closed_by = ?, closed_at = now()", [$this->actor($db)], 'work_order.closed');
+        $this->reconciler->reconcile($db, $id);
+        $this->outbox->publish($db, 'wo.closed', 'work_order', $id, ['plantId' => $wo->plant_id]);
+    }
+
+    /**
      * What still keeps the work order open (BR-PLN-03): open runs, material left at production, a return or close
      * exception waiting.
      *
      * @return list<string>
      */
-    private function closeBlockers(EoraPostgresConnection $db, string $id): array
+    private function closeBlockers(EoraPostgresConnection $db, string $id, bool $complete = false): array
     {
         $why = [];
         $runs = (int) $db->selectOne("select count(*) as n from production_runs where work_order_id = ? and status = 'OPEN'", [$id])->n;
@@ -381,11 +411,29 @@ final class WorkOrderController
               where m.wo_id = ? group by m.location_id, m.item_id, m.lot_id having sum(m.qty_signed) <> 0 limit 1", [$id]) !== null) {
             $why[] = 'material is still at production; return it, or ask for a close exception.';
         }
+        // production complete needs only the two above; a close also waits for what is decided about it
+        if ($complete) {
+            return $why;
+        }
+        // D-162 (4): an unplanned work order closes after its review and its correction
+        $report = $db->selectOne(
+            'select r.review_status, d.status as posting_status from unplanned_output_reports r left join inventory_documents d on d.id = r.posting_document_id where r.work_order_id = ?',
+            [$id],
+        );
+        if ($report !== null && $report->review_status === 'PENDING') {
+            $why[] = 'its unplanned output report waits for its review.';
+        }
+        if ($report !== null && $report->review_status === 'CORRECTION_NEEDED' && $report->posting_status === 'POSTED') {
+            $why[] = 'its unplanned output report needs a correction; reverse its posting and post the correction first.';
+        }
         if ($db->selectOne(
             "select 1 as ok from inventory_documents d where d.status = 'SUBMITTED'
-                and ((d.doc_type = 'MAT_RETURN' and d.source_id = ?) or (d.doc_type = 'WO_CLOSE_EXCEPTION' and d.request -> 'legs' -> 0 ->> 'woId' = ?::text)) limit 1",
-            [$id, $id]) !== null) {
-            $why[] = 'a return or close exception is still waiting for its decision.';
+                and ((d.doc_type = 'MAT_RETURN' and d.source_id = ?) or (d.doc_type = 'WO_CLOSE_EXCEPTION' and d.request -> 'legs' -> 0 ->> 'woId' = ?::text)
+                     or (d.doc_type = 'REVERSAL' and exists (select 1 from inventory_documents o join production_runs r on r.id = o.source_id
+                                                              join work_orders w on w.id = r.work_order_id and w.reason_code = 'UNPLANNED'
+                                                              where o.id = d.reverses_document_id and o.doc_type = 'PRODUCTION_POSTING' and r.work_order_id = ?))) limit 1",
+            [$id, $id, $id]) !== null) {
+            $why[] = 'a return or close exception (or, for an unplanned work order, a reversal of its posting) is still waiting for its decision.';
         }
 
         return $why;

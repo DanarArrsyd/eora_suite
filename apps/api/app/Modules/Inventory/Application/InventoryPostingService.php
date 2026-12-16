@@ -78,6 +78,8 @@ final class InventoryPostingService
         'SHIPMENT' => ['SHIP', 'SHIP_REPLACEMENT'],
         // A10 (D-152, doc 45 §3.1): goods of one shipment back from the customer, held at a QC area
         'CUSTOMER_RETURN' => ['RETURN_FROM_CUSTOMER'],
+        // A15 (D-162, doc 49 U-4): material at a work center re-allocated from a running work order to an unplanned one
+        'MAT_REALLOCATE' => ['RETURN_FROM_PROD', 'ISSUE_TO_PROD'],
     ];
 
     /** Asked by one role and received by another with what was measured (D-110): a return, asked by production. */
@@ -101,7 +103,7 @@ final class InventoryPostingService
     private const array PREFIX = [
         'RM_RECEIPT' => 'RCV', 'INCOMING_RELEASE' => 'REL', 'MAT_ISSUE' => 'ISS', 'CUSTODY_ACCEPT' => 'CUS', 'MAT_TRANSFER' => 'TRF',
         'MAT_RETURN' => 'RTN', 'LOT_SPLIT' => 'SPL', 'PRODUCTION_POSTING' => 'PRD', 'QC_DISPOSITION' => 'QCD', 'FG_RECEIPT' => 'FGR',
-        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT', 'RETURN_TO_SENDER' => 'RTS',
+        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT', 'RETURN_TO_SENDER' => 'RTS', 'MAT_REALLOCATE' => 'RAL',
     ];
 
     public function __construct(
@@ -206,7 +208,7 @@ final class InventoryPostingService
             if (($leg->scheduleLineId !== null || $leg->replacementObligationId !== null) && ! in_array($command->docType, ['PICK', 'SHIPMENT'], true)) {
                 $refuse("A {$command->docType} does not name a schedule line.");
             }
-            if ($leg->woId !== null && ! in_array($command->docType, ['MAT_ISSUE', 'MAT_RETURN', 'LOT_SPLIT', 'STOCK_ADJUSTMENT', 'PRODUCTION_POSTING', 'WO_CLOSE_EXCEPTION'], true)) {
+            if ($leg->woId !== null && ! in_array($command->docType, ['MAT_ISSUE', 'MAT_RETURN', 'MAT_REALLOCATE', 'LOT_SPLIT', 'STOCK_ADJUSTMENT', 'PRODUCTION_POSTING', 'WO_CLOSE_EXCEPTION'], true)) {
                 $refuse("A {$command->docType} does not name a work order.");
             }
             match ($command->docType) {
@@ -226,6 +228,10 @@ final class InventoryPostingService
                 'MAT_ISSUE', 'MAT_RETURN' => ($leg->stockStatus === 'UNRESTRICTED' && $leg->woId !== null
                         && $type === ((($command->docType === 'MAT_ISSUE') === $out) ? 'RM_WAREHOUSE' : 'MAT_AT_PROD'))
                     || $refuse('An issue moves UNRESTRICTED material of its work order from a raw-material location to Material at Production; a return moves it back.'),
+                // D-162, doc 49 U-4: UNRESTRICTED material stays at Material at Production and changes work order
+                'MAT_REALLOCATE' => ($leg->stockStatus === 'UNRESTRICTED' && $leg->woId !== null && $type === 'MAT_AT_PROD'
+                        && $leg->movementCode === ($out ? 'RETURN_FROM_PROD' : 'ISSUE_TO_PROD'))
+                    || $refuse('A re-allocation moves UNRESTRICTED material at Material at Production from one work order to another.'),
                 // doc 04 rows 5 and 8: consumption leaves Material at Production for V_CONSUMED, output comes from V_PRODUCED
                 // A released semi-finished lot is received at a materials location. Other outcomes keep their QC/NG route.
                 'QC_DISPOSITION' => ($leg->woId === null && (! $out && $leg->movementCode === 'QC_RELEASE' && ($itemTypes[$leg->itemId] ?? null) === 'SEMI_FINISHED'
