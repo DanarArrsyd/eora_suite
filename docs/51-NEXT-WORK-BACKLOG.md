@@ -8,7 +8,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | Item | Posisi | Langkah berikutnya |
 |---|---|---|---|
-| ◐ | Data master untuk produksi | `docs/List Part_ID Part (rapi) 3.xlsx` (lokal, tidak di-commit): DB MASTER 205 part, 3 pasangan RH/LH digabung, 18 usulan pasangan | owner: tandai pola RH/LH, lengkapi 20 part tanpa proses |
+| ◐ | Data master untuk produksi | `docs/import-prod/` (lokal, tidak di-commit): 13 file + 00 BACA DULU dari `List Part_ID Part (rapi) 3.xlsx`; uji lokal 0 error | owner: kode customer di 02, kode plant prod, tanggal efektif, 36 part dilewati, pola RH/LH 18 usulan |
 
 ## 2. M7 Fase A — sisa sebelum pilot (doc 44)
 
@@ -60,11 +60,11 @@ Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat d
 
 | | Item | Catatan |
 |---|---|---|
-| ☐ | Database stack validasi lokal (`eora_m2s2`) gagal migrate di `2026_12_08_006200` | dibangun ulang supaya layar asli bisa dicek di browser; database milik Claude, bukan data owner |
+| ☑ | Database stack validasi lokal (`eora_m2s2`) gagal migrate di `2026_12_08_006200` | dibangun ulang 2026-12-16; dipakai untuk uji import data master (0 error) |
 | ☐ | Stack `eora` milik owner di Mac: worker terus restart, API mati | dicek bersama owner; tidak disentuh tanpa izin |
 | ☐ | `gitleaks` tidak terpasang; scan secret sebelum push masih regex | pemasangan alat = dependency baru, butuh izin owner |
 | ☐ | `composer.json` mengabaikan advisory PKSA-4hy6 / PKSA-8qx3 (rentang Packagist salah) | hapus begitu Packagist memperbaikinya |
-| ☐ | Update PC kantor ke `main` terbaru (migrasi A10, A4, A5, dan seterusnya) | owner, ikuti runbook |
+| ◐ | Update PC kantor ke `main` terbaru | PC di `a3f9544` (2026-12-16); update lagi untuk fix pgbouncer #156 (tanpa migrasi) |
 
 ## 7. Tugas owner
 
