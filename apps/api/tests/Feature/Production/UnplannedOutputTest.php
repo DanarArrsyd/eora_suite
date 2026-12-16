@@ -23,6 +23,24 @@ beforeEach(function () {
     AccessFixtures::roles($this->t);
 });
 
+/** The production fixture plus the approved BOM–routing map of the part (U-3); ends signed in as the production leader. */
+function upFixture(object $test, array $t): array
+{
+    $f = prFixture($test, $t);
+    rtSwitch($test, $t, 'SUP');
+    $map = spa($test)->postJson('/api/v1/planning/bom-routing-maps', ['bomVersionId' => $f['bom']['id'], 'routingVersionId' => $f['rv']['id']])->assertCreated()->json('data');
+    $detail = spa($test)->getJson("/api/v1/planning/bom-routing-maps/{$map['id']}")->assertOk()->json('data');
+    $operation = $detail['operations'][0]['id'];
+    spa($test)->putJson("/api/v1/planning/bom-routing-maps/{$map['id']}/lines", ['lines' => array_map(
+        fn ($l) => ['bomLineId' => $l['bomLineId'], 'routingOperationId' => $operation], $detail['bomLines'])], ['If-Match' => '"'.$map['version'].'"'])->assertOk();
+    spa($test)->postJson("/api/v1/planning/bom-routing-maps/{$map['id']}/actions/submit")->assertOk();
+    rtSwitch($test, $t, 'CSA');
+    spa($test)->postJson("/api/v1/planning/bom-routing-maps/{$map['id']}/actions/approve")->assertOk();
+    signIn($test, $f['prl'], $t);
+
+    return $f;
+}
+
 function upReport(object $test, array $f, array $body = [], string $key = 'up-report-0001')
 {
     return spa($test)->postJson('/api/v1/production/unplanned-reports', $body + [
@@ -46,15 +64,15 @@ function upAtProduction(array $t): array
     ), 'q', 'k'));
 }
 
-it('reports output without a work order: unplanned WO, material re-allocated, output posted, run and WO closed (D-162)', function () {
-    $f = prFixture($this, $this->t);
+it('reports output without a work order: unplanned WO, material re-allocated, output posted, run closed, WO production complete (D-162)', function () {
+    $f = upFixture($this, $this->t);
     $year = substr($f['today'], 0, 4);
     $wo = (string) $f['wo']['code'];
     // D-162 (1): an operator reports it (they cannot post a run of a planned work order)
     rtSwitch($this, $this->t, 'OPR');
     $report = upReport($this, $f)->assertCreated()
         ->assertJsonPath('data.reportNo', "UPO-P1-{$year}-0001")->assertJsonPath('data.reasonCode', 'MATERIAL_REMNANT')
-        ->assertJsonPath('data.workOrderStatus', 'CLOSED')->assertJsonPath('data.qty', '21')->assertJsonPath('data.reviewStatus', 'PENDING')
+        ->assertJsonPath('data.workOrderStatus', 'PRODUCTION_COMPLETE')->assertJsonPath('data.qty', '21')->assertJsonPath('data.reviewStatus', 'PENDING')
         ->json('data');
     expect($report['woNo'])->toStartWith("WO-P1-{$year}-")->and($report['runNo'])->toStartWith("RUN-P1-{$year}-")->and($report['postingDocNo'])->toStartWith("PRD-P1-{$year}-")
         ->and($report['reviewDueDate'] > $report['productionDate'])->toBeTrue();
@@ -72,13 +90,18 @@ it('reports output without a work order: unplanned WO, material re-allocated, ou
            join work_orders w on w.id = m.wo_id join items i on i.id = m.item_id where d.doc_type = 'MAT_REALLOCATE' and i.code = 'COIL-9' order by m.qty_signed",
     ));
     expect(array_map(fn ($l) => [$l->movement_code, $l->wo_no, $l->q], $legs))->toBe([['RETURN_FROM_PROD', $wo, '-10'], ['ISSUE_TO_PROD', $report['woNo'], '10']]);
-    // U-8: the unplanned WO is closed, so it is never open supply; its reason is UNPLANNED
-    spa($this)->getJson("/api/v1/planning/work-orders/{$report['workOrderId']}")->assertOk()->assertJsonPath('data.reasonCode', 'UNPLANNED')->assertJsonPath('data.status', 'CLOSED');
+    // U-8: production complete is never open supply; its reason is UNPLANNED; the RAL note keeps what was measured (ADR-0003)
+    spa($this)->getJson("/api/v1/planning/work-orders/{$report['workOrderId']}")->assertOk()->assertJsonPath('data.reasonCode', 'UNPLANNED')->assertJsonPath('data.status', 'PRODUCTION_COMPLETE');
+    $note = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("select note from inventory_documents where doc_type = 'MAT_REALLOCATE'")->note);
+    expect($note)->toContain('COUNTED_REMAINING 150 PCS')->toContain('WEIGHED_CONSUMED 10 KG');
+    // the same key from another reporter is not theirs to replay
+    rtSwitch($this, $this->t, 'OPR');
+    upReport($this, $f)->assertStatus(409)->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
     spa($this)->getJson("/api/v1/production/unplanned-reports/{$report['id']}")->assertOk()->assertJsonPath('data.postingDocumentId', $report['postingDocumentId']);
 })->group('integration', 'production');
 
 it('is reviewed once by planning or another production leader, never by the reporter (U-5)', function () {
-    $f = prFixture($this, $this->t);
+    $f = upFixture($this, $this->t);
     $report = upReport($this, $f)->assertCreated()->json('data');
     $review = fn (array $body, ?int $version = null) => spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", $body,
         ['If-Match' => '"'.($version ?? $report['version']).'"']);
@@ -95,7 +118,7 @@ it('is reviewed once by planning or another production leader, never by the repo
 })->group('integration', 'production');
 
 it('refuses what the report cannot do, and writes nothing then', function () {
-    $f = prFixture($this, $this->t);
+    $f = upFixture($this, $this->t);
     $bare = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
         "insert into items (tenant_id, code, name, item_type, base_uom_id) values (?, 'FG-NOBOM', 'No BOM part', 'FINISHED', (select base_uom_id from items where id = ?)) returning id",
         [$this->t['tenant'], $f['item']['id']],
@@ -118,7 +141,7 @@ it('refuses what the report cannot do, and writes nothing then', function () {
 })->group('integration', 'production');
 
 it('refuses in the database an unplanned path outside the report (D-162)', function () {
-    $f = prFixture($this, $this->t);
+    $f = upFixture($this, $this->t);
     $refused = function (Closure $attempt, string $why) {
         try {
             $attempt();
@@ -154,4 +177,67 @@ it('refuses in the database an unplanned path outside the report (D-162)', funct
     $refused(fn () => asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $db->update("update unplanned_output_reports set reason_code = 'OTHER', note = 'changed'")),
         'report changes what was reported');
     expect(upAtProduction($this->t)[$f['wo']['code'].' / COIL-9'])->toBe('50');
+})->group('integration', 'production');
+
+it('needs the approved BOM–routing map of the part (U-3)', function () {
+    $f = prFixture($this, $this->t);
+    upReport($this, $f)->assertStatus(409)->assertJsonPath('code', 'WO_MASTER_MISSING');
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne("select count(*) as n from work_orders where reason_code = 'UNPLANNED'")->n))->toBe(0);
+})->group('integration', 'production');
+
+it('closes the work order when another production leader accepts the report (D-162 (4))', function () {
+    $f = upFixture($this, $this->t);
+    $report = upReport($this, $f)->assertCreated()->json('data');
+    rtSwitch($this, $this->t, 'PRL');
+    spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'ACCEPTED'], ['If-Match' => '"'.$report['version'].'"'])
+        ->assertOk()->assertJsonPath('data.reviewStatus', 'ACCEPTED')->assertJsonPath('data.workOrderStatus', 'CLOSED');
+})->group('integration', 'production');
+
+it('corrects a report marked Correction needed: reversal, correcting posting, then the planner closes the work order', function () {
+    $f = upFixture($this, $this->t);
+    $report = upReport($this, $f)->assertCreated()->json('data');
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'CORRECTION_NEEDED', 'note' => 'Good is 18, three were NG'],
+        ['If-Match' => '"'.$report['version'].'"'])->assertOk()->assertJsonPath('data.workOrderStatus', 'PRODUCTION_COMPLETE');
+    // the posting is reversed (requested and approved by two people); its material is back with the unplanned WO
+    viFreshLogins($f['prl']);
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $report['postingDocumentId'], 'up-reverse-0001', 'Good and NG counted wrong')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv, 'up-reverse-approve-0001')->assertCreated();
+    expect(upAtProduction($this->t)["{$report['woNo']} / COIL-9"])->toBe('10');
+    // a production leader posts the correction on the closed run, using all that material again
+    signIn($this, $f['prl'], $this->t);
+    spa($this)->postJson('/api/v1/production/postings', [
+        'runId' => $report['runId'], 'correctsPostingId' => $report['postingDocumentId'],
+        'consumptions' => [
+            ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '10', 'evidence' => 'Scale S-01'],
+            ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted by hand'],
+        ],
+        'goodQty' => '18', 'ngRejectQty' => '3', 'noScrap' => true,
+    ], ['Idempotency-Key' => 'up-correct-0001'])->assertCreated();
+    expect(prStock($this->t, $f['item']['id']))->toBe(['NG-01 / REJECTED' => '3', 'QC-01 / QC_RELEASED' => '18']);
+    // nothing is left at production: the planner closes it as any other work order
+    rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$report['workOrderId']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk()->assertJsonPath('data.status', 'CLOSED');
+})->group('integration', 'production');
+
+it('opens the reporter path only in the transaction that writes the report (D-162)', function () {
+    $f = upFixture($this, $this->t);
+    $prl = (string) $f['prl']['id'];
+    $wo = asApp($this->t, $prl, function (EoraPostgresConnection $db) use ($f, $prl) {
+        $id = (string) $db->selectOne(
+            "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code) values (?, ?, 'WO-UP-LATER', ?, (select base_uom_id from items where id = ?), 1, ?, 'UNPLANNED') returning id",
+            [$this->t['tenant'], $f['plant'], $f['item']['id'], $f['item']['id'], $f['today']],
+        )->id;
+        $db->insert("insert into unplanned_output_reports (tenant_id, plant_id, report_no, work_order_id, work_center_id, reason_code, production_date, review_due_date,
+                       reported_by, reported_at, idempotency_key, request_hash) values (?, ?, 'UPO-LATER', ?, ?, 'TRIAL_SAMPLE', ?, ?, ?, now(), 'up-later-0001', 'x')",
+            [$this->t['tenant'], $f['plant'], $id, $f['wc']['id'], $f['today'], $f['today'], $prl]);
+
+        return $id;
+    });
+    // a later transaction: the report row alone gives the production leader nothing over that work order
+    expect(fn () => asApp($this->t, $prl, fn (EoraPostgresConnection $db) => $db->update(
+        "update work_orders set status = 'SUBMITTED', submitted_by = ?, submitted_at = now() where id = ?", [$prl, $wo])))->toThrow(QueryException::class);
 })->group('integration', 'production');

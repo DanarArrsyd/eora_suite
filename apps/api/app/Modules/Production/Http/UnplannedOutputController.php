@@ -36,9 +36,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *   the masters in force (an approved BOM, routing and map are required), re-allocates the consumed material already at
  *   the work center from the running work orders it was issued to (`MAT_REALLOCATE`), opens a run, posts the output
  *   through the normal production posting (Good → Pending QC or QC released, NG → NG area, scrap, genealogy, over-report
- *   guard), closes the run and closes the work order. Number `UPO-<plant>-<year>-NNNN`.
- * - Review (`production.unplanned.review`, PPC or another production leader, never the reporter, If-Match): Accepted, or
- *   Correction needed with a reason; due within 2 working days of the production date. Corrections are posting reversals.
+ *   guard), closes the run and sets the work order PRODUCTION_COMPLETE (no supply for planning). Number
+ *   `UPO-<plant>-<year>-NNNN`. Material comes from RELEASED or IN_PROGRESS work orders of the plant; the reporter's scope is
+ *   the plant (doc 49 U-2 as decided 2026-12-15).
+ * - Review (`production.unplanned.review`, PPC or another production leader, never the reporter, If-Match): Accepted closes
+ *   the work order, or Correction needed with a reason; due within 2 working days of the production date. A correction is
+ *   a reversal of the posting and a correcting posting by a production leader; a planner then closes the work order.
  */
 final class UnplannedOutputController
 {
@@ -115,10 +118,13 @@ final class UnplannedOutputController
         $plant = (string) $wc->plant_id;
         $this->authorizer->authorize($db, self::REPORT, Scope::plant($plant, (string) $wc->company_id));
         $hash = hash('sha256', json_encode(['UNPLANNED_OUTPUT', $data], JSON_THROW_ON_ERROR));
-        // a retried request answers with what it reported, whatever happened since
-        $previous = $db->selectOne('select id, request_hash from unplanned_output_reports where idempotency_key = ?', [$key]);
+        // one request per key at a time (a parallel retry waits here, then replays); a retried request answers with what
+        // its reporter reported, whatever happened since
+        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['unplanned-output:'.$key]);
+        $previous = $db->selectOne('select r.id, r.request_hash, r.reported_by = c.actor as mine from unplanned_output_reports r cross join ctx_api.context() c
+                                     where r.idempotency_key = ?', [$key]);
         if ($previous !== null) {
-            if (! hash_equals((string) $previous->request_hash, $hash)) {
+            if (! (bool) $previous->mine || ! hash_equals((string) $previous->request_hash, $hash)) {
                 throw new DomainProblem(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency key reused', 'This key was used for another request. Send a new key for a new report.');
             }
 
@@ -152,6 +158,8 @@ final class UnplannedOutputController
 
         $time = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t));
         $day = $time->productionDate;
+        // a night shift reports on yesterday's production date; a work order is never due before today's calendar date
+        $due = max($day, $time->calendarDate);
         $year = (int) substr($time->calendarDate, 0, 4);
         $counter = fn (string $type) => (int) $db->selectOne(
             'insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, ?, ?, 1)
@@ -164,7 +172,7 @@ final class UnplannedOutputController
         $woId = (string) $db->selectOne(
             "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, production_customer_id)
              values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'UNPLANNED', ?, ?) returning id",
-            [$plant, $woNo, $item->id, $item->base_uom_id, $this->plain($made), $day, $note, $customer],
+            [$plant, $woNo, $item->id, $item->base_uom_id, $this->plain($made), $due, $note, $customer],
         )->id;
         $this->audit->record($db, 'work_order.created', 'work_order', $woId, null, $this->state($db, 'work_orders', $woId), ['woNo' => $woNo], $plant);
         $reportNo = sprintf('UPO-%s-%d-%04d', $wc->plant_code, $year, $counter('UNPLANNED_OUTPUT'));
@@ -177,15 +185,21 @@ final class UnplannedOutputController
         $this->orders->releaseGenerated($db, $woId);
         // the release ran the commit checks now; the postings below are checked as a whole again, after their legs are written
         $db->statement('set constraints all deferred');
-        $wo = $db->selectOne('select w.id, w.plant_id, w.wo_no, w.status, w.version, w.routing_version_id, p.code as plant_code, p.company_id
+        $wo = $db->selectOne('select w.id, w.plant_id, w.wo_no, w.status, w.version, w.routing_version_id, w.bom_version_id, p.code as plant_code, p.company_id
                                 from work_orders w join plants p on p.id = w.plant_id where w.id = ?', [$woId]) ?? throw new LogicException('Reported WO not visible.');
+        // U-3: the BOM, the routing and their approved map, as engineering released them
+        if ($db->selectOne("select 1 as ok from bom_routing_maps where bom_version_id = ? and routing_version_id = ? and status = 'APPROVED'",
+            [$wo->bom_version_id, $wo->routing_version_id]) === null) {
+            throw new DomainProblem(409, 'WO_MASTER_MISSING', 'Engineering master missing', 'The BOM and routing in force have no approved BOM–routing map. Approve it in Master Data first.');
+        }
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc->id])
             ?? throw ValidationException::withMessages(['workCenterId' => "{$wc->code} is not on the routing of this part."]);
 
         // 2. the consumed material moves from the work orders it was issued to (U-4); held until the posting commits
         $lines = [];
         foreach (array_values($data['consumptions']) as $i => $c) {
-            $k = strtolower($c['sourceWorkOrderId']).'|'.strtolower($c['itemId']).'|'.strtolower((string) ($c['lotId'] ?? ''));
+            // locked in the order postings lock (item, lot), then by work order, so two reports never wait on each other
+            $k = strtolower($c['itemId']).'|'.strtolower((string) ($c['lotId'] ?? '')).'|'.strtolower($c['sourceWorkOrderId']);
             if (isset($lines[$k])) {
                 throw ValidationException::withMessages(["consumptions.{$i}.lotId" => 'Enter each lot of a work order once.']);
             }
@@ -194,12 +208,12 @@ final class UnplannedOutputController
         ksort($lines);
         $legs = [];
         $consumptions = [];
-        $sources = [];
+        $measures = [];
         foreach ($lines as $line) {
             $i = $line['i'];
             $itemId = strtolower($line['itemId']);
             $lot = isset($line['lotId']) ? strtolower($line['lotId']) : null;
-            $source = $db->selectOne("select id, wo_no from work_orders where id = ? and plant_id = ? and status in ('RELEASED', 'IN_PROGRESS', 'ON_HOLD') and id <> ?",
+            $source = $db->selectOne("select id, wo_no from work_orders where id = ? and plant_id = ? and status in ('RELEASED', 'IN_PROGRESS') and id <> ?",
                 [strtolower($line['sourceWorkOrderId']), $plant, $woId])
                 ?? throw ValidationException::withMessages(["consumptions.{$i}.sourceWorkOrderId" => 'Choose a running work order of this plant that has the material here.']);
             $mu = $db->selectOne('select u.code as uom, u.decimals from work_order_materials m join items i on i.id = m.component_item_id join uoms u on u.id = i.base_uom_id
@@ -226,17 +240,19 @@ final class UnplannedOutputController
             }
             $legs[] = new PostingLeg('RETURN_FROM_PROD', (string) $wc->map_id, $itemId, $lot, 'UNRESTRICTED', '-'.$this->plain($used), woId: (string) $source->id);
             $legs[] = new PostingLeg('ISSUE_TO_PROD', (string) $wc->map_id, $itemId, $lot, 'UNRESTRICTED', $this->plain($used), woId: $woId);
-            $sources[(string) $source->wo_no] = true;
+            // ADR-0003: what was measured, kept on the re-allocation (the consumption below records what the unplanned WO used)
+            $measures[] = "{$line['method']} {$this->plain($measured)} {$mu->uom} ({$source->wo_no}, ".trim((string) $line['evidence']).')';
             // the unplanned work order uses all it received: what is left stays with the work order it came from
             $consumptions[] = ['itemId' => $itemId, 'lotId' => $lot, 'method' => $line['method'],
                 'qty' => $line['method'] === 'WEIGHED_CONSUMED' ? $this->plain($used) : '0', 'evidence' => trim((string) $line['evidence'])];
         }
         $this->postings->post($db, new PostingCommand('MAT_REALLOCATE', $plant, "{$key}:material", $legs,
-            note: "{$reportNo}: material at {$wc->code} from ".implode(', ', array_keys($sources))." to {$woNo}", sourceType: 'work_order', sourceId: $woId, requestHash: $hash));
+            note: mb_substr("{$reportNo}: material at {$wc->code} to {$woNo}; ".implode('; ', $measures), 0, 500), sourceType: 'work_order', sourceId: $woId, requestHash: $hash));
 
         $db->statement('set constraints all deferred');
 
-        // 3. the run and its posting, as any run (BR-OUT-01..08, BR-CON-03, over-report guard); then run and work order close
+        // 3. the run and its posting, as any run (BR-OUT-01..08, BR-CON-03, over-report guard); the run closes and the work
+        // order stops at production complete: no supply for planning, its posting still reversible until the review
         $runId = $this->production->startRun($db, $wo, (string) $wc->id, $machine, "{$reportNo} unplanned output");
         $posting = $this->production->postRun($db, $this->production->runForPosting($db, $runId), [
             'consumptions' => $consumptions,
@@ -249,7 +265,7 @@ final class UnplannedOutputController
         $db->update("update production_runs set status = 'CLOSED', closed_by = (select c.actor from ctx_api.context() c), closed_at = now() where id = ?", [$runId]);
         $this->audit->record($db, 'production_run.closed', 'production_run', $runId, $before, $this->state($db, 'production_runs', $runId), [], $plant);
         $this->outbox->publish($db, 'production.run_closed', 'production_run', $runId, ['plantId' => $plant]);
-        $this->orders->closeReported($db, $woId);
+        $this->orders->completeReported($db, $woId);
 
         $db->update('update unplanned_output_reports set run_id = ?, posting_document_id = ? where id = ?', [$runId, $posting->documentId, $reportId]);
         $this->audit->record($db, 'unplanned_output.reported', 'unplanned_output_report', $reportId, null, $this->state($db, 'unplanned_output_reports', $reportId),
@@ -294,6 +310,11 @@ final class UnplannedOutputController
             [$data['decision'], $note, $row->id, $expected],
         ) === 0) {
             throw Concurrency::conflict();
+        }
+        // the accepted review closes the work order (reconciled at close); after a correction a planner closes it
+        if ($data['decision'] === 'ACCEPTED'
+            && $db->selectOne("select 1 as ok from work_orders where id = ? and status = 'PRODUCTION_COMPLETE'", [$row->work_order_id]) !== null) {
+            $this->orders->closeReported($db, (string) $row->work_order_id);
         }
         $this->audit->record($db, 'unplanned_output.reviewed', 'unplanned_output_report', (string) $row->id, $before,
             $this->state($db, 'unplanned_output_reports', (string) $row->id), ['decision' => $data['decision']], (string) $row->plant_id);

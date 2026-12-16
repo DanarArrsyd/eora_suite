@@ -364,8 +364,23 @@ final class WorkOrderController
     }
 
     /**
-     * Close the work order of an unplanned output report once its run is closed (D-162 (1), doc 49 U-9): same blockers and
-     * reconciliation as a planner's close; the database lets the reporter through for that work order only.
+     * An unplanned output report's work order stops at production complete once its run is closed (D-162, doc 49 U-9 as
+     * decided 2026-12-15): no open run and nothing left at production; the database lets the reporter through for that work
+     * order only. It is no supply for planning and its posting can still be reversed until the review.
+     */
+    public function completeReported(EoraPostgresConnection $db, string $id): void
+    {
+        $wo = $db->selectOne('select w.*, w.due_date::text as due_date from work_orders w where w.id = ? for update', [$id]) ?? throw new LogicException('Reported WO not visible.');
+        foreach (array_slice($this->closeBlockers($db, $id), 0, 2) as $why) {
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not complete', "{$wo->wo_no}: {$why}");
+        }
+        $this->transition($db, $wo, (int) $wo->version, "status = 'PRODUCTION_COMPLETE'", [], 'work_order.production_complete');
+        $this->outbox->publish($db, 'wo.production_complete', 'work_order', $id, ['plantId' => $wo->plant_id]);
+    }
+
+    /**
+     * Close the work order of an unplanned output report on its accepted review (D-162): same blockers and reconciliation as
+     * a planner's close; the database lets the reviewer through for that work order only.
      */
     public function closeReported(EoraPostgresConnection $db, string $id): void
     {

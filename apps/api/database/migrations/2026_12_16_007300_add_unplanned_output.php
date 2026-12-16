@@ -13,11 +13,14 @@ use Illuminate\Support\Facades\DB;
  *   transaction the report drafts a work order with reason `UNPLANNED`, asks for and releases it (no second person: the
  *   review after posting replaces it, amending D-109), re-allocates material already at the work center from another
  *   running work order (`MAT_REALLOCATE`, amending D-110), opens a run, posts the output through the normal production
- *   posting (amending D-111 (5) for this path only), closes the run and closes the work order.
+ *   posting (amending D-111 (5) for this path only), closes the run and sets the work order PRODUCTION_COMPLETE, where
+ *   it is no supply for planning and its posting can still be reversed and corrected.
  * - `unplanned_output_reports` keeps the report: reason, who reported it, the review due in 2 working days, and the
- *   review by PPC or another production leader (`production.unplanned.review`), never the reporter.
- * - The database lets the reporter through every step only for their own `UNPLANNED` work order and only while the
- *   report is not posted yet (`eora_unplanned_by_actor`); every other path keeps its permission.
+ *   review by PPC or another production leader (`production.unplanned.review`), never the reporter. The accepted
+ *   review closes the work order; after a correction a planner closes it as any other.
+ * - The database lets the reporter through every step only for their own `UNPLANNED` work order, only in the transaction
+ *   that writes the report and only while its posting is not recorded (`eora_unplanned_by_actor`); every other path keeps
+ *   its permission. Material is taken from RELEASED or IN_PROGRESS work orders only.
  * - `MAT_REALLOCATE`: material of one item and lot at one Material at Production location moves from a running work
  *   order (`RETURN_FROM_PROD`, minus) to the unplanned work order (`ISSUE_TO_PROD`, plus), so the source work order's
  *   issued quantity, MRP committed material and the close reconciliation all read it.
@@ -56,7 +59,7 @@ return new class extends Migration
       RAISE EXCEPTION 'a re-allocation moves material at one work center from a running work order to the unplanned work order' USING ERRCODE = '23514';
     END IF;
     SELECT wo.status, wo.routing_version_id, wo.reason_code INTO w FROM public.work_orders wo WHERE wo.tenant_id = NEW.tenant_id AND wo.id = NEW.wo_id;
-    IF w.status IS NULL OR w.status NOT IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD') THEN
+    IF w.status IS NULL OR w.status NOT IN ('RELEASED', 'IN_PROGRESS') THEN
       RAISE EXCEPTION 'material is re-allocated between running work orders' USING ERRCODE = '23514';
     END IF;
     IF NEW.qty_signed > 0 AND (w.reason_code IS DISTINCT FROM 'UNPLANNED'
@@ -90,7 +93,25 @@ return new class extends Migration
         ['eora_guard_work_order()',
             "IF NEW.closed_by IS DISTINCT FROM a OR NEW.closed_at IS NULL OR NOT public.eora_actor_may('planning.wo.post', NEW.plant_id) THEN",
             "IF NEW.closed_by IS DISTINCT FROM a OR NEW.closed_at IS NULL
-                     OR NOT (public.eora_actor_may('planning.wo.post', NEW.plant_id) OR public.eora_unplanned_by_actor(NEW.tenant_id, NEW.id)) THEN", ],
+                     OR NOT (public.eora_actor_may('planning.wo.post', NEW.plant_id)
+                          -- D-162: the accepted review closes an unplanned work order, by its reviewer
+                          OR (NEW.reason_code = 'UNPLANNED' AND public.eora_actor_may('production.unplanned.review', NEW.plant_id)
+                              AND EXISTS (SELECT 1 FROM public.unplanned_output_reports r WHERE r.tenant_id = NEW.tenant_id AND r.work_order_id = NEW.id
+                                            AND r.review_status = 'ACCEPTED' AND r.reviewed_by = a))) THEN", ],
+        ['eora_guard_work_order()',
+            "ELSIF NEW.status = 'CLOSED' AND OLD.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'PRODUCTION_COMPLETE') THEN",
+            "ELSIF OLD.status = 'IN_PROGRESS' AND NEW.status = 'PRODUCTION_COMPLETE' THEN
+                  -- D-162: an unplanned work order stops at production complete with its report; corrections reverse its posting
+                  IF NEW.reason_code IS DISTINCT FROM 'UNPLANNED' OR NOT public.eora_unplanned_by_actor(NEW.tenant_id, NEW.id) THEN
+                    RAISE EXCEPTION 'an unplanned work order is completed by its report' USING ERRCODE = '42501';
+                  END IF;
+                  IF EXISTS (SELECT 1 FROM public.production_runs r WHERE r.tenant_id = NEW.tenant_id AND r.work_order_id = NEW.id AND r.status = 'OPEN')
+                     OR EXISTS (SELECT 1 FROM public.inventory_movements m JOIN public.locations l ON l.tenant_id = m.tenant_id AND l.id = m.location_id
+                                 WHERE m.tenant_id = NEW.tenant_id AND m.wo_id = NEW.id AND l.location_type = 'MAT_AT_PROD'
+                                 GROUP BY m.location_id, m.item_id, m.lot_id HAVING sum(m.qty_signed) <> 0) THEN
+                    RAISE EXCEPTION 'an unplanned work order is complete with no open run and no material left at production' USING ERRCODE = '23514';
+                  END IF;
+                ELSIF NEW.status = 'CLOSED' AND OLD.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'PRODUCTION_COMPLETE') THEN", ],
         ['eora_guard_production_run()',
             "IF NEW.status <> 'OPEN' OR NEW.opened_by IS DISTINCT FROM a OR NOT public.eora_actor_may('production.run.post', NEW.plant_id) THEN",
             "IF NEW.status <> 'OPEN' OR NEW.opened_by IS DISTINCT FROM a
@@ -168,11 +189,11 @@ return new class extends Migration
             GRANT UPDATE (run_id, posting_document_id, review_status, reviewed_by, reviewed_at, review_note) ON unplanned_output_reports TO eora_app;
             CREATE TRIGGER stamp_audit BEFORE INSERT OR UPDATE ON unplanned_output_reports FOR EACH ROW EXECUTE FUNCTION eora_stamp_audit();
 
-            -- the reporter's own unplanned work order, while its report is not posted yet: the path D-162 opens for every step
+            -- the reporter's own unplanned work order, in the transaction that writes its report and until its posting is recorded: the path D-162 opens for every step
             CREATE OR REPLACE FUNCTION eora_unplanned_by_actor(t uuid, wo uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $fn$
               SELECT EXISTS (SELECT 1 FROM public.unplanned_output_reports r
                               WHERE r.tenant_id = t AND r.work_order_id = wo AND r.posting_document_id IS NULL
-                                AND r.reported_by = (SELECT c.actor FROM ctx_api.context() c)
+                                AND r.reported_by = (SELECT c.actor FROM ctx_api.context() c) AND r.reported_at = pg_catalog.now()
                                 AND public.eora_actor_may('production.unplanned.report', r.plant_id))
             $fn$;
             REVOKE ALL ON FUNCTION eora_unplanned_by_actor(uuid, uuid) FROM PUBLIC;
@@ -187,7 +208,7 @@ return new class extends Migration
               IF TG_OP = 'INSERT' THEN
                 SELECT x.plant_id, x.status, x.reason_code INTO w FROM public.work_orders x WHERE x.tenant_id = NEW.tenant_id AND x.id = NEW.work_order_id;
                 IF w.plant_id IS DISTINCT FROM NEW.plant_id OR w.status IS DISTINCT FROM 'DRAFT' OR w.reason_code IS DISTINCT FROM 'UNPLANNED'
-                   OR NEW.reported_by IS DISTINCT FROM a OR NEW.review_status <> 'PENDING' OR NEW.run_id IS NOT NULL OR NEW.posting_document_id IS NOT NULL
+                   OR NEW.reported_by IS DISTINCT FROM a OR NEW.reported_at IS DISTINCT FROM pg_catalog.now() OR NEW.review_status <> 'PENDING' OR NEW.run_id IS NOT NULL OR NEW.posting_document_id IS NOT NULL
                    OR NOT public.eora_actor_may('production.unplanned.report', NEW.plant_id) THEN
                   RAISE EXCEPTION 'unplanned output is reported by production of its plant, for a new unplanned work order' USING ERRCODE = '42501';
                 END IF;
@@ -291,7 +312,11 @@ return new class extends Migration
     public function down(): void
     {
         // posted reports and re-allocations are ledger history: a rollback would leave them unexplained
-        if (DB::selectOne("select 1 as made from work_orders where reason_code = 'UNPLANNED' limit 1") !== null) {
+        // the migration owner sees no rows under FORCE ROW LEVEL SECURITY: lift it for this check only (DDL is transactional)
+        DB::unprepared('ALTER TABLE work_orders NO FORCE ROW LEVEL SECURITY');
+        $made = DB::selectOne("select 1 as made from work_orders where reason_code = 'UNPLANNED' limit 1") !== null;
+        DB::unprepared('ALTER TABLE work_orders FORCE ROW LEVEL SECURITY');
+        if ($made) {
             throw new RuntimeException('Unplanned output reports exist; this migration cannot be rolled back without losing their history.');
         }
         $this->patch(true);
