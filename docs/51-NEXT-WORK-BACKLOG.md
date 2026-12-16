@@ -16,6 +16,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 |---|---|---|---|---|
 | ◐ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend **selesai** (#153, main `a3f9544`); PR-2 form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: "Gas PR-2"; konfirmasi kasus nyata U-6 |
 | ☐ | A16 | Part RH/LH dengan proses pertama bersama (doc 53, D-164 approved) | paired untuk input coil, output paired finished, SPK satu baris, import kolom pasangan + item semi-finished `<ID PART>-<TAHAP>` | owner: "Gas A16"; owner isi kolom pola RH/LH di Excel; sebelum import Routing/BOM ke produksi |
+| ☐ | A17 | Rework Order: repair sebelum final QC (doc 54, D-165 approved) | lot `REWORK` dari produksi, final QC dan barang retur → Rework Order → Good ke Pending QC / Reject; role Repair; HOLD → Rework; tarik FG dari gudang ke repair | owner: "Gas A17"; sebelum UAT A8 |
 | ☐ | A14 | Dua bahasa EN/ID (D-161) | rencana dulu: inventaris teks per layar tahap 1, glosarium Indonesia, satu migrasi (bahasa user, default tenant); lalu tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA), tahap 2 (layar kantor) | approval rencana A14 |
 | ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
 | ☐ | A8 | UAT alur utama | SO → WO → SPK → run → posting → QC → FG → delivery di tenant demo server; sebaiknya setelah A13–A15 | owner |
@@ -43,7 +44,7 @@ Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat d
 | ☐ | Penjualan salvage, toleransi per proses (O-002 sisa) | idem |
 | ☐ | Data Correction Center, handling unit/polybox (O-014 sisa) | idem |
 | ☐ | Blanket order + import jadwal kirim (D-039) | — |
-| ☐ | Eksekusi rework, lampiran bukti case, rantai case penuh (doc 16 §7), `PHYSICAL_DISCREPANCY_CONFIRMED` | — |
+| ☐ | Lampiran bukti case, rantai case penuh (doc 16 §7), `PHYSICAL_DISCREPANCY_CONFIRMED` | — |
 | ☐ | PDF surat jalan, finance export (D-089), reason code per tenant, master timbangan | — |
 | ☐ | Label barcode/QR, scan di PWA, PWA offline; Web Push / realtime | O-009 |
 | ☐ | Aturan retensi audit sebelum tenant kedua (M7-D6) | — |
