@@ -35,6 +35,9 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | A15 | **Produksi tanpa WO** | PRL/OPR melaporkan hasil produksi tanpa WO; sistem membuat WO *Unplanned* dan memposting run biasa; BOM wajib; alih lot antar-WO di work center; review PPC/PRL lain ≤ 2 hari kerja; tidak jadi supply MPS — doc 49 | D-162 |
 | A16 | **Part RH/LH proses pertama bersama** | paired output untuk input coil (pcs per sisi per stroke), output paired boleh finished bila satu operasi, MRP/SPK/posting per sisi, import kolom pasangan + item semi-finished `<ID PART>-<TAHAP>`; ubah lewat revisi routing — doc 53 | D-164 |
 | A17 | **Rework Order (repair)** | role Repair (RPR), area repair, Rework Order: Good → Pending QC / Reject; HOLD → Rework (juga barang retur); tarik FG dari gudang ke repair (QCI ajukan, QCS setuju); stok dalam repair tampil terpisah — doc 54 | D-165 |
+| A18 | **Aksi massal** | pilih semua + Ajukan / Setujui / Kembalikan / Release / Batalkan di daftar berstatus; server cek per baris; hasil per baris — doc 55 | D-166 |
+| A19 | **Mode operator tunggal** | saklar per tenant (default mati): Supervisor menyetujui buatannya sendiri di semua kelompok, ditandai "disetujui sendiri"; role lain tetap butuh orang kedua; SoD-06 tetap — doc 55 | D-167 |
+| A20 | **Tenant bersih untuk data asli** | tenant baru via provision, tenant lama jadi LATIHAN (perintah ganti nama), import master data ke tenant baru, akses latihan dicabut saat go-live — doc 55 | D-168 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
@@ -61,7 +64,7 @@ B1–B2 butuh lembar keputusan sendiri (siapa input NG trial, definisi Miss per 
 
 ## 4. Urutan PR dan kriteria exit
 
-Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A13 (`feat/ui-compact-only`) lalu A14 tahap 1 sebelum UAT A8 · A15 (`feat/unplanned-output`, 2 PR, doc 49 §7) sebelum UAT A8 · A16 (doc 53) sebelum import Routing/BOM ke produksi · A17 (doc 54) sebelum UAT A8 · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B · B3 sudah diputuskan (D-163), dikerjakan setelah Fase A. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
+Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) · A10 setelah A2 (`feat/returns`, doc 45 §5) · A11 (`feat/pwa-install`) · A12 sebelum UAT A8 (komponen bersama dulu, lalu per modul, doc 46 §4) · A13 (`feat/ui-compact-only`) lalu A14 tahap 1 sebelum UAT A8 · A15 (`feat/unplanned-output`, 2 PR, doc 49 §7) sebelum UAT A8 · A16 (doc 53) sebelum import Routing/BOM ke produksi · A17 (doc 54) sebelum UAT A8 · A19 → A18 → A20 (doc 55 §3) sebelum A16, A20 sebelum import ke produksi · A4 (`feat/mfa`) · A5 + A6 (`chore/hardening`) · A7/A8 dikerjakan owner + Claude di server · A9 sebelum pilot (owner + Claude, perangkat sungguhan) · B1/B2 setelah keputusan Fase B · B3 sudah diputuskan (D-163), dikerjakan setelah Fase A. Setiap PR: migration + rollback, tes RLS sebagai runtime role, OpenAPI tanpa drift, e2e mock + stack, CI hijau + Codex bersih, merge atas kata owner.
 
 **Exit M7:**
 1. Plant dengan lot milik customer bisa menghitung MPS dan MRP; stok customer hanya menutup demand customer itu, stok company dihitung sekali (doc 39 §7; tes: dua customer berebut stok company, stok customer dikecualikan, retry bersamaan).
@@ -81,7 +84,8 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 15. Stock & Availability memenuhi doc 52 §5 kriteria 1–8 (B3, D-163).
 16. Part RH/LH dengan proses pertama bersama memenuhi doc 53 §4 kriteria 1–7 (A16, D-164).
 17. Rework Order memenuhi doc 54 §5 kriteria 1–8 (A17, D-165).
-18. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+18. Aksi massal, mode operator tunggal dan tenant bersih memenuhi doc 55 §5 kriteria 1–8 (A18–A20, D-166..D-168).
+19. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
 
 ## 5. Tidak termasuk (M8+)
 

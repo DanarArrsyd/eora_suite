@@ -21,7 +21,7 @@ You are acting as principal manufacturing systems business analyst, solution arc
 - Issued, reserved, physically present, consumed, scrap, returned, pending QC, released FG and delivered are different concepts.
 - Do not label unexplained yield variance as theft/lost physical inventory without investigation.
 - Forecast, customer PO and kanban releases must not be double-counted: **Sales Order line = single demand identity**, schedule lines/releases are its children, planning requirement records are derived (D-034, BR-DEM-05..12, doc 14 #28–#39).
-- Enforce tenant and scoped permissions server-side; posted records use reversal/adjustment, not hard delete. Independent approval for sensitive corrections.
+- Enforce tenant and scoped permissions server-side; posted records use reversal/adjustment, not hard delete. Independent approval for sensitive corrections by default; a tenant's Supervisor may switch on single-operator mode (D-167, doc 55), letting only the Supervisor approve their own work, marked self-approved; SoD-06 always holds.
 - Outbox for reliable cross-module notifications; persisted inbox, permission-aware deep links; push is optional.
 - PDF/Excel branding, export/import security, audit and idempotent import jobs are cross-cutting features.
 
