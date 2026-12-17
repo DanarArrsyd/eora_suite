@@ -10,9 +10,13 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Query\QueryDefinition;
 use App\Platform\Query\QueryRunner;
+use App\Platform\Security\SecurityEvent;
+use App\Platform\Security\SecurityEventRecorder;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +38,7 @@ use Throwable;
  */
 final class BulkController
 {
-    public function __construct(private readonly QueryRunner $runner, private readonly Mfa $mfa) {}
+    public function __construct(private readonly QueryRunner $runner, private readonly Mfa $mfa, private readonly SecurityEventRecorder $security) {}
 
     /** Every row of the list as filtered, with the record it acts on: `{data: [{id, version, status, rowId, label}], meta: {total, limit}}`. */
     public function selection(Request $request, string $resource): JsonResponse
@@ -88,7 +92,7 @@ final class BulkController
         $hash = hash('sha256', json_encode([$resource, $action, $rows, $reason], JSON_THROW_ON_ERROR));
 
         $result = $this->once($db, $key, 'bulk.'.str_replace('_', '.', $action), $hash,
-            fn () => $this->each($db, $request, $target, $steps, $rows, $reason) + ['action' => $action]);
+            fn () => $this->each($db, $request, $resource, $target, $steps, $rows, $reason) + ['action' => $action]);
 
         return response()->json(['data' => $result['response'] + ['replayed' => $result['replayed']]]);
     }
@@ -99,41 +103,96 @@ final class BulkController
      * @param  list<array{id: string, version: int|string}>  $rows
      * @return array{done: int, failed: int, results: list<array<string, mixed>>}
      */
-    private function each(EoraPostgresConnection $db, Request $request, array $target, array $steps, array $rows, ?string $reason): array
+    private function each(EoraPostgresConnection $db, Request $request, string $resource, array $target, array $steps, array $rows, ?string $reason): array
     {
+        // first what the caller may see in this list at all (its read permissions and plant scopes, as the list shows it):
+        // a row outside answers "not found" before anything about it is locked or compared, like a single action (Authorizer)
+        $visible = $this->visible($db, $resource, $target, array_map(static fn (array $r) => strtolower($r['id']), $rows));
         $results = [];
         $done = 0;
         foreach ($rows as $row) {
             $id = strtolower($row['id']);
             // each row starts as a single request does: deferred checks wait for the row's end (a release sets them immediate)
             $db->statement('set constraints all deferred');
+            // one savepoint per row, released or rolled back by hand: Laravel's nested transactions would leave every row's
+            // subtransaction open until commit (one per row, past PostgreSQL's 64 cached per backend)
+            $db->statement('savepoint bulk_row');
             try {
-                $status = $db->transaction(function () use ($db, $request, $target, $steps, $id, $row, $reason): string {
+                if (! isset($visible[$id])) {
+                    throw new DomainProblem(404, 'NOT_FOUND', 'Not found', 'Not found.');
+                }
+                $version = $this->lockedVersion($db, $target['table'], $id);
+                if ($version !== (int) $row['version']) {
+                    throw new DomainProblem(412, 'PRECONDITION_FAILED', 'Changed', 'It changed after you selected it. Open it to see what changed.');
+                }
+                foreach ($steps as $step) {
+                    $this->dispatch($request, "{$target['routes']}.{$step}", $id, $version, $reason);
                     $version = $this->lockedVersion($db, $target['table'], $id);
-                    if ($version !== (int) $row['version']) {
-                        throw new DomainProblem(412, 'PRECONDITION_FAILED', 'Changed', 'It changed after you selected it. Open it to see what changed.');
-                    }
-                    foreach ($steps as $step) {
-                        $this->dispatch($request, "{$target['routes']}.{$step}", $id, $version, $reason);
-                        $version = $this->lockedVersion($db, $target['table'], $id);
-                    }
-                    // this row's deferred database checks run now, inside its savepoint, so a refusal stays with this row
-                    $db->statement('set constraints all immediate');
-
-                    return (string) $db->selectOne("select status from {$target['table']} where id = ?", [$id])->status;
-                });
+                }
+                // this row's deferred database checks run now, inside its savepoint, so a refusal stays with this row
+                $db->statement('set constraints all immediate');
+                $status = (string) $db->selectOne("select status from {$target['table']} where id = ?", [$id])->status;
+                $db->statement('release savepoint bulk_row');
                 $results[] = ['id' => $id, 'ok' => true, 'status' => $status];
                 $done++;
             } catch (Throwable $e) {
-                // a serialization failure or a lost connection is the whole call's: the tenant transaction retries or fails it
-                if ($e instanceof QueryException && in_array((string) $e->getCode(), ['40001', '40P01', '08006', '57P01'], true)) {
+                // a serialization failure, a deadlock or a lost connection is the whole call's: the tenant transaction retries or fails it
+                if ($e instanceof DeadlockException
+                    || ($e instanceof QueryException && in_array((string) $e->getCode(), ['40001', '40P01', '08006', '57P01'], true))) {
                     throw $e;
                 }
-                $results[] = ['id' => $id, 'ok' => false, 'code' => self::code($e), 'message' => self::message($e)];
+                $db->statement('rollback to savepoint bulk_row');
+                $db->statement('release savepoint bulk_row');
+                $code = self::code($e);
+                $results[] = ['id' => $id, 'ok' => false, 'code' => $code, 'message' => self::message($e)];
+                $this->recordDenied($request, $resource, $id, $code);
             }
         }
 
         return ['done' => $done, 'failed' => count($rows) - $done, 'results' => $results];
+    }
+
+    /**
+     * The target ids of `$ids` the caller reads in the list `$resource` (its view permissions and scopes; 403 FORBIDDEN
+     * when it reads none of the list at all).
+     *
+     * @param  array{table: string, id: string, version: string, status: string, label: string, routes: string, actions: array<string, list<string>>}  $target
+     * @param  list<string>  $ids
+     * @return array<string, true>
+     */
+    private function visible(EoraPostgresConnection $db, string $resource, array $target, array $ids): array
+    {
+        $built = $this->runner->build($db, $this->definition($resource), []);
+        $rows = $db->select(
+            "select {$target['id']} as id from {$built->from} where {$built->where} and {$target['id']} = any(?::uuid[])",
+            [...$built->bindings, '{'.implode(',', $ids).'}'],
+        );
+
+        return array_fill_keys(array_map(static fn ($r) => (string) $r->id, $rows), true);
+    }
+
+    /** A refused row is denied access like a refused single action: a durable security event (doc 25 §8, T-ISO-01). */
+    private function recordDenied(Request $request, string $resource, string $id, string $code): void
+    {
+        $action = match ($code) {
+            'NOT_FOUND' => 'access.not_found',
+            'SCOPE_FORBIDDEN' => 'access.scope_forbidden',
+            'SOD_VIOLATION' => 'access.sod_violation',
+            'FORBIDDEN' => 'access.forbidden',
+            default => null,
+        };
+        if ($action === null) {
+            return;
+        }
+        $correlation = (string) (Context::get('correlation_id') ?? '');
+        $this->security->record(new SecurityEvent(
+            action: $action,
+            resource: $resource,
+            requestedId: $id,
+            route: (string) ($request->route()?->getName() ?? 'v1.bulk.run'),
+            httpStatus: $code === 'NOT_FOUND' ? 404 : 403,
+            correlationId: preg_match('/^[A-Za-z0-9_-]{8,64}$/', $correlation) === 1 ? $correlation : null,
+        ));
     }
 
     /**

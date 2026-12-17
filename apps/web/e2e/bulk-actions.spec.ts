@@ -71,14 +71,14 @@ test('select all, approve: rows of another status are left out, each row answers
   await axe(page);
 
   await page.getByRole('button', { name: 'Select all 3 BOM versions' }).click();
-  await expect(page.getByText('All 3 matching BOM versions selected')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Bulk actions' }).getByText('All 3 matching BOM versions selected')).toBeVisible();
   await page.getByRole('region', { name: 'Bulk actions' }).getByRole('button', { name: 'Approve', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Approve: 2 BOM versions?' });
   await expect(dialog).toContainText('1 selected row is left out');
   await axe(page);
   await dialog.getByRole('button', { name: 'Approve 2' }).click();
 
-  await expect(page.getByText('Approve: 1 done, 1 not done, 1 left out (other status)')).toBeVisible();
+  await expect(page.getByText('Approve: 1 done, 1 not done, 1 left out (not applicable)')).toBeVisible();
   await expect(page.getByText('1 not done: A BOM version is approved by someone who did not prepare or edit it.')).toBeVisible();
   await expect(page.getByText('BRK-2 version 1')).toBeVisible();
   expect(sent.body).toEqual({
@@ -128,4 +128,16 @@ test('a reasoned action asks one reason for every row; a planner without the app
   const bar = page.getByRole('region', { name: 'Bulk actions' });
   await expect(bar.getByRole('button', { name: 'Submit for approval' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+});
+
+test('changing the search after Select all leaves it: nothing stays chosen for the new list', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: APPROVER });
+  await mockApi(page, '/query/planning.bom_versions?*', { status: 200, json: { data: ROWS, meta: { ...META, total: 3 } } });
+  await page.goto('/master/boms');
+  await page.getByRole('button', { name: 'Select all 3 BOM versions' }).click();
+  await expect(page.getByRole('region', { name: 'Bulk actions' }).getByText('All 3 matching BOM versions selected')).toBeVisible();
+  await page.getByRole('searchbox').first().fill('BRK-1');
+  await expect(page.getByText('Tick rows to act on several BOM versions at once.')).toBeVisible();
+  await page.getByRole('checkbox', { name: /Select BRK-1/ }).check();
+  await expect(page.getByRole('region', { name: 'Bulk actions' }).getByText('1 row selected on this page')).toBeVisible();
 });

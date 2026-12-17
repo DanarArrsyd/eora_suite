@@ -52,7 +52,8 @@ export function MasterBulkBar({
   const permissions = me.data?.permissions ?? [];
   const actions = config.actions.filter((a) => permissions.includes(a.permission) && (!a.selfApproval || own));
   // "every matching row" holds while the whole page stays ticked; unticking a row leaves it
-  const [allChosen, setAll] = React.useState(false);
+  // "every matching row" holds for the list and the ticks it was chosen with; any other change of either leaves it
+  const [allChosen, setAllChosen] = React.useState<string | null>(null);
   const [asking, setAsking] = React.useState<{ action: BulkActionConfig; targets: Target[]; skipped: number } | null>(null);
   const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -60,7 +61,11 @@ export function MasterBulkBar({
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const target = config.resource ?? resource;
   const pageAll = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
-  const all = allChosen && pageAll;
+  const keyOf = (ids: readonly string[]) => `${JSON.stringify(query)}|${[...ids].sort().join(',')}`;
+  const currentKey = keyOf(selectedIds);
+  if (allChosen !== null && allChosen !== currentKey) setAllChosen(null);
+  const all = allChosen === currentKey && pageAll;
+  const setAll = (on: boolean) => setAllChosen(on ? keyOf(pageIds) : null);
   const count = all ? Math.min(total, 500) : selectedIds.length;
 
   if (!actions.length) return null;
@@ -86,7 +91,8 @@ export function MasterBulkBar({
         setProblem(`${action.label}: none of the selected ${config.noun} is in a status it applies to.`);
       } else {
         setReason('');
-        setAsking({ action, targets, skipped: rows.length - targets.length });
+        // left out: rows of another status, and rows with nothing to act on (a routing without a version waiting)
+        setAsking({ action, targets, skipped: Math.max(0, count - targets.length) });
       }
     } catch (e) {
       setProblem(failureMessage(e, 'The selection could not be read. Try again.'));
@@ -140,6 +146,10 @@ export function MasterBulkBar({
 
   return (
     <>
+      {/* one live region that stays mounted, so the first tick is announced too */}
+      <span className="sr-only" aria-live="polite">
+        {selectedIds.length ? (all ? `All ${count} matching ${noun(count)} selected` : `${count} ${count === 1 ? 'row' : 'rows'} selected on this page`) : ''}
+      </span>
       {/* always shown, so ticking a row never moves the table and Select all is in sight */}
       {!selectedIds.length ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2 text-[13px] text-ink-2 max-md:px-4">
@@ -163,7 +173,7 @@ export function MasterBulkBar({
           aria-label="Bulk actions"
           className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-subtle px-5 py-2 text-[13px] font-medium text-accent max-md:px-4"
         >
-          <span aria-live="polite">
+          <span aria-hidden="true">
             {all ? `All ${count} matching ${noun(count)} selected` : `${count} ${count === 1 ? 'row' : 'rows'} selected on this page`}
           </span>
           {!all && total > selectedIds.length ? (
@@ -207,7 +217,7 @@ export function MasterBulkBar({
       {outcome ? (
         <InlineAlert
           tone={outcome.failed ? 'warning' : 'success'}
-          title={`${outcome.action.label}: ${outcome.done} done${outcome.failed ? `, ${outcome.failed} not done` : ''}${outcome.skipped ? `, ${outcome.skipped} left out (other status)` : ''}`}
+          title={`${outcome.action.label}: ${outcome.done} done${outcome.failed ? `, ${outcome.failed} not done` : ''}${outcome.skipped ? `, ${outcome.skipped} left out (not applicable)` : ''}`}
           className="mx-5 my-3 max-md:mx-4"
           action={
             <Button size="sm" onClick={() => setOutcome(null)}>
@@ -242,7 +252,8 @@ export function MasterBulkBar({
                 </p>
                 {asking.skipped ? (
                   <p className="m-0 text-ink-2">
-                    {asking.skipped} selected {asking.skipped === 1 ? 'row is' : 'rows are'} left out: the action does not apply to their status.
+                    {asking.skipped} selected {asking.skipped === 1 ? 'row is' : 'rows are'} left out: the action does not apply to them (another status, or
+                    nothing waiting).
                   </p>
                 ) : null}
                 {asking.action.reason ? (

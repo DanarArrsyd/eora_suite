@@ -76,7 +76,14 @@ it('asks one reason for returning many, needs a key, and refuses rows outside th
     // an approver bound to the other plant sees none of it and cannot act on it
     rtSwitch($this, $this->t, 'CSA', ['PLANT', $this->t['plants'][1]]);
     expect(bkSelect($this, 'planning.work_orders'))->toBe([]);
-    bkRun($this, 'planning.work_orders', 'return', $rows, 'Wrong due date', 'bulk-key-0010')->assertOk()->assertJsonPath('data.failed', 1);
+    bkRun($this, 'planning.work_orders', 'return', $rows, 'Wrong due date', 'bulk-key-0010')->assertOk()
+        ->assertJsonPath('data.failed', 1)->assertJsonPath('data.results.0.code', 'NOT_FOUND');
+    // a wrong version says nothing either: not found before any version is compared or any row locked
+    bkRun($this, 'planning.work_orders', 'return', [['id' => $row['id'], 'version' => $row['version'] + 7]], 'Wrong due date', 'bulk-key-0015')->assertOk()
+        ->assertJsonPath('data.results.0.code', 'NOT_FOUND');
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne(
+        "select count(*) as n from security_events where action = 'access.not_found' and resource = 'planning.work_orders'",
+    )->n))->toBe(2);
 
     // a role without the work order approval is refused on every row, as for the single action
     rtSwitch($this, $this->t, 'INV');
@@ -115,6 +122,22 @@ it('lets the Supervisor submit and approve many BOM versions in one call in sing
     $on = bkRun($this, 'planning.bom_versions', 'submit_approve', $rows, key: 'bulk-key-0020')->assertOk()->json('data');
     expect($on['done'])->toBe(2)->and(array_column($on['results'], 'status'))->toBe(['APPROVED', 'APPROVED']);
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (int) $db->selectOne("select count(*) as n from self_approvals where subject_type = 'bom_version'")->n))->toBe(2);
+});
+
+it('acts on a routing\'s waiting version from the routing list, naming the routing row', function () {
+    orgUser($this, $this->t, 'SUP');
+    $s = rtSetup($this, $this->t);
+    [$routing, $v] = rtDraft($this, $this->t, $s);
+    $sel = bkSelect($this, 'planning.routings', '?filter[id][]='.$routing['id']);
+    expect($sel)->toHaveCount(1)->and($sel[0])->toMatchArray(['id' => $v['id'], 'status' => 'DRAFT', 'rowId' => $routing['id']])
+        ->and($sel[0]['label'])->toContain('R1');
+    bkRun($this, 'planning.routings', 'submit', [['id' => $sel[0]['id'], 'version' => $sel[0]['version']]])->assertOk()
+        ->assertJsonPath('data.done', 1)->assertJsonPath('data.results.0.status', 'SUBMITTED');
+
+    rtSwitch($this, $this->t, 'CSA');
+    $sel = bkSelect($this, 'planning.routings', '?filter[id][]='.$routing['id']);
+    bkRun($this, 'planning.routings', 'approve', [['id' => $sel[0]['id'], 'version' => $sel[0]['version']]], key: 'bulk-key-0040')->assertOk()
+        ->assertJsonPath('data.done', 1)->assertJsonPath('data.results.0.status', 'APPROVED');
 });
 
 it('runs every row action without middleware beyond the bulk route\'s own', function () {
