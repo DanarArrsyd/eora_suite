@@ -45,6 +45,7 @@ use App\Platform\Access\Http\OperatorModeController;
 use App\Platform\Approvals\Http\ApprovalController;
 use App\Platform\Auth\Http\AuthController;
 use App\Platform\Auth\Http\MfaController;
+use App\Platform\Bulk\Http\BulkController;
 use App\Platform\Export\ExportController;
 use App\Platform\Http\Controllers\HealthController;
 use App\Platform\Http\Middleware\InsideServerOnly;
@@ -390,6 +391,12 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
     });
 
     // Query resources (ADR-0008, doc 24 §3): one read-only TenantTransaction; resources registered in config/eora.php
+    // A18 (D-166): select all of a list and act on many rows at once
+    Route::prefix('bulk')->name('bulk.')->middleware('tenant')->group(function (): void {
+        Route::get('{resource}/selection', [BulkController::class, 'selection'])->where('resource', '[a-z][a-z_]*\.[a-z][a-z_]*')->name('selection');
+        Route::post('{resource}/actions/{action}', [BulkController::class, 'run'])->where(['resource' => '[a-z][a-z_]*\.[a-z][a-z_]*', 'action' => '[a-z_]+'])->name('run');
+    });
+
     Route::prefix('query')->name('query.')->middleware('tenant')->group(function (): void {
         Route::get('{resource}/schema', [QueryController::class, 'schema'])->where('resource', '[a-z][a-z_]*\.[a-z][a-z_]*')->name('schema');
         Route::get('{resource}', [QueryController::class, 'index'])->where('resource', '[a-z][a-z_]*\.[a-z][a-z_]*')->name('index');

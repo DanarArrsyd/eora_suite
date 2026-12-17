@@ -77,6 +77,32 @@ export type SubmitContext = { idempotencyKey: string };
 /** A posting asks before it is sent: posted documents are never edited, only reversed (doc 32 §1). */
 export type Confirmation = { title: string; description: string; confirmLabel: string };
 
+/** The bulk actions of the API (A18, D-166 M-2; `submit_approve` / `submit_release`: the Supervisor's one step, D-167). */
+export type BulkActionName = 'submit' | 'approve' | 'reject' | 'withdraw' | 'submit_approve' | 'release' | 'return' | 'cancel' | 'submit_release';
+
+export type BulkActionConfig = {
+  action: BulkActionName;
+  /** Button text, e.g. "Submit for approval". */
+  label: string;
+  /** The rows it applies to, by the status of the record it acts on; the others are left out before sending. */
+  statuses: readonly string[];
+  /** Shown only to holders of this permission; the server decides each row. */
+  permission: string;
+  /** One reason for every row (Return, Reject, Cancel). */
+  reason?: boolean;
+  /** Only while the Supervisor may approve their own work (single-operator mode). */
+  selfApproval?: boolean;
+  danger?: boolean;
+};
+
+export type BulkConfig = {
+  /** The bulk target (default: the list's resource). */
+  resource?: string;
+  /** What a selected row is called in the counts, e.g. "BOM versions". */
+  noun: string;
+  actions: readonly BulkActionConfig[];
+};
+
 export type MasterResource<T extends MasterRow> = {
   /** Section id (`?show=<id>`). */
   id: string;
@@ -158,6 +184,8 @@ export type MasterResource<T extends MasterRow> = {
   openHref?: (row: T) => string;
   /** A reason the record cannot be edited (e.g. virtual locations). */
   readOnly?: (row: T) => string | undefined;
+  /** A18 (D-166): rows can be selected and acted on together (the server runs each row as the single action). */
+  bulk?: BulkConfig;
 };
 
 /**

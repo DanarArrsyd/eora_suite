@@ -87,6 +87,9 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.core.members.index' => self::TENANT_READ,
         // A19, D-167: single-operator mode, switched by a Supervisor of the whole tenant
         'v1.core.single-operator-mode.show' => self::TENANT_READ,
+        // A18, D-166: bulk actions; each row's refusal is in the 200 answer, not a problem
+        'v1.bulk.selection' => self::TENANT_READ + [403 => ['FORBIDDEN'], 404 => ['NOT_FOUND'], 422 => ['VALIDATION_FAILED']],
+        'v1.bulk.run' => self::TENANT_WRITE + [400 => ['IDEMPOTENCY_KEY_REQUIRED'], 404 => ['NOT_FOUND'], 409 => ['IDEMPOTENCY_KEY_REUSED'], 422 => ['VALIDATION_FAILED']],
         'v1.core.single-operator-mode.update' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.core.members.invite' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
         'v1.core.members.resend-invitation' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'], 429 => ['RATE_LIMITED']],
@@ -395,6 +398,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
     public const array STEP_UP = [
         'v1.core.members.invite', 'v1.core.members.resend-invitation', 'v1.core.members.reset-mfa', 'v1.core.members.suspend', 'v1.core.members.reactivate',
         'v1.core.single-operator-mode.update',
+        'v1.bulk.run',
         'v1.core.role-assignments.store', 'v1.core.role-assignments.revoke',
         'v1.planning.mps-versions.approve', 'v1.planning.mps-versions.return', 'v1.planning.work-orders.release', 'v1.planning.work-orders.return',
         'v1.planning.routing-versions.approve', 'v1.planning.routing-versions.reject', 'v1.planning.bom-versions.approve', 'v1.planning.bom-versions.reject',

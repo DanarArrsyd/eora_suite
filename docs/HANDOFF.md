@@ -1,15 +1,15 @@
 # Handoff
-Updated: 2026-12-17 (sore) by Claude Code (Opus 5.5)
+Updated: 2026-12-17 (malam) by Claude Code (Opus 5.5)
 ## Goal
 M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 → A15 PR-2 → A8 (doc 55 §3). Running backlog: doc 51.
 ## Done
-- A1–A6, A10–A13 merged; A15 PR-1 (#153). Decisions D-160..D-168 recorded (docs 49–55, #160). Deps #154, #159, #161; pgbouncer #156. main `dcc9cd0`.
+- A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-168 (docs 49–55).
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
 ## In progress
-- A19 PR-1 merged (#162, main `62a5cbd`). A19 PR-2 UI on `feat/a19-operator-mode-ui` (committed, waits "Push + PR"): Administration → Single-Operator Mode and Self-Approvals (`core.self_approvals`, plant-scoped, core.audit.view), Submit and approve in ApprovalPanel, Ask and release on WO, own-request Approve on every request screen while the mode is on, guides + UAT 71–80, e2e `single-operator.spec.ts`.
+- A18 bulk actions PR-1 on `feat/a18-bulk-actions` (not pushed): WIP 5d2d63b + review fixes (visibility before lock/version, manual savepoints, select-all keyed to list + ticks, denied rows as security events, deadlock rethrow, honest left-out count, live region). Full backend suite 678 green; bulk e2e 3 + related e2e 94 green; browser-checked on local stack.
 ## Next step
-1. Owner "Push + PR" for A19 PR-2, then "cek ci dan merge".
-2. A18 bulk actions (doc 55 D-166), then A20 clean tenant (D-168).
+1. Owner "Push + PR" for A18 PR-1, then "cek ci dan merge".
+2. Later A18 targets: approvals inbox (mixed kinds), imports, planned orders, inventory requests. Then A20 clean tenant.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).

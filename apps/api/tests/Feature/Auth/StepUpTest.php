@@ -128,7 +128,7 @@ it('documents the code on every decision route', function () {
         ->reject(fn ($n) => $n === 'v1.exchange.imports.reject'); // who uploads a file withdraws it
     $named = ['v1.planning.work-orders.release', 'v1.core.members.invite', 'v1.core.members.resend-invitation', 'v1.core.members.reset-mfa', 'v1.core.members.suspend',
         'v1.core.members.reactivate', 'v1.core.role-assignments.store', 'v1.core.role-assignments.revoke',
-        'v1.core.single-operator-mode.update']; // decisions by another name, and access (D-167: the single-operator switch)
+        'v1.core.single-operator-mode.update', 'v1.bulk.run']; // decisions by another name, and access (D-167: the single-operator switch; D-166: bulk decisions)
     expect([...$decisions->values()->all(), ...$named])->toEqualCanonicalizing(ProblemResponses::STEP_UP)
         ->and(array_diff(ProblemResponses::STEP_UP, array_keys(ProblemResponses::ERRORS)))->toBe([]);
 })->group('auth');

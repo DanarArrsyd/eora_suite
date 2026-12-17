@@ -184,3 +184,18 @@ Pakai `sup` (Supervisor seluruh perusahaan, sudah mendaftarkan HP), `csa`, `ppc`
 | 79 | `sup`: Users → coba beri diri sendiri role lain. | Ditolak (SoD-06), walaupun mode menyala. | |
 | 80 | `sup`: Single-Operator Mode → Reason → **Switch off** → kode. Ulangi langkah 72. | Status **Off**; persetujuan sendiri ditolak lagi. Notifikasi **Single-operator mode off** terkirim. | |
 
+## A18. Aksi massal (D-166, doc 55)
+
+Pakai `sup` (saklar mode operator tunggal mati dulu), `csa` dan `ppc`. Siapkan beberapa versi BOM Draft buatan `sup` dan tiga WO Draft dari `ppc`.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 81 | `sup`: Master Data → BOMs. | Di atas tabel: "Tick rows to act on several BOM versions at once" dan **Select all …**. | |
+| 82 | Centang dua BOM Draft → **Submit for approval** → konfirmasi. | "Submit for approval: 2 done"; status jadi Submitted. | |
+| 83 | `sup`: **Select all** → **Approve** → konfirmasi. | Yang sudah Approved dikeluarkan dan dihitung; semua buatan `sup` "not done: … approved by someone who did not prepare or edit it", dikelompokkan dengan contoh nama; baris gagal tetap tercentang. | |
+| 84 | `csa`: BOMs → filter Status Submitted → **Select all** → **Approve**. | Semua done; status Approved; audit tiap versi seperti approve satu per satu. | |
+| 85 | `ppc`: Work Orders → centang tiga Draft → **Ask for release**. | 3 done. | |
+| 86 | `csa`: centang dua WO Submitted → **Return** → konfirmasi tanpa alasan, lalu isi alasan. | Tanpa alasan ditolak; dengan alasan 2 done, WO kembali Draft dengan alasan itu. | |
+| 87 | `csa`: WO ketiga → **Release**; sementara itu `ppc` mengubah WO itu di tab lain sebelum konfirmasi. | Baris itu "changed after you selected it"; tidak ada yang berubah. | |
+| 88 | `sup`: nyalakan mode operator tunggal → BOMs → centang Draft → **Submit and approve**. | Done; tercatat di Self-Approvals. Matikan lagi saklarnya. | |
+
