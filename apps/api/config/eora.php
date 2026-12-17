@@ -82,6 +82,7 @@ use App\Modules\Quality\Queries\DispositionsQuery;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
 use App\Modules\Traceability\Queries\WorkOrderResultsQuery;
 use App\Modules\Warehouse\Queries\FgReceiptsQuery;
+use App\Platform\Access\SelfApprovalsQuery;
 use App\Platform\Export\ExportJobsQuery;
 use App\Platform\Import\ImportJobsQuery;
 
@@ -148,6 +149,8 @@ return [
         'core.customers' => CustomersQuery::class,
         'core.suppliers' => SuppliersQuery::class,
         'core.customer_items' => CustomerItemsQuery::class,
+        // A19, D-167 S-6: the Supervisor's self-approvals in single-operator mode
+        'core.self_approvals' => SelfApprovalsQuery::class,
         'planning.process_types' => ProcessTypesQuery::class,
         'planning.routings' => RoutingsQuery::class,
         'planning.routing_versions' => RoutingVersionsQuery::class,

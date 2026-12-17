@@ -166,3 +166,21 @@ Pakai `inv` dan `csa` yang sudah mendaftarkan HP (bagian 1). Kode diminta lagi b
 | 68 | `inv`: sign out → login → isi kode yang salah 10 kali dalam 15 menit, lalu coba sekali lagi. Bila muncul "Wait one minute", tunggu lalu lanjutkan. | "Too many wrong codes. Wait 15 minutes, then try again." | |
 | 69 | Buka lonceng `csa`. Setelah 15 menit login `inv` dan buka loncengnya. | Keduanya menerima **Two-step sign-in locked**; `ppc` tidak. | |
 | 70 | Ulangi langkah 62–64 di HP. | Dialog kode muat di layar dan bisa diisi. | |
+
+## A19. Mode operator tunggal (D-167, doc 55)
+
+Pakai `sup` (Supervisor seluruh perusahaan, sudah mendaftarkan HP), `csa`, `ppc` dan `inv`. Mulai dengan saklar mati.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 71 | `csa`: Administration → **Single-Operator Mode**. | Status **Off**; tidak ada tombol Switch on, hanya "Only a Supervisor of the whole company switches single-operator mode." | |
+| 72 | `sup`: buat versi BOM baru → **Submit for approval** → **Approve**. | Ditolak: disetujui oleh orang yang tidak menyiapkannya. Tidak ada tombol **Submit and approve**. | |
+| 73 | `sup`: Single-Operator Mode → isi Reason → **Switch on** → isi kode. | Status **On** dengan nama, waktu dan alasan. Muncul peringatan **Someone else can check your work now** (ada `csa`). `csa` dan tenant admin menerima notifikasi **Single-operator mode on**. | |
+| 74 | `sup`: buat versi BOM lain → **Submit and approve**. | Langsung **Approved**, satu klik, tanpa ganti akun. | |
+| 75 | `sup`: buat WO manual → **Ask and release**. | WO **Released**; BOM dan routing tersalin. | |
+| 76 | `sup`: minta adjustment stok → buka lagi → **Approve**. | Diposting. | |
+| 77 | `sup`: Administration → **Self-Approvals**. | Tiga baris (BOM, WO, adjustment) dengan nomor, status sekarang, "Decided by" `sup`; klik baris membuka dokumennya. | |
+| 78 | `ppc`: minta rilis WO lalu coba **Release** sendiri (beri `ppc` role CSA dulu). | Ditolak: role lain tetap butuh orang kedua. | |
+| 79 | `sup`: Users → coba beri diri sendiri role lain. | Ditolak (SoD-06), walaupun mode menyala. | |
+| 80 | `sup`: Single-Operator Mode → Reason → **Switch off** → kode. Ulangi langkah 72. | Status **Off**; persetujuan sendiri ditolak lagi. Notifikasi **Single-operator mode off** terkirim. | |
+

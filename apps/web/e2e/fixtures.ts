@@ -144,6 +144,11 @@ export const test = base.extend<{ session: void; page: Page }>({
       await mockApi(page, '/approvals/**', { status: 200, json: { data: { waiting: false, requestedBy: null, requestedAt: null, roles: [], approvers: [] } } });
       // saved list views (D-137): none unless a test says so
       await mockApi(page, '/list-views?*', { status: 200, json: { data: [] } });
+      // single-operator mode (D-167): off unless a test says so
+      await mockApi(page, '/core/single-operator-mode', {
+        status: 200,
+        json: { data: { enabled: false, changedAt: null, changedBy: null, reason: null, canChange: false, otherCheckers: 0 } },
+      });
       await provide();
     },
     { auto: true },

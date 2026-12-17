@@ -74,6 +74,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 **Administration**
 
+- **Self-Approvals** — Daftar keputusan Supervisor atas buatannya sendiri selama mode operator tunggal (D-167), untuk ditinjau.
 - **Company** — Data perusahaan.
 
 ## Langkah kerja

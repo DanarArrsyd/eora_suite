@@ -16,6 +16,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { Quantity } from '@/components/quantity';
 import { formatDay } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * M3 step 7 (doc 32 §1.7, doc 04 row 13, D-060, D-101): Inventory → Control → Reversals on the live API. Anyone who may
@@ -215,6 +216,8 @@ export function ReversalsScreen() {
 
 function ReversalPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = READ.some((p) => permissions.includes(p));
   // D-113: a quality supervisor decides the reversal of a QC disposition, the inventory approver everything else
@@ -322,7 +325,7 @@ function ReversalPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You requested this reversal" className="mb-4">
           Another person approves or rejects it.
         </InlineAlert>
@@ -391,7 +394,7 @@ function ReversalPage({ id }: { id: string }) {
             approvedAt: r.decidedAt,
           }}
           // the approver decides only with the legs in front of them (what the reversal undoes)
-          can={{ view: true, create: false, submit: false, approve: approves(r.originalType) && !mine && legs.isSuccess }}
+          can={{ view: true, create: false, submit: false, approve: approves(r.originalType) && (!mine || selfOk) && legs.isSuccess }}
           approvedNote={`Posted as ${r.code ?? 'a reversal'}. ${r.originalCode} is now reversed; post the corrected document if one is needed.`}
           rejectNote="Nothing changes in stock. The requester sees the reason and can request again."
           act={async () => {

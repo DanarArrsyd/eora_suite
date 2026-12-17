@@ -8,6 +8,7 @@ import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth'
 import type { Option } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState } from '@eora/ui';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 import { MasterEditor } from '@/modules/master/editor';
 import { ReconciliationCard } from '@/modules/ppic/reconciliation-card';
 import { useFormParam } from '@/modules/master/form-url';
@@ -269,10 +270,14 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const [notice, setNotice] = React.useState<string | null>(null);
+  // asked but not released (Ask and release): the order waits, and the reason is shown as a warning
+  const [held, setHeld] = React.useState<string | null>(null);
   // editing the draft has its own address (`?form=edit`, D-140): reloadable, shareable, closed by the browser's Back
   const formUrl = useFormParam();
   const editing = formUrl.form === 'edit';
-  const [ask, setAsk] = React.useState<null | 'submit' | 'withdraw' | 'release' | 'return' | 'cancel' | 'close' | 'exception'>(null);
+  const [ask, setAsk] = React.useState<null | 'submit' | 'both' | 'withdraw' | 'release' | 'return' | 'cancel' | 'close' | 'exception'>(null);
+  // D-167: the Supervisor in single-operator mode releases their own work order, in one step if they like (S-3)
+  const own = useSelfApproval();
   // one key per exception request and approval attempt: a retry replays instead of asking or posting twice (ADR-0014)
   const exceptionKey = React.useRef(`wcx-${crypto.randomUUID()}`);
 
@@ -285,6 +290,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   const o = order.data?.data;
   const changed = (message: string) => {
     setNotice(message);
+    setHeld(null);
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
@@ -329,11 +335,11 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
 
   const mine = me.data?.user.id === o.submittedById;
   // the dialog shows the server's explanation (e.g. which master is missing), not only its title
-  const act = (action: 'submit' | 'withdraw' | 'release' | 'return' | 'cancel' | 'close', body?: { reason: string }) =>
+  const act = (action: 'submit' | 'withdraw' | 'release' | 'return' | 'cancel' | 'close', body?: { reason: string }, version = o.version) =>
     call(() =>
       api.POST(`/planning/work-orders/{order}/actions/${action}` as '/planning/work-orders/{order}/actions/submit', {
         params: { path: { order: id } },
-        headers: ifMatch(o.version),
+        headers: ifMatch(version),
         ...(body ? { body: body as never } : {}),
       }),
     ).catch((e: unknown) => {
@@ -470,12 +476,17 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
               Close work order
             </Button>
           ) : null}
+          {o.status === 'DRAFT' && canSubmit && canApprove && own ? (
+            <Button variant="primary" onClick={() => setAsk('both')}>
+              Ask and release
+            </Button>
+          ) : null}
           {o.status === 'DRAFT' && canSubmit ? (
-            <Button variant="primary" onClick={() => setAsk('submit')}>
+            <Button variant={canApprove && own ? 'secondary' : 'primary'} onClick={() => setAsk('submit')}>
               Ask for release
             </Button>
           ) : null}
-          {o.status === 'SUBMITTED' && canApprove && !mine ? (
+          {o.status === 'SUBMITTED' && canApprove && (!mine || own) ? (
             <Button variant="primary" onClick={() => setAsk('release')}>
               Release
             </Button>
@@ -500,12 +511,17 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           }
         />
       ) : null}
+      {held ? (
+        <InlineAlert tone="warning" title="Asked, but not released" className="mb-4">
+          {held}
+        </InlineAlert>
+      ) : null}
       {o.status === 'DRAFT' && o.returnReason ? (
         <InlineAlert tone="warning" title="Returned for changes" className="mb-4">
           {o.returnReason}
         </InlineAlert>
       ) : null}
-      {o.status === 'SUBMITTED' && mine ? (
+      {o.status === 'SUBMITTED' && mine && !own ? (
         <InlineAlert tone="info" title="You asked for this release" className="mb-4">
           Another person releases or returns it.
         </InlineAlert>
@@ -605,7 +621,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
               label="Exception"
               approval={{ kind: 'wo_close_exception', id: exception.id }}
               record={{ status: 'SUBMITTED', preparedByName: exception.requestedByName, approvedByName: null, approvedAt: null }}
-              can={{ view: true, create: false, submit: false, approve: canDecideException && me.data?.user.id !== exception.requestedById }}
+              can={{ view: true, create: false, submit: false, approve: canDecideException && (me.data?.user.id !== exception.requestedById || own) }}
               approvedNote="Posted: the material went to the scrap yard."
               rejectNote="Nothing moves; the planner sees the reason."
               act={async () => {
@@ -643,6 +659,24 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           await act('submit');
           setAsk(null);
           changed(`Release of ${o.code} asked; it waits for a second person`);
+        }}
+      />
+      <ConfirmDialog
+        open={ask === 'both'}
+        onOpenChange={(v) => (v ? undefined : setAsk(null))}
+        title={`Ask and release ${o.code}: ${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}?`}
+        description="Single-operator mode is on: you release your own work order, marked self-approved. The approved BOM and routing in force today are copied onto it with its materials."
+        confirmLabel="Ask and release"
+        onConfirm={async () => {
+          const asked = (await act('submit')) as { data: { version: number } };
+          setAsk(null);
+          try {
+            await act('release', undefined, asked.data.version);
+            changed(`${o.code} released (self-approved)`);
+          } catch (e) {
+            changed(`Release of ${o.code} asked`);
+            setHeld(e instanceof Error ? e.message : 'Try Release again.');
+          }
         }}
       />
       <ConfirmDialog

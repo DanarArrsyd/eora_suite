@@ -15,6 +15,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { formatQty, formatDay } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * M3 step 6 (doc 32 §1.6, doc 04 row 12, D-060, D-100): Inventory → Control → Adjustments on the live API. Inventory
@@ -326,6 +327,8 @@ export function AdjustmentsScreen() {
 
 function AdjustmentPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('inventory.adjustment.view') || permissions.includes('inventory.adjustment.approve');
   const canApprove = permissions.includes('inventory.adjustment.approve');
@@ -424,7 +427,7 @@ function AdjustmentPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You requested this adjustment" className="mb-4">
           Another person approves or rejects it.
         </InlineAlert>
@@ -454,7 +457,7 @@ function AdjustmentPage({ id }: { id: string }) {
             approvedByName: r.decidedByName,
             approvedAt: r.decidedAt,
           }}
-          can={{ view: true, create: false, submit: false, approve: canApprove && !mine }}
+          can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
           approvedNote={`Posted as ${r.code ?? 'an adjustment'}. A posted adjustment is corrected by its reversal.`}
           rejectNote="Nothing changes in stock. The requester sees the reason and can request again."
           act={async () => {

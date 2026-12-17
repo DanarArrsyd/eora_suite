@@ -72,7 +72,7 @@ it('is switched only by a Supervisor of the whole tenant, with a reason, audited
 
 it('lets the Supervisor approve their own stock adjustment only while the mode is on, marked self-approved (S-2, S-3)', function () {
     $f = rcFixture($this->t);
-    orgUser($this, $this->t, 'SUP');
+    $sup = orgUser($this, $this->t, 'SUP');
     $lot = rcReceive($this, $f)->assertCreated()->json('data.lotId');
     $f['lotId'] = $lot;
     $id = adRequest($this, $f)->assertCreated()->json('data.documentId');
@@ -84,6 +84,17 @@ it('lets the Supervisor approve their own stock adjustment only while the mode i
     somSwitch($this, true)->assertOk();
     adApprove($this, $id, 'approve-key-0002')->assertCreated();
     expect(somNotes($this->t))->toBe(["inventory_document {$id}"]);
+    // S-6: the list to review them
+    spa($this)->getJson('/api/v1/query/core.self_approvals')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.subjectType', 'inventory_document')->assertJsonPath('data.0.subjectId', $id)
+        ->assertJsonPath('data.0.subjectStatus', 'POSTED')->assertJsonPath('data.0.subjectDetail', 'STOCK_ADJUSTMENT');
+    // read inside the reader's plant scopes: inventory control of the other plant sees nothing of this one
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant2']]);
+    spa($this)->getJson('/api/v1/query/core.self_approvals')->assertOk()->assertJsonCount(0, 'data');
+    rtSwitch($this, $this->t, 'INV', ['PLANT', $f['plant']]);
+    spa($this)->getJson('/api/v1/query/core.self_approvals')->assertOk()->assertJsonCount(1, 'data');
+    spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+    signIn($this, $sup, $this->t);
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select status, requested_by = decided_by as own from inventory_documents where id = ?', [$id])))
         ->status->toBe('POSTED')->own->toBeTrue();
     // switched off: the rule is back for the next request

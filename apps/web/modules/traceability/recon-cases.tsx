@@ -26,6 +26,7 @@ import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryString } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 type CaseStatus = 'REQUIRED' | 'EXPLAINED' | 'CLOSED';
 type CaseType = 'UNMEASURED_CONSUMPTION' | 'OVER_REPORT' | 'VARIANCE_BREACH';
@@ -153,6 +154,8 @@ function fieldError(e: unknown, fallback: string): string {
  */
 function ReconCasePage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('recon.case.view');
   const canExplain = permissions.includes('recon.case.create');
@@ -216,7 +219,7 @@ function ReconCasePage({ id }: { id: string }) {
       </div>
     );
   }
-  const own = me.data?.user.id === c.explainedById;
+  const own = me.data?.user.id === c.explainedById && !selfOk;
   const act = async (path: 'explain' | 'approve' | 'reject', body: Record<string, unknown>, done: string) => {
     setBusy(true);
     setProblem(null);

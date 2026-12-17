@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { z } from 'zod';
 import { DomainStatusBadge, EoraForm, FormTextareaField } from '@eora/features/patterns';
 import { Button, Card, CardContent, CardHeader, CardTitle, InlineAlert, Modal, ModalBody, ModalContent } from '@eora/ui';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 import { ApprovalNotice, type ApprovalKind } from '@/components/approval-notice';
 import { actionMessage, formFailure } from '@/modules/admin/errors';
 import { formatMoment } from '@/components/format';
@@ -85,7 +86,9 @@ export function ApprovalPanel({
   approval?: { kind: ApprovalKind; id: string };
 }) {
   const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState<LifecycleAction | 'retire' | null>(null);
+  const [busy, setBusy] = React.useState<LifecycleAction | 'retire' | 'both' | null>(null);
+  // D-167: the Supervisor in single-operator mode decides their own work, in one step (S-3)
+  const own = useSelfApproval();
   const [rejecting, setRejecting] = React.useState(false);
   const [retiring, setRetiring] = React.useState(false);
   const { status } = record;
@@ -108,9 +111,33 @@ export function ApprovalPanel({
   const approvedStep = DONE.includes(status)
     ? `${record.approvedByName ?? words.step}, ${when(record.approvedAt)}`
     : status === 'SUBMITTED'
-      ? 'Waiting for a second person'
+      ? own
+        ? 'Waiting for approval'
+        : 'Waiting for a second person'
       : 'Not yet';
   const noun = label.split(' ')[0]?.toLowerCase() ?? 'record';
+
+  // submit, then approve: when the approval fails the record stays submitted and the panel says why
+  const both = async () => {
+    setError(null);
+    setBusy('both');
+    try {
+      await act('submit');
+    } catch (e) {
+      setError(actionMessage(e, 'Nothing changed.'));
+      setBusy(null);
+      return;
+    }
+    try {
+      await act('approve');
+      onDone(`${label} submitted and ${words.past} (self-approved)`);
+    } catch (e) {
+      onDone(`${label} submitted for approval`);
+      setError(`Submitted, but not ${words.past}: ${actionMessage(e, 'try again.')}`);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <Card>
@@ -133,7 +160,9 @@ export function ApprovalPanel({
           </li>
         </ol>
         <p className="m-0 text-[12.5px] text-ink-2">
-          {words.step} by someone who did not prepare or edit this {noun}.
+          {own
+            ? `Single-operator mode is on: you may ${verb} your own ${noun}; it is marked self-approved.`
+            : `${words.step} by someone who did not prepare or edit this ${noun}.`}
         </p>
         {approval ? <ApprovalNotice kind={approval.kind} id={approval.id} waiting={status === 'SUBMITTED'} /> : null}
         {error ? (
@@ -145,7 +174,16 @@ export function ApprovalPanel({
           {status === 'DRAFT' && can.submit ? (
             <>
               {missing.length ? <p className="m-0 text-[13px] text-ink-2">Before submitting, add {missing.join(' and ')}.</p> : null}
-              <Button variant="primary" disabled={!!busy} onClick={() => void run('submit', `${label} submitted for approval`)}>
+              {own && can.approve ? (
+                <Button variant="primary" disabled={!!busy} onClick={() => void both()}>
+                  {busy === 'both' ? 'Working…' : `Submit and ${verb}`}
+                </Button>
+              ) : null}
+              <Button
+                variant={own && can.approve ? 'secondary' : 'primary'}
+                disabled={!!busy}
+                onClick={() => void run('submit', `${label} submitted for approval`)}
+              >
                 {busy === 'submit' ? 'Submitting…' : 'Submit for approval'}
               </Button>
             </>

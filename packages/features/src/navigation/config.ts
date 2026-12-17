@@ -82,6 +82,7 @@ import {
   Truck,
   Undo2,
   Upload,
+  UserCheck,
   Users,
   Warehouse,
   Wrench,
@@ -1035,12 +1036,33 @@ export const NAV_MODULES: readonly NavModule[] = [
             permission: 'core.users_roles.view',
             phase: 'later',
           },
+          {
+            // A19 (D-167): the Supervisor approves their own work while it is on; switched by a Supervisor of the whole company
+            id: 'single-operator-mode',
+            live: true,
+            menu: ['core.users_roles.create', 'core.users_roles.post'],
+            label: 'Single-Operator Mode',
+            icon: UserCheck,
+            release: 'R1',
+            permission: 'core.users_roles.view',
+            phase: 'later',
+          },
           { id: 'approval-policies', label: 'Approval Policies', icon: Stamp, release: 'R1', phase: 'later' },
         ],
       },
       {
         label: 'System',
         items: [
+          {
+            // A19 (D-167 S-6): what the Supervisor decided on their own work, to review
+            id: 'self-approvals',
+            live: true,
+            label: 'Self-Approvals',
+            icon: ClipboardCheck,
+            release: 'R1',
+            permission: 'core.audit.view',
+            phase: 'later',
+          },
           { id: 'audit-log', label: 'Audit Log', icon: ScrollText, release: 'R1', phase: 'later' },
           { id: 'notification-settings', label: 'Notification Settings', icon: BellRing, release: 'R2', phase: 'later' },
           { id: 'tenant-settings', label: 'Tenant Settings', icon: SlidersHorizontal, release: 'R1', phase: 'later' },

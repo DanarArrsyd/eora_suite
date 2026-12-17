@@ -102,6 +102,12 @@ PPC membuat WO manual dan mengajukannya: PPC tidak bisa menyetujui sendiri; owne
 - Catatan: di dokumen inventory, release QC di luar policy dan pembatalan penggantian, Supervisor yang **menolak** permintaannya sendiri juga tercatat di `self_approvals` (aturannya satu untuk setuju dan tolak); daftar di PR-2 menampilkan status dokumennya. Menolak versi BOM/routing sendiri diizinkan tanpa catatan.
 - Rollback: `down()` mengembalikan patch dan CHECK (NOT VALID); db-bootstrap dari commit sebelumnya juga harus dijalankan ulang supaya `lifecycle_api` tidak memanggil fungsi yang sudah dihapus.
 
-**PR-2 (layar):** saklar di Administrasi (alasan + kode verifikasi, pengingat S-7), tombol "Ajukan & setujui", daftar "Persetujuan sendiri" untuk ditinjau (S-6; EORA belum punya layar audit umum, jadi daftarnya dibuat dari `self_approvals`), panduan Supervisor dan skrip UAT.
+**PR-2 (layar, `feat/a19-operator-mode-ui`):**
+
+- Administration → **Single-Operator Mode**: status, siapa/kapan/alasan perubahan terakhir, pengingat S-7, saklar dengan alasan (kode verifikasi diminta otomatis). Pemegang `core.users_roles.view` melihatnya; hanya Supervisor seluruh perusahaan yang bisa mengubah.
+- Administration → **Self-Approvals** (S-6): query `core.self_approvals` (izin `core.audit.view`) dari `self_approvals`, dengan jenis catatan, nomor, status sekarang, siapa, kapan dan tautan ke dokumennya; bisa dicari dan diexport. Dibaca dalam cakupan pembaca: catatan sebuah plant oleh cakupan plant itu, master data seluruh tenant hanya oleh cakupan tenant. EORA belum punya layar audit umum, jadi daftar ini yang dipakai untuk meninjau.
+- **Submit and approve / Submit and validate** di panel Approval routing, BOM, map, conversion data dan net weight; **Ask and release** di work order (S-3). Tombol Approve/Release biasa di adjustment, reversal, saldo awal, retur ke pengirim, retur material, keputusan QC, tutup/buka bulan, case rekonsiliasi, pembatalan penggantian dan pengecualian tutup WO juga tampil untuk pekerjaan sendiri selama mode menyala.
+- Panduan SUP, TENANT_ADMIN, CSA, AUD, INV dan skrip UAT M7 langkah 71–80.
+- Aksi massal "Ajukan & setujui" untuk banyak baris menyusul di A18.
 
 **Dokumen yang ikut diubah saat PR:** D-060 (b), D-069 (risiko diperluas, S-9), D-102 (1)(2), D-109, D-112 (saklar sekarang diterima, khusus Supervisor), D-113 (3)(4)(5), D-125, D-126, D-128 (2), D-143, D-152 R-5 dan RTS, D-162 (review), D-165 (7)(10), SoD-01/02/03/04/05/07 di doc 18 (SoD-06 tidak berubah), BR terkait di doc 05, CLAUDE.md "Independent approval for sensitive corrections" (default, bisa dimatikan per tenant oleh Supervisor), runbook `docs/runbook/M6-SERVER-WINDOWS.md`.
