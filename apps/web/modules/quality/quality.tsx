@@ -30,6 +30,7 @@ import { unitPrecisionError } from '@/modules/materials/resources';
 import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-location-field';
 import { Quantity } from '@/components/quantity';
 import { formatQty } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * M4 step 5 (doc 33 §1.5, D-113, doc 04 row 9, BR-QC-01..03): Quality → Pending QC Queue and Dispositions on the live API.
@@ -532,6 +533,8 @@ function LotPage({ id }: { id: string }) {
 
 function DispositionPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('quality.inspection.view') || permissions.includes('quality.disposition_release.approve');
   const canApprove = permissions.includes('quality.disposition_release.approve');
@@ -611,7 +614,7 @@ function DispositionPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You asked for this release" className="mb-4">
           A second person approves or rejects it.
         </InlineAlert>
@@ -643,7 +646,7 @@ function DispositionPage({ id }: { id: string }) {
                 approvedByName: r.decidedByName,
                 approvedAt: r.status === 'SUBMITTED' ? null : r.at,
               }}
-              can={{ view: true, create: false, submit: false, approve: canApprove && !mine }}
+              can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
               approvedNote={`Posted as ${r.docNo ?? 'a disposition'}. A posted release is corrected by its reversal.`}
               rejectNote="Nothing moves. The inspector sees the reason."
               act={async () => {
@@ -665,7 +668,7 @@ function DispositionPage({ id }: { id: string }) {
               label="Reversal"
               approval={r.reversalId ? { kind: 'reversal', id: r.reversalId } : undefined}
               record={{ status: 'SUBMITTED', preparedByName: r.reversalRequestedByName, approvedByName: null, approvedAt: null }}
-              can={{ view: true, create: false, submit: false, approve: canApprove && me.data?.user.id !== r.reversalRequestedById }}
+              can={{ view: true, create: false, submit: false, approve: canApprove && (me.data?.user.id !== r.reversalRequestedById || selfOk) }}
               approvedNote="Reversed: the stock is back where it was before this disposition."
               rejectNote="Nothing moves; the disposition stays posted. Who asked sees the reason."
               act={async () => {

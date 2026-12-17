@@ -83,11 +83,13 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 - **Company** — Data perusahaan.
 - **Users** — Undang user dan beri role.
 - **Roles & Permissions** — Role dan siapa yang memegangnya.
+- **Single-Operator Mode** — Saklar mode operator tunggal (D-167): Supervisor menyetujui buatannya sendiri selama menyala.
+- **Self-Approvals** — Daftar keputusan Supervisor atas buatannya sendiri selama mode operator tunggal, untuk ditinjau.
 
 ## Langkah kerja
 
 1. Master data: tambah / ubah / nonaktifkan item, customer, supplier, dan master lain di menu Master Data, atau lewat **Import** template Excel (urutan: Units → Customers → Items → Material specs → Unit conversions → Customer parts → Process types → Routings → BOMs).
-2. Routing, BOM, dan conversion data yang Anda siapkan → **Submit** → disetujui **CSA**.
+2. Routing, BOM, dan conversion data yang Anda siapkan → **Submit** → disetujui **CSA** (atau oleh Anda sendiri selama **mode operator tunggal** menyala, lihat *Mode operator tunggal* di bawah).
    - Di operasi routing untuk item dengan satuan dasar PCS, isi **Standard Good Output (pcs/h)** dengan jumlah pcs good per jam mesin berjalan. Isi **Setup time (min)** terpisah. Di template Excel Routings, isi salah satu antara **Standard Good Output (pcs/h)** dan **Cycle seconds**. Buat revisi routing untuk memperbarui standar yang sudah berlaku.
 3. Kerjakan tugas role mana pun dari menu yang sesuai (lihat panduan role terkait).
 4. Setujui pekerjaan orang lain: MPS, rilis WO, koreksi stok, reversal, tutup buku, routing / BOM, conversion data.
@@ -97,8 +99,21 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 ## Persetujuan
 
-- Retur ke pengirim dan pembatalan kewajiban ganti yang Anda ajukan tetap harus disetujui orang lain.
-- Anda **tidak bisa** menyetujui atau merilis pekerjaan yang Anda buat sendiri (routing / BOM / conversion data yang Anda siapkan, MPS yang Anda hitung, WO yang Anda minta rilis, koreksi yang Anda ajukan). Penyetujunya **CSA**.
+- Retur ke pengirim dan pembatalan kewajiban ganti yang Anda ajukan tetap harus disetujui orang lain, kecuali selama mode operator tunggal menyala.
+- Biasanya Anda **tidak bisa** menyetujui atau merilis pekerjaan yang Anda buat sendiri (routing / BOM / conversion data yang Anda siapkan, MPS yang Anda hitung, WO yang Anda minta rilis, koreksi yang Anda ajukan). Penyetujunya **CSA**. Pengecualiannya mode operator tunggal di bawah.
 - Data master tidak dihapus permanen: item, customer, supplier **dinonaktifkan**; routing, BOM, conversion data diganti **versi baru**; draft yang belum dipakai bisa dibatalkan.
+
+## Mode operator tunggal (D-167)
+
+Untuk masa ketika hanya Anda yang memakai EORA: Anda menyetujui, merilis dan memposting buatan sendiri tanpa ganti akun.
+
+1. Administration → **Single-Operator Mode** → isi **Reason** → **Switch on** → isi kode dari aplikasi authenticator. Hanya Supervisor dengan cakupan seluruh perusahaan yang bisa. Administrator, Supervisor lain dan CSA mendapat notifikasi.
+2. Selama menyala:
+   - Routing, BOM, map, conversion data dan net weight: tombol **Submit and approve** / **Submit and validate** di panel Approval.
+   - Work order: **Ask and release**, atau **Release** pada permintaan Anda sendiri.
+   - MPS, adjustment, reversal, saldo awal, tutup/buka bulan, keputusan QC atas hasil yang Anda laporkan, case rekonsiliasi, retur: tombol **Approve** biasa sekarang menerima pekerjaan Anda sendiri.
+   - Setiap keputusan atas buatan sendiri dicatat **self-approved** dan tampil di Administration → **Self-Approvals**.
+3. Tidak berubah: role lain tetap butuh orang kedua; tidak ada yang bisa mengubah role-nya sendiri; cek data (BOM lengkap, stok cukup, bulan tertutup) tetap berlaku.
+4. Bila halaman menampilkan **Someone else can check your work now**, sudah ada Supervisor atau CSA lain. Matikan: Administration → Single-Operator Mode → **Reason** → **Switch off**. Setelah mati, semua persetujuan kembali ke orang kedua.
 
 Kembali ke [Panduan Pengguna](README.md).

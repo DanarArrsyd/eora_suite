@@ -31,6 +31,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { formatDay, formatQty } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * A10 PR-1 (doc 45 §3.1–§3.4a, D-152): Delivery → Customer Returns on the live API. Goods of one shipment come back from
@@ -455,6 +456,8 @@ function ReceivePage() {
 
 function ReturnPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('delivery.customer_return.view');
   const canChange = permissions.includes('delivery.replacement.create');
@@ -640,7 +643,7 @@ function ReturnPage({ id }: { id: string }) {
                 </div>
               </div>
             ) : null}
-            {open && ((canChange && !asked) || (canDecide && asked && !mine)) ? (
+            {open && ((canChange && !asked) || (canDecide && asked && (!mine || selfOk))) ? (
               <Field label={asked ? 'Reason to refuse' : 'Reason to cancel'} className="mt-4">
                 {(control) => <Textarea {...control} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
               </Field>
@@ -651,7 +654,7 @@ function ReturnPage({ id }: { id: string }) {
                   Ask to cancel
                 </Button>
               ) : null}
-              {open && canDecide && asked && !mine ? (
+              {open && canDecide && asked && (!mine || selfOk) ? (
                 <>
                   <Button variant="danger-outline" disabled={reason.trim().length < 3} onClick={() => setAction('reject')}>
                     Refuse cancellation

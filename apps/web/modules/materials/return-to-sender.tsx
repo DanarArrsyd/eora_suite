@@ -30,6 +30,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { formatDay, formatQty } from '@/components/format';
 import { unitPrecisionError } from './resources';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * A10 PR-4 (doc 45 §3.5, D-152 R-6): Materials → Return to Sender on the live API. The materials PIC asks to send defective
@@ -402,6 +403,8 @@ function NewReturn() {
 
 function RequestPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canApprove = permissions.includes(APPROVE);
   const canView = permissions.includes(VIEW) || canApprove;
@@ -482,7 +485,7 @@ function RequestPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You requested this return" className="mb-4">
           Another person approves or rejects it.
         </InlineAlert>
@@ -512,7 +515,7 @@ function RequestPage({ id }: { id: string }) {
             approvedByName: r.decidedByName,
             approvedAt: r.decidedAt,
           }}
-          can={{ view: true, create: false, submit: false, approve: canApprove && !mine }}
+          can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
           approvedNote={`Posted as ${r.code ?? 'a return'}. A posted return is corrected by its reversal.`}
           rejectNote="Nothing changes in stock. The requester sees the reason and can request again."
           act={async () => {

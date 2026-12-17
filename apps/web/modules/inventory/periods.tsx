@@ -30,6 +30,7 @@ import { querySource } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { ApprovalNotice } from '@/components/approval-notice';
 import { when } from '@/modules/master/version-ui';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * M3 step 8 (doc 32 §1.8, M3-D8, BR-PER-01/03, D-102): Inventory → Control → Period Close on the live API. Inventory
@@ -167,6 +168,8 @@ type Asking = {
 
 function PeriodPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const can = (p: string) => permissions.includes(p);
   const router = useRouter();
@@ -257,7 +260,7 @@ function PeriodPage({ id }: { id: string }) {
   }
   if (r.status === 'CLOSING') {
     const mine = meId === r.closeRequestedById;
-    waiting = mine ? 'You asked to close this month. Another person closes it or rejects the request.' : null;
+    waiting = mine && !selfOk ? 'You asked to close this month. Another person closes it or rejects the request.' : null;
     if (mine && can('inventory.period_close.post')) {
       actions.push({
         label: 'Withdraw close request',
@@ -265,7 +268,7 @@ function PeriodPage({ id }: { id: string }) {
         done: `${month} is open again`,
       });
     }
-    if (!mine && can('inventory.period_close.approve')) {
+    if ((!mine || selfOk) && can('inventory.period_close.approve')) {
       actions.push({
         label: 'Close month',
         primary: true,
@@ -297,7 +300,7 @@ function PeriodPage({ id }: { id: string }) {
   }
   if (r.status === 'CLOSED' && r.reopenRequestedById) {
     const mine = meId === r.reopenRequestedById;
-    waiting = mine ? 'You asked to reopen this month. Another approver decides it.' : null;
+    waiting = mine && !selfOk ? 'You asked to reopen this month. Another approver decides it.' : null;
     if (mine && can('inventory.period_reopen.request_correction')) {
       actions.push({
         label: 'Withdraw reopen request',
@@ -305,7 +308,7 @@ function PeriodPage({ id }: { id: string }) {
         done: 'Reopen request withdrawn',
       });
     }
-    if (!mine && can('inventory.period_reopen.approve')) {
+    if ((!mine || selfOk) && can('inventory.period_reopen.approve')) {
       actions.push({
         label: 'Reopen month',
         primary: true,

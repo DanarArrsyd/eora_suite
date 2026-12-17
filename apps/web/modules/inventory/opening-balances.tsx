@@ -43,6 +43,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { formatDay, formatQty } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * Opening balance (doc 41, D-143): Inventory → Control → Opening Balance. Inventory control enters the stock that is on
@@ -549,6 +550,8 @@ const LINE_COLUMNS: EoraColumn<LineRow>[] = [
 
 function OpeningPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('inventory.opening.view') || permissions.includes('inventory.opening.approve');
   const canApprove = permissions.includes('inventory.opening.approve');
@@ -648,7 +651,7 @@ function OpeningPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You sent this opening balance" className="mb-4">
           Another person approves or rejects it.
         </InlineAlert>
@@ -692,7 +695,7 @@ function OpeningPage({ id }: { id: string }) {
             approvedByName: r.decidedByName,
             approvedAt: r.decidedAt,
           }}
-          can={{ view: true, create: false, submit: false, approve: canApprove && !mine }}
+          can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
           approvedNote={`Posted as ${r.code ?? 'an opening balance'}. A posted opening balance is corrected by its reversal.`}
           rejectNote="Nothing changes in stock. The requester sees the reason and can send it again."
           act={async () => {

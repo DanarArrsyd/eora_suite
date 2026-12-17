@@ -31,6 +31,7 @@ import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
 import { Quantity } from '@/components/quantity';
 import { formatQty, formatDay } from '@/components/format';
+import { useSelfApproval } from '@/modules/admin/self-approval';
 
 /*
  * M4 step 3 (doc 33 §1.3, D-110, doc 04 rows 3 and 6): Materials → Material Issue and Material Return, Inventory →
@@ -637,6 +638,8 @@ export function MaterialReturnScreen() {
 
 function ReturnPage({ id }: { id: string }) {
   const me = useMe();
+  // D-167: the Supervisor in single-operator mode decides their own request too
+  const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('materials.return.view');
   const canReceive = permissions.includes('materials.return.post');
@@ -773,7 +776,7 @@ function ReturnPage({ id }: { id: string }) {
             <ArrowLeft aria-hidden="true" className="size-4" />
             All returns
           </Button>
-          {r.status === 'SUBMITTED' && canReceive && !mine ? (
+          {r.status === 'SUBMITTED' && canReceive && (!mine || selfOk) ? (
             <>
               <Button variant="danger-outline" onClick={() => setRefusing(true)}>
                 Refuse
@@ -798,7 +801,7 @@ function ReturnPage({ id }: { id: string }) {
           }
         />
       ) : null}
-      {r.status === 'SUBMITTED' && mine ? (
+      {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title="You asked for this return" className="mb-4">
           Materials receives it with what it weighs or counts, or refuses it.
         </InlineAlert>
