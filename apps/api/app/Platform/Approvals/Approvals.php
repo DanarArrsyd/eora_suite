@@ -236,7 +236,7 @@ final class Approvals
 
     /**
      * Active members holding the deciding permission in a scope covering the document's plant (any scope when it has
-     * none), never the requester, preparer or a contributor.
+     * none), never the requester, preparer or a contributor — unless that is the Supervisor in single-operator mode.
      *
      * @return list<stdClass> one row per member and role: user_id, membership_id, display_name, role_name
      */
@@ -254,7 +254,9 @@ final class Approvals
                 and (?::uuid is null or ra.scope_type = 'TENANT'
                      or (ra.scope_type = 'PLANT' and ra.plant_id = ?::uuid)
                      or (ra.scope_type = 'COMPANY' and ra.company_id = (select p.company_id from plants p where p.id = ?::uuid)))
-                and not (m.user_id = any(array_remove(coalesce(?::uuid[], '{}'), null)))
+                and not (m.user_id = any(array_remove(coalesce(?::uuid[], '{}'), null))
+                         -- D-167: in single-operator mode the Supervisor decides their own work too
+                         and not (eora_single_operator_on() and eora_is_supervisor(m.user_id)))
               order by u.display_name, r.name",
             [self::decidedWith($kind, $doc), $doc->plant_id, $doc->plant_id, $doc->plant_id, $doc->excluded === null ? null : (string) $doc->excluded],
         ));

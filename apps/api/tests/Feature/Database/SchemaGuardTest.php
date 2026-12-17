@@ -78,7 +78,8 @@ it('keeps the routing-approval definer a member of no role, holding only its own
           where grantee = 'eora_lifecycle_definer' and privilege_type in ('INSERT', 'UPDATE') order by 1",
     );
     expect(array_column(array_map(fn ($r) => (array) $r, $columnWrites), 'w'))->toBe([
-        'INSERT:audit_events', 'UPDATE:bom_routing_maps', 'UPDATE:bom_versions', 'UPDATE:conversion_profile_versions', 'UPDATE:item_weights',
+        // D-167: the self-approval record of the Supervisor in single-operator mode
+        'INSERT:audit_events', 'INSERT:self_approvals', 'UPDATE:bom_routing_maps', 'UPDATE:bom_versions', 'UPDATE:conversion_profile_versions', 'UPDATE:item_weights',
         'UPDATE:routing_versions', 'UPDATE:routings',
     ]);
 })->group('integration', 'schema');

@@ -10,6 +10,7 @@ use App\Modules\Planning\Mps\MpsInputs;
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Queries\MpsVersionsQuery;
 use App\Platform\Access\Authorizer;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
@@ -229,9 +230,11 @@ final class MpsController
         $m = $this->locked($db, $version, self::APPROVE, ['SUBMITTED']);
         $actor = (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor;
         // anyone who ever calculated, submitted or adjusted it (mps_contributors), not only the latest names
-        if (in_array($actor, [(string) $m->calculated_by, (string) $m->submitted_by], true)
+        if ((in_array($actor, [(string) $m->calculated_by, (string) $m->submitted_by], true)
             || $db->selectOne('select 1 as ok from mps_contributors where mps_version_id = ? and user_id = ?
-                                union all select 1 from mps_planned_orders where mps_version_id = ? and adjusted_by = ? limit 1', [$m->id, $actor, $m->id, $actor]) !== null) {
+                                union all select 1 from mps_planned_orders where mps_version_id = ? and adjusted_by = ? limit 1', [$m->id, $actor, $m->id, $actor]) !== null)
+            // D-167: the Supervisor in single-operator mode approves their own MPS (the database records it)
+            && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'You prepared this MPS; another approver decides it.');
         }
         if ($this->inputs->load($db, (string) $m->plant_id)->fingerprint() !== $m->input_fingerprint) {

@@ -85,6 +85,9 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.approvals.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.core.roles.index' => self::TENANT_READ,
         'v1.core.members.index' => self::TENANT_READ,
+        // A19, D-167: single-operator mode, switched by a Supervisor of the whole tenant
+        'v1.core.single-operator-mode.show' => self::TENANT_READ,
+        'v1.core.single-operator-mode.update' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.core.members.invite' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED'], 429 => ['RATE_LIMITED']],
         'v1.core.members.resend-invitation' => self::TENANT_WRITE + [403 => ['FORBIDDEN'], 404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'], 429 => ['RATE_LIMITED']],
         'v1.core.members.suspend' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION']],
@@ -391,6 +394,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
     /** Decisions on an approval and changes of access: a code at most 15 minutes old (D-151, D-158; Authorizer::wantsCode). */
     public const array STEP_UP = [
         'v1.core.members.invite', 'v1.core.members.resend-invitation', 'v1.core.members.reset-mfa', 'v1.core.members.suspend', 'v1.core.members.reactivate',
+        'v1.core.single-operator-mode.update',
         'v1.core.role-assignments.store', 'v1.core.role-assignments.revoke',
         'v1.planning.mps-versions.approve', 'v1.planning.mps-versions.return', 'v1.planning.work-orders.release', 'v1.planning.work-orders.return',
         'v1.planning.routing-versions.approve', 'v1.planning.routing-versions.reject', 'v1.planning.bom-versions.approve', 'v1.planning.bom-versions.reject',

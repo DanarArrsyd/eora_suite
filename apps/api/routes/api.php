@@ -41,6 +41,7 @@ use App\Modules\Traceability\Http\ReconciliationController;
 use App\Modules\Warehouse\Http\FgReceiptController;
 use App\Platform\Access\Http\AccessController;
 use App\Platform\Access\Http\MemberController;
+use App\Platform\Access\Http\OperatorModeController;
 use App\Platform\Approvals\Http\ApprovalController;
 use App\Platform\Auth\Http\AuthController;
 use App\Platform\Auth\Http\MfaController;
@@ -102,6 +103,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
     Route::prefix('core')->name('core.')->middleware('tenant')->group(function (): void {
         Route::get('roles', [AccessController::class, 'roles'])->name('roles.index');
         Route::get('members', [AccessController::class, 'members'])->name('members.index');
+        Route::get('single-operator-mode', [OperatorModeController::class, 'show'])->name('single-operator-mode.show');
+        Route::put('single-operator-mode', [OperatorModeController::class, 'update'])->name('single-operator-mode.update');
         Route::post('members/invitations', [MemberController::class, 'invite'])->middleware('throttle:member-invite')->name('members.invite');
         Route::post('members/{membership}/actions/resend-invitation', [MemberController::class, 'resendInvitation'])->middleware('throttle:member-invite')->name('members.resend-invitation');
         Route::post('members/{membership}/actions/reset-mfa', [MemberController::class, 'resetMfa'])->name('members.reset-mfa');

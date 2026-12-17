@@ -110,6 +110,10 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | SoD-04 | Issuer vs custody acceptor (two-step) | different user (BR-ISS-03) |
 | SoD-05 | Case owner vs case reviewer/approver | different users (doc 16 §7) |
 | SoD-06 | Role administrator granting self elevated rights | blocked; second CSA approval |
+| SoD-07 | MPS preparer vs approver | different user (D-123) |
+
+**Single-operator mode (D-167, doc 55, A19):** while a tenant's Supervisor has it on, the holder of the built-in role SUP at tenant scope may be both sides of SoD-01..05 and SoD-07 and of every other second-person check (D-102 (1)(2), D-109, D-113 (3)(4)(5), D-125, D-128 (2), D-143, D-152, D-162); each such decision is recorded as self-approved (`self_approvals`). Every other role keeps the rules above. **SoD-06 never changes.** One database rule (`eora_self_approval_ok`) backs all of them.
+
 Break-glass: time-boxed grant, reason, approver, auto-expiry, full audit (doc 05).
 
 ### Implementation (M1 step 5, 2026-10-13; no rule change)

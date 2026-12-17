@@ -8,6 +8,7 @@ use App\Modules\Planning\Queries\ProcessTypesQuery;
 use App\Modules\Planning\Queries\RoutingsQuery;
 use App\Modules\Planning\Queries\RoutingVersionsQuery;
 use App\Platform\Access\Authorizer;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
@@ -532,7 +533,8 @@ final class RoutingController
               where c.actor = ? or exists (select 1 from routing_version_contributors rc where rc.routing_version_id = ? and rc.actor = c.actor)',
             [$ver->prepared_by, $ver->id],
         );
-        if ($author !== null) {
+        // D-167: the Supervisor in single-operator mode reviews their own version
+        if ($author !== null && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Not your own version', 'A routing version is reviewed by someone who did not prepare or edit it.');
         }
     }

@@ -7,6 +7,7 @@ namespace App\Modules\Traceability\Http;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
 use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
@@ -188,7 +189,8 @@ final class ReconCaseController
 
     private function secondPerson(EoraPostgresConnection $db, stdClass $c): void
     {
-        if ((string) $db->selectOne('select c.actor from ctx_api.context() c')->actor === (string) $c->explained_by) {
+        // D-167: the Supervisor in single-operator mode decides their own explanation
+        if ((string) $db->selectOne('select c.actor from ctx_api.context() c')->actor === (string) $c->explained_by && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'Who explained a case does not decide it.');
         }
     }

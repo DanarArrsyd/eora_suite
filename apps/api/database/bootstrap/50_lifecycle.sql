@@ -4,6 +4,8 @@
 -- allowlist). It is the only path that makes a routing version APPROVED or SUPERSEDED: the
 -- version guard trigger (migration 001300) checks current_user = 'eora_lifecycle_definer', which no login role can
 -- become. Tables are created by migrations; plpgsql resolves them at call time.
+-- Maker ≠ checker (D-060) has one exception, D-167: while single-operator mode is on, the Supervisor may approve their own
+-- work; public.eora_note_self_approval (migration 007400) records it and lets the check through, or refuses as before.
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
 SET log_statement = 'none';
@@ -70,9 +72,9 @@ BEGIN
   END IF;
 
   -- 4. maker ≠ checker: neither the preparer nor anyone who edited, submitted, withdrew or reopened the version
-  IF ver.prepared_by = ctx_actor OR EXISTS (
+  IF (CASE WHEN ver.prepared_by = ctx_actor OR EXISTS (
     SELECT 1 FROM public.routing_version_contributors rc WHERE rc.routing_version_id = ver.id AND rc.actor = ctx_actor
-  ) THEN
+  ) THEN NOT public.eora_note_self_approval('routing_version', ver.id) ELSE false END) THEN
     RAISE EXCEPTION 'an author of the version cannot approve it' USING ERRCODE = 'EO011';
   END IF;
 
@@ -190,9 +192,9 @@ BEGIN
     RAISE EXCEPTION 'not allowed to approve BOMs' USING ERRCODE = 'EO010';
   END IF;
 
-  IF ver.prepared_by = ctx_actor OR EXISTS (
+  IF (CASE WHEN ver.prepared_by = ctx_actor OR EXISTS (
     SELECT 1 FROM public.bom_version_contributors bc WHERE bc.bom_version_id = ver.id AND bc.actor = ctx_actor
-  ) THEN
+  ) THEN NOT public.eora_note_self_approval('bom_version', ver.id) ELSE false END) THEN
     RAISE EXCEPTION 'an author of the version cannot approve it' USING ERRCODE = 'EO011';
   END IF;
 
@@ -308,9 +310,9 @@ BEGIN
     RAISE EXCEPTION 'not allowed to approve this map' USING ERRCODE = 'EO010';
   END IF;
 
-  IF mp.prepared_by = ctx_actor OR EXISTS (
+  IF (CASE WHEN mp.prepared_by = ctx_actor OR EXISTS (
     SELECT 1 FROM public.bom_map_contributors mc WHERE mc.map_id = mp.id AND mc.actor = ctx_actor
-  ) THEN
+  ) THEN NOT public.eora_note_self_approval('bom_routing_map', mp.id) ELSE false END) THEN
     RAISE EXCEPTION 'an author of the map cannot approve it' USING ERRCODE = 'EO011';
   END IF;
 
@@ -402,9 +404,9 @@ BEGIN
     RAISE EXCEPTION 'not allowed to validate conversion data' USING ERRCODE = 'EO010';
   END IF;
 
-  IF ver.prepared_by = ctx_actor OR EXISTS (
+  IF (CASE WHEN ver.prepared_by = ctx_actor OR EXISTS (
     SELECT 1 FROM public.item_weight_contributors wc WHERE wc.item_weight_id = ver.id AND wc.actor = ctx_actor
-  ) THEN
+  ) THEN NOT public.eora_note_self_approval('item_weight', ver.id) ELSE false END) THEN
     RAISE EXCEPTION 'an author of the version cannot validate it' USING ERRCODE = 'EO011';
   END IF;
 
@@ -493,9 +495,9 @@ BEGIN
     RAISE EXCEPTION 'not allowed to validate conversion data' USING ERRCODE = 'EO010';
   END IF;
 
-  IF ver.prepared_by = ctx_actor OR EXISTS (
+  IF (CASE WHEN ver.prepared_by = ctx_actor OR EXISTS (
     SELECT 1 FROM public.conversion_profile_version_contributors pc WHERE pc.profile_version_id = ver.id AND pc.actor = ctx_actor
-  ) THEN
+  ) THEN NOT public.eora_note_self_approval('conversion_profile_version', ver.id) ELSE false END) THEN
     RAISE EXCEPTION 'an author of the version cannot validate it' USING ERRCODE = 'EO011';
   END IF;
 
