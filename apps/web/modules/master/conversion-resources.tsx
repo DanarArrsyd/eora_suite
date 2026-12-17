@@ -3,6 +3,7 @@ import type { Option } from '@eora/features/data';
 import { DomainStatusBadge } from '@eora/features/patterns';
 import type { MasterResource, MasterRow } from './types';
 import type { LifecycleStatus } from './version-ui';
+import { versionBulk } from './bulk-config';
 
 /*
  * Conversion data (doc 29 §1.5, doc 02, ADR-0005, D-080): net weights (NW) and conversion profiles (CP). Stored and
@@ -86,6 +87,7 @@ export const NET_WEIGHTS: MasterResource<ItemWeightRow> = {
   resource: 'planning.item_weights',
   permission: CONVERSION_PERMISSION,
   title: 'Net weights',
+  bulk: versionBulk('net weight versions', { submit: 'master.conversion.submit', approve: 'master.conversion.approve' }, 'validate'),
   itemLabel: 'net weight versions',
   singular: 'net weight',
   searchPlaceholder: 'Search item code or name…',

@@ -4,6 +4,7 @@ import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
 import { PLANT_FILTER, STATUS_OPTIONS } from './resources';
 import { queryOptions } from './source';
 import type { FormValues, MasterResource, MasterRow } from './types';
+import { versionBulk } from './bulk-config';
 
 /*
  * Engineering master (doc 29 §1.3, doc 26 §2.3–§2.4a, D-076): the tenant's process types and the routings of each item
@@ -127,6 +128,7 @@ export const ROUTINGS: MasterResource<RoutingRow> = {
   resource: 'planning.routings',
   permission: ROUTING_PERMISSION,
   title: 'Routings',
+  bulk: versionBulk('routings', { submit: 'master.routing.submit', approve: 'master.routing.approve' }),
   itemLabel: 'routings',
   singular: 'routing',
   searchPlaceholder: 'Search routing, item or process…',
@@ -262,6 +264,7 @@ export const BOMS: MasterResource<BomVersionRow> = {
   resource: 'planning.bom_versions',
   permission: ROUTING_PERMISSION,
   title: 'BOMs',
+  bulk: versionBulk('BOM versions', { submit: 'master.routing.submit', approve: 'master.routing.approve' }),
   itemLabel: 'BOM versions',
   singular: 'BOM',
   searchPlaceholder: 'Search item code or name…',

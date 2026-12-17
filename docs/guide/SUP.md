@@ -92,7 +92,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 2. Routing, BOM, dan conversion data yang Anda siapkan → **Submit** → disetujui **CSA** (atau oleh Anda sendiri selama **mode operator tunggal** menyala, lihat *Mode operator tunggal* di bawah).
    - Di operasi routing untuk item dengan satuan dasar PCS, isi **Standard Good Output (pcs/h)** dengan jumlah pcs good per jam mesin berjalan. Isi **Setup time (min)** terpisah. Di template Excel Routings, isi salah satu antara **Standard Good Output (pcs/h)** dan **Cycle seconds**. Buat revisi routing untuk memperbarui standar yang sudah berlaku.
 3. Kerjakan tugas role mana pun dari menu yang sesuai (lihat panduan role terkait).
-4. Setujui pekerjaan orang lain: MPS, rilis WO, koreksi stok, reversal, tutup buku, routing / BOM, conversion data.
+4. Setujui pekerjaan orang lain: MPS, rilis WO, koreksi stok, reversal, tutup buku, routing / BOM, conversion data. Banyak sekaligus: centang atau **Select all** di daftar BOMs, Routings, Net weights dan Work Orders (lihat *Banyak sekaligus* di [Panduan Pengguna](README.md)).
 5. Kelola user: Administration → Users → undang, lalu beri role.
 6. Administration → Users → buka user → **Reset two-step sign-in** bila HP dan recovery code-nya hilang. Pastikan dulu orangnya sendiri yang meminta. Semua sesinya berakhir dan ia mendaftarkan HP baru saat login. Akun Anda sendiri direset administrator lain.
 7. Pesan **Two-step sign-in locked** tentang user lain → hubungi orangnya. Bila bukan ia yang mengisi kode, minta ia mengganti password lewat **Forgot your password?** di halaman login, atau **Suspend** dulu di Administration → Users.

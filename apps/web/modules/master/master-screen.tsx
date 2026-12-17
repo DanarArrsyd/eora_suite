@@ -20,12 +20,14 @@ import {
   useFilterPanel,
   useListUrlState,
   type ColumnVisibility,
+  type RowSelection,
   type ListUrlConfig,
 } from '@eora/features/patterns';
 import { Button, EmptyState, InlineAlert, LoadingState, PermissionDeniedState, Tooltip } from '@eora/ui';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSavedViews } from '@/components/use-saved-views';
+import { MasterBulkBar } from './bulk-bar';
 import { MasterEditor } from './editor';
 import { exportSource, querySource } from './source';
 import type { MasterResource, MasterRow } from './types';
@@ -88,6 +90,11 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   const creating = params?.get('new') === '1';
   const [picked, setPicked] = React.useState<T | null>(null);
   const [notice, setNotice] = React.useState<{ title: string; partial: boolean; saved?: boolean } | null>(null);
+  // A18 (D-166): ticked rows of this page, for lists with bulk actions; a new filter, search or page starts empty
+  const listKey = JSON.stringify(query);
+  const [ticked, setTicked] = React.useState<{ key: string; rows: RowSelection }>({ key: listKey, rows: {} });
+  const selection = ticked.key === listKey ? ticked.rows : {};
+  const setSelection = (rows: RowSelection) => setTicked({ key: listKey, rows });
   const listHref = React.useMemo(() => {
     const next = new URLSearchParams(params?.toString() ?? '');
     for (const k of ['new', 'edit', 'act', 'view']) next.delete(k);
@@ -240,6 +247,24 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
       ) : null}
       <ListWorkspace
         label={config.title}
+        bulkBar={
+          config.bulk && status === 'ready' && meta ? (
+            <MasterBulkBar
+              config={config.bulk}
+              singular={config.singular}
+              resource={config.resource}
+              query={{ filters: apiFilters, search: query.search, sort: query.sort }}
+              total={meta.total}
+              selectedIds={Object.keys(selection)}
+              pageIds={(rows.data?.rows ?? []).map((r) => r.id)}
+              labelOf={(id) => {
+                const row = rows.data?.rows.find((r) => r.id === id);
+                return row ? config.rowLabel(row) : undefined;
+              }}
+              onSelect={(ids) => setSelection(Object.fromEntries(ids.map((id) => [id, true as const])))}
+            />
+          ) : undefined
+        }
         toolbar={
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
@@ -317,6 +342,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
           onSortChange={list.setSort}
           columnVisibility={visibility}
           onColumnVisibilityChange={setVisibility}
+          {...(config.bulk ? { selection, onSelectionChange: setSelection } : {})}
           skeletonRows={Math.min(query.pageSize, 8)}
           empty={
             hasFilters ? (

@@ -104,3 +104,15 @@ Role **Approver (APR)** dan **Module Admin (MAD)** belum punya izin (D-068); aku
 - **QC Released** — sudah lolos QC, masih di area QC; baru jadi stok FG setelah FG Receipt.
 - **Firm** — jadwal kirim yang sudah pasti dari Sales Order; **net forecast** — forecast yang belum tertutup order firm.
 - **Reversal** — cara membetulkan dokumen yang sudah diposting (tidak pernah dihapus).
+
+## Banyak sekaligus (D-166)
+
+Di daftar **BOMs**, **Routings**, **Net weights** (Conversion Data) dan **Work Orders**, baris bisa dikerjakan bersama:
+
+1. Centang baris, atau klik **Select all …** di atas tabel untuk semua baris yang cocok dengan filter (paling banyak 500 sekali jalan).
+2. Pilih aksi di bar biru: **Submit for approval**, **Approve** / **Validate**, **Reject** (satu alasan untuk semua), atau untuk work order **Ask for release**, **Release**, **Return**, **Cancel**. Hanya aksi yang boleh untuk role Anda yang muncul.
+3. Konfirmasi. Baris yang statusnya tidak cocok dikeluarkan dan dihitung. Setiap baris diperiksa sendiri persis seperti dikerjakan satu per satu.
+4. Hasilnya: "18 done, 2 not done" dengan alasan tiap kegagalan; baris yang gagal tetap tercentang untuk diperbaiki.
+
+Supervisor dengan **mode operator tunggal** menyala juga mendapat **Submit and approve** / **Ask and release** di bar ini.
+

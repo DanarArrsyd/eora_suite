@@ -110,4 +110,14 @@ PPC membuat WO manual dan mengajukannya: PPC tidak bisa menyetujui sendiri; owne
 - Panduan SUP, TENANT_ADMIN, CSA, AUD, INV dan skrip UAT M7 langkah 71–80.
 - Aksi massal "Ajukan & setujui" untuk banyak baris menyusul di A18.
 
+## 8. Implementasi A18
+
+**PR-1 (`feat/a18-bulk-actions`):**
+
+- `GET /api/v1/bulk/{resource}/selection` — "pilih semua": baris daftar dengan filter, pencarian, cakupan dan urutan yang sama (QueryRunner), sebagai id + versi + status + nama, maksimal 500 (M-1). Pilihan per halaman juga diselesaikan di sini (`filter[id][]`), jadi versi yang dikirim selalu versi saat aksi dipilih.
+- `POST /api/v1/bulk/{resource}/actions/{action}` dengan `Idempotency-Key`, `{rows: [{id, version}], reason?}` (M-2, M-3): tiap baris dikunci, versinya dicek, lalu dijalankan lewat route aksi tunggal yang sama di savepoint sendiri (izin, cakupan, status, data, aturan orang kedua dan audit sama persis, M-5); pemeriksaan database yang ditunda dijalankan di akhir tiap baris supaya kegagalan tetap di baris itu. Satu kode verifikasi untuk aksi yang memutuskan. Jawaban per baris (M-4); kunci yang sama mengulang jawaban yang tersimpan.
+- Target (`BulkTargets`): versi BOM, routing (versi yang menunggu), map BOM–routing, net weight, versi conversion profile, work order. Aksi: submit, approve (validate), reject, withdraw, submit_approve (Supervisor, D-167); WO: submit, release, return, cancel, withdraw, submit_release.
+- Layar: daftar BOMs, Routings, Net weights dan Work Orders punya centang, **Select all**, bar aksi sesuai izin, satu alasan untuk Reject/Return/Cancel, dan hasil dikelompokkan per alasan; baris gagal tetap tercentang.
+- Menyusul: kotak persetujuan campuran, import, planned order dan permintaan inventory (adjustment, reversal, dll.) memakai endpoint yang sama dengan target baru.
+
 **Dokumen yang ikut diubah saat PR:** D-060 (b), D-069 (risiko diperluas, S-9), D-102 (1)(2), D-109, D-112 (saklar sekarang diterima, khusus Supervisor), D-113 (3)(4)(5), D-125, D-126, D-128 (2), D-143, D-152 R-5 dan RTS, D-162 (review), D-165 (7)(10), SoD-01/02/03/04/05/07 di doc 18 (SoD-06 tidak berubah), BR terkait di doc 05, CLAUDE.md "Independent approval for sensitive corrections" (default, bisa dimatikan per tenant oleh Supervisor), runbook `docs/runbook/M6-SERVER-WINDOWS.md`.

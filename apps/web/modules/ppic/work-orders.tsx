@@ -183,6 +183,17 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     resource: 'planning.work_orders',
     permission: { view: 'planning.wo.view', create: 'planning.wo.create', label: 'work orders', alsoView: ['planning.wo.approve'] },
     title: 'Work Orders',
+    // A18 (D-166): many work orders at once; the Supervisor in single-operator mode asks and releases in one step (D-167)
+    bulk: {
+      noun: 'work orders',
+      actions: [
+        { action: 'submit', label: 'Ask for release', statuses: ['DRAFT'], permission: 'planning.wo.submit' },
+        { action: 'submit_release', label: 'Ask and release', statuses: ['DRAFT'], permission: 'planning.wo.approve', selfApproval: true },
+        { action: 'release', label: 'Release', statuses: ['SUBMITTED'], permission: 'planning.wo.approve' },
+        { action: 'return', label: 'Return', statuses: ['SUBMITTED'], permission: 'planning.wo.approve', reason: true },
+        { action: 'cancel', label: 'Cancel', statuses: ['DRAFT', 'SUBMITTED'], permission: 'planning.wo.create', reason: true, danger: true },
+      ],
+    },
     itemLabel: 'work orders',
     singular: 'work order',
     createLabel: 'New work order',
