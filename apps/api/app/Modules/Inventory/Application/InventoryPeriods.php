@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Application;
 
+use App\Platform\Access\SelfApproval;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
@@ -153,7 +154,8 @@ final class InventoryPeriods
 
     private function secondPerson(EoraPostgresConnection $db, string $requester, string $why): void
     {
-        if ($requester === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor) {
+        // D-167: the Supervisor in single-operator mode decides their own request
+        if ($requester === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', $why);
         }
     }

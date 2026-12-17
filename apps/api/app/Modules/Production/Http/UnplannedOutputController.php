@@ -12,6 +12,7 @@ use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Planning\Mps\MpsInputs;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
@@ -297,7 +298,8 @@ final class UnplannedOutputController
         $db = $this->db();
         $row = $this->visible($db, $report, true);
         $this->authorizer->authorize($db, self::REVIEW, Scope::plant((string) $row->plant_id, (string) $row->company_id));
-        if ($db->selectOne('select 1 as self from ctx_api.context() c where c.actor = ?', [$row->reported_by]) !== null) {
+        // D-167: the Supervisor in single-operator mode reviews their own report
+        if ($db->selectOne('select 1 as self from ctx_api.context() c where c.actor = ?', [$row->reported_by]) !== null && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Not your own report', 'Your own report is reviewed by planning or another production leader.');
         }
         if ($row->review_status !== 'PENDING') {

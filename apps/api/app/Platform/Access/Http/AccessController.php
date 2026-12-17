@@ -264,11 +264,11 @@ final class AccessController
         return (array) $db->selectOne('select * from role_assignments where id = ?', [$id]);
     }
 
-    /** D-069: tenant administrators are told when a role carrying sensitive permissions is granted. */
+    /** D-069: tenant administrators are told when a role carrying sensitive permissions is granted (D-167 S-7: and the Supervisor, in single-operator mode). */
     private function notifySensitive(EoraPostgresConnection $db, string $event, stdClass $assignment): void
     {
         $role = $db->selectOne(
-            'select r.code, r.name, exists (select 1 from role_permissions rp join permissions p on p.code = rp.permission_code
+            'select r.code, r.name, r.template_code, exists (select 1 from role_permissions rp join permissions p on p.code = rp.permission_code
                                              where rp.role_id = r.id and p.sensitive) as sensitive
                from roles r where r.id = ?',
             [$assignment->role_id],
@@ -278,5 +278,9 @@ final class AccessController
         }
         $grantee = $db->selectOne('select u.display_name from memberships m join users u on u.id = m.user_id where m.id = ?', [$assignment->membership_id]);
         $this->notifier->sensitiveRoleGranted($db, $event, (string) $role->code, (string) $role->name, (string) ($grantee->display_name ?? 'a member'), (string) $assignment->scope_type);
+        // D-167 S-7: someone else can now check the Supervisor's work
+        if (in_array($role->template_code, ['SUP', 'CSA'], true)) {
+            $this->notifier->singleOperatorReminder($db, $event, (string) ($grantee->display_name ?? 'a member'));
+        }
     }
 }

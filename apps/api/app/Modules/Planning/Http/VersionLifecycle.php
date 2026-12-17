@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Http;
 
+use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
@@ -35,7 +36,10 @@ trait VersionLifecycle
         }
     }
 
-    /** 403 SOD_VIOLATION when the signed actor prepared or edited the record (its contributor table, insert-self only). */
+    /**
+     * 403 SOD_VIOLATION when the signed actor prepared or edited the record (its contributor table, insert-self only),
+     * unless the Supervisor works in single-operator mode (D-167).
+     */
     private function refuseAuthor(EoraPostgresConnection $db, string $contributors, string $column, stdClass $row, string $message): void
     {
         $author = $db->selectOne(
@@ -43,7 +47,7 @@ trait VersionLifecycle
               where c.actor = ? or exists (select 1 from {$contributors} x where x.{$column} = ? and x.actor = c.actor)",
             [$row->prepared_by, $row->id],
         );
-        if ($author !== null) {
+        if ($author !== null && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Not your own record', $message);
         }
     }

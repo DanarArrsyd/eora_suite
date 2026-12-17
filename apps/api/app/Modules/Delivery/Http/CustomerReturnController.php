@@ -11,6 +11,7 @@ use App\Modules\Inventory\Http\PostingRequests;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
@@ -317,7 +318,8 @@ final class CustomerReturnController
         if ($o->cancel_requested_by === null) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to decide', 'No cancellation of this obligation is waiting.');
         }
-        if ((string) $o->cancel_requested_by === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor) {
+        // D-167: the Supervisor in single-operator mode decides their own request
+        if ((string) $o->cancel_requested_by === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor && ! app(SelfApproval::class)->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'Who asked to cancel an obligation does not decide it.');
         }
 

@@ -11,6 +11,7 @@ use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use Closure;
@@ -47,6 +48,7 @@ final class QualityController
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly InventoryPostingService $postings,
+        private readonly SelfApproval $selfApproval,
     ) {}
 
     /**
@@ -80,7 +82,7 @@ final class QualityController
         if ($line->location_type !== 'QC_AREA' || ! in_array($line->stock_status, ['PENDING_QC', 'HOLD'], true)) {
             throw ValidationException::withMessages(['stockLineId' => 'Choose a lot waiting at the QC area (pending QC or on hold).']);
         }
-        $this->requireNotReporter($db, $line);
+        $own = $this->requireNotReporter($db, $line);
         $seen = [];
         $legs = [];
         $ng = null;
@@ -123,8 +125,11 @@ final class QualityController
 
         $returned = $this->returnedDecision($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
 
-        return $this->posted($this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
-            note: self::text($data['note'] ?? null), requestHash: $hash), $returned ? self::markReturned($db) : null));
+        $result = $this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
+            note: self::text($data['note'] ?? null), requestHash: $hash), $returned ? self::markReturned($db) : null);
+        $this->noteOwn($db, $own, $result);
+
+        return $this->posted($result);
     }
 
     /**
@@ -244,12 +249,15 @@ final class QualityController
         $db = $this->db();
         $id = $this->releaseRequest($db, $release);
         // SoD-01 for the approver too: who reported the lot's output does not release it
-        $this->requireNotReporter($db, $db->selectOne(
+        $own = $this->requireNotReporter($db, $db->selectOne(
             "select request -> 'legs' -> 0 ->> 'lotId' as lot_id, request -> 'legs' -> 0 ->> 'itemId' as item_id, plant_id from inventory_documents where id = ?",
             [$id],
         ) ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found'));
 
-        return $this->posted($this->postings->approve($db, $id, $key));
+        $result = $this->postings->approve($db, $id, $key);
+        $this->noteOwn($db, $own, $result);
+
+        return $this->posted($result);
     }
 
     /** Reject a release out of policy with the reason; nothing moves. 204, also when it was already rejected. */
@@ -297,9 +305,10 @@ final class QualityController
      * SoD-01, BR-QC-03: who reported this lot's output — or the output of the lot it was split from — does not decide its
      * quality (the database refuses it too). Output
      * without a lot (item not lot-controlled) shares one balance per item: whoever reported any output of that item in the
-     * plant without a lot does not decide it.
+     * plant without a lot does not decide it. Except the Supervisor in single-operator mode (D-167): true, and the
+     * decision is recorded as self-approved (noteOwn).
      */
-    private function requireNotReporter(EoraPostgresConnection $db, stdClass $line): void
+    private function requireNotReporter(EoraPostgresConnection $db, stdClass $line): bool
     {
         // a lot split off keeps its origin: climb LOT_SPLIT edges only (consumed inputs are not this lot's output)
         $reporter = $db->selectOne(
@@ -314,8 +323,21 @@ final class QualityController
                 and d.posted_by = (select c.actor from ctx_api.context() c) limit 1",
             [$line->lot_id, $line->lot_id, $line->lot_id, $line->item_id, $line->plant_id],
         );
-        if ($reporter !== null) {
+        if ($reporter === null) {
+            return false;
+        }
+        if (! $this->selfApproval->allowed($db)) {
             throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'You reported this lot’s output; another person decides its quality.');
+        }
+
+        return true;
+    }
+
+    /** S-3: a quality decision on output the Supervisor reported is recorded as self-approved (in the request transaction). */
+    private function noteOwn(EoraPostgresConnection $db, bool $own, PostingResult $result): void
+    {
+        if ($own && ! $result->replayed) {
+            $this->selfApproval->note($db, 'inventory_document', $result->documentId);
         }
     }
 

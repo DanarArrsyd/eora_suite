@@ -8,6 +8,7 @@ use App\Modules\Planning\Queries\WorkOrdersQuery;
 use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
+use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
@@ -207,7 +208,7 @@ final class WorkOrderController
         $db = $this->db();
         $wo = $this->writable($db, $order, ['SUBMITTED']);
         $this->authorizer->authorize($db, self::APPROVE, $this->plantScope($db, (string) $wo->plant_id));
-        $this->authorizer->refuseSelf($db, (string) $wo->submitted_by);
+        $this->refuseRequester($db, $wo);
         // told while the requester is still on the order (D-129)
         app(Approvals::class)->decided($db, 'work_order', (string) $wo->id, 'returned', trim($data['reason']));
         $this->transition($db, $wo, $expected, "status = 'DRAFT', submitted_by = null, submitted_at = null, return_reason = ?", [trim($data['reason'])], 'work_order.returned');
@@ -227,7 +228,7 @@ final class WorkOrderController
         $db = $this->db();
         $wo = $this->writable($db, $order, ['SUBMITTED']);
         $this->authorizer->authorize($db, self::APPROVE, $this->plantScope($db, (string) $wo->plant_id));
-        $this->authorizer->refuseSelf($db, (string) $wo->submitted_by);
+        $this->refuseRequester($db, $wo);
         $this->snapshotRelease($db, $wo, $expected);
 
         return $this->respondOrder($db, (string) $wo->id);
@@ -259,6 +260,17 @@ final class WorkOrderController
         $this->outbox->publish($db, 'wo.cancelled', 'work_order', (string) $wo->id, ['plantId' => $wo->plant_id]);
 
         return true;
+    }
+
+    /**
+     * D-060: who asked for the release does not decide it (403 SOD_VIOLATION), except the Supervisor in single-operator
+     * mode (D-167; the database records it as self-approved).
+     */
+    private function refuseRequester(EoraPostgresConnection $db, stdClass $wo): void
+    {
+        if ((string) $wo->submitted_by === $this->actor($db) && ! app(SelfApproval::class)->allowed($db)) {
+            throw new DomainProblem(403, 'SOD_VIOLATION', 'Not allowed on your own request', 'A work order is released or returned by someone other than who asked for it.');
+        }
     }
 
     /** SUBMITTED → RELEASED with the snapshot of the masters in force today (BR-PLN-01) and the material lines. */

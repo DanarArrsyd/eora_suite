@@ -89,4 +89,19 @@ PPC membuat WO manual dan mengajukannya: PPC tidak bisa menyetujui sendiri; owne
 - Batas nilai (mis. adjustment di atas X butuh orang kedua walau saklar menyala) — bisa ditambah nanti.
 - Menghapus atau mengosongkan database production.
 
+## 7. Implementasi A19
+
+**PR-1 (backend, `feat/a19-operator-mode`, migration `2026_12_17_007400_add_single_operator_mode`):**
+
+- `single_operator_mode_changes`: riwayat saklar per tenant (append-only, baris terakhir = status, tanpa baris = mati). Trigger `eora_guard_single_operator_mode` hanya menerima pemegang role SUP (kode dan template SUP) di cakupan tenant, atas namanya sendiri, dengan alasan.
+- Satu aturan untuk semua cek orang kedua kecuali SoD-06: `eora_self_approval_ok()`. Di setiap titik cek, perbandingan "penyetuju = pembuat" dievaluasi dulu (`CASE`); kalau sama, `eora_note_self_approval(subject, id)` mencatat ke `self_approvals` dan meloloskan, atau mengembalikan false dan cek menolak seperti biasa. SoD-01 (dicek per lot) memakai `eora_self_exempt(user)`; pencatatannya dari API.
+- Titik cek yang memakai aturan ini: `lifecycle_api` approve/validate BOM, routing, map BOM–routing, profil konversi, berat bersih (`database/bootstrap/50_lifecycle.sql`); trigger dokumen inventory (adjustment, reversal, saldo awal, retur ke pengirim, pengecualian tutup WO), periode (tutup/buka), retur material, MPS (setujui + supersede), release QC di luar policy, SoD-01, case rekonsiliasi, pembatalan penggantian retur, review output tanpa WO, release WO. Test S-8 memastikan tidak ada fungsi cek yang terlewat dan SoD-06 tidak tersentuh. Lot hasil repair dan tarik FG ke repair (D-165 (7)(10)) belum dibangun; A17 wajib memakai aturan yang sama (test S-8 akan menangkapnya).
+- Tiga CHECK constraint yang mengulang "penyetuju ≠ pembuat" (MPS, case rekonsiliasi, pembatalan penggantian) kehilangan bagian itu; trigger guard-nya tetap menjaga, dengan pengecualian di atas.
+- API: `GET/PUT /api/v1/core/single-operator-mode` (`{enabled, reason}`, step-up, audit `single_operator_mode.enabled/disabled`, notifikasi ke TENANT_ADMIN/SUP/CSA lain); `otherCheckers` untuk pengingat S-7, plus notifikasi ke Supervisor saat role SUP/CSA diberikan ke orang lain selama saklar menyala. Pre-check PHP yang menolak lebih awal (MPS, BOM/routing/konversi, release WO, permintaan inventory, periode, QC, rekonsiliasi, review output tanpa WO, pembatalan penggantian) memakai `SelfApproval`. Kotak persetujuan mengirim tugas ke Supervisor untuk buatannya sendiri saat saklar menyala.
+
+- Catatan: di dokumen inventory, release QC di luar policy dan pembatalan penggantian, Supervisor yang **menolak** permintaannya sendiri juga tercatat di `self_approvals` (aturannya satu untuk setuju dan tolak); daftar di PR-2 menampilkan status dokumennya. Menolak versi BOM/routing sendiri diizinkan tanpa catatan.
+- Rollback: `down()` mengembalikan patch dan CHECK (NOT VALID); db-bootstrap dari commit sebelumnya juga harus dijalankan ulang supaya `lifecycle_api` tidak memanggil fungsi yang sudah dihapus.
+
+**PR-2 (layar):** saklar di Administrasi (alasan + kode verifikasi, pengingat S-7), tombol "Ajukan & setujui", daftar "Persetujuan sendiri" untuk ditinjau (S-6; EORA belum punya layar audit umum, jadi daftarnya dibuat dari `self_approvals`), panduan Supervisor dan skrip UAT.
+
 **Dokumen yang ikut diubah saat PR:** D-060 (b), D-069 (risiko diperluas, S-9), D-102 (1)(2), D-109, D-112 (saklar sekarang diterima, khusus Supervisor), D-113 (3)(4)(5), D-125, D-126, D-128 (2), D-143, D-152 R-5 dan RTS, D-162 (review), D-165 (7)(10), SoD-01/02/03/04/05/07 di doc 18 (SoD-06 tidak berubah), BR terkait di doc 05, CLAUDE.md "Independent approval for sensitive corrections" (default, bisa dimatikan per tenant oleh Supervisor), runbook `docs/runbook/M6-SERVER-WINDOWS.md`.
