@@ -41,6 +41,8 @@ final readonly class MpsEngine
      *               demands: list<array{key: string, kind: 'FIRM'|'FORECAST'|'REPLACEMENT', date: string, qty: numeric-string, customer?: ?string, customerCode?: ?string}>,
      *               supplies: list<array{key: string, kind: string, date: string, qty: numeric-string, owner?: ?string}>,
      *               noTopUp?: list<string>}  $item
+     * @param  array<string, numeric-string>  $lots  week => what that week's order makes of this item when it makes another
+     *                                               part too (MpsPairPlanner), at least the week's shortage: the rest is company stock
      * @return array{opening: numeric-string,
      *               demands: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, customer: ?string, customerCode: ?string}>,
      *               supplies: list<array{key: string, kind: string, date: string, originalDate: string, qty: numeric-string, owner: string}>,
@@ -48,7 +50,7 @@ final readonly class MpsEngine
      *               plannedOrders: list<array{weekStart: string, qty: numeric-string, dueDate: string, startDate: string, pegs: list<array{demand: ?string, qty: numeric-string}>}>,
      *               owners: array<string, array{opening: numeric-string, receipts: numeric-string, demand: numeric-string, fromOwn: numeric-string, fromCompany: numeric-string, short: numeric-string, closing: numeric-string}>}
      */
-    public function plan(array $item, string $horizonStart, int $weeks, string $today, ?int $decimals = null): array
+    public function plan(array $item, string $horizonStart, int $weeks, string $today, ?int $decimals = null, array $lots = []): array
     {
         $end = (new DateTimeImmutable($horizonStart))->modify('+'.(7 * $weeks - 1).' days')->format('Y-m-d');
         $demands = self::inside($item['demands'], $today, $end);
@@ -128,6 +130,9 @@ final readonly class MpsEngine
                 $order['weekStart'] = $bucket['weekStart'];
                 $order['startDate'] = $this->days->back($order['dueDate'], $item['leadTimeDays'] ?? 0);
                 $orders[] = $order;
+            }
+            if (isset($lots[$bucket['weekStart']])) {
+                $pool[self::COMPANY] = bcadd($pool[self::COMPANY], bcsub($lots[$bucket['weekStart']], $order['qty'] ?? '0', self::SCALE), self::SCALE);
             }
             $bucket['closing'] = self::total($pool);
             $buckets[] = $bucket;

@@ -186,6 +186,13 @@ final class MaterialCapacity
     public function consume(EoraPostgresConnection $db, string $plant, string $item, string $qty, string $date, array &$pool, array $path, bool $reserveShortages = false, ?string $customer = null): bool
     {
         $qty = MpsItemInput::num($qty);
+        // the runs planned before for the other side of its pair already made some of it (D-164 R-6)
+        if ($this->recipe($db, $plant, $item, $date) !== null && isset($this->pairedOutputs[$plant.'|'.$item.'|'.$date])) {
+            $qty = bcsub($qty, $this->take($pool, $customer, $item, $qty)['taken'], 6);
+            if (bccomp($qty, '0', 6) <= 0) {
+                return true;
+            }
+        }
         if ($customer === null) {
             return $this->consumeAs($db, $plant, $item, $qty, $date, $pool, $path, $reserveShortages, self::COMPANY, null);
         }

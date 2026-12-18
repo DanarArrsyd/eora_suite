@@ -27536,6 +27536,7 @@
         "/planning/daily-recovery/{plan}/actions/create-work-order": {
             "post": {
                 "operationId": "v1.planning.daily-recovery.create-work-order",
+                "description": "For a part made together with another (D-164 R-6) it is the pair's WO: whole cycles of the larger of this plan and the\nsame customer's plan of the other part, and both plans point to it.",
                 "summary": "Create one normal draft WO from the saved shifts. Repeated calls return the same linked WO",
                 "tags": [
                     "DailyRecovery"
@@ -110670,6 +110671,27 @@
                                         ],
                                         "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
                                     },
+                                    "pairedGoodQty": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+                                    },
+                                    "pairedNgReworkQty": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+                                    },
+                                    "pairedNgRejectQty": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+                                    },
                                     "scrap": {
                                         "type": [
                                             "array",
@@ -110795,6 +110817,9 @@
                                                 "itemName": {
                                                     "type": "string"
                                                 },
+                                                "pairedItemCode": {
+                                                    "type": "string"
+                                                },
                                                 "qty": {
                                                     "type": "string"
                                                 },
@@ -110860,6 +110885,7 @@
                                                 "itemId",
                                                 "itemCode",
                                                 "itemName",
+                                                "pairedItemCode",
                                                 "qty",
                                                 "workCenterId",
                                                 "workCenterCode",
@@ -110925,6 +110951,9 @@
                                                 "itemName": {
                                                     "type": "string"
                                                 },
+                                                "pairedItemCode": {
+                                                    "type": "string"
+                                                },
                                                 "qty": {
                                                     "type": "string"
                                                 },
@@ -110990,6 +111019,7 @@
                                                 "itemId",
                                                 "itemCode",
                                                 "itemName",
+                                                "pairedItemCode",
                                                 "qty",
                                                 "workCenterId",
                                                 "workCenterCode",
@@ -111499,6 +111529,9 @@
                                                 "itemName": {
                                                     "type": "string"
                                                 },
+                                                "pairedItemCode": {
+                                                    "type": "string"
+                                                },
                                                 "qty": {
                                                     "type": "string"
                                                 },
@@ -111564,6 +111597,7 @@
                                                 "itemId",
                                                 "itemCode",
                                                 "itemName",
+                                                "pairedItemCode",
                                                 "qty",
                                                 "workCenterId",
                                                 "workCenterCode",
@@ -111877,6 +111911,9 @@
                                                 "itemName": {
                                                     "type": "string"
                                                 },
+                                                "pairedItemCode": {
+                                                    "type": "string"
+                                                },
                                                 "qty": {
                                                     "type": "string"
                                                 },
@@ -111942,6 +111979,7 @@
                                                 "itemId",
                                                 "itemCode",
                                                 "itemName",
+                                                "pairedItemCode",
                                                 "qty",
                                                 "workCenterId",
                                                 "workCenterCode",

@@ -10,6 +10,7 @@ use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Planning\Mps\MpsInputs;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Access\SelfApproval;
@@ -39,7 +40,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *   through the normal production posting (Good → Pending QC or QC released, NG → NG area, scrap, genealogy, over-report
  *   guard), closes the run and sets the work order PRODUCTION_COMPLETE (no supply for planning). Number
  *   `UPO-<plant>-<year>-NNNN`. Material comes from RELEASED or IN_PROGRESS work orders of the plant; the reporter's scope is
- *   the plant (doc 49 U-2 as decided 2026-12-15).
+ *   the plant (doc 49 U-2 as decided 2026-12-15). Two parts made together (D-164 R-3) are one report, on the part that has
+ *   the routing, with the pieces of both.
  * - Review (`production.unplanned.review`, PPC or another production leader, never the reporter, If-Match): Accepted closes
  *   the work order, or Correction needed with a reason; due within 2 working days of the production date. A correction is
  *   a reversal of the posting and a correcting posting by a production leader; a planner then closes the work order.
@@ -94,6 +96,9 @@ final class UnplannedOutputController
             'goodQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
             'ngReworkQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
             'ngRejectQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
+            'pairedGoodQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
+            'pairedNgReworkQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
+            'pairedNgRejectQty' => ['nullable', 'string', 'regex:'.ProductionController::MEASURED],
             'scrap' => ['nullable', 'array', 'max:10'],
             'scrap.*.itemId' => ['required', 'uuid'],
             'scrap.*.qty' => ['required', 'string', 'regex:'.ReceiptController::QTY],
@@ -138,13 +143,29 @@ final class UnplannedOutputController
         if ($data['reasonCode'] === 'OTHER' && mb_strlen((string) $note) < 3) {
             throw ValidationException::withMessages(['note' => 'Explain the reason when it is Other.']);
         }
-        $made = '0';
-        foreach (['goodQty', 'ngReworkQty', 'ngRejectQty'] as $field) {
-            $made = bcadd($made, self::num((string) ($data[$field] ?? '0')), 6);
+        $total = static fn (string ...$fields): string => array_reduce($fields,
+            static fn (string $sum, string $field): string => bcadd($sum, self::num((string) ($data[$field] ?? '0')), 6), '0');
+        $made = $total('goodQty', 'ngReworkQty', 'ngRejectQty');
+        $time = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t));
+        $pair = PairedOutputs::between($db, $plant, $time->calendarDate, $time->calendarDate)[(string) $item->id] ?? null;
+        $paired = ['pairedGoodQty', 'pairedNgReworkQty', 'pairedNgRejectQty'];
+        if ($pair !== null && $pair->item_id !== $item->id) {
+            throw ValidationException::withMessages(['itemId' => "{$item->code} is made together with {$pair->item_code}: report {$pair->item_code} with the pieces of both parts."]);
+        }
+        if ($pair !== null) {
+            if (array_filter($paired, static fn (string $field): bool => isset($data[$field])) === []) {
+                throw ValidationException::withMessages(['pairedGoodQty' => "Report the pieces of {$pair->paired_item_code} too, 0 when there were none: one operation makes both parts."]);
+            }
+            $second = $total(...$paired);
+            $made = bccomp($second, $made, 6) > 0 ? $second : $made;
+        } elseif (array_filter($paired, static fn (string $field): bool => isset($data[$field])) !== []) {
+            throw ValidationException::withMessages(['pairedGoodQty' => 'This part is made alone; report only its own pieces.']);
         }
         if (bccomp($made, '0', 6) <= 0) {
             throw ValidationException::withMessages(['goodQty' => 'Report the pieces made: good or NG.']);
         }
+        // the work order of a pair is for whole cycles (a sheet or a stroke); what was made is what is posted
+        $ordered = $pair === null ? $this->plain($made) : PairedOutputs::roundUp($made, self::num($pair->versions[0]->pairs_per_sheet));
         $customer = isset($data['productionCustomerId']) ? strtolower($data['productionCustomerId']) : null;
         if ($customer !== null && $db->selectOne('select 1 as ok from customers where id = ?', [$customer]) === null) {
             throw ValidationException::withMessages(['productionCustomerId' => 'Unknown customer.']);
@@ -157,7 +178,6 @@ final class UnplannedOutputController
             throw new DomainProblem(409, 'NO_VIRTUAL_LOCATION', 'Work center not set up', "{$wc->code} has no Material at Production location.");
         }
 
-        $time = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t));
         $day = $time->productionDate;
         // a night shift reports on yesterday's production date; a work order is never due before today's calendar date
         $due = max($day, $time->calendarDate);
@@ -173,7 +193,7 @@ final class UnplannedOutputController
         $woId = (string) $db->selectOne(
             "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, production_customer_id)
              values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'UNPLANNED', ?, ?) returning id",
-            [$plant, $woNo, $item->id, $item->base_uom_id, $this->plain($made), $due, $note, $customer],
+            [$plant, $woNo, $item->id, $item->base_uom_id, $ordered, $due, $note, $customer],
         )->id;
         $this->audit->record($db, 'work_order.created', 'work_order', $woId, null, $this->state($db, 'work_orders', $woId), ['woNo' => $woNo], $plant);
         $reportNo = sprintf('UPO-%s-%d-%04d', $wc->plant_code, $year, $counter('UNPLANNED_OUTPUT'));
@@ -258,6 +278,7 @@ final class UnplannedOutputController
         $posting = $this->production->postRun($db, $this->production->runForPosting($db, $runId), [
             'consumptions' => $consumptions,
             'goodQty' => $data['goodQty'] ?? null, 'ngReworkQty' => $data['ngReworkQty'] ?? null, 'ngRejectQty' => $data['ngRejectQty'] ?? null,
+            ...array_intersect_key($data, array_flip($paired)),
             'scrap' => $data['scrap'] ?? [], 'noScrap' => $data['noScrap'] ?? null,
             'qcLocationId' => $data['qcLocationId'] ?? null, 'ngLocationId' => $data['ngLocationId'] ?? null, 'scrapLocationId' => $data['scrapLocationId'] ?? null,
             'overReportReason' => $data['overReportReason'] ?? null, 'note' => $note,
@@ -343,11 +364,12 @@ final class UnplannedOutputController
     private function respond(EoraPostgresConnection $db, string $id, int $status = 200): JsonResponse
     {
         $r = $db->selectOne(
-            'select r.id, r.report_no, r.plant_id, r.work_order_id, w.wo_no, w.status as wo_status, w.item_id, i.code as item_code, i.name as item_name,
+            'select r.id, r.report_no, r.plant_id, r.work_order_id, w.wo_no, w.status as wo_status, w.item_id, i.code as item_code, i.name as item_name, second.code as paired_item_code,
                     trim_scale(w.qty)::text as qty, r.work_center_id, c.code as work_center_code, r.run_id, pr.run_no, r.posting_document_id, d.doc_no as posting_doc_no,
                     r.reason_code, r.note, r.production_date::text as production_date, r.review_due_date::text as review_due_date, r.reported_by, r.reported_at,
                     r.review_status, r.reviewed_by, r.reviewed_at, r.review_note, r.version
                from unplanned_output_reports r join work_orders w on w.id = r.work_order_id join items i on i.id = w.item_id
+               left join routing_versions rv on rv.id = w.routing_version_id left join items second on second.id = rv.paired_item_id
                join work_centers c on c.id = r.work_center_id left join production_runs pr on pr.id = r.run_id
                left join inventory_documents d on d.id = r.posting_document_id where r.id = ?',
             [$id],
@@ -356,7 +378,8 @@ final class UnplannedOutputController
         return Concurrency::withVersion(response()->json(['data' => [
             'id' => $r->id, 'reportNo' => $r->report_no, 'plantId' => $r->plant_id,
             'workOrderId' => $r->work_order_id, 'woNo' => $r->wo_no, 'workOrderStatus' => $r->wo_status,
-            'itemId' => $r->item_id, 'itemCode' => $r->item_code, 'itemName' => $r->item_name, 'qty' => $r->qty,
+            'itemId' => $r->item_id, 'itemCode' => $r->item_code, 'itemName' => $r->item_name,
+            'pairedItemCode' => $r->paired_item_code, 'qty' => $r->qty,
             'workCenterId' => $r->work_center_id, 'workCenterCode' => $r->work_center_code,
             'runId' => $r->run_id, 'runNo' => $r->run_no, 'postingDocumentId' => $r->posting_document_id, 'postingDocNo' => $r->posting_doc_no,
             'reasonCode' => $r->reason_code, 'note' => $r->note, 'productionDate' => $r->production_date, 'reviewDueDate' => $r->review_due_date,

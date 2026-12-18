@@ -62,14 +62,29 @@ Alur "proses pertama bersama, lalu berpisah" sebenarnya **sudah bisa** dengan po
 **PR-1 (`feat/a16-rh-lh-paired`, migration `2026_12_18_007600_add_paired_coil_input`):**
 
 - R-2 coil: routing paired boleh memakai satu bahan baku KG (coil); baris BOM berisi KG per stroke; `pairs_per_sheet` dibaca "pcs per sisi per cycle" (per lembar untuk SHEET, per stroke untuk coil). Material WO = (qty per sisi ÷ pcs per sisi per cycle) × KG per stroke; WO harus kelipatan cycle utuh.
-- R-3 (pasangan finished) **dipindah ke PR-2**: tanpa perencanaan MPS pasangan, MRP, Daily Recovery dan output tanpa WO hanya akan merencanakan atau memposting satu sisi (review PR-1). Sampai PR-2, pasangan finished ditolak di API dan database.
+- R-3 (pasangan finished) dipindah ke PR-2 bersama perencanaannya (review PR-1).
 - MRP: satu planned order untuk pasangan, kekurangan sisi terbesar dibulatkan ke cycle utuh; kebutuhan coil = stroke × KG per stroke. WO Draft dari Daily Recovery memakai routing pasangan yang berlaku (bukan hanya dari planned order), untuk kebutuhan material dan supply sisi kedua. Daily Recovery / Generate SPK menghitung kapasitas material per stroke coil, sama persis dengan kebutuhan WO.
 - Tidak berubah dan sudah benar untuk coil/finished: posting (konsumsi sekali, Good/NG dan lot per sisi), variance (COIL_V1 `parts_per_stroke` per sisi × 2 sisi), jam SPK.
 - Test: `PairedCoilTest` (REINF G coil 2 pcs per sisi per stroke: kapasitas, MRP dibulatkan per stroke, rilis cycle utuh, posting; pasangan finished ditolak sampai PR-2) + regresi `PairedBlankingTest` (Plate Grip).
 
+**PR-2 (`feat/a16-pr2-finished-pairs`, migration `2026_12_19_007700_add_finished_pairs`):**
+
+- R-3: kedua output boleh finished (atau keduanya semi-finished seperti sebelumnya); campuran ditolak di API dan database. Routing dan BOM cukup ada di satu part (part utama); WO selalu dibuat untuk part utama.
+- R-6 MPS: kedua sisi dinetting dari demand, stok dan supply masing-masing. Per minggu dibuat satu planned order di part utama: kebutuhan sisi terbesar dibulatkan ke cycle utuh, due di hari pertama yang belum tercover dari kedua sisi; kelebihan tiap sisi jadi stok perusahaan untuk minggu berikutnya. Lead time memakai lead time part utama. Minggu yang start-nya sebelum routing pasangan berlaku direncanakan terpisah. Adjust hanya kelipatan pcs per cycle.
+- MRP menulis planned order MPS pasangan apa adanya (material sekali), lalu menetting kebutuhan turunan kedua sisi bersama. Bila routing pasangan berubah setelah MPS dihitung sehingga order tidak cocok lagi, MRP menolak (409) dan meminta MPS baru.
+- WO pasangan (termasuk Draft dari rencana) dihitung sebagai supply kedua sisi di MPS, Daily Recovery dan Control Tower (delivery at risk), masing-masing dikurangi Good sisinya.
+- Daily Recovery: material yang dipakai satu sisi juga membuat sisi lain, tidak dihitung dua kali. Create work order dari sisi mana pun membuat satu WO part utama untuk rencana terbesar, dan kedua rencana menunjuk WO itu.
+- Generate SPK: satu WO per customer untuk kebutuhan terbesar kedua sisi. Bila RH dan LH dibeli customer berbeda, hasil yang tidak dibutuhkan customer WO itu dihitung sebagai supply customer lain.
+- Perbaikan bersamaan: rencana Daily Recovery yang sudah disimpan sekarang bisa ditautkan ke WO hasil Generate SPK (sebelumnya database hanya menerima WO Draft, sehingga Generate SPK gagal bila ada rencana tersimpan).
+- Kepemilikan hasil WO pasangan yang belum jadi, sama di MPS, Daily Recovery dan Control Tower: stok perusahaan, kecuali WO bisa memakai material milik customer-nya sendiri (D-135, D-141). Di Daily Recovery, kebutuhan customer WO itu dipenuhi lebih dulu.
+- Output tanpa WO (A15): dilaporkan di part utama dengan jumlah kedua sisi (isi 0 bila tidak ada); laporan dari sisi kedua diarahkan ke part utama.
+- Batasan: bila RH dan LH dibeli customer berbeda yang **masing-masing memasok material sendiri**, satu planned order MPS dibagi menurut sisi terbesar per customer, sehingga kebutuhan customer kedua bisa baru muncul di perhitungan berikutnya.
+- Batasan: mengganti pasangan (partner lain, atau part utama ditukar) di tengah horizon 12 minggu membuat MPS plant itu ditolak (409) selama kedua pasangan sama-sama berlaku di horizon; menambah, melepas, atau mengubah pcs per cycle tetap bisa.
+- Sisa review (P3, dikerjakan di PR-3): MPS hanya memeriksa pasangan dari part yang direncanakan, sedangkan MRP memeriksa seluruh plant, jadi konflik pasangan bisa baru muncul saat MRP dijalankan; dan supply WO pasangan semi-finished di MRP belum memakai aturan kepemilikan bersama di atas.
+- Test: `MpsPairPlannerTest`, `FinishedPairTest`.
+
 **Menyusul:**
 
-- PR-2: pasangan **finished** (R-3) bersama perencanaannya — MPS satu planned order dari demand kedua sisi (R-6 bagian akhir), MRP, Daily Recovery/Generate SPK (supply sisi kedua), output tanpa WO (kedua sisi).
 - PR-3: kolom pasangan di import + item semi-finished `<ID PART>-<TAHAP>` otomatis (R-5, R-10), label "per cycle" (bukan "per sheet") di layar routing, MRP, MPS dan WO, SPK menampilkan dua output per baris (R-8; aktual dan rencana tetap per sisi supaya tidak terhitung dua kali), panduan, UAT.
 
 ## 5. Tidak termasuk

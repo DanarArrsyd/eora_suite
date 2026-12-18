@@ -11,50 +11,8 @@ use Tests\Support\TenantFixtures;
 
 /*
  * A16 PR-1 (doc 53, D-164): a paired output from a coil — a progressive die making RH and LH parts on every stroke (R-2).
- * Finished pairs (R-3) come with their MPS planning in PR-2 and are refused until then.
+ * Finished pairs (R-3) are tested in FinishedPairTest.
  */
-
-/**
- * Items, an approved BOM and an approved paired primary routing for `$main` + `$other` from `$input`.
- *
- * @return array<string, array<string, mixed>> items by code
- */
-function pcPair(object $test, array $tenant, array $f, array $use, string $input, string $inputUnit, string $main, string $other, string $type, string $perCycle, int $pairs): array
-{
-    $unit = AccessFixtures::run($tenant, fn (EoraPostgresConnection $db) => $db->selectOne('select id from uoms where code = ?', [$inputUnit])->id);
-    $items = [];
-    foreach ([$input => 'RAW', $main => $type, $other => $type] as $code => $itemType) {
-        $items[$code] = spa($test)->postJson('/api/v1/core/items', [
-            'code' => $code, 'name' => "Part {$code}", 'itemType' => $itemType, 'lotControlled' => true,
-            'baseUomId' => $itemType === 'RAW' ? $unit : $f['item']['baseUomId'],
-        ])->assertCreated()->json('data');
-    }
-    $bom = spa($test)->postJson('/api/v1/planning/bom-versions', ['itemId' => $items[$main]['id'], 'effectiveFrom' => $f['today']])->assertCreated()->json('data');
-    spa($test)->putJson("/api/v1/planning/bom-versions/{$bom['id']}/lines", ['lines' => [
-        ['lineNo' => 10, 'componentItemId' => $items[$input]['id'], 'grossQtyPer' => $perCycle, 'uomId' => $unit],
-    ]], ['If-Match' => '"'.$bom['version'].'"'])->assertOk();
-    $route = spa($test)->postJson('/api/v1/planning/routings', [
-        'itemId' => $items[$main]['id'], 'plantId' => $f['plant'], 'routingCode' => 'R1', 'routingKind' => 'PRIMARY', 'effectiveFrom' => $f['today'],
-    ])->assertCreated()->json('data');
-    $rv = spa($test)->getJson('/api/v1/query/planning.routing_versions?filter[routingId]='.$route['id'])->assertOk()->json('data.0');
-    $rv = patchWith($test, "/api/v1/planning/routing-versions/{$rv['id']}", [
-        'standardYield' => 0.98, 'pairedItemId' => $items[$other]['id'], 'pairsPerSheet' => $pairs,
-    ], $rv['version'])->assertOk()->json('data');
-    spa($test)->putJson("/api/v1/planning/routing-versions/{$rv['id']}/operations", ['operations' => [[
-        'opSeq' => 10, 'processTypeId' => $f['blank']['id'], 'workCenterId' => $f['wc']['id'],
-        'stdGoodOutputPerHour' => 600, 'stdSetupMinutes' => 10, 'cycleBasis' => 'PER_STROKE', 'partsPerCycle' => 2 * $pairs,
-    ]]], ['If-Match' => '"'.$rv['version'].'"'])->assertOk();
-    foreach (["bom-versions/{$bom['id']}", "routing-versions/{$rv['id']}"] as $path) {
-        spa($test)->postJson("/api/v1/planning/{$path}/actions/submit")->assertOk();
-    }
-    $use['mat']();
-    foreach (["bom-versions/{$bom['id']}", "routing-versions/{$rv['id']}"] as $path) {
-        spa($test)->postJson("/api/v1/planning/{$path}/actions/approve")->assertOk();
-    }
-    $use['prl']();
-
-    return $items;
-}
 
 beforeEach(function () {
     $this->t = TenantFixtures::provision(2);
@@ -143,12 +101,12 @@ it('runs a coil pair: material per stroke, one consumption, Good per side (R-2, 
     expect($consumed)->toBe('29.535')->and(app(BalanceVerification::class)->verify($this->t['tenant']))->toBe([]);
 })->group('integration', 'production');
 
-it('refuses a pair of finished parts until their MPS planning lands (R-3 in A16 PR-2)', function () {
+it('refuses a pair of one finished and one semi-finished part (R-3)', function () {
     $f = $this->f;
     $make = fn (string $code, string $type) => spa($this)->postJson('/api/v1/core/items', ['code' => $code, 'name' => "Part {$code}", 'itemType' => $type,
         'lotControlled' => true, 'baseUomId' => $f['item']['baseUomId']])->assertCreated()->json('data');
     $rh = $make('NUT-RH', 'FINISHED');
-    $lh = $make('NUT-LH', 'FINISHED');
+    $lh = $make('NUT-LH', 'SEMI_FINISHED');
     $route = spa($this)->postJson('/api/v1/planning/routings', [
         'itemId' => $rh['id'], 'plantId' => $f['plant'], 'routingCode' => 'R1', 'routingKind' => 'PRIMARY', 'effectiveFrom' => $f['today'],
     ])->assertCreated()->json('data');
@@ -157,5 +115,5 @@ it('refuses a pair of finished parts until their MPS planning lands (R-3 in A16 
         ->assertUnprocessable()->assertJsonValidationErrors(['pairedItemId']);
     expect(fn () => AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update(
         'update routing_versions set paired_item_id = ?, pairs_per_sheet = 19 where id = ?', [$lh['id'], $rv['id']],
-    )))->toThrow(QueryException::class, 'semi-finished');
+    )))->toThrow(QueryException::class, 'both semi-finished or both finished');
 })->group('integration', 'production');

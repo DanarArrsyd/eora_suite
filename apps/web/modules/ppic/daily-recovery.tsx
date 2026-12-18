@@ -82,6 +82,8 @@ export type RecoveryRow = {
   positionQty: string;
   workOrderId: string | null;
   workOrderCode: string | null;
+  /** The finished part one work order makes together with this one. */
+  madeWithItemCode?: string | null;
   workOrderStatus: string | null;
   status: string;
   inputsChanged: boolean;
@@ -566,6 +568,11 @@ function RecoveryDetail({
       {row.status === 'MATERIAL_SHORT' ? (
         <InlineAlert tone="warning" title="Material capacity is below the proposal">
           Check material lots and inbound dates before releasing the work order.
+        </InlineAlert>
+      ) : null}
+      {row.madeWithItemCode ? (
+        <InlineAlert tone="info" title={`Made together with ${row.madeWithItemCode}`}>
+          One work order makes the same quantity of both parts, rounded up to whole sheets or strokes. Create it from either part.
         </InlineAlert>
       ) : null}
       {additional ? (

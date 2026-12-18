@@ -1105,7 +1105,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create one normal draft WO from the saved shifts. Repeated calls return the same linked WO */
+        /**
+         * Create one normal draft WO from the saved shifts. Repeated calls return the same linked WO
+         * @description For a part made together with another (D-164 R-6) it is the pair's WO: whole cycles of the larger of this plan and the
+         *     same customer's plan of the other part, and both plans point to it.
+         */
         post: operations["v1.planning.daily-recovery.create-work-order"];
         delete?: never;
         options?: never;
@@ -53562,6 +53566,9 @@ export interface operations {
                     goodQty?: string | null;
                     ngReworkQty?: string | null;
                     ngRejectQty?: string | null;
+                    pairedGoodQty?: string | null;
+                    pairedNgReworkQty?: string | null;
+                    pairedNgRejectQty?: string | null;
                     scrap?: {
                         /** Format: uuid */
                         itemId: string;
@@ -53598,6 +53605,7 @@ export interface operations {
                             itemId: string;
                             itemCode: string;
                             itemName: string;
+                            pairedItemCode: string;
                             qty: string;
                             workCenterId: string;
                             workCenterCode: string;
@@ -53636,6 +53644,7 @@ export interface operations {
                             itemId: string;
                             itemCode: string;
                             itemName: string;
+                            pairedItemCode: string;
                             qty: string;
                             workCenterId: string;
                             workCenterCode: string;
@@ -53870,6 +53879,7 @@ export interface operations {
                             itemId: string;
                             itemCode: string;
                             itemName: string;
+                            pairedItemCode: string;
                             qty: string;
                             workCenterId: string;
                             workCenterCode: string;
@@ -54018,6 +54028,7 @@ export interface operations {
                             itemId: string;
                             itemCode: string;
                             itemName: string;
+                            pairedItemCode: string;
                             qty: string;
                             workCenterId: string;
                             workCenterCode: string;

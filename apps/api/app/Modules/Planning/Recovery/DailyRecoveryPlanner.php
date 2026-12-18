@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Recovery;
 
 use App\Modules\Planning\Mps\MpsItemInput;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use DateTimeImmutable;
@@ -14,7 +15,8 @@ use stdClass;
  * Live daily recovery. Allocate across the entire plant before customer/search filters and paging. Supply is kept per owner
  * (D-141, doc 39): a customer's own stock and material cover only that customer's parts, first (D-1); company stock is
  * shared, counted once, earliest due date first then customer code (D-2); company material tops up a customer's own only
- * when allowed (D-3); the item's safety stock is held in company stock only (D-5).
+ * when allowed (D-3); the item's safety stock is held in company stock only (D-5). Two finished parts made together (D-164
+ * R-6) are netted each on its own: a work order supplies both, and material taken for one part also makes the other.
  */
 final class DailyRecoveryPlanner
 {
@@ -99,7 +101,8 @@ final class DailyRecoveryPlanner
                greatest(0,w.qty - coalesce(g.qty,0))::text as remaining, coalesce(w.production_customer_id,h.customer_id,p.customer_id) as customer_id
             from work_orders w join items i on i.id = w.item_id left join delivery_schedule_lines s on s.id = w.schedule_line_id
             left join sales_order_lines ol on ol.id = s.so_line_id left join sales_order_headers h on h.id = ol.sales_order_id
-            left join daily_recovery_plans p on p.work_order_id = w.id
+            -- both parts of a pair may be planned on one work order, for the same customer
+            left join lateral (select dp.id, dp.customer_id from daily_recovery_plans dp where dp.work_order_id = w.id order by dp.id limit 1) p on true
             left join lateral (select sum(m.qty_signed) as qty from inventory_movements m
                 join inventory_documents d on d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                 join production_runs r on r.id = d.source_id and r.work_order_id = w.id
@@ -114,6 +117,23 @@ final class DailyRecoveryPlanner
             left join lots lt on lt.id = m.lot_id left join shifts sh on sh.id = d.shift_id
             where m.plant_id = ? and d.production_date = ?::date and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
             order by d.posted_at,m.id", [$plant, $today]);
+        // the other finished part of a paired work order: supply too, less its own good pieces (D-164 R-6); its material is
+        // the work order's and counted once, with the rows above
+        $secondParts = $db->select('select w.id, w.wo_no, pv.paired_item_id as item_id, i.item_type, w.status, w.due_date::text as due,
+               greatest(0,w.qty - coalesce(g.qty,0))::text as remaining, coalesce(w.production_customer_id,h.customer_id,p.customer_id) as customer_id,
+               '.PairedOutputs::ownMaterial('coalesce(w.production_customer_id,h.customer_id,p.customer_id)').' as own_material
+            from work_orders w '.PairedOutputs::OF_WORK_ORDER." join items i on i.id = pv.paired_item_id and i.item_type = 'FINISHED'
+            left join delivery_schedule_lines s on s.id = w.schedule_line_id
+            left join sales_order_lines ol on ol.id = s.so_line_id left join sales_order_headers h on h.id = ol.sales_order_id
+            left join lateral (select dp.id, dp.customer_id from daily_recovery_plans dp where dp.work_order_id = w.id order by dp.id limit 1) p on true
+            left join lateral (select sum(m.qty_signed) as qty from inventory_movements m
+                join inventory_documents d on d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
+                join production_runs r on r.id = d.source_id and r.work_order_id = w.id
+                where m.item_id = pv.paired_item_id and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0) g on true
+            where w.plant_id = ? and (w.status in ('RELEASED','IN_PROGRESS','ON_HOLD')
+                 or (w.status in ('DRAFT','SUBMITTED') and (w.mrp_order_id is not null or p.id is not null)))
+            order by w.due_date,w.id", [$today, $today, $plant]);
+        $allOrders = [...$workOrders, ...$secondParts];
         // the WO's customer as the issue guard reads it: its production customer, else the customer of its delivery
         $commitments = $db->select("select w.id as work_order_id, wm.component_item_id as item_id, coalesce(w.production_customer_id,h.customer_id) as customer_id,
               greatest(0,wm.required_qty - coalesce(issued.qty,0))::text as qty
@@ -156,20 +176,40 @@ final class DailyRecoveryPlanner
         }
         // Finished draft WOs already cover demand. Keep their component forecast committed across plan dates, too.
         // Explode finished roots only: their intermediate MRP drafts represent the same material demand.
+        $beforeDrafts = $materialPool;
         foreach ($workOrders as $order) {
             if ($order->item_type === 'FINISHED' && in_array($order->status, ['DRAFT', 'SUBMITTED'], true)) {
                 $this->materials->consume($db, $plant, (string) $order->item_id, (string) $order->remaining, $target, $materialPool, [], true,
                     $order->customer_id === null ? null : (string) $order->customer_id);
             }
         }
+        // what those drafts make of a pair's other part is its work order's supply below, never material left for more of it
+        foreach (array_unique(array_column($secondParts, 'item_id')) as $item) {
+            foreach (array_keys($materialPool) as $key) {
+                if (str_ends_with($key, '|'.$item)) {
+                    $materialPool[$key] = $beforeDrafts[$key] ?? '0';
+                }
+            }
+        }
+        // paired work orders that make company stock
+        $shared = [];
+        foreach ($secondParts as $order) {
+            if (! (bool) $order->own_material) {
+                $shared[$order->id] = true;
+            }
+        }
+        $boundShared = [];
         $boundWo = [];
-        foreach ($workOrders as $order) {
+        foreach ($allOrders as $order) {
             if ($order->due > $target) {
                 continue;
             }
             if ($order->customer_id !== null) {
                 $key = $order->customer_id.'|'.$order->item_id;
                 $boundWo[$key] = bcadd($boundWo[$key] ?? '0', MpsItemInput::num($order->remaining), 6);
+                if (isset($shared[$order->id])) {
+                    $boundShared[$key] = bcadd($boundShared[$key] ?? '0', MpsItemInput::num($order->remaining), 6);
+                }
             } else {
                 $item = (string) $order->item_id;
                 $pool[$item][MaterialCapacity::COMPANY] ??= ['fg' => '0', 'beforeCheck' => '0', 'accepted' => '0', 'wo' => '0'];
@@ -180,6 +220,21 @@ final class DailyRecoveryPlanner
         foreach ($requirements as $requirement) {
             $key = $requirement->customer_id.'|'.$requirement->item_id;
             $byPart[$key][] = $requirement;
+        }
+        // what a pair makes from company material beyond its customer's own need (that part's demand and buffer) is company stock
+        // for every customer: the two parts may be sold to different ones (D-164 R-6)
+        foreach ($boundShared as $key => $qty) {
+            [, $item] = explode('|', $key);
+            $demands = $byPart[$key] ?? [];
+            $buffer = bcsub(MpsItemInput::num($params[$key]->buffer_qty ?? 0), $safetyStock[$item] ?? '0', 6);
+            $need = bcadd(bcsub($this->sum($demands, 'outstanding'), $this->sum($demands, 'protected_qty'), 6), bccomp($buffer, '0', 6) > 0 ? $buffer : '0', 6);
+            $spare = bcsub($boundWo[$key] ?? '0', bccomp($need, '0', 6) > 0 ? $need : '0', 6);
+            $spare = bccomp($spare, $qty, 6) > 0 ? $qty : $spare;
+            if (bccomp($spare, '0', 6) > 0) {
+                $boundWo[$key] = bcsub($boundWo[$key] ?? '0', $spare, 6);
+                $pool[$item][MaterialCapacity::COMPANY] ??= ['fg' => '0', 'beforeCheck' => '0', 'accepted' => '0', 'wo' => '0'];
+                $pool[$item][MaterialCapacity::COMPANY]['wo'] = bcadd($pool[$item][MaterialCapacity::COMPANY]['wo'], $spare, 6);
+            }
         }
         usort($parts, static function (stdClass $a, stdClass $b) use ($byPart, $target): int {
             return [$byPart[$a->customer_id.'|'.$a->item_id][0]->due ?? $target, $a->customer_code, $a->item_code]
@@ -197,11 +252,22 @@ final class DailyRecoveryPlanner
              and v.status in ('APPROVED','SUPERSEDED') and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.id", [$plant, $target, $target]);
         $fingerprint = hash('sha256', json_encode([$plant, $today, $target, $requirements, $stocks, $workOrders, $production, $commitments, $parameterFingerprint, $bomInputs, $conversions, $paired,
             // who supplies which material and who may be topped up change the material capacity too (D-141 D-3)
-            $this->materials->ownerInputs()], JSON_THROW_ON_ERROR));
+            $this->materials->ownerInputs(),
+            // only when a work order makes a second finished part: saved fingerprints without one stay as they are
+            ...($secondParts === [] ? [] : [$secondParts])], JSON_THROW_ON_ERROR));
         $rows = [];
         $floorTaken = [];
         // the day a work order release snapshots its masters (WorkOrderController::today)
         $releaseDay = $this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate;
+        // the part each one is made together with now: one work order makes both (D-164 R-6)
+        $madeWith = [];
+        foreach ($db->select("select r.item_id, i.code as item_code, v.paired_item_id, p.code as paired_item_code
+               from routings r join routing_versions v on v.routing_id = r.id join items i on i.id = r.item_id join items p on p.id = v.paired_item_id
+              where r.plant_id = ? and r.status = 'ACTIVE' and r.routing_kind = 'PRIMARY' and v.status in ('APPROVED','SUPERSEDED')
+                and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)", [$plant, $releaseDay, $releaseDay]) as $pair) {
+            $madeWith[$pair->item_id] = (string) $pair->paired_item_code;
+            $madeWith[$pair->paired_item_id] = (string) $pair->item_code;
+        }
         foreach ($parts as $part) {
             $key = $part->customer_id.'|'.$part->item_id;
             $p = $params[$key] ?? null;
@@ -266,6 +332,7 @@ final class DailyRecoveryPlanner
             $rows[] = ['id' => $key, 'planId' => $p?->id, 'revision' => (int) ($p->revision ?? 0), 'version' => (int) ($p->version ?? 0), 'customerId' => $part->customer_id,
                 'customerCode' => $part->customer_code, 'customerName' => $part->customer_name, 'itemId' => $part->item_id,
                 'itemCode' => $part->item_code, 'itemName' => $part->item_name, 'partNo' => $part->part_no,
+                'madeWithItemCode' => $madeWith[(string) $part->item_id] ?? null,
                 'requiredQty' => RecoveryCalculation::plain($required), 'backlogQty' => RecoveryCalculation::plain($this->sum(array_filter($demands, static fn (stdClass $d): bool => $d->due < $today), 'outstanding')),
                 'shippedTodayQty' => RecoveryCalculation::plain($this->sum($demands, 'shipped_today')),
                 'fgQty' => RecoveryCalculation::plain($fg), 'beforeCheckQty' => RecoveryCalculation::plain($before), 'acceptedQty' => RecoveryCalculation::plain($accepted),
@@ -276,7 +343,7 @@ final class DailyRecoveryPlanner
                 'reason' => $p?->reason, 'workOrderId' => $p?->work_order_id, 'workOrderCode' => $p?->wo_no,
                 'workOrderStatus' => $p?->wo_status, 'status' => $status, 'inputsChanged' => $p !== null && $p->input_fingerprint !== $fingerprint,
                 'lots' => $stockRows, 'demands' => $demands,
-                'workOrders' => array_values(array_filter($workOrders, static fn (stdClass $w): bool => $w->item_id === $part->item_id && ($w->customer_id === null || $w->customer_id === $part->customer_id))),
+                'workOrders' => array_values(array_filter($allOrders, static fn (stdClass $w): bool => $w->item_id === $part->item_id && ($w->customer_id === null || $w->customer_id === $part->customer_id || isset($shared[$w->id])))),
                 'production' => array_values(array_filter($production, static fn (stdClass $r): bool => $r->item_id === $part->item_id)), ...$calc];
         }
 
@@ -296,6 +363,24 @@ final class DailyRecoveryPlanner
         $only = count($open) === 1 ? $open[0] : null;
 
         return $only === null || isset($only->kind) ? null : (string) $only->id;
+    }
+
+    /**
+     * The schedule line of a work order of $item made for these rows (a pair's both parts, D-164): the only open one of all of
+     * them, when it is a delivery of the work order's own item.
+     *
+     * @param  list<array<string,mixed>>  $rows
+     */
+    public static function scheduleLineOf(string $item, array $rows): ?string
+    {
+        $line = self::scheduleLine(array_merge(...array_column($rows, 'demands')));
+        foreach ($rows as $row) {
+            if ($row['itemId'] === $item && in_array($line, array_map(static fn (stdClass $d): string => (string) $d->id, $row['demands']), true)) {
+                return $line;
+            }
+        }
+
+        return null;
     }
 
     /**

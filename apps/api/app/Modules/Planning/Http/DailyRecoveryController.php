@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Http;
 
+use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Recovery\DailyRecoveryPlanner;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Access\Authorizer;
 use App\Platform\Audit\AuditRecorder;
+use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
 use App\Platform\Query\QueryRunner;
+use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +39,8 @@ final class DailyRecoveryController
     private const string DECIMAL = '/^-?\d+(\.\d+)?$/';
 
     public function __construct(private readonly Authorizer $authorizer, private readonly AuditRecorder $audit,
-        private readonly QueryRunner $rows, private readonly DailyRecoveryPlanner $planner, private readonly WorkOrderController $workOrders) {}
+        private readonly QueryRunner $rows, private readonly DailyRecoveryPlanner $planner, private readonly WorkOrderController $workOrders,
+        private readonly BusinessCalendar $calendar) {}
 
     /** Live Daily Recovery. Shared supply is netted before filters and paging. */
     public function index(Request $request): JsonResponse
@@ -155,7 +160,12 @@ final class DailyRecoveryController
         return Concurrency::withVersion(response()->json(['data' => $row, 'fingerprint' => $result['fingerprint']]), (int) $state['version']);
     }
 
-    /** Create one normal draft WO from the saved shifts. Repeated calls return the same linked WO. */
+    /**
+     * Create one normal draft WO from the saved shifts. Repeated calls return the same linked WO.
+     *
+     * For a part made together with another (D-164 R-6) it is the pair's WO: whole cycles of the larger of this plan and the
+     * same customer's plan of the other part, and both plans point to it.
+     */
     public function createWorkOrder(Request $request, string $plan): JsonResponse
     {
         $expected = Concurrency::expectedVersion($request);
@@ -184,15 +194,34 @@ final class DailyRecoveryController
         if (bccomp($row['planQty'], '0', 0) <= 0) {
             throw ValidationException::withMessages(['shift1Qty' => 'Enter the total quantity to produce in Shift I–III.']);
         }
-        $schedule = DailyRecoveryPlanner::scheduleLine($row['demands']);
-        $body = ['plantId' => $plant, 'itemId' => $p->item_id, 'qty' => $row['planQty'], 'dueDate' => $p->target_date,
+        $rows = [$row];
+        $qty = MpsItemInput::num($row['planQty']);
+        $today = $this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate;
+        $pair = PairedOutputs::between($db, $plant, $today, $today)[(string) $p->item_id] ?? null;
+        if ($pair !== null) {
+            $other = $pair->item_id === $p->item_id ? $pair->paired_item_id : $pair->item_id;
+            foreach ($live['rows'] as $candidate) {
+                if ($candidate['customerId'] === $p->customer_id && $candidate['itemId'] === $other
+                    && $candidate['planId'] !== null && $candidate['workOrderId'] === null && bccomp($candidate['planQty'], '0', 0) > 0) {
+                    $rows[] = $candidate;
+                    $qty = bccomp($candidate['planQty'], $qty, 0) > 0 ? MpsItemInput::num($candidate['planQty']) : $qty;
+                }
+            }
+            $qty = PairedOutputs::roundUp($qty, MpsItemInput::num($pair->versions[0]->pairs_per_sheet));
+        }
+        $item = (string) ($pair->item_id ?? $p->item_id);
+        $schedule = DailyRecoveryPlanner::scheduleLineOf($item, $rows);
+        $body = ['plantId' => $plant, 'itemId' => $item, 'qty' => $qty, 'dueDate' => $p->target_date,
             'reasonCode' => 'OTHER', 'note' => 'Daily Recovery '.$p->target_date.' / '.$row['customerCode'].' — '.mb_substr((string) $p->reason, 0, 350),
             'scheduleLineId' => $schedule, 'productionCustomerId' => (string) $p->customer_id];
         $wo = $this->workOrders->createDraft($body)->getData(true)['data'];
-        $before = (array) $p;
-        $db->update('update daily_recovery_plans set work_order_id = ? where id = ?', [$wo['id'], $id]);
-        $this->audit->record($db, 'daily_recovery.work_order_created', 'daily_recovery_plan', $id, $before,
-            $this->state($db, 'daily_recovery_plans', $id), ['workOrderId' => $wo['id']], $plant);
+        foreach ($rows as $covered) {
+            $planId = (string) $covered['planId'];
+            $before = $this->state($db, 'daily_recovery_plans', $planId);
+            $db->update('update daily_recovery_plans set work_order_id = ? where id = ?', [$wo['id'], $planId]);
+            $this->audit->record($db, 'daily_recovery.work_order_created', 'daily_recovery_plan', $planId, $before,
+                $this->state($db, 'daily_recovery_plans', $planId), ['workOrderId' => $wo['id']], $plant);
+        }
 
         return response()->json(['data' => ['workOrderId' => $wo['id'], 'workOrderCode' => $wo['code'], 'replayed' => false]], 201);
     }
