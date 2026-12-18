@@ -257,6 +257,33 @@ docker compose run --rm db-bootstrap
 
 Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run → posting → QC → FG → delivery) di server ini. Setelah lolos, master data dan opening balance asli boleh dimasukkan. Bahan milik customer asli baru diterima setelah `docs/uat/M7-UAT.md` §A1–A3 lolos di tenant demo (doc 37).
 
+## 13. Tenant bersih untuk data asli (A20, D-168)
+
+Data uji coba di tenant `kenco` tidak dihapus. Data asli masuk ke **tenant baru yang bersih**, dan tenant lama diberi nama latihan. User hanya melihat tenant tempat dia menjadi anggota; halaman pilih tenant hanya muncul untuk akun yang anggota lebih dari satu tenant.
+
+1. Backup dan update ke versi terbaru (bagian 7 dan 11).
+2. Buat tenant baru. Admin pertamanya memakai **e-mail lain** dari akun kerja owner, karena orang tidak bisa memberi role ke dirinya sendiri (SoD-06). Contoh kode `kmi`; kode harus unik dan tidak bisa diganti, nama bisa:
+
+   ```bash
+   docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:provision kmi "PT Kenco Manufactur" <email-admin-lain> \
+     --company-code=KMI --company-name="PT Kenco Manufactur" --plant-code=P1 --plant-name="Plant 1" --day-starts=07:00 --deliver=console
+   ```
+
+3. Buka link undangan admin, set password, login. Administration → Users → **Invite** akun kerja owner; owner membuka link undangannya (password lama tetap berlaku). Setelah akun itu aktif: beri role **Supervisor** dengan cakupan **seluruh perusahaan (Tenant)** dan alasan.
+4. Login dengan akun kerja owner → pilih tenant **PT Kenco Manufactur** → Administration → **Single-Operator Mode** → alasan → **Switch on** (bila owner masih bekerja sendiri).
+5. Ganti nama tenant lama:
+
+   ```bash
+   docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:rename kenco "LATIHAN – bukan data asli" --reason="Data asli pindah ke tenant kmi"
+   docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:rename --list
+   ```
+
+6. Di tenant baru: Data Exchange → **Import**, file `docs/import-prod/` berurutan 02 → 14 (baca `00 BACA DULU.xlsx`; kode plant di file harus `P1`). Part RH/LH ditahan sampai A16.
+7. Cek: jumlah item, customer, routing dan BOM sesuai file; setujui routing dan BOM lewat **Select all → Submit and approve** (bila mode operator tunggal menyala).
+8. Undang user lapangan **hanya** ke tenant baru. User yang **sudah** anggota tenant LATIHAN: begitu ia diundang ke tenant baru, **Suspend** dia di LATIHAN (Administration → Users) — kecuali memang masih perlu latihan. Selama masih aktif di dua tenant, ia melihat halaman pilih tenant dan bisa salah memasukkan data asli ke LATIHAN.
+
+**Cek:** `eora:tenant:rename --list` menampilkan `kmi` dan `kenco` (LATIHAN); user yang hanya aktif di tenant baru login langsung masuk tanpa halaman pilih tenant. Akun owner (anggota dua tenant) memilih tenant saat login — pastikan nama di pojok atas adalah **PT Kenco Manufactur** sebelum import.
+
 ## Masalah umum
 
 | Gejala | Penyebab / tindakan |

@@ -121,4 +121,10 @@ PPC membuat WO manual dan mengajukannya: PPC tidak bisa menyetujui sendiri; owne
 - Layar: daftar BOMs, Routings, Net weights dan Work Orders punya centang, **Select all**, bar aksi sesuai izin, satu alasan untuk Reject/Return/Cancel, dan hasil dikelompokkan per alasan; baris gagal tetap tercentang.
 - Menyusul: kotak persetujuan campuran, import, planned order dan permintaan inventory (adjustment, reversal, dll.) memakai endpoint yang sama dengan target baru.
 
+## 9. Implementasi A20
+
+- Perintah server `eora:tenant:rename {code} {name} --reason=` (dan `--list`): mengganti **nama** tenant saja (kode, data dan anggota tetap), dijalankan sebagai `eora_provisioner` di konteks tenant itu, tercatat di audit `tenant.renamed` (nama lama, nama baru, alasan). Migration `2026_12_18_007500_allow_tenant_rename`: role provisioner membaca kode/nama dan mengubah nama tenant di konteksnya saja (RLS).
+- Membuat tenant baru memakai `eora:tenant:provision` yang sudah ada; mencabut akses tenant latihan memakai **Suspend** di Administration → Users.
+- Langkah lengkap di runbook `docs/runbook/M6-SERVER-WINDOWS.md` §13 (T-6): backup, provision dengan e-mail admin lain, admin memberi SUP ke akun owner, mode operator tunggal, rename tenant lama, import `docs/import-prod/`, undang user lapangan hanya ke tenant baru, suspend di tenant latihan saat go-live.
+
 **Dokumen yang ikut diubah saat PR:** D-060 (b), D-069 (risiko diperluas, S-9), D-102 (1)(2), D-109, D-112 (saklar sekarang diterima, khusus Supervisor), D-113 (3)(4)(5), D-125, D-126, D-128 (2), D-143, D-152 R-5 dan RTS, D-162 (review), D-165 (7)(10), SoD-01/02/03/04/05/07 di doc 18 (SoD-06 tidak berubah), BR terkait di doc 05, CLAUDE.md "Independent approval for sensitive corrections" (default, bisa dimatikan per tenant oleh Supervisor), runbook `docs/runbook/M6-SERVER-WINDOWS.md`.

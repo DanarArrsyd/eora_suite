@@ -6,10 +6,11 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-168 (docs 49–55).
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
 ## In progress
-- A18 bulk actions PR-1 on `feat/a18-bulk-actions` (not pushed): WIP 5d2d63b + review fixes (visibility before lock/version, manual savepoints, select-all keyed to list + ticks, denied rows as security events, deadlock rethrow, honest left-out count, live region). Full backend suite 678 green; bulk e2e 3 + related e2e 94 green; browser-checked on local stack.
+- A18 PR-1 merged #164 (main `825ee0c`). A20 on `feat/a20-clean-tenant` (committed, not pushed): `eora:tenant:rename` (+ `--list`, audited `tenant.renamed`), migration 007500 (provisioner UPDATE(name) only), runbook `M6-SERVER-WINDOWS.md` §13, doc 55 §9. Full suite 677 + perf gate rerun green; review: no P1, P2 runbook fixed.
 ## Next step
-1. Owner "Push + PR" for A18 PR-1, then "cek ci dan merge".
-2. Later A18 targets: approvals inbox (mixed kinds), imports, planned orders, inventory requests. Then A20 clean tenant.
+1. Owner "Push + PR" for A20, then "cek ci dan merge".
+2. Owner runs runbook §13 on the office PC (after fixing `docs/import-prod/02 Customers.xlsx` codes).
+3. Next items: A16 → A17 → A15 PR-2 → A8; A18 follow-up targets (approvals inbox, imports, planned orders, inventory requests).
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).

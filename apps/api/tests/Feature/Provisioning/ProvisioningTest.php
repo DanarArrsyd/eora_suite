@@ -217,3 +217,43 @@ it('T-PROV-02: the console link is issued even behind a backlog of more than 100
 
     expect(app(ConsoleInvitation::class)->deliver($result->adminMembershipId))->toMatch('/#token=[0-9a-f]{64}$/');
 })->group('integration', 'provisioning');
+
+it('A20 (D-168 T-3): renames a tenant by its code, name only, with a reason, audited in that tenant', function () {
+    $code = tenantCode();
+    $other = tenantCode();
+    $this->artisan('eora:tenant:provision', provisionArgs($code, IdentityFixtures::email()))->assertSuccessful();
+    $this->artisan('eora:tenant:provision', provisionArgs($other, IdentityFixtures::email()))->assertSuccessful();
+    $name = fn (string $tenant) => AccessFixtures::run(['tenant' => $tenant, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => $db->selectOne('select id, name from tenants')?->name);
+
+    $this->artisan('eora:tenant:rename', ['code' => $code, 'name' => 'LATIHAN – bukan data asli'])->assertExitCode(2);
+    $this->artisan('eora:tenant:rename', ['code' => 'no-such-tenant', 'name' => 'X', '--reason' => 'Practice tenant'])->assertFailed();
+    $this->artisan('eora:tenant:rename', ['code' => $code, 'name' => 'LATIHAN – bukan data asli', '--reason' => 'Real data moves to a clean tenant'])
+        ->expectsOutputToContain('renamed')->assertSuccessful();
+    $this->artisan('eora:tenant:rename', ['--list' => true])->expectsOutputToContain('LATIHAN – bukan data asli')->assertSuccessful();
+
+    $tenants = array_map(static fn ($r) => (string) $r->tenant_id, DB::connection('pgsql_provisioner')->select('select tenant_id from prov_api.provisioned_tenants()'));
+    $renamed = collect($tenants)->first(fn (string $t) => AccessFixtures::run(['tenant' => $t, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => $db->selectOne('select code from tenants')?->code) === $code);
+    $untouched = collect($tenants)->first(fn (string $t) => AccessFixtures::run(['tenant' => $t, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => $db->selectOne('select code from tenants')?->code) === $other);
+    expect($name($renamed))->toBe('LATIHAN – bukan data asli')->and($name($untouched))->toBe('Demo Stamping');
+    $audit = AccessFixtures::run(['tenant' => $renamed, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => $db->selectOne("select detail from audit_events where action = 'tenant.renamed'"));
+    expect(json_decode((string) $audit->detail, true))->toMatchArray(['from' => 'Demo Stamping', 'to' => 'LATIHAN – bukan data asli', 'reason' => 'Real data moves to a clean tenant']);
+
+    // the same name again changes nothing and audits nothing; a name too long or with a line break is refused
+    $this->artisan('eora:tenant:rename', ['code' => $code, 'name' => 'LATIHAN – bukan data asli', '--reason' => 'Again'])->expectsOutputToContain('already named')->assertSuccessful();
+    $this->artisan('eora:tenant:rename', ['code' => $code, 'name' => str_repeat('x', 201), '--reason' => 'Too long'])->assertExitCode(2);
+    $this->artisan('eora:tenant:rename', ['code' => $code, 'name' => "Two\nlines", '--reason' => 'Line break'])->assertExitCode(2);
+    expect(AccessFixtures::run(['tenant' => $renamed, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => (int) $db->selectOne("select count(*) as n from audit_events where action = 'tenant.renamed'")->n))->toBe(1);
+
+    // least privilege: from one tenant's context the provisioner changes no other tenant, and never the code
+    AccessFixtures::run(['tenant' => $renamed, 'actor' => TenantProvisioner::SYSTEM_ACTOR], function (EoraPostgresConnection $db) use ($untouched) {
+        expect($db->update('update tenants set name = ? where id = ?', ['Hijacked', $untouched]))->toBe(0);
+    });
+    expect(fn () => AccessFixtures::run(['tenant' => $renamed, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
+        fn (EoraPostgresConnection $db) => $db->update("update tenants set code = 'stolen' where id = ?", [$renamed])))->toThrow(QueryException::class, 'permission denied');
+    expect($name($untouched))->toBe('Demo Stamping');
+})->group('integration', 'provisioning');
