@@ -9,6 +9,7 @@ use App\Modules\Planning\Mps\MpsInputs;
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Mps\WorkingDays;
 use App\Modules\Planning\Recovery\MaterialCapacity;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use DateTimeImmutable;
@@ -36,6 +37,11 @@ use stdClass;
  * customer's material, D-135): the MPS's orders by their pegs, MRP's by the demand they cover; the rest is one company
  * order. A raw-material shortage of a customer without top-up is "customer to supply" (`customer_id` on the BUY line),
  * everything else "company to buy". Without customer material everything is company and the plan is the aggregate one.
+ *
+ * Two items made by one operation share its orders (D-132, D-164): MRP nets both sides into orders on the item that has the
+ * routing, on top of the MPS's paired orders when the MPS plans them (finished pairs).
+ *
+ * @phpstan-type MpsOrder array{mps: string, qty: numeric-string, due: string, start: string, week: string, warnings: list<string>, customers: array<string, numeric-string>, paired: bool}
  */
 final class MrpPlanner
 {
@@ -102,44 +108,33 @@ final class MrpPlanner
             $this->codes[(string) $c->id] = (string) $c->code;
         }
         $this->ownMaterial = [];
-        $this->pairs = [];
-        foreach ($db->select(
-            "select v.id, r.item_id, v.paired_item_id, v.pairs_per_sheet
-               from routings r join routing_versions v on v.routing_id = r.id
-              where r.plant_id = ? and r.routing_kind = 'PRIMARY' and r.status = 'ACTIVE' and v.paired_item_id is not null
-                and v.status in ('APPROVED', 'SUPERSEDED') and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
-              order by v.effective_from",
-            [$plant, $end, $today],
-        ) as $pair) {
-            $existing = $this->pairs[$pair->item_id] ?? $this->pairs[$pair->paired_item_id] ?? null;
-            if ($existing !== null && ($existing->item_id !== $pair->item_id || $existing->paired_item_id !== $pair->paired_item_id)) {
-                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Overlapping paired routings', 'Each item must belong to only one output pair at a plant in this horizon.');
-            }
-            $this->pairs[$pair->item_id] = $this->pairs[$pair->paired_item_id] = $pair;
-        }
+        $this->pairs = PairedOutputs::between($db, $plant, $today, $end);
 
         // the MPS's items (with or without planned orders) and its planned orders
         $mps = [];
         foreach ($db->select('select id, item_id from mps_items where mps_version_id = ? order by item_id', [$mpsVersionId]) as $r) {
             $mps[(string) $r->item_id] = (string) $r->id;
         }
-        // what each MPS order covers per customer (its pegs; safety stock and older MPS without customers: the company)
+        // what each MPS order covers per customer (its pegs; safety stock and older MPS without customers: the company); an
+        // order for two parts makes the same quantity of both, so per customer the larger side's
         $byOrder = [];
         foreach ($db->select(
             'select p.planned_order_id, d.customer_id, trim_scale(sum(p.qty))::text as qty from mps_pegs p left join mps_demands d on d.id = p.mps_demand_id
-              where p.mps_version_id = ? and d.customer_id is not null group by p.planned_order_id, d.customer_id order by 1, 2',
+              where p.mps_version_id = ? and d.customer_id is not null group by p.planned_order_id, d.customer_id, d.mps_item_id order by 1, 2',
             [$mpsVersionId],
         ) as $p) {
-            $byOrder[(string) $p->planned_order_id][(string) $p->customer_id] = MpsItemInput::num($p->qty);
+            $covered = $byOrder[(string) $p->planned_order_id][(string) $p->customer_id] ?? '0';
+            $byOrder[(string) $p->planned_order_id][(string) $p->customer_id] = bccomp(MpsItemInput::num($p->qty), $covered, 6) > 0 ? MpsItemInput::num($p->qty) : $covered;
         }
         $orders = [];
         foreach ($db->select(
-            'select o.id, mi.item_id, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start, o.week_start::text as week, o.warnings::text as warnings
+            'select o.id, mi.item_id, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start, o.week_start::text as week, o.warnings::text as warnings, o.paired_routing_version_id as paired
                from mps_planned_orders o join mps_items mi on mi.id = o.mps_item_id where o.mps_version_id = ? order by mi.item_id, o.week_start',
             [$mpsVersionId],
         ) as $o) {
             $orders[(string) $o->item_id][] = ['mps' => (string) $o->id, 'qty' => MpsItemInput::num($o->qty), 'due' => (string) $o->due,
-                'start' => (string) $o->start, 'week' => (string) $o->week, 'warnings' => self::list((string) $o->warnings), 'customers' => $byOrder[(string) $o->id] ?? []];
+                'start' => (string) $o->start, 'week' => (string) $o->week, 'warnings' => self::list((string) $o->warnings), 'customers' => $byOrder[(string) $o->id] ?? [],
+                'paired' => $o->paired !== null];
         }
         // materials with a safety stock are planned even without requirement (and, below, components of live work orders)
         $safety = array_map(static fn (stdClass $r) => (string) $r->item_id, $db->select(
@@ -188,8 +183,13 @@ final class MrpPlanner
                     $pair = $this->pairs[$item];
                     $primary = (string) $pair->item_id;
                     $other = (string) $pair->paired_item_id;
-                    if ($item === $primary && (isset($this->pending[$primary]) || isset($this->pending[$other])
-                        || isset($safetySet[$primary]) || isset($safetySet[$other]))) {
+                    if ($item !== $primary) {
+                        continue; // planned with its pair
+                    }
+                    if (isset($mps[$primary]) || isset($mps[$other])) {
+                        $this->planMpsPair($db, $pair, $level, $orders);
+                    } elseif (isset($this->pending[$primary]) || isset($this->pending[$other])
+                        || isset($safetySet[$primary]) || isset($safetySet[$other])) {
                         $this->planPair($db, $pair, $level);
                     }
                 } elseif (isset($mps[$item])) {
@@ -212,11 +212,68 @@ final class MrpPlanner
      * the MPS orders not yet released (as supply), so stock its independent demand uses is never counted twice; what is
      * still short becomes MRP orders on top.
      *
-     * @param  list<array{mps: string, qty: numeric-string, due: string, start: string, week: string, warnings: list<string>, customers: array<string, numeric-string>}>  $orders
+     * @param  list<MpsOrder>  $orders
      */
     private function planMpsItem(EoraPostgresConnection $db, string $item, int $level, array $orders): void
     {
         $kind = $this->kindOf($db, $item);
+        $in = $this->mpsPosition($db, $item, $kind);
+        $drafts = $in->demands; // what Drafts from the plan need of it (dated)
+        $row = $this->insertItem($db, $item, $kind, $level, $in);
+        $unreleased = [];
+        foreach ($orders as $o) {
+            array_push($unreleased, ...$this->writeMpsOrder($db, $item, $o));
+        }
+        if (! isset($this->pending[$item]) && $drafts === []) {
+            return;
+        }
+        $this->addMpsPlan($in, $unreleased);
+        $this->netDependent($db, $item, $kind, $row, $in, false);
+    }
+
+    /**
+     * Two parts the MPS plans together (finished pairs, D-164 R-6): its planned orders are written as approved, each making
+     * both parts; what work orders and other items need of either part on top of the MPS is netted for both together.
+     *
+     * @param  array<string, list<MpsOrder>>  $orders  item id => its MPS planned orders
+     */
+    private function planMpsPair(EoraPostgresConnection $db, stdClass $pair, int $level, array $orders): void
+    {
+        $sides = [];
+        foreach ([(string) $pair->item_id, (string) $pair->paired_item_id] as $item) {
+            $sides[$item] = $this->mpsPosition($db, $item, 'MAKE');
+            $this->insertItem($db, $item, 'MAKE', $level, $sides[$item]);
+        }
+        $dependent = false;
+        foreach ($sides as $item => $in) {
+            $dependent = $dependent || isset($this->pending[$item]) || $in->demands !== [];
+        }
+        $unreleased = array_fill_keys(array_keys($sides), []);
+        foreach (array_keys($sides) as $item) {
+            foreach ($orders[$item] ?? [] as $o) {
+                $recipe = PairedOutputs::versionOn($pair, max($o['start'], $this->today));
+                $supply = $this->writeMpsOrder($db, $item, $o, $recipe);
+                foreach ($recipe === null ? [$item] : array_keys($sides) as $made) {
+                    array_push($unreleased[$made], ...$supply);
+                }
+            }
+        }
+        if (! $dependent) {
+            return;
+        }
+        foreach ($sides as $item => $in) {
+            $this->addMpsPlan($in, $unreleased[$item]);
+            $this->recordRequirements($db, $item, $this->rows[$item], $in);
+        }
+        $this->netPair($db, $pair, $sides);
+    }
+
+    /**
+     * The item's position for what is needed on top of the MPS: its live position as the MPS reads it, plus what released
+     * work orders still need of it; `demands` holds what Drafts from the plan need (the MPS's own demand: addMpsPlan).
+     */
+    private function mpsPosition(EoraPostgresConnection $db, string $item, string $kind): MpsItemInput
+    {
         // the item's live position as the MPS reads it: stock per owner, allocations beyond the horizon, safety stock, its
         // independent demand (firm + net forecast, per customer) and supply (QC released, every live work order incl.
         // Drafts from the plan, per owner)
@@ -236,37 +293,60 @@ final class MrpPlanner
                 $in->owners[$owner]['outOfScope'] = bcadd($in->owners[$owner]['outOfScope'], $position['outOfScope'], 6);
             }
         }
-        $drafts = $own->demands; // what Drafts from the plan need of it (dated)
-        $in->demands = $drafts;
-        $row = $this->insertItem($db, $item, $kind, $level, $in);
-        $unreleased = [];
-        foreach ($orders as $o) {
-            $parts = $this->split($item, 'MAKE', $o['qty'], $o['customers'], $this->decimals($db, $item));
-            foreach ($parts as $customer => $qty) {
-                $customer = $customer === MpsEngine::COMPANY ? null : (string) $customer;
-                // an MPS order (its part for this customer) already released to a live work order (from any run of this
-                // MPS) is that work order now: its components count through the work order, it is not exploded again, and
-                // it supplies as the work order (D-125). A whole (unsplit) order and any part of it exclude each other.
-                $converted = $db->selectOne(
-                    "select 1 as ok from work_orders w join mrp_orders x on x.id = w.mrp_order_id
-                      where w.status <> 'CANCELLED' and x.mps_planned_order_id = ? and (x.customer_id is not distinct from ?::uuid or x.qty >= ?::numeric or ?::numeric >= ?::numeric)",
-                    [$o['mps'], $customer, $o['qty'], $qty, $o['qty']],
-                ) !== null;
-                $this->makeOrder($db, $item, 'MPS', $o['mps'], $o['week'], $qty, $o['due'], $o['start'], $o['warnings'], ! $converted, null, $customer);
-                if (! $converted) {
-                    $unreleased[] = ['key' => 'mps:'.$o['mps'].':'.($customer ?? MpsEngine::COMPANY), 'kind' => 'MPS', 'date' => $o['due'], 'qty' => $qty,
-                        'owner' => $customer ?? MpsEngine::COMPANY];
-                }
-            }
-        }
-        if (! isset($this->pending[$item]) && $drafts === []) {
-            return;
-        }
-        foreach ($live === null ? [] : $live->demands as $d) {
+        $in->demands = $own->demands;
+        $in->supplies = $live === null ? $own->supplies : $live->supplies;
+
+        return $in;
+    }
+
+    /**
+     * Adds the MPS's own demand of the item and its orders not yet released (as supply) to the position.
+     *
+     * @param  list<array{key: string, kind: string, date: string, qty: numeric-string, owner: string}>  $unreleased
+     */
+    private function addMpsPlan(MpsItemInput $in, array $unreleased): void
+    {
+        foreach ($this->live->items[$in->itemId]->demands ?? [] as $d) {
             $in->demands[] = [...$d, 'key' => 'mps:'.$d['key']];
         }
-        $in->supplies = [...($live === null ? $own->supplies : $live->supplies), ...$unreleased];
-        $this->netDependent($db, $item, $kind, $row, $in, false);
+        array_push($in->supplies, ...$unreleased);
+    }
+
+    /**
+     * Writes an MPS planned order, split per customer that supplies a material of the item, and returns what of it is not
+     * yet released (supply for needs on top of the MPS). With $pair each part is whole cycles of the paired routing.
+     *
+     * @param  MpsOrder  $o
+     * @return list<array{key: string, kind: string, date: string, qty: numeric-string, owner: string}>
+     */
+    private function writeMpsOrder(EoraPostgresConnection $db, string $item, array $o, ?stdClass $pair = null): array
+    {
+        // what the order makes must still be what its work order will make: both parts or one, in whole cycles
+        if ($o['paired'] !== ($pair !== null) || ($pair !== null && bccomp(bcmod($o['qty'], $pair->pairs_per_sheet, 6), '0', 6) !== 0)) {
+            $code = (string) $db->selectOne('select code from items where id = ?', [$item])->code;
+            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Paired routing changed',
+                "The paired routing of {$code} changed after this MPS was calculated. Calculate and approve the MPS again.");
+        }
+        $unreleased = [];
+        $parts = $this->split($item, 'MAKE', $o['qty'], $o['customers'], $this->decimals($db, $item), $pair === null ? null : MpsItemInput::num($pair->pairs_per_sheet));
+        foreach ($parts as $customer => $qty) {
+            $customer = $customer === MpsEngine::COMPANY ? null : (string) $customer;
+            // an MPS order (its part for this customer) already released to a live work order (from any run of this
+            // MPS) is that work order now: its components count through the work order, it is not exploded again, and
+            // it supplies as the work order (D-125). A whole (unsplit) order and any part of it exclude each other.
+            $converted = $db->selectOne(
+                "select 1 as ok from work_orders w join mrp_orders x on x.id = w.mrp_order_id
+                  where w.status <> 'CANCELLED' and x.mps_planned_order_id = ? and (x.customer_id is not distinct from ?::uuid or x.qty >= ?::numeric or ?::numeric >= ?::numeric)",
+                [$o['mps'], $customer, $o['qty'], $qty, $o['qty']],
+            ) !== null;
+            $this->makeOrder($db, $item, 'MPS', $o['mps'], $o['week'], $qty, $o['due'], $o['start'], $o['warnings'], ! $converted, $pair, $customer);
+            if (! $converted) {
+                $unreleased[] = ['key' => 'mps:'.$o['mps'].':'.($customer ?? MpsEngine::COMPANY), 'kind' => 'MPS', 'date' => $o['due'], 'qty' => $qty,
+                    'owner' => $customer ?? MpsEngine::COMPANY];
+            }
+        }
+
+        return $unreleased;
     }
 
     /**
@@ -277,11 +357,14 @@ final class MrpPlanner
      * A work order counts in its unit's decimals ($decimals): each customer part is rounded up to them (the rounding the
      * order already carries), so no part is fractional and no rounding remainder becomes an order of its own.
      *
+     * An order of a paired routing splits in whole cycles ($perCycle pieces of each side).
+     *
      * @param  numeric-string  $qty
      * @param  array<string, numeric-string>  $covered  customer => what the order covers of that customer's demand
+     * @param  ?numeric-string  $perCycle
      * @return array<string, numeric-string> `COMPANY` or a customer id => quantity (> 0), company first
      */
-    private function split(string $item, string $kind, string $qty, array $covered, ?int $decimals = null): array
+    private function split(string $item, string $kind, string $qty, array $covered, ?int $decimals = null, ?string $perCycle = null): array
     {
         $parts = [];
         $rest = $qty;
@@ -292,7 +375,11 @@ final class MrpPlanner
                     $down = bcadd($part, '0', $decimals);
                     $part = bccomp($down, $part, 6) < 0 ? bcadd($down, bcpow('10', (string) -$decimals, $decimals), 6) : bcadd($down, '0', 6);
                 }
+                $part = $perCycle === null ? $part : PairedOutputs::roundUp($part, $perCycle);
                 $part = bccomp($part, $rest, 6) > 0 ? $rest : $part;
+                if (bccomp($part, '0', 6) <= 0) {
+                    break; // the larger parts of a pair already take the whole order
+                }
                 $parts[$customer] = $part;
                 $rest = bcsub($rest, $part, 6);
             }
@@ -454,7 +541,6 @@ final class MrpPlanner
     {
         $primary = (string) $pair->item_id;
         $sides = [];
-        $engine = new MpsEngine($this->days);
         foreach ([$primary, (string) $pair->paired_item_id] as $item) {
             $input = $this->input($db, $item, 'MAKE');
             $row = $this->insertItem($db, $item, 'MAKE', $level, $input);
@@ -464,6 +550,18 @@ final class MrpPlanner
             }
             $sides[$item] = $input;
         }
+        $this->netPair($db, $pair, $sides);
+    }
+
+    /**
+     * Plans what both sides still need, netted each on its own, into shared orders of the paired routing.
+     *
+     * @param  array<string, MpsItemInput>  $sides  item id => its demand and supply, requirements recorded
+     */
+    private function netPair(EoraPostgresConnection $db, stdClass $pair, array $sides): void
+    {
+        $primary = (string) $pair->item_id;
+        $engine = new MpsEngine($this->days);
         $lead = $sides[$primary]->leadTimeDays;
         for ($week = 0; $week < $this->weeks; $week++) {
             $weekStart = (new DateTimeImmutable($this->horizonStart))->modify("+{$week} weeks")->format('Y-m-d');

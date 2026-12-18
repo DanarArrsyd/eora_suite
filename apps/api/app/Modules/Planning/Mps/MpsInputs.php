@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Mps;
 
 use App\Modules\Demand\Queries\ForecastLinesQuery;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use DateTimeImmutable;
@@ -27,7 +28,9 @@ use stdClass;
  * - owners (D-141, D-156): every demand carries its customer (the sales order's, the forecast's), every stock and supply
  *   its owner: the lot's owner customer, else the company; a WO's remaining output belongs to its production customer,
  *   else the company (D-156: a WO cut from a delivery but made from company material makes company stock, as the
- *   posting records it).
+ *   posting records it);
+ * - parts made together (D-164 R-6): when one side of a pair is planned, so is the other; the remaining output of a work
+ *   order counts for both sides, each with its own good pieces, as company stock unless it may run from customer material.
  * The fingerprint hashes all of it (and the plan date): approval compares it with a fresh read (D-123 (2)).
  */
 final class MpsInputs
@@ -44,6 +47,9 @@ final class MpsInputs
 
     /** @var array<string, MpsItemInput> */
     public array $items = [];
+
+    /** @var array<string, stdClass> item id => its pair (PairedOutputs::between), for the items planned here only */
+    public array $pairs = [];
 
     public function __construct(private readonly BusinessCalendar $calendar) {}
 
@@ -105,11 +111,12 @@ final class MpsInputs
         foreach ($db->select(
             "select p.item_id, i.base_uom_id as uom_id from item_plan_parameters p join items i on i.tenant_id = p.tenant_id and i.id = p.item_id
               where p.plant_id = ? and p.safety_stock > 0 and i.status = 'ACTIVE' and i.item_type in ('FINISHED', 'SEMI_FINISHED')
-                and not exists (select 1 from routings r join routing_versions v on v.routing_id = r.id
+                -- a semi-finished pair without demand of its own is netted by MRP (D-132)
+                and (i.item_type = 'FINISHED' or not exists (select 1 from routings r join routing_versions v on v.routing_id = r.id
                                  where r.plant_id = p.plant_id and r.status = 'ACTIVE' and r.routing_kind = 'PRIMARY'
                                    and v.paired_item_id is not null and p.item_id in (r.item_id, v.paired_item_id)
                                    and v.status in ('APPROVED', 'SUPERSEDED') and v.effective_from <= ?::date
-                                   and (v.effective_to is null or v.effective_to >= ?::date))
+                                   and (v.effective_to is null or v.effective_to >= ?::date)))
               order by p.item_id",
             [$plant, $this->horizonEnd, $this->today],
         ) as $r) {
@@ -117,6 +124,13 @@ final class MpsInputs
         }
         if ($this->items === []) {
             return $this;
+        }
+        foreach (PairedOutputs::between($db, $plant, $this->today, $this->horizonEnd, array_map(strval(...), array_keys($this->items))) as $id => $pair) {
+            $planned = $this->items[$pair->item_id] ?? $this->items[$pair->paired_item_id] ?? null;
+            if ($planned !== null) {
+                $this->items[$id] ??= new MpsItemInput((string) $id, $planned->uomId); // both sides have the same base unit
+                $this->pairs[$id] = $pair;
+            }
         }
         $ids = array_keys($this->items);
         $in = implode(',', array_fill(0, count($ids), '?'));
@@ -177,17 +191,18 @@ final class MpsInputs
         }
         // remaining output of released work orders: good posted has left it and sits in its stage class (F-6)
         foreach ($db->select(
-            "select w.id, w.item_id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as qty,
-                    w.production_customer_id as owner_customer_id
-               from work_orders w
+            'select w.id, side.item_id, w.due_date::text as due, trim_scale(w.qty - g.good)::text as qty,
+                    case when pv.paired_item_id is null or '.PairedOutputs::ownMaterial('w.production_customer_id').' then w.production_customer_id end as owner_customer_id
+               from work_orders w '.PairedOutputs::OF_WORK_ORDER."
+               cross join lateral (select w.item_id union all select pv.paired_item_id where pv.paired_item_id is not null) side
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as good from inventory_movements m
                                      join inventory_documents d on d.tenant_id = m.tenant_id and d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                      join production_runs r on r.tenant_id = d.tenant_id and r.id = d.source_id
-                                    where r.tenant_id = w.tenant_id and r.work_order_id = w.id and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0) g
-              where w.plant_id = ? and w.item_id in ({$in}) and (w.status in ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')
+                                    where r.tenant_id = w.tenant_id and r.work_order_id = w.id and m.item_id = side.item_id and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0) g
+              where w.plant_id = ? and side.item_id in ({$in}) and (w.status in ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')
                      or (w.status in ('DRAFT', 'SUBMITTED') and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id)))) and w.qty > g.good
-              order by w.id",
-            [$plant, ...$ids],
+              order by w.id, side.item_id",
+            [$this->today, $this->today, $plant, ...$ids],
         ) as $r) {
             $this->items[(string) $r->item_id]->supplies[] = ['key' => (string) $r->id, 'kind' => 'WORK_ORDER', 'date' => (string) $r->due, 'qty' => MpsItemInput::num($r->qty),
                 'owner' => self::owner($r->owner_customer_id)];
@@ -208,16 +223,21 @@ final class MpsInputs
     private function reset(): void
     {
         $this->items = [];
+        $this->pairs = [];
     }
 
     /** sha256 of everything the plan was calculated from, in a stable order. */
     public function fingerprint(): string
     {
         $items = array_map(static fn (MpsItemInput $i) => $i->snapshot(), $this->items);
+        // only when parts are made together: a plan without pairs keeps the fingerprint it had
+        $pairs = array_map(static fn (stdClass $p) => [$p->item_id, $p->paired_item_id, $p->versions], $this->pairs);
+        ksort($pairs);
 
         return hash('sha256', (string) json_encode([
             'today' => $this->today, 'horizonStart' => $this->horizonStart, 'weeks' => self::WEEKS,
             'exceptions' => $this->days->exceptions(), 'items' => $items,
+            ...($pairs === [] ? [] : ['pairs' => $pairs]),
         ], JSON_THROW_ON_ERROR));
     }
 

@@ -56,7 +56,7 @@ final class RoutingsTemplate extends EngineeringTemplate
             new ImportColumn('Machine', false, 'Code of a machine of the work center (preferred machine).'),
             new ImportColumn('Die', false, 'Code of a die of the plant linked to the item; marks the operation as needing tooling.'),
             new ImportColumn('Cavities used', false, 'Whole number 1–1000, with a die.'),
-            new ImportColumn('Paired output item code', false, 'Second lot-controlled semi-finished PCS item for a paired blanking operation.', headerOptional: true),
+            new ImportColumn('Paired output item code', false, 'Second lot-controlled PCS item made by the same operation, semi-finished or finished like the item itself.', headerOptional: true),
             new ImportColumn('Pairs per sheet', false, 'Whole pieces of each side made per sheet. Fill only with a paired output item.', headerOptional: true),
         ];
     }
@@ -120,11 +120,11 @@ final class RoutingsTemplate extends EngineeringTemplate
         $this->sameAsGroup($seen, $group, $rowNo, $row, self::HEADER, "Routing {$code}", $errors);
         $this->sameAsGroup($seen, 'pair:'.$group, $rowNo, $row, self::PAIRED_HEADERS, "Routing {$code}", $errors);
         if ($other !== '' && $item !== null) {
-            if ($item->item_type !== 'SEMI_FINISHED' || ! $item->lot_controlled || $item->base_unit !== 'PCS' || $db->selectOne(
-                "select 1 from items where code = ? and id <> ? and status = 'ACTIVE' and item_type = 'SEMI_FINISHED' and lot_controlled and base_uom_id = ?",
-                [$other, $item->id, $item->uom_id],
+            if (! in_array($item->item_type, ['SEMI_FINISHED', 'FINISHED'], true) || ! $item->lot_controlled || $item->base_unit !== 'PCS' || $db->selectOne(
+                "select 1 from items where code = ? and id <> ? and status = 'ACTIVE' and item_type = ? and lot_controlled and base_uom_id = ?",
+                [$other, $item->id, $item->item_type, $item->uom_id],
             ) === null) {
-                $errors[] = 'Paired blanking needs two different lot-controlled semi-finished PCS items.';
+                $errors[] = 'Paired output needs two different lot-controlled PCS items, both semi-finished or both finished.';
             }
             if (isset($seen['paired-operation'][$group])) {
                 $errors[] = 'Paired blanking needs exactly one routing operation.';

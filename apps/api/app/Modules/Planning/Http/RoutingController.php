@@ -240,12 +240,12 @@ final class RoutingController
             if ($pairedItem !== null && $db->selectOne(
                 "select 1 from routings r join items i on i.id = r.item_id join items p on p.id = ? join uoms u on u.id = i.base_uom_id
                   where r.id = ? and r.routing_kind = 'PRIMARY' and i.id <> p.id and u.code = 'PCS' and p.base_uom_id = i.base_uom_id
-                    and i.item_type = 'SEMI_FINISHED' and p.item_type = 'SEMI_FINISHED' and i.lot_controlled and p.lot_controlled
+                    and i.item_type in ('SEMI_FINISHED', 'FINISHED') and p.item_type = i.item_type and i.lot_controlled and p.lot_controlled
                     and p.status = 'ACTIVE'",
                 [$pairedItem, $ver->routing_id],
             ) === null) {
-                // finished pairs (D-164 R-3) come with their MPS planning in A16 PR-2
-                throw ValidationException::withMessages(['pairedItemId' => 'Choose a different active lot-controlled semi-finished PCS item on a primary routing.']);
+                // D-164 R-3: both semi-finished, or both finished (the shared operation is then their only one)
+                throw ValidationException::withMessages(['pairedItemId' => 'Choose a different active lot-controlled PCS item of the same type (both semi-finished or both finished) on a primary routing.']);
             }
             $changes['paired_item_id'] = $pairedItem;
             $changes['pairs_per_sheet'] = $pairsPerSheet;

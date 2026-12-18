@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\ControlTower;
 
+use App\Modules\Planning\Routing\PairedOutputs;
+
 /**
  * Shared SQL of the live Control Tower lists (M5 step 10, D-146, doc 19). Every list reads the ledger tables at request
  * time (D-1: no projection tables in M5); the same fragments feed the lists and the overview, so a KPI is always the
@@ -26,12 +28,31 @@ final class CtSql
     /**
      * Good pieces of the WO's own item posted for work order `w` (POSTED production postings; a reversed posting is no
      * longer POSTED). A paired-output WO also posts its paired item: that is not this item's progress (Codex on #111).
+     * The supply of one part reads that part's pieces instead (goodOf).
      */
     public const string GOOD = "coalesce((select sum(m.qty_signed) from inventory_movements m
                                   join inventory_documents d on d.tenant_id = m.tenant_id and d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                   join production_runs r on r.tenant_id = d.tenant_id and r.id = d.source_id
                                  where r.tenant_id = w.tenant_id and r.work_order_id = w.id and m.item_id = w.item_id
                                    and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0), 0)";
+
+    /** GOOD of one part a work order `w` makes: its own item, or the second part of its paired routing (D-164). */
+    public static function goodOf(string $item): string
+    {
+        return str_replace('m.item_id = w.item_id', "m.item_id = {$item}", self::GOOD);
+    }
+
+    /**
+     * The work orders that make an item, as `w`: those of the item itself and released ones whose paired routing makes it as
+     * the second part (D-164). Both branches keep their own index.
+     */
+    public static function ordersMaking(string $item): string
+    {
+        return "(select o.* from work_orders o where o.item_id = {$item}
+                 union all
+                 select o.* from routing_versions pv join work_orders o on o.tenant_id = pv.tenant_id and o.routing_version_id = pv.id
+                  where pv.paired_item_id = {$item}) w";
+    }
 
     /**
      * The customer a work order `w` produces for: the production customer, else the customer of the schedule line it was
@@ -40,6 +61,16 @@ final class CtSql
     public const string WO_CUSTOMER = 'coalesce(w.production_customer_id, (select l3.customer_id from delivery_schedule_lines s3
                                          join sales_order_lines l3 on l3.tenant_id = s3.tenant_id and l3.id = s3.so_line_id
                                         where s3.tenant_id = w.tenant_id and s3.id = w.schedule_line_id))';
+
+    /**
+     * Whose supply the remaining output of work order `w` is: its customer's (WO_CUSTOMER), but company stock for a work order
+     * that makes two parts from company material, which may be sold to different customers (D-164 R-6).
+     */
+    public static function supplyOwner(): string
+    {
+        return '(case when exists (select 1 from routing_versions spv where spv.tenant_id = w.tenant_id and spv.id = w.routing_version_id and spv.paired_item_id is not null)
+                            and not '.PairedOutputs::ownMaterial(self::WO_CUSTOMER).' then null else '.self::WO_CUSTOMER.' end)';
+    }
 
     /** Work orders whose remaining output is class B supply (D-146 D-3). */
     public const string SUPPLY_WO_STATUSES = "('RELEASED', 'IN_PROGRESS')";
@@ -152,7 +183,7 @@ final class CtSql
      */
     public static function risk(): string
     {
-        $remaining = 'greatest(w.qty - '.self::GOOD.', 0)';
+        $remaining = 'greatest(w.qty - '.self::goodOf('ol.item_id').', 0)';
         $delivered2 = str_replace(['s.tenant_id', 's.id'], ['s2.tenant_id', 's2.id'], self::DELIVERED);
         $held = 'least('.self::reserved('s').', s.required_qty - dl.qty)';
         // what customer e.customer_id's own unheld lots and WOs supply by this line's due date
@@ -162,13 +193,13 @@ final class CtSql
                                   where b.tenant_id = s.tenant_id and b.plant_id = s.plant_id and b.item_id = ol.item_id and b.qty > 0
                                     and lt.owner_customer_id = e.customer_id
                                     and ((b.stock_status = 'UNRESTRICTED' and l.location_type in ('FG_WAREHOUSE', 'STAGING')) or b.stock_status = 'QC_RELEASED')), 0)
-                      + coalesce((select sum({$remaining}) from work_orders w
-                                  where w.tenant_id = s.tenant_id and w.plant_id = s.plant_id and w.item_id = ol.item_id and w.status in ".self::SUPPLY_WO_STATUSES.'
-                                    and w.due_date <= s.requirement_date and '.self::WO_CUSTOMER.' = e.customer_id), 0))';
+                      + coalesce((select sum({$remaining}) from ".self::ordersMaking('ol.item_id').'
+                                  where w.tenant_id = s.tenant_id and w.plant_id = s.plant_id and w.status in '.self::SUPPLY_WO_STATUSES.'
+                                    and w.due_date <= s.requirement_date and '.self::supplyOwner().' = e.customer_id), 0))';
         // remaining output of released WOs of the item due by the line's date, made for `$who`
         $planned = static fn (string $who) => '(select coalesce(sum('.$remaining.') filter (where w.due_date <= s.requirement_date), 0) as qty, count(*) as n
-                                                  from work_orders w
-                                                 where w.tenant_id = s.tenant_id and w.plant_id = s.plant_id and w.item_id = ol.item_id
+                                                  from '.self::ordersMaking('ol.item_id').'
+                                                 where w.tenant_id = s.tenant_id and w.plant_id = s.plant_id
                                                    and w.status in '.self::SUPPLY_WO_STATUSES.' and '.$who.')';
 
         // the line's own customer pool (c's lots and WOs for c) and the shared company pool (company lots, WOs for stock):
@@ -202,13 +233,15 @@ final class CtSql
                                                                 group by ol2.customer_id) e) ea
                                    cross join lateral '.self::stock('s.plant_id', 'ol.item_id', 'lt.owner_customer_id = ol.customer_id').' so
                                    cross join lateral '.self::stock('s.plant_id', 'ol.item_id', 'lt.owner_customer_id is null').' sc
-                                   cross join lateral '.$planned(self::WO_CUSTOMER.' = ol.customer_id').' po
-                                   cross join lateral '.$planned(self::WO_CUSTOMER.' is null').' pc
+                                   cross join lateral '.$planned(self::supplyOwner().' = ol.customer_id').' po
+                                   cross join lateral '.$planned(self::supplyOwner().' is null').' pc
                                    cross join lateral (select exists (select 1 from '.self::SHORTAGE.' sh
                                                                        join work_orders w on w.tenant_id = sh.tenant_id and w.id = sh.wo_id
-                                                                      where sh.tenant_id = s.tenant_id and sh.plant_id = s.plant_id and w.item_id = ol.item_id
+                                                                      where sh.tenant_id = s.tenant_id and sh.plant_id = s.plant_id
+                                                                        and (w.item_id = ol.item_id or exists (select 1 from routing_versions pv where pv.tenant_id = w.tenant_id
+                                                                               and pv.id = w.routing_version_id and pv.paired_item_id = ol.item_id))
                                                                         and sh.due_date <= s.requirement_date and sh.short_qty > 0
-                                                                        and ('.self::WO_CUSTOMER.' is null or '.self::WO_CUSTOMER.' = ol.customer_id)) as short) ms
+                                                                        and ('.self::supplyOwner().' is null or '.self::supplyOwner().' = ol.customer_id)) as short) ms
                                   where s.status in (\'FIRM\', \'PARTIALLY_FULFILLED\') and s.required_qty > dl.qty) q) r)';
     }
 

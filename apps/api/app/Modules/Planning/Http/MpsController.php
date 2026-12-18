@@ -8,7 +8,9 @@ use App\Modules\Planning\Mps\MpsCapacity;
 use App\Modules\Planning\Mps\MpsEngine;
 use App\Modules\Planning\Mps\MpsInputs;
 use App\Modules\Planning\Mps\MpsItemInput;
+use App\Modules\Planning\Mps\MpsPairPlanner;
 use App\Modules\Planning\Queries\MpsVersionsQuery;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
@@ -31,7 +33,8 @@ use stdClass;
  * planned order's quantity and due date with a reason, and submits it (`planning.mps.submit`). A CSA approves it or
  * returns it with a reason (`planning.mps.approve`), never the one who calculated, submitted or adjusted it (SoD-07);
  * approval is refused when what it was calculated from changed since (409 MPS_INPUTS_CHANGED, D-123 (2)) and supersedes
- * the plant's approved MPS. Only an approved MPS feeds planned-order release (step 5).
+ * the plant's approved MPS. Two finished parts made by one operation get one planned order per week, on the part that has
+ * the routing, covering both (D-164 R-6, MpsPairPlanner). Only an approved MPS feeds planned-order release (step 5).
  */
 final class MpsController
 {
@@ -144,13 +147,17 @@ final class MpsController
         $db = $this->db();
         $m = $this->locked($db, $version, self::CREATE, ['DRAFT']);
         $o = $db->selectOne(
-            'select o.id, o.week_start::text as week_start, mi.production_lead_time_days as lead, u.code as uom, u.decimals
+            'select o.id, mi.item_id, o.week_start::text as week_start, mi.production_lead_time_days as lead, u.code as uom, u.decimals, v.pairs_per_sheet
                from mps_planned_orders o join mps_items mi on mi.id = o.mps_item_id join uoms u on u.id = mi.uom_id
+               left join routing_versions v on v.id = o.paired_routing_version_id
               where o.id = ? and o.mps_version_id = ? for update of o',
             [strtolower($order), $m->id],
         ) ?? throw ValidationException::withMessages(['order' => 'This planned order is not in this MPS.']);
         if (strlen(explode('.', $data['qty'].'.')[1]) > (int) $o->decimals) {
             throw ValidationException::withMessages(['qty' => "{$o->uom} takes ".((int) $o->decimals === 0 ? 'whole numbers' : "at most {$o->decimals} decimals").'.']);
+        }
+        if ($o->pairs_per_sheet !== null && bccomp(bcmod($data['qty'], (string) $o->pairs_per_sheet, 6), '0', 6) !== 0) {
+            throw ValidationException::withMessages(['qty' => "Both parts are made together, {$o->pairs_per_sheet} of each per cycle: enter a multiple of {$o->pairs_per_sheet}."]);
         }
         if ($data['dueDate'] < $m->plan_date || $data['dueDate'] > $m->horizon_end) {
             throw ValidationException::withMessages(['dueDate' => "Choose a day from {$m->plan_date} to {$m->horizon_end}."]);
@@ -158,8 +165,15 @@ final class MpsController
         if ($db->update('update mps_versions set note = note where id = ? and version = ?', [$m->id, $expected]) === 0) {
             throw Concurrency::conflict();
         }
-        $days = $this->inputs->load($db, (string) $m->plant_id)->days;
+        $in = $this->inputs->load($db, (string) $m->plant_id);
+        $days = $in->days;
         $start = $days->back($data['dueDate'], $o->lead === null ? 0 : (int) $o->lead);
+        // the order makes the parts it was calculated for only while the paired routing on its new start says the same
+        $pair = $in->pairs[(string) $o->item_id] ?? null;
+        $paired = $pair === null ? null : PairedOutputs::versionOn($pair, max($start, (string) $m->plan_date))?->pairs_per_sheet;
+        if ($paired !== ($o->pairs_per_sheet === null ? null : (string) $o->pairs_per_sheet)) {
+            throw ValidationException::withMessages(['dueDate' => "Another paired routing is in force when the order would start ({$start}). Choose another due date, or recalculate the MPS."]);
+        }
         $before = (array) $db->selectOne('select trim_scale(qty)::text as qty, due_date::text as due_date, start_date::text as start_date from mps_planned_orders where id = ?', [$o->id]);
         $orders = array_map(static fn (stdClass $r) => $r->id === $o->id
             ? ['itemId' => (string) $r->item_id, 'qty' => MpsItemInput::num($data['qty']), 'startDate' => $start]
@@ -259,22 +273,38 @@ final class MpsController
         $engine = new MpsEngine($in->days);
         $plans = [];
         $orders = [];
+        $together = new MpsPairPlanner($engine, $in->days);
         foreach ($in->items as $key => $item) {
-            $plans[$key] = $engine->plan($item->forEngine(), $in->horizonStart, MpsInputs::WEEKS, $in->today);
+            $pair = $in->pairs[$key] ?? null;
+            if ($pair === null) {
+                $plans[$key] = $engine->plan($item->forEngine(), $in->horizonStart, MpsInputs::WEEKS, $in->today);
+            } elseif ($key === $pair->item_id) {
+                $joint = $together->plan($item, $in->items[$pair->paired_item_id], $in->horizonStart, MpsInputs::WEEKS, $in->today, static function (string $day) use ($pair): ?array {
+                    $version = PairedOutputs::versionOn($pair, $day);
+
+                    return $version === null ? null : ['id' => $version->id, 'perCycle' => MpsItemInput::num($version->pairs_per_sheet)];
+                });
+                $plans[$key] = $joint['main'];
+                $plans[$pair->paired_item_id] = $joint['second'];
+                $plans[$key]['plannedOrders'] = [...$plans[$key]['plannedOrders'], ...$joint['orders']];
+            }
+        }
+        foreach ($in->items as $key => $item) {
             foreach ($plans[$key]['plannedOrders'] as $n => $o) {
                 $orders["{$key}|{$n}"] = ['itemId' => $item->itemId, 'qty' => $o['qty'], 'startDate' => $o['startDate']];
             }
         }
         $load = $this->capacity->compute($db, $plant, $in->today, $in->horizonStart, $in->days, array_values($orders));
         $noRouting = array_flip(array_map(static fn (int $n) => array_keys($orders)[$n], $load['noRouting']));
+        $rowIds = [];
+        $demandIds = [];
         foreach ($in->items as $key => $item) {
             $plan = $plans[$key];
-            $mi = (string) $db->selectOne(
+            $mi = $rowIds[$key] = (string) $db->selectOne(
                 'insert into mps_items (tenant_id, mps_version_id, item_id, uom_id, on_hand, out_of_scope_allocated, safety_stock, pending_qc, production_lead_time_days)
                  values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?) returning id',
                 [$id, $item->itemId, $item->uomId, $item->onHand, $item->outOfScope, $item->safetyStock, $item->pendingQc, $item->leadTimeDays],
             )->id;
-            $demandIds = [];
             foreach ($plan['demands'] as $d) {
                 $demandIds[$d['key']] = (string) $db->selectOne(
                     'insert into mps_demands (tenant_id, mps_version_id, mps_item_id, kind, schedule_line_id, forecast_line_id, replacement_obligation_id, due_date, original_date, qty, customer_id)
@@ -307,11 +337,15 @@ final class MpsController
                     [$id, $mi, $b['weekStart'], $b['opening'], $b['firm'], $b['forecast'], $b['receipts'], $b['planned'], $b['closing']],
                 );
             }
-            foreach ($plan['plannedOrders'] as $n => $o) {
+        }
+        // after every item's demand: an order for two parts covers demand of both
+        foreach ($in->items as $key => $item) {
+            foreach ($plans[$key]['plannedOrders'] as $n => $o) {
                 $po = (string) $db->selectOne(
-                    'insert into mps_planned_orders (tenant_id, mps_version_id, mps_item_id, week_start, calc_qty, calc_due_date, qty, due_date, start_date, warnings)
-                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?::text[]) returning id',
-                    [$id, $mi, $o['weekStart'], $o['qty'], $o['dueDate'], $o['qty'], $o['dueDate'], $o['startDate'],
+                    'insert into mps_planned_orders (tenant_id, mps_version_id, mps_item_id, paired_mps_item_id, paired_routing_version_id, week_start, calc_qty, calc_due_date,
+                                                     qty, due_date, start_date, warnings)
+                     values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text[]) returning id',
+                    [$id, $rowIds[$key], isset($o['routing']) ? $rowIds[$in->pairs[$key]->paired_item_id] : null, $o['routing'] ?? null, $o['weekStart'], $o['qty'], $o['dueDate'], $o['qty'], $o['dueDate'], $o['startDate'],
                         self::pgArray(self::orderWarnings($o['startDate'], $in->today, $item->leadTimeDays === null, isset($noRouting["{$key}|{$n}"])))],
                 )->id;
                 foreach ($o['pegs'] as $p) {
@@ -423,6 +457,7 @@ final class MpsController
     private function items(EoraPostgresConnection $db, string $id): array
     {
         $byItem = [];
+        $codes = [];
         foreach ($db->select(
             'select mi.id, mi.item_id, i.code, i.name, u.code as uom, u.decimals, trim_scale(mi.on_hand)::text as on_hand,
                     trim_scale(mi.out_of_scope_allocated)::text as out_of_scope, trim_scale(mi.safety_stock)::text as safety_stock,
@@ -430,11 +465,12 @@ final class MpsController
                from mps_items mi join items i on i.id = mi.item_id join uoms u on u.id = mi.uom_id where mi.mps_version_id = ? order by i.code',
             [$id],
         ) as $r) {
+            $codes[(string) $r->id] = (string) $r->code;
             $byItem[(string) $r->id] = [
                 'id' => (string) $r->id, 'itemId' => (string) $r->item_id, 'itemCode' => (string) $r->code, 'itemName' => (string) $r->name,
                 'uomCode' => (string) $r->uom, 'uomDecimals' => (int) $r->decimals, 'onHand' => (string) $r->on_hand, 'outOfScopeAllocated' => (string) $r->out_of_scope,
                 'safetyStock' => $r->safety_stock === null ? null : (string) $r->safety_stock, 'pendingQc' => (string) $r->pending_qc,
-                'leadTimeDays' => $r->lead === null ? null : (int) $r->lead, 'owners' => [], 'buckets' => [], 'demands' => [], 'supplies' => [], 'plannedOrders' => [],
+                'leadTimeDays' => $r->lead === null ? null : (int) $r->lead, 'madeWithItemCode' => null, 'owners' => [], 'buckets' => [], 'demands' => [], 'supplies' => [], 'plannedOrders' => [],
             ];
         }
         // the netting per owner (D-156): company first, then customers by code; empty for an item without customer supply
@@ -456,7 +492,7 @@ final class MpsController
                     trim_scale(b.forecast_demand)::text as forecast, trim_scale(b.receipts)::text as receipts, trim_scale(b.planned)::text as planned,
                     trim_scale(b.closing)::text as closing,
                     trim_scale(coalesce((select sum(o.qty) from mps_planned_orders o
-                                          where o.mps_item_id = b.mps_item_id and o.due_date between b.week_start and b.week_start + 6), 0))::text as plan_qty
+                                          where b.mps_item_id in (o.mps_item_id, o.paired_mps_item_id) and o.due_date between b.week_start and b.week_start + 6), 0))::text as plan_qty
                from mps_buckets b where b.mps_version_id = ? order by b.week_start',
             [$id],
         ) as $b) {
@@ -506,14 +542,20 @@ final class MpsController
         foreach ($db->select(
             'select o.id, o.mps_item_id, o.week_start::text as week_start, trim_scale(o.calc_qty)::text as calc_qty, o.calc_due_date::text as calc_due,
                     trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start, o.warnings::text as warnings,
-                    o.adjust_reason, o.adjusted_at, ua.display_name as adjusted_by
-               from mps_planned_orders o left join users ua on ua.id = o.adjusted_by where o.mps_version_id = ? order by o.week_start',
+                    o.adjust_reason, o.adjusted_at, ua.display_name as adjusted_by, o.paired_mps_item_id, v.pairs_per_sheet
+               from mps_planned_orders o left join users ua on ua.id = o.adjusted_by left join routing_versions v on v.id = o.paired_routing_version_id where o.mps_version_id = ? order by o.week_start',
             [$id],
         ) as $o) {
+            $second = $o->paired_mps_item_id === null ? null : (string) $o->paired_mps_item_id;
+            if ($second !== null) {
+                // the second part has no order of its own: it is made by the orders of this one
+                $byItem[$second]['madeWithItemCode'] = $codes[(string) $o->mps_item_id];
+            }
             $byItem[(string) $o->mps_item_id]['plannedOrders'][] = ['id' => (string) $o->id, 'weekStart' => (string) $o->week_start,
                 'calcQty' => (string) $o->calc_qty, 'calcDueDate' => (string) $o->calc_due, 'qty' => (string) $o->qty, 'dueDate' => (string) $o->due,
                 'startDate' => (string) $o->start, 'warnings' => self::list((string) $o->warnings), 'adjusted' => $o->adjusted_at !== null,
-                'adjustReason' => $o->adjust_reason, 'adjustedByName' => $o->adjusted_by, 'pegs' => $pegs[(string) $o->id] ?? []];
+                'adjustReason' => $o->adjust_reason, 'adjustedByName' => $o->adjusted_by, 'pairedItemCode' => $second === null ? null : $codes[$second],
+                'piecesPerCycle' => $o->pairs_per_sheet === null ? null : (int) $o->pairs_per_sheet, 'pegs' => $pegs[(string) $o->id] ?? []];
         }
 
         return array_values($byItem);

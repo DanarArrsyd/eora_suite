@@ -686,15 +686,23 @@ function VersionDetailsForm({
   const today = todayIn(zone);
   const outputs = useQuery({
     queryKey: ['master', 'routing', 'paired-output-items'],
-    queryFn: ({ signal }) =>
-      queryAll<{ id: string; code: string; name: string; baseUomCode: string }>(
-        'core.items',
-        { itemType: 'SEMI_FINISHED', lotControlled: 'true', status: 'ACTIVE' },
-        signal,
-      ),
+    queryFn: async ({ signal }) =>
+      (
+        await Promise.all(
+          ['SEMI_FINISHED', 'FINISHED'].map((itemType) =>
+            queryAll<{ id: string; code: string; name: string; itemType: string; baseUomCode: string }>(
+              'core.items',
+              { itemType, lotControlled: 'true', status: 'ACTIVE' },
+              signal,
+            ),
+          ),
+        )
+      ).flat(),
     enabled: open && routing.routingKind === 'PRIMARY',
   });
-  const pieceItems = (outputs.data ?? []).filter((item) => item.baseUomCode === 'PCS');
+  // both outputs are semi-finished, or both finished (D-164 R-3)
+  const ownType = outputs.data?.find((item) => item.id === routing.itemId)?.itemType;
+  const pieceItems = (outputs.data ?? []).filter((item) => item.baseUomCode === 'PCS' && item.itemType === ownType);
   const showPair = Boolean(version.pairedOutput) || pieceItems.some((item) => item.id === routing.itemId);
   const schema = z
     .object({

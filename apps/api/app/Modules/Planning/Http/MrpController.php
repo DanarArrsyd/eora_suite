@@ -133,7 +133,7 @@ final class MrpController
             // the firm delivery the MPS order (this customer's part, or the company part: deliveries of customers without
             // a part of their own) covers alone (BR-DEM-12); a part that also replaces a customer return is pegged to none
             $line = $o->mps_planned_order_id === null ? null : $db->select(
-                "select distinct d.schedule_line_id from mps_pegs p join mps_demands d on d.id = p.mps_demand_id join delivery_schedule_lines s on s.id = d.schedule_line_id
+                "select distinct d.schedule_line_id, di.item_id from mps_pegs p join mps_demands d on d.id = p.mps_demand_id join mps_items di on di.id = d.mps_item_id join delivery_schedule_lines s on s.id = d.schedule_line_id
                   where p.planned_order_id = ? and d.kind = 'FIRM' and s.status in ('FIRM', 'PARTIALLY_FULFILLED')
                     and not exists (select 1 from mps_pegs rp join mps_demands rd on rd.id = rp.mps_demand_id where rp.planned_order_id = p.planned_order_id and rd.kind = 'REPLACEMENT'
                           and (rd.customer_id is not distinct from ?::uuid or (?::uuid is null and not exists (
@@ -158,7 +158,8 @@ final class MrpController
                     "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, schedule_line_id, mrp_order_id, production_customer_id)
                      values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, ?, ?) returning id",
                     [$r->plant_id, $woNo, $o->item_id, $o->base_uom_id, $o->qty, max((string) $o->due, $today), "From {$r->run_no}",
-                        $line !== null && count($line) === 1 ? (string) $line[0]->schedule_line_id : null, $o->id, $o->customer_id],
+                        // a delivery of the second part of a pair is not one of the work order's own item
+                        $line !== null && count($line) === 1 && $line[0]->item_id === $o->item_id ? (string) $line[0]->schedule_line_id : null, $o->id, $o->customer_id],
                 )->id;
             } catch (QueryException $e) {
                 // another planner released it at the same moment (work_orders_mrp_order_uq)

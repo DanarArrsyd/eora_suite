@@ -7,6 +7,7 @@ namespace App\Modules\Production\Application;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Planning\Recovery\DailyRecoveryPlanner;
 use App\Modules\Planning\Recovery\RecoveryCalculation;
+use App\Modules\Planning\Routing\PairedOutputs;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Calendar\ShiftCalendar;
@@ -23,7 +24,8 @@ use stdClass;
  * 1. Need per finished item and customer = the Daily Recovery shortfall of the date with the buffer raised to the item's
  *    safety stock (the larger one, never both, G-1/G-8), min / batch as Daily Recovery rounds it, capped at what the
  *    material allows (G-9). A saved Daily Recovery shift plan without a WO is taken as the planner's quantity.
- * 2. Each need becomes a work order with reason SPK, released at once by the generating planner (G-2/G-6).
+ * 2. Each need becomes a work order with reason SPK, released at once by the generating planner (G-2/G-6). Two finished parts
+ *    made together (D-164 R-6) get one work order per customer, for the larger need of the two in whole cycles.
  * 3. Every released / in-production finished WO due by the date is planned for what no SPK plans yet, every operation on
  *    the same day after the one before it (G-3), in due-date order (G-4): preferred machine, then its other shifts, then
  *    the operation's alternative machines; one setup per item and operation on a machine; what still does not fit stays
@@ -169,17 +171,37 @@ final class SpkGenerator
         // a part whose WO cannot be made gives its material back: Daily Recovery is read again without it, the parts already done skipped
         $done = [];
         $unmade = [];
+        // the pairs in force today, the ones a work order released now snapshots
+        $today = $this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate;
+        $pairs = PairedOutputs::between($db, $plant, $today, $today);
         do {
             $again = false;
             $recovery = $this->recovery->read($db, $plant, $date, $safety, $unmade);
+            $rows = [];
+            $customers = [];
             foreach ($recovery['rows'] as $row) {
-                $key = $row['customerId'].'|'.$row['itemId'];
+                $rows[$row['customerId'].'|'.$row['itemId']] = $row;
+                $customers[$row['itemId']][$row['customerId']] = true;
+            }
+            foreach ($rows as $key => $row) {
                 if (isset($done[$key]) || isset($unmade[$key])) {
                     continue;
                 }
-                $done[$key] = true;
-                if (! $this->makeWorkOrder($db, $plant, $date, $row, $out)) {
-                    $unmade[$key] = true;
+                $pair = $pairs[$row['itemId']] ?? null;
+                $other = $pair === null ? null : ($pair->item_id === $row['itemId'] ? $pair->paired_item_id : $pair->item_id);
+                $partner = $other === null ? null : ($rows[$row['customerId'].'|'.$other] ?? null);
+                $keys = $partner === null ? [$key] : [$key, $row['customerId'].'|'.$other];
+                $done += array_fill_keys($keys, true);
+                $made = count($out['workOrders']);
+                if (! $this->makeWorkOrder($db, $plant, $date, $row, $out, $pair, $partner)) {
+                    $unmade += array_fill_keys($keys, true);
+                    $again = true;
+
+                    break;
+                }
+                // the work order also makes parts another customer buys: what they still need is read again with it
+                if ($pair !== null && count($out['workOrders']) > $made
+                    && count(($customers[$pair->item_id] ?? []) + ($customers[$pair->paired_item_id] ?? [])) > 1) {
                     $again = true;
 
                     break;
@@ -189,33 +211,44 @@ final class SpkGenerator
     }
 
     /**
-     * One part's WO: created with reason SPK and released by the generating planner; false when it could not be made.
+     * One part's WO: created with reason SPK and released by the generating planner; false when it could not be made. A part
+     * of a pair ($pair) is made by the pair's WO together with the same customer's other part ($partner, when they buy it).
      *
      * @param  array<string, mixed>  $row
      * @param  array<string, list<array<string, mixed>>>  $out
+     * @param  ?array<string, mixed>  $partner
      */
-    private function makeWorkOrder(EoraPostgresConnection $db, string $plant, string $date, array $row, array &$out): bool
+    private function makeWorkOrder(EoraPostgresConnection $db, string $plant, string $date, array $row, array &$out, ?stdClass $pair = null, ?array $partner = null): bool
     {
         // a part whose plan already has a WO counts that WO as supply; what is still short is made like any other need
-        $plan = $row['workOrderId'] === null ? SpkHours::num($row['planQty']) : '0';
-        $qty = bccomp($plan, '0', 6) > 0 ? $plan : SpkHours::num($row['proposedQty'] ?? RecoveryCalculation::ceil((string) $row['netQty']));
-        if (bccomp($qty, '0', 6) <= 0) {
+        $perCycle = $pair === null ? null : SpkHours::num($pair->versions[0]->pairs_per_sheet);
+        $qty = '0';
+        $capacity = '0'; // what the material set aside for either part makes: both come out of the same runs
+        $checked = true;
+        $short = false;
+        foreach ($partner === null ? [$row] : [$row, $partner] as $part) {
+            $plan = $part['workOrderId'] === null ? SpkHours::num($part['planQty']) : '0';
+            $need = bccomp($plan, '0', 6) > 0 ? $plan : SpkHours::num($part['proposedQty'] ?? RecoveryCalculation::ceil((string) $part['netQty']));
+            if (bccomp($need, '0', 6) > 0) {
+                $short = true;
+                $checked = $checked && $part['materialCapacityQty'] !== null;
+                $need = $perCycle === null ? $need : PairedOutputs::roundUp($need, $perCycle);
+                $qty = bccomp($need, $qty, 6) > 0 ? $need : $qty;
+                // a pair is made in whole cycles only (D-132, D-164): a need goes up to them, a material cap down to them
+                $allows = self::floor(SpkHours::num($part['materialCapacityQty'] ?? '0'));
+                $allows = $perCycle === null ? $allows : bcmul(self::floor(bcdiv($allows, $perCycle, 6)), $perCycle, 0);
+                $allows = bccomp($allows, $need, 6) > 0 ? $need : $allows;
+                $capacity = bccomp($allows, $capacity, 6) > 0 ? $allows : $capacity;
+            }
+        }
+        if (! $short) {
             return true;
         }
-        $who = ['itemCode' => $row['itemCode'], 'itemName' => $row['itemName'], 'customerCode' => $row['customerCode']];
-        if ($row['materialCapacityQty'] === null) {
+        $who = ['itemCode' => $pair->item_code ?? $row['itemCode'], 'itemName' => $pair->item_name ?? $row['itemName'], 'customerCode' => $row['customerCode']];
+        if (! $checked) {
             $out['skipped'][] = $who + ['qty' => SpkHours::plain($qty), 'reason' => 'No approved BOM in force: material cannot be checked.'];
 
             return true;
-        }
-        // paired blanking (D-132) releases whole sheets only: the quantity goes up to whole sheets, a material cap down to them
-        $pairs = $this->pairsPerSheet($db, $plant, (string) $row['itemId']);
-        if ($pairs !== null) {
-            $qty = bcmul(RecoveryCalculation::ceil(bcdiv($qty, $pairs, 6)), $pairs, 0);
-        }
-        $capacity = self::floor(SpkHours::num($row['materialCapacityQty']));
-        if ($pairs !== null) {
-            $capacity = bcmul(self::floor(bcdiv($capacity, $pairs, 6)), $pairs, 0);
         }
         if (bccomp($capacity, $qty, 6) < 0) {
             $out['materialShort'][] = $who + ['needQty' => SpkHours::plain($qty), 'plannedQty' => $capacity, 'shortQty' => SpkHours::plain(bcsub($qty, $capacity, 6))];
@@ -224,12 +257,14 @@ final class SpkGenerator
         if (bccomp($qty, '0', 6) <= 0) {
             return true;
         }
+        $item = (string) ($pair->item_id ?? $row['itemId']);
+        $line = DailyRecoveryPlanner::scheduleLineOf($item, $partner === null ? [$row] : [$row, $partner]);
         try {
-            $wo = $db->transaction(function () use ($db, $plant, $date, $row, $qty): array {
-                $wo = $this->workOrders->createDraft(['plantId' => $plant, 'itemId' => $row['itemId'], 'qty' => SpkHours::plain($qty), 'dueDate' => $date,
+            $wo = $db->transaction(function () use ($db, $plant, $date, $row, $partner, $qty, $item, $line): array {
+                $wo = $this->workOrders->createDraft(['plantId' => $plant, 'itemId' => $item, 'qty' => SpkHours::plain($qty), 'dueDate' => $date,
                     'reasonCode' => 'SPK', 'note' => "Generate SPK {$date} / {$row['customerCode']}",
                     // a delivery still open (a fulfilled one is history); replenishment for stock pegs to none
-                    'scheduleLineId' => DailyRecoveryPlanner::scheduleLine($row['demands']), 'productionCustomerId' => $row['customerId']])->getData(true)['data'];
+                    'scheduleLineId' => $line, 'productionCustomerId' => $row['customerId']])->getData(true)['data'];
                 $db->insert(
                     'insert into spk_generated_orders (tenant_id, plant_id, work_order_id, production_date, generated_by)
                          values ((select c.tenant from ctx_api.context() c), ?, ?, ?, (select c.actor from ctx_api.context() c))',
@@ -238,9 +273,11 @@ final class SpkGenerator
                 $this->workOrders->releaseGenerated($db, (string) $wo['id']);
                 // the release checked every deferred rule now; the next generated WO needs its record checked at commit again
                 $db->statement('set constraints all deferred');
-                if ($row['planId'] !== null) {
-                    // the saved Daily Recovery plan is now covered by this WO, as with Create work order
-                    $db->update('update daily_recovery_plans set work_order_id = ? where id = ? and work_order_id is null', [$wo['id'], $row['planId']]);
+                foreach ([$row, $partner] as $part) {
+                    if (($part['planId'] ?? null) !== null) {
+                        // the saved Daily Recovery plan is now covered by this WO, as with Create work order
+                        $db->update('update daily_recovery_plans set work_order_id = ? where id = ? and work_order_id is null', [$wo['id'], $part['planId']]);
+                    }
                 }
 
                 return $wo;
@@ -253,24 +290,6 @@ final class SpkGenerator
         $out['workOrders'][] = ['id' => (string) $wo['id'], 'code' => (string) $wo['code']] + $who + ['qty' => SpkHours::plain($qty)];
 
         return true;
-    }
-
-    /**
-     * Pairs per sheet of the item's paired primary routing in force today at the plant (the one its WO release snapshots), or null.
-     *
-     * @return numeric-string|null
-     */
-    private function pairsPerSheet(EoraPostgresConnection $db, string $plant, string $item): ?string
-    {
-        $today = $this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate;
-        $pairs = $db->selectOne(
-            "select v.pairs_per_sheet from routings r join routing_versions v on v.routing_id = r.id
-              where r.plant_id = ? and r.item_id = ? and r.routing_kind = 'PRIMARY' and r.status = 'ACTIVE' and v.status in ('APPROVED', 'SUPERSEDED')
-                and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1",
-            [$plant, $item, $today, $today],
-        )?->pairs_per_sheet;
-
-        return $pairs === null ? null : SpkHours::num($pairs);
     }
 
     /**

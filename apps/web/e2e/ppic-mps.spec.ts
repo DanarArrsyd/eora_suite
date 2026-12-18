@@ -214,3 +214,65 @@ test('the planner adjusts a planned order of a draft with a reason (mobile)', as
   expect(width).toBeLessThanOrEqual(390);
   await axe(page);
 });
+
+test('two parts made together share one planned order, adjusted in whole cycles (D-164)', async ({ page }) => {
+  const base = mps('DRAFT', false);
+  const rh = base.items[0]!;
+  const pair = {
+    ...base,
+    itemCount: 2,
+    items: [
+      {
+        ...rh,
+        itemCode: 'NUT-RH',
+        plannedOrders: [
+          {
+            ...rh.plannedOrders[0]!,
+            qty: '304',
+            calcQty: '304',
+            pairedItemCode: 'NUT-LH',
+            piecesPerCycle: 19,
+            pegs: [
+              { demandId: ID(32), qty: '270' },
+              { demandId: ID(33), qty: '300' },
+            ],
+          },
+        ],
+      },
+      {
+        ...rh,
+        id: ID(12),
+        itemId: ID(22),
+        itemCode: 'NUT-LH',
+        madeWithItemCode: 'NUT-RH',
+        demands: [{ ...rh.demands[1]!, id: ID(33), reference: 'FC-P1-2026-0002' }],
+        plannedOrders: [],
+      },
+    ],
+  };
+  const patches: unknown[] = [];
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mps.view', 'planning.mps.create'] } });
+  await page.route(`**/api/v1/planning/mps-versions/${ID(1)}/planned-orders/${ID(41)}`, (route) => {
+    patches.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: pair }) });
+  });
+  await mockApi(page, `/planning/mps-versions/${ID(1)}`, { status: 200, json: { data: pair } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/mps?version=${ID(1)}`);
+  const orders = page.getByRole('table', { name: 'NUT-RH planned orders' });
+  await expect(orders).toContainText('of each: NUT-RH and NUT-LH');
+  await expect(orders).toContainText('NUT-LH · Forecast FC-P1-2026-0002');
+  await expect(page.getByText('Made together with NUT-RH.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'NUT-LH planned orders' })).toHaveCount(0);
+  await axe(page);
+  await page.getByRole('button', { name: 'Adjust' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Quantity (PCS)' }).fill('310');
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('One sheet more');
+  await dialog.getByRole('button', { name: 'Adjust planned order' }).click();
+  await expect(dialog.getByText('Both parts are made together, 19 of each per cycle. Enter a multiple of 19.')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Quantity (PCS)' }).fill('323');
+  await dialog.getByRole('button', { name: 'Adjust planned order' }).click();
+  await expect(page.getByText('Planned order adjusted')).toBeVisible();
+  expect(patches).toEqual([{ qty: '323', dueDate: '2026-11-30', reason: 'One sheet more' }]);
+});

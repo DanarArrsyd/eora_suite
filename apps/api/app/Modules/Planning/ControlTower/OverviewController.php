@@ -306,8 +306,8 @@ final class OverviewController
                 }
             }
             $wos = array_values(array_filter($db->select(
-                'select w.plant_id, '.CtSql::WO_CUSTOMER.' as owner, w.due_date::text as due, greatest(w.qty - '.CtSql::GOOD.', 0) as qty
-                   from work_orders w where w.item_id = ? and w.plant_id = any(?::uuid[]) and w.status in '.CtSql::SUPPLY_WO_STATUSES,
+                'select w.plant_id, '.CtSql::supplyOwner().' as owner, w.due_date::text as due, greatest(w.qty - '.CtSql::goodOf('part.id').', 0) as qty
+                   from (select ?::uuid as id) part cross join lateral '.CtSql::ordersMaking('part.id').' where w.plant_id = any(?::uuid[]) and w.status in '.CtSql::SUPPLY_WO_STATUSES,
                 [$item, $plants],
             ), $eligible));
             $shownCustomers = array_fill_keys(array_map(static fn (array $l) => (string) $l['customerId'], $shown), true);

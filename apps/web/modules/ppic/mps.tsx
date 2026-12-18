@@ -116,6 +116,9 @@ type PlannedOrder = {
   adjusted: boolean;
   adjustReason: string | null;
   adjustedByName: string | null;
+  /** The second part the order makes, as many of each (D-164). */
+  pairedItemCode?: string | null;
+  piecesPerCycle?: number | null;
   pegs: { demandId: string | null; qty: string }[];
 };
 type MpsItem = {
@@ -130,6 +133,8 @@ type MpsItem = {
   safetyStock: string | null;
   pendingQc: string;
   leadTimeDays: number | null;
+  /** The part whose planned orders also make this one. */
+  madeWithItemCode?: string | null;
   owners?: ItemOwner[];
   buckets: Bucket[];
   demands: Demand[];
@@ -444,7 +449,7 @@ function MpsPage({ id }: { id: string }) {
       ) : (
         <div className="flex flex-col gap-4">
           {m.items.map((item) => (
-            <ItemCard key={item.id} item={item} canAdjust={draft && canCreate} onAdjust={(order) => setAdjusting({ item, order })} />
+            <ItemCard key={item.id} item={item} items={m.items} canAdjust={draft && canCreate} onAdjust={(order) => setAdjusting({ item, order })} />
           ))}
         </div>
       )}
@@ -576,9 +581,10 @@ function MpsPage({ id }: { id: string }) {
   );
 }
 
-function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boolean; onAdjust: (order: PlannedOrder) => void }) {
+function ItemCard({ item, items, canAdjust, onAdjust }: { item: MpsItem; items: MpsItem[]; canAdjust: boolean; onAdjust: (order: PlannedOrder) => void }) {
   const unit = item.uomCode;
-  const demandById = new Map(item.demands.map((d) => [d.id, d]));
+  // an order for two parts covers demand of both
+  const demandById = new Map(items.flatMap((i) => i.demands.map((d) => [d.id, { ...d, itemCode: i.itemCode }] as const)));
   const rows: [string, (b: Bucket) => string, string?][] = [
     ['Opening balance', (b) => b.opening],
     ['Firm orders', (b) => b.firm],
@@ -661,8 +667,16 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
         {item.owners && item.owners.length > 0 ? <OwnerTable item={item} unit={unit} /> : null}
 
         <h3 className="mt-5 mb-2 text-[14px] font-semibold">Planned orders</h3>
+        {item.madeWithItemCode ? (
+          <p className="m-0 mb-2 text-ink-2">
+            Made together with <span className="font-mono">{item.madeWithItemCode}</span>. Its planned orders make both parts, and the Planned row above counts
+            them.
+          </p>
+        ) : null}
         {item.plannedOrders.length === 0 ? (
-          <p className="m-0 text-ink-2">Stock and projected supply cover every due date in the horizon.</p>
+          item.madeWithItemCode ? null : (
+            <p className="m-0 text-ink-2">Stock and projected supply cover every due date in the horizon.</p>
+          )
         ) : (
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${item.itemCode} planned orders table`}>
             <table className="w-full border-collapse text-[13.5px]" aria-label={`${item.itemCode} planned orders`}>
@@ -685,6 +699,11 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                       <span className="font-semibold">
                         {o.qty} {unit}
                       </span>
+                      {o.pairedItemCode ? (
+                        <span className="block text-[12px] text-ink-2">
+                          of each: {item.itemCode} and {o.pairedItemCode}
+                        </span>
+                      ) : null}
                       {o.adjusted && o.qty !== o.calcQty ? <span className="block text-[12px] text-ink-2">calculated {o.calcQty}</span> : null}
                     </td>
                     <td className="px-2 py-2 tabular-nums">
@@ -703,6 +722,7 @@ function ItemCard({ item, canAdjust, onAdjust }: { item: MpsItem; canAdjust: boo
                             <li key={i}>
                               {d ? (
                                 <>
+                                  {o.pairedItemCode ? <span className="font-mono">{d.itemCode} · </span> : null}
                                   {d.kind === 'FORECAST' ? `Forecast ${d.reference}` : <span className="font-mono">{d.reference}</span>} ·{' '}
                                   {formatDay(d.dueDate)} · {p.qty}
                                 </>
@@ -889,7 +909,9 @@ function AdjustForm({
           ? `Choose a due date from ${formatDay(mps.planDate)} to ${formatDay(mps.horizonEnd)}.`
           : reason.trim().length < 3
             ? 'Give the reason in at least 3 characters.'
-            : null;
+            : order.piecesPerCycle && Number(qty) % order.piecesPerCycle !== 0
+              ? `Both parts are made together, ${order.piecesPerCycle} of each per cycle. Enter a multiple of ${order.piecesPerCycle}.`
+              : null;
     setProblem(why);
     if (why) return;
     setBusy(true);
@@ -916,6 +938,9 @@ function AdjustForm({
         <p className="mt-0 mb-3 text-ink-2">
           Calculated: {formatQty(order.calcQty, item.uomCode)} due {formatDay(order.calcDueDate)}. The start date follows the lead time; the approver sees the
           change and your reason. A recalculation replaces it.
+          {order.pairedItemCode && order.piecesPerCycle
+            ? ` The order makes as many of ${order.pairedItemCode}, ${order.piecesPerCycle} of each per cycle: enter a multiple of ${order.piecesPerCycle}.`
+            : null}
         </p>
         {problem ? (
           <InlineAlert tone="danger" title="Not adjusted" className="mb-3">
