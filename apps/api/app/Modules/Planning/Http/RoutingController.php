@@ -235,7 +235,7 @@ final class RoutingController
             $pairedItem = array_key_exists('pairedItemId', $data) ? $data['pairedItemId'] : $ver->paired_item_id;
             $pairsPerSheet = array_key_exists('pairsPerSheet', $data) ? $data['pairsPerSheet'] : $ver->pairs_per_sheet;
             if (($pairedItem === null) !== ($pairsPerSheet === null)) {
-                throw ValidationException::withMessages(['pairsPerSheet' => 'Enter the second output and pieces per sheet together.']);
+                throw ValidationException::withMessages(['pairsPerSheet' => 'Enter the second output and pieces per side per cycle (sheet or stroke) together.']);
             }
             if ($pairedItem !== null && $db->selectOne(
                 "select 1 from routings r join items i on i.id = r.item_id join items p on p.id = ? join uoms u on u.id = i.base_uom_id
@@ -244,6 +244,7 @@ final class RoutingController
                     and p.status = 'ACTIVE'",
                 [$pairedItem, $ver->routing_id],
             ) === null) {
+                // finished pairs (D-164 R-3) come with their MPS planning in A16 PR-2
                 throw ValidationException::withMessages(['pairedItemId' => 'Choose a different active lot-controlled semi-finished PCS item on a primary routing.']);
             }
             $changes['paired_item_id'] = $pairedItem;

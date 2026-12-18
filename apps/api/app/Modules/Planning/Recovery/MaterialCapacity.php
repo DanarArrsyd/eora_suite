@@ -242,14 +242,20 @@ final class MaterialCapacity
         }
         $covered = true;
         foreach ($recipe as $line) {
-            $need = $line['denominator'] === null ? bcmul($qty, MpsItemInput::num($line['per']), 6) : bcdiv($qty, MpsItemInput::num($line['denominator']), 6);
-            $scale = bcpow('10', (string) $line['decimals'], 0);
-            $scaled = bcmul($need, $scale, 6);
-            $rounded = bcdiv($scaled, '1', 0);
-            if (bccomp($scaled, $rounded, 6) > 0) {
-                $rounded = bcadd($rounded, '1', 0);
+            // paired: whole cycles of the quantity (per side) × material per cycle (one sheet, or the KG of one coil stroke)
+            $need = $line['denominator'] === null ? bcmul($qty, MpsItemInput::num($line['per']), 6)
+                : bcmul(RecoveryCalculation::ceil(bcdiv($qty, MpsItemInput::num($line['denominator']), 6)), MpsItemInput::num($line['per']), 6);
+            // a paired line is already whole cycles × material per cycle, exactly what its work order needs; others round up
+            // to what the unit can issue
+            if ($line['denominator'] === null) {
+                $scale = bcpow('10', (string) $line['decimals'], 0);
+                $scaled = bcmul($need, $scale, 6);
+                $rounded = bcdiv($scaled, '1', 0);
+                if (bccomp($scaled, $rounded, 6) > 0) {
+                    $rounded = bcadd($rounded, '1', 0);
+                }
+                $need = bcdiv($rounded, $scale, 6);
             }
-            $need = bcdiv($rounded, $scale, 6);
             // company material serves a customer's run only where it may (D-3)
             $key = $owner.'|'.$line['item'];
             $available = $owner === self::COMPANY && ! $this->companyServes($customer, $line['item']) ? '0' : MpsItemInput::num($pool[$key] ?? '0');
@@ -312,7 +318,8 @@ final class MaterialCapacity
         foreach ($db->select("select l.component_item_id, l.gross_qty_per::text as per, l.uom_id, i.base_uom_id, i.item_type, u.decimals, u.code as base_uom
              from bom_lines l join items i on i.id = l.component_item_id join uoms u on u.id = i.base_uom_id
              where l.bom_version_id = ? and i.item_type <> 'SCRAP' order by l.line_no", [$bom->id]) as $line) {
-            if ($pair !== null && ($line->item_type !== 'RAW' || $line->base_uom !== 'SHEET' || $lines !== [])) {
+            // a paired output (D-132, D-164) runs from one raw material: whole sheets, or coil strokes of KG per stroke
+            if ($pair !== null && ($line->item_type !== 'RAW' || ! in_array($line->base_uom, ['SHEET', 'KG'], true) || $lines !== [])) {
                 $this->warnings['PAIRED_BOM_INVALID'] = true;
 
                 return $this->recipes[$key] = null;
@@ -323,7 +330,7 @@ final class MaterialCapacity
 
                 return $this->recipes[$key] = null;
             }
-            $lines[] = ['item' => (string) $line->component_item_id, 'type' => (string) $line->item_type, 'per' => $per,
+            $lines[] = ['item' => (string) $line->component_item_id, 'type' => (string) $line->item_type, 'per' => $pair !== null && $line->base_uom === 'SHEET' ? '1' : $per,
                 'denominator' => $pair === null ? null : (string) $pair->pairs_per_sheet, 'decimals' => (int) $line->decimals];
         }
         if ($lines === []) {

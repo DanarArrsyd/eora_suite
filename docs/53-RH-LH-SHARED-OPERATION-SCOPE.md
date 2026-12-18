@@ -57,6 +57,21 @@ Alur "proses pertama bersama, lalu berpisah" sebenarnya **sudah bisa** dengan po
 
 **Dokumen yang ikut diubah di A16 PR-1:** doc 26 §paired blanking, doc 17 paragraf D-132, BR-OUT-09 (konsumsi coil), doc 38 X-2.
 
+## 4a. Implementasi
+
+**PR-1 (`feat/a16-rh-lh-paired`, migration `2026_12_18_007600_add_paired_coil_input`):**
+
+- R-2 coil: routing paired boleh memakai satu bahan baku KG (coil); baris BOM berisi KG per stroke; `pairs_per_sheet` dibaca "pcs per sisi per cycle" (per lembar untuk SHEET, per stroke untuk coil). Material WO = (qty per sisi ÷ pcs per sisi per cycle) × KG per stroke; WO harus kelipatan cycle utuh.
+- R-3 (pasangan finished) **dipindah ke PR-2**: tanpa perencanaan MPS pasangan, MRP, Daily Recovery dan output tanpa WO hanya akan merencanakan atau memposting satu sisi (review PR-1). Sampai PR-2, pasangan finished ditolak di API dan database.
+- MRP: satu planned order untuk pasangan, kekurangan sisi terbesar dibulatkan ke cycle utuh; kebutuhan coil = stroke × KG per stroke. WO Draft dari Daily Recovery memakai routing pasangan yang berlaku (bukan hanya dari planned order), untuk kebutuhan material dan supply sisi kedua. Daily Recovery / Generate SPK menghitung kapasitas material per stroke coil, sama persis dengan kebutuhan WO.
+- Tidak berubah dan sudah benar untuk coil/finished: posting (konsumsi sekali, Good/NG dan lot per sisi), variance (COIL_V1 `parts_per_stroke` per sisi × 2 sisi), jam SPK.
+- Test: `PairedCoilTest` (REINF G coil 2 pcs per sisi per stroke: kapasitas, MRP dibulatkan per stroke, rilis cycle utuh, posting; pasangan finished ditolak sampai PR-2) + regresi `PairedBlankingTest` (Plate Grip).
+
+**Menyusul:**
+
+- PR-2: pasangan **finished** (R-3) bersama perencanaannya — MPS satu planned order dari demand kedua sisi (R-6 bagian akhir), MRP, Daily Recovery/Generate SPK (supply sisi kedua), output tanpa WO (kedua sisi).
+- PR-3: kolom pasangan di import + item semi-finished `<ID PART>-<TAHAP>` otomatis (R-5, R-10), label "per cycle" (bukan "per sheet") di layar routing, MRP, MPS dan WO, SPK menampilkan dua output per baris (R-8; aktual dan rencana tetap per sisi supaya tidak terhitung dua kali), panduan, UAT.
+
 ## 5. Tidak termasuk
 
 - Operasi bersama di tengah atau di akhir routing (setelah RH dan LH berpisah).

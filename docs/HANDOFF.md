@@ -6,11 +6,11 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-168 (docs 49–55).
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
 ## In progress
-- A18 PR-1 merged #164 (main `825ee0c`). A20 on `feat/a20-clean-tenant` (committed, not pushed): `eora:tenant:rename` (+ `--list`, audited `tenant.renamed`), migration 007500 (provisioner UPDATE(name) only), runbook `M6-SERVER-WINDOWS.md` §13, doc 55 §9. Full suite 677 + perf gate rerun green; review: no P1, P2 runbook fixed.
+- A20 merged #165 (main `5824533`). A16 PR-1 on `feat/a16-rh-lh-paired` (committed, not pushed): paired coil input (R-2) — migration `007600_add_paired_coil_input`, WO release, MRP (incl. Daily Recovery Drafts via the paired routing in force), MaterialCapacity; test `PairedCoilTest`; docs 15/17/26/53 §4a. Full suite 681 green; review P2s fixed; finished pairs (R-3) moved to PR-2.
 ## Next step
-1. Owner "Push + PR" for A20, then "cek ci dan merge".
-2. Owner runs runbook §13 on the office PC (after fixing `docs/import-prod/02 Customers.xlsx` codes).
-3. Next items: A16 → A17 → A15 PR-2 → A8; A18 follow-up targets (approvals inbox, imports, planned orders, inventory requests).
+1. Owner "Push + PR" for A16 PR-1, then "cek ci dan merge".
+2. A16 PR-2: finished pairs (R-3) with MPS one planned order per pair (R-6), MRP, Daily Recovery/Generate SPK supply of the second side, output without WO for both sides.
+3. A16 PR-3: import pair columns + `<ID PART>-<TAHAP>` items (R-5, R-10), "per cycle" labels (routing, MRP, MPS, WO), SPK two outputs per line (R-8), guides, UAT. Then A17 → A15 PR-2 → A8.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
