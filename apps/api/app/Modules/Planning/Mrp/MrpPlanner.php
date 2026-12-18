@@ -446,8 +446,9 @@ final class MrpPlanner
     }
 
     /**
-     * Two independently netted items share each planned blanking order and its whole sheets: per week and part (a customer
-     * that supplies the sheet material, else the company), the larger side's need, rounded up to whole sheets.
+     * Two independently netted items share each planned order of their paired routing and its whole cycles (sheets, or coil
+     * strokes, D-164): per week and part (a customer that supplies the material, else the company), the larger side's need,
+     * rounded up to whole cycles.
      */
     private function planPair(EoraPostgresConnection $db, stdClass $pair, int $level): void
     {
@@ -565,12 +566,18 @@ final class MrpPlanner
                   where l.bom_version_id = ? and i.item_type <> 'SCRAP' order by l.line_no",
                 [$bom->id],
             );
-            if ($pair !== null && (count($components) !== 1 || $components[0]->unit !== 'SHEET'
+            if ($pair !== null && (count($components) !== 1 || ! in_array($components[0]->unit, ['SHEET', 'KG'], true)
                 || $components[0]->item_type !== 'RAW' || $components[0]->uom_id !== $components[0]->base_uom_id)) {
-                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Invalid paired BOM', 'Paired blanking needs one raw material in its base unit SHEET.');
+                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Invalid paired BOM', 'A paired output needs one raw material in its base unit SHEET or KG (coil).');
             }
             foreach ($components as $l) {
-                $required = $pair === null ? bcmul($qty, MpsItemInput::num($l->per), 6) : bcdiv($qty, (string) $pair->pairs_per_sheet, 0);
+                // paired (D-132, D-164): whole cycles of the order — sheets, or coil strokes × KG per stroke
+                $cycles = $pair === null ? null : bcdiv($qty, (string) $pair->pairs_per_sheet, 0);
+                $required = match (true) {
+                    $cycles === null => bcmul($qty, MpsItemInput::num($l->per), 6),
+                    $l->unit === 'SHEET' => $cycles,
+                    default => bcmul($cycles, MpsItemInput::num($l->per), 6),
+                };
                 $need = $this->toBase($db, (string) $l->component_item_id, (string) $l->uom_id, (string) $l->base_uom_id, $required, $on);
                 if ($need === null) {
                     $warnings[] = 'UOM_CONVERSION_MISSING';
@@ -635,17 +642,26 @@ final class MrpPlanner
         // work orders released from the plan, still Draft / Waiting for release, have no material lines yet: they need their
         // components through the BOM in force (the one their release will take), on their current start (D-125)
         foreach ($db->select(
-            "select w.id, w.production_customer_id as customer, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per else w.qty / rv.pairs_per_sheet end)::text as need, l.uom_id, i.base_uom_id, w.due_date::text as due,
+            "select w.id, w.production_customer_id as customer, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per
+                                       when (select u.code from uoms u where u.id = l.uom_id) = 'SHEET' then w.qty / rv.pairs_per_sheet
+                                       else w.qty / rv.pairs_per_sheet * l.gross_qty_per end)::text as need, l.uom_id, i.base_uom_id, w.due_date::text as due,
                     (select p.production_lead_time_days from item_plan_parameters p where p.plant_id = w.plant_id and p.item_id = w.item_id) as lead
                from work_orders w
                join lateral (select v.id from bom_versions v where v.item_id = w.item_id and v.status in ('APPROVED', 'SUPERSEDED')
                                and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1) b on true
                join bom_lines l on l.bom_version_id = b.id and l.component_item_id = ?
                join items i on i.id = l.component_item_id
-               left join mrp_orders mo on mo.id = w.mrp_order_id left join routing_versions rv on rv.id = mo.paired_routing_version_id
+               left join mrp_orders mo on mo.id = w.mrp_order_id
+               -- the pair the release will take: planned with the order, else the paired routing in force (a Daily Recovery Draft)
+               left join lateral (select v.id from routings r2 join routing_versions v on v.routing_id = r2.id
+                                    where r2.plant_id = w.plant_id and r2.item_id = w.item_id and r2.routing_kind = 'PRIMARY' and r2.status = 'ACTIVE'
+                                      and v.paired_item_id is not null and v.status in ('APPROVED', 'SUPERSEDED')
+                                      and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
+                                    order by v.effective_from desc limit 1) pr on true
+               left join routing_versions rv on rv.id = coalesce(mo.paired_routing_version_id, pr.id)
               where w.plant_id = ? and w.status in ('DRAFT', 'SUBMITTED')
                 and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id))",
-            [$this->today, $this->today, $item, $this->plant],
+            [$this->today, $this->today, $item, $this->today, $this->today, $this->plant],
         ) as $d) {
             $need = $this->toBase($db, $item, (string) $d->uom_id, (string) $d->base_uom_id, MpsItemInput::num($d->need), $this->today);
             if ($need === null) {
@@ -699,14 +715,19 @@ final class MrpPlanner
             "select w.id, w.production_customer_id as owner, w.due_date::text as due, trim_scale(w.qty - g.good)::text as q
                from work_orders w
                left join mrp_orders mo on mo.id = w.mrp_order_id
-               left join routing_versions rv on rv.id = coalesce(w.routing_version_id, mo.paired_routing_version_id)
+               left join lateral (select v.id from routings r2 join routing_versions v on v.routing_id = r2.id
+                                    where r2.plant_id = w.plant_id and r2.item_id = w.item_id and r2.routing_kind = 'PRIMARY' and r2.status = 'ACTIVE'
+                                      and v.paired_item_id is not null and v.status in ('APPROVED', 'SUPERSEDED')
+                                      and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
+                                    order by v.effective_from desc limit 1) pr on true
+               left join routing_versions rv on rv.id = coalesce(w.routing_version_id, mo.paired_routing_version_id, pr.id)
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as good from inventory_movements m
                                      join inventory_documents d on d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                      join production_runs r on r.id = d.source_id
                                     where r.work_order_id = w.id and m.item_id = ? and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0) g
               where w.plant_id = ? and (w.item_id = ? or rv.paired_item_id = ?) and (w.status in ('".implode("', '", self::OPEN_WO)."') or (w.status in ('DRAFT', 'SUBMITTED') and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id))))
                 and w.qty > g.good order by w.id",
-            [$item, $this->plant, $item, $item],
+            [$this->today, $this->today, $item, $this->plant, $item, $item],
         ) as $w) {
             $in->supplies[] = ['key' => (string) $w->id, 'kind' => 'WORK_ORDER', 'date' => (string) $w->due, 'qty' => MpsItemInput::num($w->q), 'owner' => self::owner($w->owner)];
         }

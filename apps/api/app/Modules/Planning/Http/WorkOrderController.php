@@ -299,10 +299,11 @@ final class WorkOrderController
         if ($routing->pairs_per_sheet !== null && (bccomp(bcmod((string) $wo->qty, (string) $routing->pairs_per_sheet, 6), '0', 6) !== 0
             || $db->selectOne(
                 "select 1 from bom_lines l join items i on i.id = l.component_item_id join uoms u on u.id = l.uom_id
-                  where l.bom_version_id = ? having count(*) = 1 and bool_and(u.code = 'SHEET' and u.id = i.base_uom_id and i.item_type = 'RAW')",
+                  where l.bom_version_id = ? having count(*) = 1 and bool_and(u.code in ('SHEET', 'KG') and u.id = i.base_uom_id and i.item_type = 'RAW')",
                 [$bom->id],
             ) === null)) {
-            throw new DomainProblem(409, 'WO_MASTER_MISSING', 'Paired blanking setup incomplete', 'Use whole sheets and a BOM with one raw material in its base unit SHEET.');
+            // D-164 R-2: whole cycles (sheets, or coil strokes), one raw material in its base unit SHEET or KG
+            throw new DomainProblem(409, 'WO_MASTER_MISSING', 'Paired output setup incomplete', 'Use a quantity of whole cycles and a BOM with one raw material in its base unit SHEET or KG (coil).');
         }
         $weight = $db->selectOne(
             "select id from item_weights where item_id = ? and status in ('VALIDATED', 'RETIRED') and effective_from <= ?::date and (effective_to is null or effective_to >= ?::date)
@@ -318,7 +319,9 @@ final class WorkOrderController
         $db->insert(
             "insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, conversion_profile_version_id)
              select l.tenant_id, ?, l.line_no, l.id, l.component_item_id, l.uom_id, l.gross_qty_per, l.scrap_allowance,
-                    case when v.pairs_per_sheet is null then round(?::numeric * l.gross_qty_per, 6) else w.qty / v.pairs_per_sheet end,
+                    case when v.pairs_per_sheet is null then round(?::numeric * l.gross_qty_per, 6)
+                         when (select u.code from uoms u where u.id = l.uom_id) = 'SHEET' then w.qty / v.pairs_per_sheet
+                         else round(w.qty / v.pairs_per_sheet * l.gross_qty_per, 6) end,
                     (select v.id from conversion_profile_versions v where v.profile_id = l.conversion_profile_id and v.status in ('VALIDATED', 'RETIRED')
                         and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1)
                from bom_lines l join work_orders w on w.bom_version_id = l.bom_version_id and w.id = ?
