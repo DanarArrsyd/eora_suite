@@ -199,7 +199,7 @@ services:
   import-worker:
     image: eora-api:dev
     entrypoint: ['php', 'artisan', 'queue:work', 'redis', '--queue=imports,exports', '--sleep=1', '--timeout=900']
-    restart: unless-stopped
+    restart: 'no' # only starts with `docker compose up`, as postgres and redis do; the server override restarts it
     pull_policy: never # image built by the api service
     healthcheck:
       test: ['CMD-SHELL', 'kill -0 1']
@@ -219,7 +219,7 @@ services:
   scheduler:
     image: eora-api:dev
     entrypoint: ['php', 'artisan', 'schedule:work']
-    restart: unless-stopped
+    restart: 'no' # only starts with `docker compose up`, as postgres and redis do; the server override restarts it
     pull_policy: never # image built by the api service
     healthcheck:
       test: ['CMD-SHELL', 'kill -0 1']
@@ -239,7 +239,7 @@ services:
   delivery-worker:
     image: eora-api:dev
     entrypoint: ['php', 'artisan', 'eora:deliver-invitations']
-    restart: unless-stopped
+    restart: 'no' # only starts with `docker compose up`, as postgres and redis do; the server override restarts it
     pull_policy: never # image built by the api service
     # no HTTP server in this process: healthy = the worker process (PID 1) is alive; compose --wait needs a check
     healthcheck:
@@ -264,7 +264,7 @@ services:
   outbox-relay:
     image: eora-api:dev
     entrypoint: ['php', 'artisan', 'eora:outbox:relay']
-    restart: unless-stopped
+    restart: 'no' # only starts with `docker compose up`, as postgres and redis do; the server override restarts it
     pull_policy: never # image built by the api service
     healthcheck:
       test: ['CMD-SHELL', 'kill -0 1']
