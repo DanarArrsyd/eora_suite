@@ -68,7 +68,7 @@ it('runs a coil pair: material per stroke, one consumption, Good per side (R-2, 
 
     // release: whole strokes only; 100 per side = 50 strokes × 0.5907 kg
     $ask = function (string $qty) use ($f, $items): array {
-        $wo = woCreate($this, ['plant' => $f['plant'], 'item' => ['id' => $items['G-RH-PRG']['id']], 'today' => $f['today']], ['qty' => $qty])->assertCreated()->json('data');
+        $wo = woCreate($this, ['plant' => $f['plant'], 'item' => ['id' => $items['G-RH-PRG']['id']], 'today' => $f['today']], ['qty' => $qty, 'dueDate' => $f['today'], 'productionCustomerId' => $f['customer']])->assertCreated()->json('data');
 
         return woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
     };
@@ -78,6 +78,12 @@ it('runs a coil pair: material per stroke, one consumption, Good per side (R-2, 
     woAct($this, $odd['id'], 'release', $odd['version'])->assertStatus(409)->assertJsonPath('code', 'WO_MASTER_MISSING');
     $wo = woAct($this, $wo['id'], 'release', $wo['version'])->assertOk()->json('data');
     expect($wo['materials'][0]['requiredQty'])->toBe('29.535');
+    // made from company material, its output serves the plant's own stock too, whatever customer the order names (R-6)
+    ($this->use['prl'])();
+    $next = collect(spa($this)->postJson('/api/v1/planning/mrp-runs', ['mpsVersionId' => $mps['id']])->assertCreated()->json('data.items'))->keyBy('itemCode');
+    expect(array_column($next['G-LH-PRG']['supplies'], 'ownerCode'))->toBe([null])->and($next['G-RH-PRG']['orders'])->toBe([])
+        ->and($byCode['G-RH-PRG']['orders'][0]['pairedWorkload'])->toMatchArray(['sheets' => '50', 'cycleUnit' => 'STROKE']);
+    ($this->use['mat'])();
 
     $lot = spa($this)->postJson('/api/v1/inventory/receipts', [
         'plantId' => $f['plant'], 'itemId' => $items['COIL-G']['id'], 'locationId' => $f['rack'], 'supplierId' => $f['supplier'],

@@ -23,13 +23,15 @@ final class MpsCapacity
 {
     public function __construct(private readonly ShiftCalendar $shifts) {}
 
-    /** @return array<string, array{itemCode: string, pairedItemCode: string, qtyPerSide: string, sheets: string, startDate: string, workCenterCode: string, runHours: string, setupMinutes: string}> */
+    /** @return array<string, array{itemCode: string, pairedItemCode: string, qtyPerSide: string, sheets: string, cycleUnit: string, startDate: string, workCenterCode: string, runHours: string, setupMinutes: string}> */
     public static function pairedWorkloads(EoraPostgresConnection $db, string $run): array
     {
         $workloads = [];
         foreach ($db->select(
             'select o.id, i.code, p.code as paired_code, trim_scale(o.qty)::text as qty, o.start_date::text as start,
                     trim_scale(o.qty / v.pairs_per_sheet)::text as sheets, wc.code as center,
+                    -- a cycle is a sheet, or a stroke of a coil (D-164): the unit of its one material
+                    case when exists (select 1 from bom_lines l join uoms u on u.id = l.uom_id where l.bom_version_id = o.bom_version_id and u.code = \'KG\') then \'STROKE\' else \'SHEET\' end as cycle_unit,
                     trim_scale(round(2 * o.qty / a.std_good_output_per_hour, 3))::text as hours, trim_scale(a.std_setup_minutes)::text as setup
                from mrp_orders o join routing_versions v on v.id = o.paired_routing_version_id
                join mrp_items m on m.id = o.mrp_item_id join items i on i.id = m.item_id join items p on p.id = v.paired_item_id
@@ -38,7 +40,7 @@ final class MpsCapacity
             [$run],
         ) as $r) {
             $workloads[(string) $r->id] = ['itemCode' => (string) $r->code, 'pairedItemCode' => (string) $r->paired_code,
-                'qtyPerSide' => (string) $r->qty, 'sheets' => (string) $r->sheets, 'startDate' => (string) $r->start,
+                'qtyPerSide' => (string) $r->qty, 'sheets' => (string) $r->sheets, 'cycleUnit' => (string) $r->cycle_unit, 'startDate' => (string) $r->start,
                 'workCenterCode' => (string) $r->center, 'runHours' => (string) $r->hours, 'setupMinutes' => (string) $r->setup];
         }
 

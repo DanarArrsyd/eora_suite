@@ -92,6 +92,38 @@ it('imports items: validation with an error file, submit, commit by a poster, au
     expect((int) $audits->items)->toBe(3)->and((int) $audits->jobs)->toBe(1);
 })->group('integration', 'import');
 
+it('makes the semi-finished item of a part\'s first stage with the part (A16 PR-3, D-164 R-5)', function () {
+    orgUser($this, $this->t, 'SUP');
+    $row = fn (string $code, string $type, string $stage) => [$code, "Part {$code}", $type, 'PCS', '', 'YES', '', 'DRW-1', 'A', $stage];
+    $id = impThrough($this, $this->t, impFile([...IMP_ITEM_HEADER, 'Semi-finished stage'], [
+        $row('AMI009', 'FINISHED', 'prg'), $row('AMI010', 'FINISHED', 'PRG'), $row('AMI011', 'FINISHED', ''),
+        $row('RM-1', 'RAW', 'BLK'), $row('AMI012', 'FINISHED', 'B-1'), $row('AMI009-PRG', 'SEMI_FINISHED', ''),
+        // refused as a second AMI010, so its stage item stays free for the next row
+        $row('AMI010', 'FINISHED', 'BLK'), $row('AMI010-BLK', 'SEMI_FINISHED', ''),
+    ]));
+    $errors = spa($this)->getJson("/api/v1/exchange/imports/{$id}/rows?status=ERROR")->assertOk()->json('data');
+    expect(array_column($errors, 'errors'))->toBe([
+        ['Semi-finished stage is for a FINISHED item in PCS.'],
+        ['Semi-finished stage: use 1–8 characters A-Z or 0-9, e.g. BLK or PRG.'],
+        ['Item AMI009-PRG is also on row 2 of this file.'],
+        ['Item AMI010 is also on row 3 of this file.'],
+    ]);
+    $made = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => array_map(fn ($r) => array_values((array) $r), $db->select(
+        "select code, name, item_type, lot_controlled, inspection_required, drawing_no from items where code like 'AMI%' order by code")));
+    expect($made)->toBe([
+        ['AMI009', 'Part AMI009', 'FINISHED', true, true, 'DRW-1'],
+        ['AMI009-PRG', 'Part AMI009 (PRG)', 'SEMI_FINISHED', true, false, null],
+        ['AMI010', 'Part AMI010', 'FINISHED', true, true, 'DRW-1'],
+        ['AMI010-BLK', 'Part AMI010-BLK', 'SEMI_FINISHED', true, true, 'DRW-1'],
+        ['AMI010-PRG', 'Part AMI010 (PRG)', 'SEMI_FINISHED', true, false, null],
+        ['AMI011', 'Part AMI011', 'FINISHED', true, true, 'DRW-1'],
+    ]);
+    // a stage item that exists already is reported, the part is not made twice
+    $again = impUpload($this, impFile([...IMP_ITEM_HEADER, 'Semi-finished stage'], [$row('AMI009', 'FINISHED', 'BLK')]))->assertCreated()->json('data.id');
+    impWork($this->t, $again, 'validate');
+    spa($this)->getJson("/api/v1/exchange/imports/{$again}/rows?status=ERROR")->assertOk()->assertJsonPath('data.0.errors', ['Item AMI009 already exists.']);
+})->group('integration', 'import');
+
 it('D-159: fails a file with more rows than an import holds, before anything is staged', function () {
     orgUser($this, $this->t, 'SUP');
     config(['eora.import.max_rows' => 3]);

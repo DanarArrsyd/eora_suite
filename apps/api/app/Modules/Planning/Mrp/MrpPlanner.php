@@ -810,20 +810,15 @@ final class MrpPlanner
             }
         }
         foreach ($db->select(
-            "select w.id, w.production_customer_id as owner, w.due_date::text as due, trim_scale(w.qty - g.good)::text as q
-               from work_orders w
-               left join mrp_orders mo on mo.id = w.mrp_order_id
-               left join lateral (select v.id from routings r2 join routing_versions v on v.routing_id = r2.id
-                                    where r2.plant_id = w.plant_id and r2.item_id = w.item_id and r2.routing_kind = 'PRIMARY' and r2.status = 'ACTIVE'
-                                      and v.paired_item_id is not null and v.status in ('APPROVED', 'SUPERSEDED')
-                                      and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date)
-                                    order by v.effective_from desc limit 1) pr on true
-               left join routing_versions rv on rv.id = coalesce(w.routing_version_id, mo.paired_routing_version_id, pr.id)
+            // what a pair makes from company material serves every customer, as in the MPS and Daily Recovery (D-164 R-6)
+            'select w.id, case when pv.paired_item_id is null or '.PairedOutputs::ownMaterial('w.production_customer_id').' then w.production_customer_id end as owner,
+                    w.due_date::text as due, trim_scale(w.qty - g.good)::text as q
+               from work_orders w '.PairedOutputs::OF_WORK_ORDER."
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as good from inventory_movements m
                                      join inventory_documents d on d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                      join production_runs r on r.id = d.source_id
                                     where r.work_order_id = w.id and m.item_id = ? and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0) g
-              where w.plant_id = ? and (w.item_id = ? or rv.paired_item_id = ?) and (w.status in ('".implode("', '", self::OPEN_WO)."') or (w.status in ('DRAFT', 'SUBMITTED') and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id))))
+              where w.plant_id = ? and (w.item_id = ? or pv.paired_item_id = ?) and (w.status in ('".implode("', '", self::OPEN_WO)."') or (w.status in ('DRAFT', 'SUBMITTED') and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id))))
                 and w.qty > g.good order by w.id",
             [$this->today, $this->today, $item, $this->plant, $item, $item],
         ) as $w) {

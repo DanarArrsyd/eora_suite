@@ -155,7 +155,9 @@ type Capacity = {
 type PairedLoad = {
   itemCode: string;
   pairedItemCode: string;
+  /** Cycles of the order: sheets, or strokes of a coil (`cycleUnit`). */
   sheets: string;
+  cycleUnit?: string;
   qtyPerSide: string;
   startDate: string;
   workCenterCode: string;
@@ -194,6 +196,12 @@ export function isoWeek(day: string): number {
   const jan4 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
   return 1 + Math.round(((d.getTime() - jan4.getTime()) / 86_400_000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
 }
+
+/** "8 sheets", or "50 strokes" from a coil (D-164). */
+export const cycleCount = (w: { sheets: string; cycleUnit?: string }) => {
+  const unit = w.cycleUnit === 'STROKE' ? 'stroke' : 'sheet';
+  return `${w.sheets} ${unit}${w.sheets === '1' ? '' : 's'}`;
+};
 
 const zero = (q: string) => Number(q) === 0;
 
@@ -512,11 +520,11 @@ function MpsPage({ id }: { id: string }) {
           <p className="mt-3 mb-0 text-[13px] text-ink-2">Load uses setup and the operation’s capacity standard, in the week the order starts.</p>
           {m.pairedBlanking?.workloads.length ? (
             <div className="mt-4 border-t border-line pt-3">
-              <h3 className="m-0 font-semibold">Paired blanking from {m.pairedBlanking.runCode}</h3>
+              <h3 className="m-0 font-semibold">Parts made together, from {m.pairedBlanking.runCode}</h3>
               <ul className="my-2 space-y-1 text-[13.5px]">
                 {m.pairedBlanking.workloads.map((w, index) => (
                   <li key={index}>
-                    {w.itemCode} + {w.pairedItemCode} · {formatDay(w.startDate)} · {w.workCenterCode} · {w.sheets} sheets · {w.runHours} h running +{' '}
+                    {w.itemCode} + {w.pairedItemCode} · {formatDay(w.startDate)} · {w.workCenterCode} · {cycleCount(w)} · {w.runHours} h running +{' '}
                     {w.setupMinutes} min setup
                   </li>
                 ))}

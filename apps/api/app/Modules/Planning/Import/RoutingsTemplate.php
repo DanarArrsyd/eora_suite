@@ -57,7 +57,7 @@ final class RoutingsTemplate extends EngineeringTemplate
             new ImportColumn('Die', false, 'Code of a die of the plant linked to the item; marks the operation as needing tooling.'),
             new ImportColumn('Cavities used', false, 'Whole number 1–1000, with a die.'),
             new ImportColumn('Paired output item code', false, 'Second lot-controlled PCS item made by the same operation, semi-finished or finished like the item itself.', headerOptional: true),
-            new ImportColumn('Pairs per sheet', false, 'Whole pieces of each side made per sheet. Fill only with a paired output item.', headerOptional: true),
+            new ImportColumn('Pairs per sheet', false, 'Whole pieces of each side made per cycle: per sheet, or per stroke for a coil (KG). Fill only with a paired output item.', headerOptional: true),
         ];
     }
 
@@ -90,7 +90,7 @@ final class RoutingsTemplate extends EngineeringTemplate
             RowRules::positiveDecimal($rate, 3, 'Standard Good Output (pcs/h)', 8),
             ($other === '') !== ($pairs === '') ? 'Fill both paired output columns, or leave both empty.' : null,
             self::wholeNumber($pairs, 1, 100000, 'Pairs per sheet'),
-            $other !== '' && ($rate === '' || $kind === 'ALTERNATE') ? 'Paired blanking uses a primary routing and a combined good output per hour.' : null,
+            $other !== '' && ($rate === '' || $kind === 'ALTERNATE') ? 'A paired output uses a primary routing and the good output per hour of both sides together.' : null,
             $cycle !== '' && preg_match('/^\d{1,8}(\.\d{1,3})?$/', $cycle) !== 1 ? 'Cycle seconds: 0 or more with at most 3 decimals.' : null,
             RowRules::required($row['Cycle basis'], 'Cycle basis'),
             RowRules::oneOf($row['Cycle basis'], ['PER_PIECE', 'PER_STROKE', 'PER_BATCH'], 'Cycle basis'),
@@ -127,7 +127,7 @@ final class RoutingsTemplate extends EngineeringTemplate
                 $errors[] = 'Paired output needs two different lot-controlled PCS items, both semi-finished or both finished.';
             }
             if (isset($seen['paired-operation'][$group])) {
-                $errors[] = 'Paired blanking needs exactly one routing operation.';
+                $errors[] = 'A paired output needs exactly one routing operation.';
             }
             $seen['paired-operation'][$group] = $rowNo;
         }

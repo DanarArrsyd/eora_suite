@@ -196,12 +196,13 @@ final class SpkController
         $db = $this->db();
         $h = $this->visible($db, $spk);
         $operations = $db->select(
-            "select w.id as work_order_id, w.wo_no, w.status, i.code as item_code, i.name as item_name, trim_scale(w.qty)::text as qty, u.code as uom_code,
+            "select w.id as work_order_id, w.wo_no, w.status, i.code as item_code, i.name as item_name, pi.code as paired_item_code, trim_scale(w.qty)::text as qty, u.code as uom_code,
                     w.due_date::text as due_date, o.id as operation_id, o.op_seq, pt.name as process_name, o.std_setup_minutes,
                     trim_scale(o.std_good_output_per_hour)::text as sph, trim_scale(o.std_cycle_seconds)::text as cycle_seconds, o.cycle_basis, o.parts_per_cycle
                from work_orders w join items i on i.id = w.item_id join uoms u on u.id = w.uom_id
                join routing_operations o on o.routing_version_id = w.routing_version_id and o.work_center_id = ?
                join process_types pt on pt.id = o.process_type_id
+               join routing_versions v on v.id = w.routing_version_id left join items pi on pi.id = v.paired_item_id
               where w.plant_id = ? and w.status in ('RELEASED', 'IN_PROGRESS')
               order by w.due_date, w.wo_no, o.op_seq limit 500",
             [$h->work_center_id, $h->plant_id],
@@ -210,7 +211,8 @@ final class SpkController
         return response()->json(['data' => [
             'operations' => array_map(static fn (stdClass $o) => [
                 'workOrderId' => (string) $o->work_order_id, 'workOrderCode' => (string) $o->wo_no, 'workOrderStatus' => (string) $o->status,
-                'itemCode' => (string) $o->item_code, 'itemName' => (string) $o->item_name, 'qty' => (string) $o->qty, 'uomCode' => (string) $o->uom_code,
+                'itemCode' => (string) $o->item_code, 'itemName' => (string) $o->item_name,
+                'pairedItemCode' => $o->paired_item_code === null ? null : (string) $o->paired_item_code, 'qty' => (string) $o->qty, 'uomCode' => (string) $o->uom_code,
                 'dueDate' => (string) $o->due_date, 'operationId' => (string) $o->operation_id, 'opSeq' => (int) $o->op_seq, 'processName' => (string) $o->process_name,
                 'setupMinutes' => SpkHours::plain((string) $o->std_setup_minutes), 'sph' => SpkHours::sph($o),
             ], $operations),
@@ -736,11 +738,11 @@ final class SpkController
                     trim_scale(l.planned_qty)::text as planned_qty, l.priority, trim_scale(l.setup_minutes)::text as setup_minutes,
                     trim_scale(l.qc_sample_minutes)::text as qc_sample_minutes, l.note,
                     trim_scale(o.std_good_output_per_hour)::text as sph, trim_scale(o.std_cycle_seconds)::text as cycle_seconds, o.cycle_basis, o.parts_per_cycle,
-                    v.paired_item_id, l.line_key, l.carried_from_key,
+                    v.paired_item_id, pi.code as paired_item_code, pi.name as paired_item_name, l.line_key, l.carried_from_key,
                     (select h2.spk_no from spk_lines c join spk_headers h2 on h2.id = c.spk_id
                       where c.line_key = l.carried_from_key and h2.status = \'CLOSED\' limit 1) as carried_from_spk
                from spk_lines l join work_orders w on w.id = l.work_order_id join items i on i.id = w.item_id join uoms u on u.id = w.uom_id
-               left join routing_versions v on v.id = w.routing_version_id
+               left join routing_versions v on v.id = w.routing_version_id left join items pi on pi.id = v.paired_item_id
                join routing_operations o on o.id = l.routing_operation_id join process_types pt on pt.id = o.process_type_id
                join machines m on m.id = l.machine_id left join shifts s on s.id = l.shift_id
               where l.spk_id = ? order by l.priority, l.line_no',
@@ -769,6 +771,9 @@ final class SpkController
             return [
                 'id' => (string) $l->id, 'lineNo' => (int) $l->line_no, 'workOrderId' => (string) $l->work_order_id, 'workOrderCode' => (string) $l->wo_no,
                 'workOrderStatus' => (string) $l->wo_status, 'itemCode' => (string) $l->item_code, 'itemName' => (string) $l->item_name,
+                // the second part a paired work order makes on the same strokes, as many as planned of each (D-164 R-8)
+                'pairedItemCode' => $l->paired_item_code === null ? null : (string) $l->paired_item_code,
+                'pairedItemName' => $l->paired_item_name === null ? null : (string) $l->paired_item_name,
                 'workOrderQty' => (string) $l->wo_qty, 'uomCode' => (string) $l->uom_code, 'dueDate' => (string) $l->due_date,
                 'routingOperationId' => (string) $l->routing_operation_id, 'opSeq' => (int) $l->op_seq, 'opCount' => (int) $l->op_count,
                 'processName' => (string) $l->process_name, 'machineId' => (string) $l->machine_id, 'machineCode' => (string) $l->machine_code,

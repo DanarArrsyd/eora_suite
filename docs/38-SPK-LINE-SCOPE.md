@@ -180,7 +180,7 @@ A full optimising scheduler (APS: sequence by die family, minimum-cost search) b
 | ID | Rule | Why |
 |---|---|---|
 | X-1 | Remaining = planned − (good + NG rework + NG reject), never below 0; scrap is not subtracted. | Scrap is weighed in KG on a scrap item, never pieces of the part; §10 #4 already counts good + NG. |
-| X-2 | Actuals count only runs started from the line (by line key), and the WO's own item (not a paired item). | A run opened without an SPK line belongs to no line; no guessing. |
+| X-2 | Actuals count only runs started from the line (by line key). A paired WO (D-164 R-8, amended 2026-12-19) is one line with two outputs: Good/NG per part, planned quantity is of each part, and made = the part with more good + NG pieces, never the sum. | A run opened without an SPK line belongs to no line; no guessing. One stroke makes both parts, so adding them would count it twice. |
 | X-3 | Carry over only from a **closed** SPK, to the same line, a later day (≥ today); refused while a run started from a carried line is open; each line carried once; lines whose WO no longer runs or whose machine left the line are listed, not carried. | What is left is known only once the day is closed and its runs are closed; prevents double planning. |
 | X-4 | Carry over adds to that day's draft SPK, or creates one; a day with only a released SPK is refused — revise it first. | A released plan changes only through a revision (S-4). |
 | X-5 | A started line's work order, operation, machine, setup and QC sample minutes are fixed; its quantity, priority, shift and note may change. | §3 States. |

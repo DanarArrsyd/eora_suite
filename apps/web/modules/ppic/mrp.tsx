@@ -24,7 +24,7 @@ import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
-import { isoWeek } from './mps';
+import { cycleCount, isoWeek } from './mps';
 import { formatDay, formatQty } from '@/components/format';
 
 /*
@@ -63,7 +63,7 @@ type Order = {
   bomVersionNo: number | null;
   warnings: string[];
   pegs: { requirementId: string | null; qty: string }[];
-  pairedWorkload?: { pairedItemCode: string; sheets: string; runHours: string; setupMinutes: string } | null;
+  pairedWorkload?: { pairedItemCode: string; sheets: string; cycleUnit?: string; runHours: string; setupMinutes: string } | null;
   workOrder: { id: string; code: string; status: string } | null;
   /** MAKE: the production customer its work order gets; BUY: the customer who must supply the material (null = company) */
   customerCode?: string | null;
@@ -382,7 +382,7 @@ function RunPage({ id }: { id: string }) {
                         {formatQty(order.qty, item.uomCode)}
                         {order.pairedWorkload ? (
                           <span className="block text-ink-2">
-                            Same target for {order.pairedWorkload.pairedItemCode} · {order.pairedWorkload.sheets} sheets · {order.pairedWorkload.runHours} h
+                            Same target for {order.pairedWorkload.pairedItemCode} · {cycleCount(order.pairedWorkload)} · {order.pairedWorkload.runHours} h
                             running + {order.pairedWorkload.setupMinutes} min setup
                           </span>
                         ) : null}

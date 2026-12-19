@@ -150,7 +150,7 @@ final class WorkOrderController
             if (isset($data['qty'])) {
                 $pair = $db->selectOne('select v.pairs_per_sheet from mrp_orders o join routing_versions v on v.id = o.paired_routing_version_id where o.id = ?', [$wo->mrp_order_id]);
                 if ($pair !== null && bccomp(bcmod($data['qty'], (string) $pair->pairs_per_sheet, 6), '0', 6) !== 0) {
-                    throw ValidationException::withMessages(['qty' => 'Enter pieces per side in a whole number of sheets.']);
+                    throw ValidationException::withMessages(['qty' => "Both parts are made together, {$pair->pairs_per_sheet} of each per cycle (sheet or stroke): enter a multiple of {$pair->pairs_per_sheet}."]);
                 }
             }
         }

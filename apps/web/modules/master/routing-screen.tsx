@@ -579,9 +579,9 @@ function VersionBody({
               <dd className="m-0 text-ink max-sm:mb-2">{dayRange(version.effectiveFrom, version.effectiveTo)}</dd>
               {version.pairedOutput ? (
                 <>
-                  <dt className="text-ink-2">Paired blanking</dt>
+                  <dt className="text-ink-2">Made together</dt>
                   <dd className="m-0 text-ink max-sm:mb-2">
-                    {routing.itemCode} + {version.pairedOutput.itemCode} · {version.pairedOutput.pairsPerSheet} pcs per side per sheet
+                    {routing.itemCode} + {version.pairedOutput.itemCode} · {version.pairedOutput.pairsPerSheet} pcs of each per cycle (sheet or stroke)
                   </dd>
                 </>
               ) : null}
@@ -718,7 +718,7 @@ function VersionDetailsForm({
     })
     .superRefine((v, ctx) => {
       if (v.pairedItemId !== 'NONE' && !/^(?:[1-9]\d{0,4}|100000)$/.test(v.pairsPerSheet)) {
-        ctx.addIssue({ code: 'custom', path: ['pairsPerSheet'], message: 'Enter whole pieces per side per sheet.' });
+        ctx.addIssue({ code: 'custom', path: ['pairsPerSheet'], message: 'Enter whole pieces of each part per cycle.' });
       }
     });
   return (
@@ -797,10 +797,10 @@ function VersionDetailsForm({
               />
               <FormTextField
                 name="pairsPerSheet"
-                label="Pieces per side per sheet"
+                label="Pieces of each part per cycle"
                 inputMode="numeric"
                 autoComplete="off"
-                hint="Uses one combined good-output rate in the blanking operation."
+                hint="Per sheet, or per stroke for a coil. The operation's good output per hour counts both parts."
               />
             </div>
           ) : null}

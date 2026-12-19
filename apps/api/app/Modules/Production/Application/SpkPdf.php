@@ -35,7 +35,7 @@ final class SpkPdf
 
     /**
      * @param  array<string, mixed>  $spk  the SPK as the screen reads it (SpkController::detail)
-     * @param  array<string, array{partNo: ?string, material: ?string, conv: ?string}>  $extras  SpkPrintData::extras
+     * @param  array<string, array{partNo: ?string, pairedPartNo?: ?string, material: ?string, conv: ?string}>  $extras  SpkPrintData::extras
      * @param  list<array{id: string, code: string, name: string}>  $machines  the active machines of the SPK's line, in order
      * @return array<string, mixed> the view's data
      */
@@ -68,6 +68,10 @@ final class SpkPdf
             }
             $sph = $l['sph'] !== null ? (float) $l['sph'] : null;
             $x = $extras[(string) $l['id']] ?? ['partNo' => null, 'material' => null, 'conv' => null];
+            if (($l['pairedItemCode'] ?? null) !== null) {
+                // one row, two outputs of the same strokes (D-164 R-8), one below the other; the quantity is of each part
+                $l['second'] = ['itemCode' => $l['pairedItemCode'], 'itemName' => $l['pairedItemName'], 'partNo' => $x['pairedPartNo'] ?? null, 'plannedQty' => 'of each'];
+            }
             $lines[] = $l + [
                 'partNo' => $x['partNo'], 'material' => $x['material'], 'conv' => $x['conv'],
                 'cycle' => $sph !== null && $sph > 0 ? (string) round(3600 / $sph, 1) : null,

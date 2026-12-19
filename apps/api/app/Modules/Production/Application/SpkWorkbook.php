@@ -78,6 +78,14 @@ final class SpkWorkbook
                 $num($p['doneQty']), $num($p['goodQty']), $num(bcadd(SpkHours::num($p['ngReworkQty']), SpkHours::num($p['ngRejectQty']), 6)), $num($p['remainingQty']),
                 $text(trim(($l['note'] ?? '').($l['carriedFromSpk'] ? ' (carried over from '.$l['carriedFromSpk'].')' : ''))), null, null,
             ]));
+            if (($l['pairedItemCode'] ?? null) !== null) {
+                // the second part of the same strokes (D-164 R-8): its own results, no plan or hours of its own
+                $good = SpkHours::num($p['pairedGoodQty']);
+                $ng = bcadd(SpkHours::num($p['pairedNgReworkQty']), SpkHours::num($p['pairedNgRejectQty']), 6);
+                $writer->addRow(Row::fromValues([null, $text($l['pairedItemCode']), $text($l['pairedItemName']), $text('with '.$l['itemCode']), null, null, null, null, null, null,
+                    null, $text($l['uomCode']), null, null, null, $num(bcadd($good, $ng, 6)), $num($good), $num($ng), null,
+                    'Made on the same strokes; the planned quantity above is of each part.', null, null]));
+            }
         }
         $writer->addRow(Row::fromValues([]));
 

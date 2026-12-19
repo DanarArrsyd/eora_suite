@@ -467,3 +467,35 @@ test('spk line: the planner generates the day from Daily Recovery and sees what 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await axe(page);
 });
+
+test('a line that makes two parts shows both results, as far as the part with more pieces (D-164 R-8)', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: [...SESSION.permissions, 'production.spk.view'] } });
+  const pair = {
+    ...LINE,
+    itemCode: 'NUT-RH',
+    itemName: 'Footrest nut RH',
+    pairedItemCode: 'NUT-LH',
+    pairedItemName: 'Footrest nut LH',
+    plannedQty: '171',
+    progress: {
+      ...LINE.progress,
+      goodQty: '150',
+      pairedGoodQty: '160',
+      pairedNgReworkQty: '0',
+      pairedNgRejectQty: '11',
+      doneQty: '171',
+      remainingQty: '0',
+      runs: 1,
+      started: true,
+    },
+  };
+  const released = { ...SPK, status: 'RELEASED', code: 'SPK-STP-191126-0001', version: 2, lineCount: 1, lines: [pair], machineLoad: LOAD };
+  await mockApi(page, `/production/spk/${ID(10)}`, { status: 200, json: { data: released } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/production/spk-line?spk=${ID(10)}`);
+  await expect(page.getByText('+ NUT-LH', { exact: true })).toBeVisible();
+  await expect(page.getByText('of each part')).toBeVisible();
+  await expect(page.getByText('NUT-RH: Good 150 · NG 0; NUT-LH: Good 160 · NG 11')).toBeVisible();
+  await expect(page.getByText('Done', { exact: true })).toBeVisible();
+  await axe(page);
+});

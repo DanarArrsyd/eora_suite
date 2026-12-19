@@ -80,12 +80,16 @@ Alur "proses pertama bersama, lalu berpisah" sebenarnya **sudah bisa** dengan po
 - Output tanpa WO (A15): dilaporkan di part utama dengan jumlah kedua sisi (isi 0 bila tidak ada); laporan dari sisi kedua diarahkan ke part utama.
 - Batasan: bila RH dan LH dibeli customer berbeda yang **masing-masing memasok material sendiri**, satu planned order MPS dibagi menurut sisi terbesar per customer, sehingga kebutuhan customer kedua bisa baru muncul di perhitungan berikutnya.
 - Batasan: mengganti pasangan (partner lain, atau part utama ditukar) di tengah horizon 12 minggu membuat MPS plant itu ditolak (409) selama kedua pasangan sama-sama berlaku di horizon; menambah, melepas, atau mengubah pcs per cycle tetap bisa.
-- Sisa review (P3, dikerjakan di PR-3): MPS hanya memeriksa pasangan dari part yang direncanakan, sedangkan MRP memeriksa seluruh plant, jadi konflik pasangan bisa baru muncul saat MRP dijalankan; dan supply WO pasangan semi-finished di MRP belum memakai aturan kepemilikan bersama di atas.
 - Test: `MpsPairPlannerTest`, `FinishedPairTest`.
 
-**Menyusul:**
+**PR-3 (`feat/a16-pr3-pair-import-spk`, migration `2026_12_19_007800_count_paired_output_on_spk_lines`):**
 
-- PR-3: kolom pasangan di import + item semi-finished `<ID PART>-<TAHAP>` otomatis (R-5, R-10), label "per cycle" (bukan "per sheet") di layar routing, MRP, MPS dan WO, SPK menampilkan dua output per baris (R-8; aktual dan rencana tetap per sisi supaya tidak terhitung dua kali), panduan, UAT.
+- R-5 import Items: kolom opsional **Semi-finished stage** (mis. `PRG`, `BLK`) di baris part finished juga membuat item `<ID PART>-<TAHAP>`, nama `<PART NAME> (<TAHAP>)`, lot-controlled, PCS. Dibuat di import Items, bukan Routing, karena BOM membutuhkan item itu lebih dulu. Part yang sudah ada di EORA: tambahkan item tahapnya sebagai baris SEMI_FINISHED biasa.
+- R-10 import Routing: kolom `Paired output item code` dan `Pairs per sheet` (judul tetap supaya file lama jalan) dibaca pcs per sisi per cycle, per lembar atau per stroke coil. BOM pasangan coil berisi KG per stroke.
+- Layar routing, MRP, MPS dan WO memakai "per cycle"; beban pasangan di MRP dan MPS ditulis dalam lembar atau stroke.
+- R-8 SPK: WO pasangan satu baris dengan dua output dan satu jam mesin, di layar, PDF dan Excel (Excel: hasil part kedua di baris bawahnya, tanpa rencana dan jam). Good/NG per sisi; rencana adalah pcs tiap sisi; *Made* mengikuti sisi yang lebih banyak karena satu stroke membuat keduanya. Guard database (`eora_spk_line_done`) memakai hitungan yang sama. Doc 38 X-2 ikut diubah.
+- Sisa review PR-2: MPS juga menolak part kedua yang punya pasangan lain di horizon, dan supply WO pasangan semi-finished di MRP memakai aturan kepemilikan yang sama. MRP tetap memeriksa pasangan seluruh plant.
+- Test: `ImportTest`, `FinishedPairTest`, `PairedCoilTest`; e2e `spk-line.spec.ts`. UAT: M7-UAT §A16.
 
 ## 5. Tidak termasuk
 
