@@ -330,7 +330,7 @@ final class RoutingController
             'select 1 from routing_operations where routing_version_id = ? having count(*) = 1 and count(std_good_output_per_hour) = 1',
             [$id],
         ) === null) {
-            $problems['operations'] = 'Paired blanking needs one operation with a combined standard good output per hour.';
+            $problems['operations'] = 'A paired output needs one operation with the standard good output per hour of both sides together.';
         }
         if ($db->selectOne('select 1 as ok from routing_operations where routing_version_id = ?', [$id]) === null) {
             $problems['operations'] = 'Add at least one operation before submitting.';

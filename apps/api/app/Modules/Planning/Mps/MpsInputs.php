@@ -125,7 +125,10 @@ final class MpsInputs
         if ($this->items === []) {
             return $this;
         }
-        foreach (PairedOutputs::between($db, $plant, $this->today, $this->horizonEnd, array_map(strval(...), array_keys($this->items))) as $id => $pair) {
+        $between = fn (array $items): array => PairedOutputs::between($db, $plant, $this->today, $this->horizonEnd, array_map(strval(...), array_values($items)));
+        $pairs = $between(array_keys($this->items));
+        // the second side joins the plan below: it may not belong to another pair either, as MRP would refuse after the approval
+        foreach ($pairs === [] ? [] : $between(array_keys($pairs)) as $id => $pair) {
             $planned = $this->items[$pair->item_id] ?? $this->items[$pair->paired_item_id] ?? null;
             if ($planned !== null) {
                 $this->items[$id] ??= new MpsItemInput((string) $id, $planned->uomId); // both sides have the same base unit

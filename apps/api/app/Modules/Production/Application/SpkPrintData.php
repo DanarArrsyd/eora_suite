@@ -20,13 +20,13 @@ final class SpkPrintData
 {
     /**
      * @param  list<array<string, mixed>>  $lines  SPK lines as SpkController::detail returns them
-     * @return array<string, array{partNo: ?string, material: ?string, conv: ?string}> by SPK line id
+     * @return array<string, array{partNo: ?string, pairedPartNo: ?string, material: ?string, conv: ?string}> by SPK line id
      */
     public static function extras(EoraPostgresConnection $db, array $lines): array
     {
         $out = [];
         foreach ($lines as $l) {
-            $out[(string) $l['id']] = ['partNo' => null, 'material' => null, 'conv' => null];
+            $out[(string) $l['id']] = ['partNo' => null, 'pairedPartNo' => null, 'material' => null, 'conv' => null];
         }
         if ($lines === []) {
             return $out;
@@ -49,6 +49,10 @@ final class SpkPrintData
                         and ci.effective_from <= l.production_date and (ci.effective_to is null or ci.effective_to >= l.production_date)
                       order by (ci.customer_id = l.production_customer_id) desc nulls last, ci.effective_from desc, ci.customer_part_no
                       limit 1) as part_no,
+                    (select ci.customer_part_no from routing_versions rv join customer_items ci on ci.item_id = rv.paired_item_id and ci.status = 'ACTIVE'
+                      where rv.id = l.routing_version_id and ci.effective_from <= l.production_date and (ci.effective_to is null or ci.effective_to >= l.production_date)
+                      order by (ci.customer_id = l.production_customer_id) desc nulls last, ci.effective_from desc, ci.customer_part_no
+                      limit 1) as paired_part_no,
                     i.code as material_code, u.code as uom_code,
                     trim_scale(round(l.planned_qty * wom.required_qty / l.wo_qty, 3))::text as material_qty,
                     cpv.formula_code, cpv.inputs::text as inputs
@@ -75,6 +79,7 @@ final class SpkPrintData
             }
             $out[$id] = [
                 'partNo' => $cur['partNo'] ?? ($r->part_no === null ? null : (string) $r->part_no),
+                'pairedPartNo' => $cur['pairedPartNo'] ?? ($r->paired_part_no === null ? null : (string) $r->paired_part_no),
                 'material' => $material,
                 'conv' => $cur['conv'] ?? self::conversion($r),
             ];

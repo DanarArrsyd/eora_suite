@@ -92,6 +92,9 @@ type SpkLine = {
   workOrderCode: string;
   itemCode: string;
   itemName: string;
+  /** The second part made on the same strokes, as many as planned of each (D-164 R-8). */
+  pairedItemCode?: string | null;
+  pairedItemName?: string | null;
   uomCode: string;
   dueDate: string;
   routingOperationId: string;
@@ -115,11 +118,17 @@ type SpkLine = {
   carriedFromSpk: string | null;
   progress: LineProgress;
 };
-/** Plan vs actual of a line (slice 3): what the runs started from it posted. Remaining = planned − (good + NG). */
+/**
+ * Plan vs actual of a line (slice 3): what the runs started from it posted. Remaining = planned − (good + NG). A line that
+ * makes two parts is as far as the part with more pieces: one stroke makes both, so they are never added up.
+ */
 type LineProgress = {
   goodQty: string;
   ngReworkQty: string;
   ngRejectQty: string;
+  pairedGoodQty?: string;
+  pairedNgReworkQty?: string;
+  pairedNgRejectQty?: string;
   scrapKg: string;
   doneQty: string;
   remainingQty: string;
@@ -152,6 +161,7 @@ type Operation = {
   workOrderCode: string;
   itemCode: string;
   itemName: string;
+  pairedItemCode?: string | null;
   qty: string;
   uomCode: string;
   dueDate: string;
@@ -921,6 +931,32 @@ function MachineLoadPanel({ load }: { load: MachineLoad[] }) {
   );
 }
 
+/** The part, and below it the second part a paired work order makes on the same strokes (D-164 R-8). */
+const PART_COLUMNS: EoraColumn<SpkLine>[] = [
+  {
+    id: 'itemName',
+    header: 'Part name',
+    textCol: true,
+    cell: (l) => l.itemName,
+    title: (l) => l.itemName,
+    sub: (l) => (l.pairedItemName ? `+ ${l.pairedItemName}` : undefined),
+  },
+  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode, sub: (l) => (l.pairedItemCode ? `+ ${l.pairedItemCode}` : undefined) },
+];
+
+/** Good and NG of a line, per part when it makes two. NG = rework + reject. */
+function madeSub(l: SpkLine): string {
+  const p = l.progress;
+  if (!p.runs) return 'No run yet';
+  const results = (good: string, rework: string, reject: string) =>
+    `Good ${formatNumber(good, l.uomCode)} · NG ${formatNumber(Number(rework) + Number(reject), l.uomCode)}`;
+  const own = results(p.goodQty, p.ngReworkQty, p.ngRejectQty);
+  const made = l.pairedItemCode
+    ? `${l.itemCode}: ${own}; ${l.pairedItemCode}: ${results(p.pairedGoodQty ?? '0', p.pairedNgReworkQty ?? '0', p.pairedNgRejectQty ?? '0')}`
+    : own;
+  return Number(p.scrapKg) ? `${made} · scrap ${formatNumber(p.scrapKg, 'KG')} kg` : made;
+}
+
 const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
   { id: 'priority', header: 'Priority', numeric: true, cell: (l) => String(l.priority), minWidth: 72 },
   {
@@ -930,13 +966,19 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
     cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
     sub: (l) => (l.carriedFromSpk ? `carried over from ${l.carriedFromSpk}` : undefined),
   },
-  { id: 'itemName', header: 'Part name', textCol: true, cell: (l) => l.itemName, title: (l) => l.itemName },
-  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode },
+  ...PART_COLUMNS,
   { id: 'processName', header: 'Process', cell: (l) => l.processName, sub: (l) => `Op ${l.opSeq} · ${l.opCount} operations in the routing` },
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode },
   { id: 'machineName', header: 'Machine name', textCol: true, cell: (l) => l.machineName, title: (l) => l.machineName ?? undefined },
   { id: 'shiftCode', header: 'Shift', cell: (l) => l.shiftCode ?? '—' },
-  { id: 'plannedQty', header: 'Planned', numeric: true, critical: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
+  {
+    id: 'plannedQty',
+    header: 'Planned',
+    numeric: true,
+    critical: true,
+    cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} />,
+    sub: (l) => (l.pairedItemCode ? 'of each part' : undefined),
+  },
   {
     id: 'doneQty',
     header: 'Made',
@@ -944,12 +986,7 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
     critical: true,
     cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} />,
     // NG = rework + reject; scrap is weighed, so it never counts as pieces
-    sub: (l) =>
-      l.progress.runs
-        ? `Good ${formatNumber(l.progress.goodQty, l.uomCode)} · NG ${formatNumber(Number(l.progress.ngReworkQty) + Number(l.progress.ngRejectQty), l.uomCode)}${
-            Number(l.progress.scrapKg) ? ` · scrap ${formatNumber(l.progress.scrapKg, 'KG')} kg` : ''
-          }`
-        : 'No run yet',
+    sub: madeSub,
   },
   {
     id: 'remainingQty',
@@ -1087,7 +1124,7 @@ function LinesEditor({
   const operations = options?.operations ?? [];
   const opOptions = operations.map((o) => ({
     value: opKey(o.workOrderId, o.operationId),
-    label: `${o.workOrderCode} · ${o.itemCode} · ${o.processName} (op ${o.opSeq})`,
+    label: `${o.workOrderCode} · ${o.itemCode}${o.pairedItemCode ? ` + ${o.pairedItemCode}` : ''} · ${o.processName} (op ${o.opSeq})`,
     description: `${o.itemName} · due ${formatDay(o.dueDate)} · ${o.sph ? `${o.sph} pcs/h` : 'no SPH'}`,
   }));
   const machineOptions = (options?.machines ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` }));
@@ -1289,8 +1326,7 @@ const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
     lead: true,
     cell: (l) => <span className="font-mono">{l.workOrderCode}</span>,
   },
-  { id: 'itemName', header: 'Part name', textCol: true, cell: (l) => l.itemName, title: (l) => l.itemName },
-  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode },
+  ...PART_COLUMNS,
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => `Op ${l.opSeq} · ${l.processName}` },
   { id: 'plannedQty', header: 'Planned', numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
   { id: 'doneQty', header: 'Made', numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },

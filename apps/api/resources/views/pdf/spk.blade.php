@@ -118,6 +118,17 @@
 
       return $size < 5.6 ? 'font-size: '.number_format(max(3.8, $size), 1).'pt;' : '';
   };
+  // a line that makes two parts prints them one below the other, both at the size the longer one needs
+  $two = function (array $l, string $field, string $key) use ($fit): string {
+      $first = (string) ($l[$field] ?? '');
+      if (! isset($l['second'])) {
+          return '<span style="'.$fit($first, $key).'">'.e($first).'</span>';
+      }
+      $below = (string) ($l['second'][$field] ?? '');
+      $style = $fit(mb_strlen($below) > mb_strlen($first) ? $below : $first, $key);
+
+      return '<span style="'.$style.'">'.e($first === '' ? '—' : $first).'<br>'.e($below === '' ? '—' : $below).'</span>';
+  };
   $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'aqty', 'pot', 'sact', 'dies', 'qc'];
 @endphp
 <table class="grid b">
@@ -148,15 +159,15 @@
   @forelse ($lines as $l)
     <tr>
       <td class="c" style="{{ $fit($l['conv'] ?? null, 'conv') }}">{{ $l['conv'] ?? '' }}</td>
-      <td style="{{ $fit($l['itemCode'], 'id') }}">{{ $l['itemCode'] }}</td>
-      <td style="{{ $fit($l['itemName'], 'name') }}">{{ $l['itemName'] }}</td>
-      <td style="{{ $fit($l['partNo'] ?? null, 'pno') }}">{{ $l['partNo'] ?? '' }}</td>
+      <td>{!! $two($l, 'itemCode', 'id') !!}</td>
+      <td>{!! $two($l, 'itemName', 'name') !!}</td>
+      <td>{!! $two($l, 'partNo', 'pno') !!}</td>
       <td class="c">OP {{ $l['opSeq'] }}</td>
       <td style="{{ $fit($l['processName'], 'proc') }}">{{ $l['processName'] }}</td>
       <td class="c" style="{{ $fit($l['machineCode'], 'mid') }}">{{ $l['machineCode'] }}</td>
       <td style="{{ $fit($l['machineName'], 'mname') }}">{{ $l['machineName'] }}</td>
       <td class="r">{{ $l['sph'] ?? 'n/c' }}</td>
-      <td class="r bold">{{ $l['plannedQty'] }}</td>
+      <td class="r bold">{!! $two($l, 'plannedQty', 'qty') !!}</td>
       <td class="r" style="{{ $fit($l['material'] ?? null, 'mat') }}">{{ $l['material'] ?? '' }}</td>
       <td class="r">{{ $l['progress']['doneQty'] === '0' ? '' : $l['progress']['doneQty'] }}</td>
       <td class="hand"></td><td class="hand"></td>

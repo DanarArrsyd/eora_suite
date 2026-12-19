@@ -88,6 +88,15 @@ Catatan:
 4. **Release to production**: nomor `SPK-{kode perusahaan}-{DDMMYY}-{urut}` diberikan saat rilis, dan tim produksi menerima notifikasi.
 5. Perlu ubah setelah rilis? **Revise** + alasan → draft revisi baru dengan baris yang sama; SPK lama tetap berlaku sampai revisi dirilis, lalu jadi *Superseded* dan nomornya tetap sama. **Close SPK** bila rencana hari itu selesai.
 
+### Part RH/LH yang dibuat bersama (D-164)
+
+Bila satu proses membuat dua part sekaligus, rencananya juga satu:
+
+- **MPS**: kebutuhan tiap part dihitung sendiri, tapi planned order hanya ada di part utama (*of each: … and …*). Saat **Adjust**, isi kelipatan pcs per cycle (lembar atau stroke).
+- **Daily Recovery**: buat WO dari part mana pun; hasilnya satu WO part utama untuk kebutuhan yang lebih besar.
+- **SPK**: satu baris dengan dua part. **Planned** adalah jumlah *tiap* part, jamnya dihitung sekali. **Made** mengikuti part yang lebih banyak, bukan jumlah keduanya; Good dan NG tiap part tertulis di bawahnya.
+- MRP menolak dengan *Paired routing changed*? Routing pasangan berubah setelah MPS dihitung: hitung dan setujui MPS lagi.
+
 ### Generate SPK (D-139)
 
 1. **PPIC → SPK Line → New SPK → Generate SPK**: pilih **Production date** lalu **Generate SPK** → **Generate**.

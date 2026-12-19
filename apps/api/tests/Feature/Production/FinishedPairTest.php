@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Modules\Inventory\Application\BalanceVerification;
+use App\Modules\Production\Application\SpkPdf;
+use App\Modules\Production\Application\SpkPrintData;
+use App\Modules\Production\Application\SpkWorkbook;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Import\XlsxFile;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -112,19 +116,41 @@ it('plans one MPS order for both parts, releases one work order and posts both l
     mfIssue($this, $f, ['workOrderId' => $id, 'workCenterId' => $f['wc']['id'],
         'lines' => [['itemId' => $this->items['SHEET-N']['id'], 'lotId' => $lot, 'fromLocationId' => $f['rack'], 'qty' => '9']]], 'fp-issue-sheets')->assertCreated();
     ($this->use['prl'])();
-    $opened = prOpen($this, $f, ['workOrderId' => $id])->assertCreated()->assertJsonPath('data.pairedOutput.itemCode', 'NUT-LH')->json('data');
+    // R-8: one SPK line with two outputs and one machine time — 342 pieces at 600/h + 10 min setup + 5 min QC sample
+    $spk = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => $f['today']])->assertCreated()->json('data');
+    $op = collect(spa($this)->getJson("/api/v1/production/spk/{$spk['id']}/options")->assertOk()->json('data.operations'))->firstWhere('workOrderId', $id);
+    expect($op['pairedItemCode'])->toBe('NUT-LH');
+    $spk = spa($this)->putJson("/api/v1/production/spk/{$spk['id']}", ['lines' => [['workOrderId' => $id, 'routingOperationId' => $op['operationId'],
+        'machineId' => $f['m1']['id'], 'plannedQty' => '171', 'priority' => 1]]], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+    $spk = spa($this)->postJson("/api/v1/production/spk/{$spk['id']}/actions/release", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+    expect($spk['lines'])->toHaveCount(1)->and($spk['lines'][0])->toMatchArray(['itemCode' => 'NUT-RH', 'pairedItemCode' => 'NUT-LH', 'plannedQty' => '171', 'hours' => '0.82']);
+    $opened = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $spk['lines'][0]['id']])->assertCreated()->assertJsonPath('data.pairedOutput.itemCode', 'NUT-LH')->json('data');
     $posted = spa($this)->postJson('/api/v1/production/postings', [
-        'runId' => $opened['id'], 'goodQty' => '171', 'pairedGoodQty' => '160', 'pairedNgRejectQty' => '11',
+        'runId' => $opened['id'], 'goodQty' => '150', 'pairedGoodQty' => '160', 'pairedNgRejectQty' => '11',
         'consumptions' => [['itemId' => $this->items['SHEET-N']['id'], 'lotId' => $lot, 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Sheets counted']],
     ], ['Idempotency-Key' => 'fp-post-0001'])->assertCreated()->json('data');
     expect(array_column($posted['outputLots'], 'itemCode'))->toEqualCanonicalizing(['NUT-RH', 'NUT-LH'])
         ->and(array_unique(array_column($posted['outputLots'], 'id')))->toHaveCount(2)
-        ->and(prStock($this->t, $this->items['NUT-RH']['id']))->toBe(['QC-01 / QC_RELEASED' => '171'])
+        ->and(prStock($this->t, $this->items['NUT-RH']['id']))->toBe(['QC-01 / QC_RELEASED' => '150'])
         ->and(prStock($this->t, $this->items['NUT-LH']['id']))->toBe(['NG-01 / REJECTED' => '11', 'QC-01 / QC_RELEASED' => '160'])
         ->and(app(BalanceVerification::class)->verify($this->t['tenant']))->toBe([]);
-    // RH is done; LH still has 11 to make on the work order
+    // the line counts both parts' results and is as far as LH, the part with more pieces: never the sum
+    $line = spa($this)->getJson("/api/v1/production/spk/{$spk['id']}")->assertOk()->json('data.lines.0');
+    expect($line['progress'])->toMatchArray(['goodQty' => '150', 'pairedGoodQty' => '160', 'pairedNgRejectQty' => '11', 'doneQty' => '171', 'remainingQty' => '0']);
+    $extras = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => SpkPrintData::extras($db, [$line]));
+    expect($extras[$line['id']])->toMatchArray(['partNo' => 'C-NUT-RH', 'pairedPartNo' => 'C-NUT-LH', 'material' => '9 SHEET'])
+        ->and(view('pdf.spk', SpkPdf::viewData(['lines' => [$line]] + $spk, 'PT Test', null, 'Planner', new DateTimeZone('UTC'), extras: $extras))->render())
+        ->toContain('>NUT-RH<br>NUT-LH<')->toContain('>C-NUT-RH<br>C-NUT-LH<')->toContain('>171<br>of each<');
+    // the database counts the line the same way: LH's 171, not RH's 150
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
+        'select trim_scale(eora_spk_line_done(?, ?))::text as done', [$this->t['tenant'], $line['lineKey']])->done))->toBe('171');
+    $book = tempnam(sys_get_temp_dir(), 'spk-').'.xlsx';
+    SpkWorkbook::write($book, ['lines' => [$line]] + $spk, 'PT Test', 'Planner', new DateTimeZone('UTC'));
+    $cells = array_map(fn (array $row) => array_map(strval(...), array_slice($row[1], 0, 18)), iterator_to_array(XlsxFile::rows($book), false));
+    expect(collect($cells)->first(fn (array $row) => ($row[1] ?? '') === 'NUT-LH'))->toMatchArray([3 => 'with NUT-RH', 15 => '171', 16 => '160', 17 => '11']);
+    // what is still short of good pieces stays open on the work order, per part
     $risk = collect(spa($this)->getJson('/api/v1/query/ct.delivery_risk')->assertOk()->json('data'))->keyBy('part');
-    expect((float) $risk['NUT-LH']['plannedOutput'])->toBe(11.0)->and((float) $risk['NUT-RH']['plannedOutput'])->toBe(0.0);
+    expect((float) $risk['NUT-LH']['plannedOutput'])->toBe(11.0)->and((float) $risk['NUT-RH']['plannedOutput'])->toBe(21.0);
 })->group('integration', 'production');
 
 it('asks for a new MPS when the paired routing changed after it was calculated', function () {
@@ -196,6 +222,18 @@ it('counts what a pair makes for one customer as supply of the other part for an
     // OEM-A's LH 150 → 8 sheets = 152 of each, which cover OEM-W's RH 100 too
     'the LH customer first' => ['OEM-A', ['OEM-A' => '152']],
 ])->group('integration', 'production');
+
+it('gives the surplus of a part its customer buys too to another customer', function () {
+    $other = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
+        "insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Other customer') returning id", [$this->t['tenant']])->id);
+    ($this->order)(($this->sell)('NUT-RH'), '100');
+    ($this->order)(($this->sell)('NUT-LH'), '20');
+    ($this->order)(($this->sell)('NUT-LH', $other), '80', $other);
+    ($this->receive)('10');
+    // OEM-W: RH 100, LH 20 → 6 sheets = 114 of each; the 94 LH it does not need cover OEM-X's 80
+    $gen = spa($this)->postJson('/api/v1/production/spk/generate', ['plantId' => $this->f['plant'], 'productionDate' => $this->target])->assertOk()->json('data');
+    expect(array_column($gen['workOrders'], 'qty', 'customerCode'))->toBe(['OEM-W' => '114'])->and($gen['materialShort'])->toBe([]);
+})->group('integration', 'production');
 
 it('reports output without a work order for both parts at once (D-162)', function () {
     $f = $this->f;

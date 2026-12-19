@@ -37,7 +37,7 @@ final class BomsTemplate extends EngineeringTemplate
             new ImportColumn('Change reason', false, 'Same on every row of the version.'),
             new ImportColumn('Line no', true, 'Whole number 1–9999, unique in the version, e.g. 10, 20.'),
             new ImportColumn('Component code', true, 'Code of an active item; not the BOM item itself.'),
-            new ImportColumn('Quantity per piece', true, 'Gross quantity for one piece, above 0, at most 6 decimals.'),
+            new ImportColumn('Quantity per piece', true, 'Gross quantity for one piece, above 0, at most 6 decimals. For a paired output from a coil: the KG of one stroke.'),
             new ImportColumn('Unit', true, 'The component\'s base unit or a unit it has a conversion for.'),
             new ImportColumn('Scrap allowance %', false, '0 or more, below 100, at most 3 decimals; applied once.'),
             new ImportColumn('Purpose', false, 'At most 200 characters; needed when the component is on several lines.'),

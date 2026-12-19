@@ -395,7 +395,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     { label: 'Production customer', value: o.customerCode ?? 'None (company material only)' },
     { label: 'Quantity', value: <span className="font-semibold tabular-nums">{`${formatQty(o.qty, o.uomCode)}`}</span> },
     ...(o.pairedOutput
-      ? [{ label: 'Paired output', value: `${formatQty(o.qty, o.uomCode)} of ${o.pairedOutput.itemCode} · ${o.pairedOutput.pairsPerSheet} pairs per sheet` }]
+      ? [{ label: 'Paired output', value: `${formatQty(o.qty, o.uomCode)} of ${o.pairedOutput.itemCode} · ${o.pairedOutput.pairsPerSheet} of each per cycle` }]
       : []),
     { label: 'Due', value: formatDay(o.dueDate) },
     { label: 'Plant', value: o.plantCode },

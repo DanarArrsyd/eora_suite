@@ -199,3 +199,21 @@ Pakai `sup` (saklar mode operator tunggal mati dulu), `csa` dan `ppc`. Siapkan b
 | 87 | `csa`: WO ketiga → **Release**; sementara itu `ppc` mengubah WO itu di tab lain sebelum konfirmasi. | Baris itu "changed after you selected it"; tidak ada yang berubah. | |
 | 88 | `sup`: nyalakan mode operator tunggal → BOMs → centang Draft → **Submit and approve**. | Done; tercatat di Self-Approvals. Matikan lagi saklarnya. | |
 
+## A16. Part RH/LH dengan proses pertama bersama (D-164, doc 53)
+
+Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UAT` (SHEET, lot controlled) dengan stok 10 lembar, dan satu line press dengan mesin aktif.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 89 | `sup`: Master Data → Import → **Items** → unduh template → isi `UAT-RH` dan `UAT-LH` (FINISHED, PCS) dengan **Semi-finished stage** `BLK` → import. | Empat item: dua part finished, `UAT-RH-BLK` dan `UAT-LH-BLK` (semi-finished, lot controlled). | |
+| 90 | `sup`: buat `NUT-RH` dan `NUT-LH` (FINISHED, PCS, lot controlled). Buat BOM `NUT-RH` (1 baris `SHEET-UAT`) dan routing `NUT-RH` satu operasi; di detail versi pilih **Second output** `NUT-LH`, **Pieces of each part per cycle** `19`. | Tersimpan. Tertulis **Made together** `NUT-RH + NUT-LH · 19 pcs of each per cycle (sheet or stroke)`. | |
+| 91 | `sup`: coba pilih item semi-finished sebagai **Second output**. | Tidak ada di pilihan. | |
+| 92 | Submit BOM dan routing → `csa` menyetujui. `sup`: daftarkan kedua part ke customer. `dlv`: SO `NUT-RH` 100 dan `NUT-LH` 150, tanggal kirim sama, minggu ini. | Approved; SO Confirmed. | |
+| 93 | `ppc`: Calculate MPS. | Satu planned order **152** di `NUT-RH` (*of each*). Kartu `NUT-LH`: "Made together with NUT-RH". | |
+| 94 | `ppc`: **Adjust** order itu ke `160`, lalu `171`. | `160` ditolak (kelipatan 19); `171` tersimpan. | |
+| 95 | Submit → `csa` approve → `ppc` Run MRP. | Satu planned work order `NUT-RH` 171, "9 sheets"; kebutuhan `SHEET-UAT` 9, tidak dobel. | |
+| 96 | `ppc`: rilis ke WO → ask for release → `csa` release. `mat`: issue 9 lembar ke line. | Satu WO; material 9 SHEET. | |
+| 97 | `ppc`: New SPK → **Add line** → pilih operasi WO itu (`NUT-RH + NUT-LH`) → qty 171 → Save → Release → PDF dan Excel. | Satu baris, dua part, "of each part", satu jam mesin. PDF: kedua part bertumpuk di baris itu, qty `171` *of each*. Excel: baris kedua untuk `NUT-LH` tanpa rencana dan jam. | |
+| 98 | `prl`: **Start run** dari SPK → post `NUT-RH` good 150; `NUT-LH` good 160, NG reject 11; bahan sisa 0. Bila diminta alasan atau scrap, isi. | Dua lot, satu per part; bahan terpakai sekali. | |
+| 99 | `ppc`: buka SPK lagi. | **Made 171** (bukan 321), Remaining **Done**; Good/NG tiap part tertulis di bawahnya. | |
+| 100 | `ppc`: Daily Recovery tanggal kirim → buka `NUT-LH`. | "Made together with NUT-RH"; hasil dan sisa WO part itu sendiri terhitung. | |
