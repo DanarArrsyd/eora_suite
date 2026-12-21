@@ -94,7 +94,7 @@ Bila satu proses membuat dua part sekaligus, rencananya juga satu:
 
 - **MPS**: kebutuhan tiap part dihitung sendiri, tapi planned order hanya ada di part utama (*of each: … and …*). Saat **Adjust**, isi kelipatan pcs per cycle (lembar atau stroke).
 - **Daily Recovery**: buat WO dari part mana pun; hasilnya satu WO part utama untuk kebutuhan yang lebih besar.
-- **SPK**: satu baris dengan dua part. **Planned** adalah jumlah *tiap* part, jamnya dihitung sekali. **Made** mengikuti part yang lebih banyak, bukan jumlah keduanya; Good dan NG tiap part tertulis di bawahnya.
+- **SPK**: satu baris dengan dua part. RH dan LH ditulis bertumpuk, masing-masing dengan **Planned** dan **Made** sendiri (di PDF dan Excel: baris terpisah). Jam mesin dihitung sekali, dan **Remaining** mengikuti part yang lebih banyak.
 - MRP menolak dengan *Paired routing changed*? Routing pasangan berubah setelah MPS dihitung: hitung dan setujui MPS lagi.
 
 ### Generate SPK (D-139)

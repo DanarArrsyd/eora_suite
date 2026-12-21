@@ -71,20 +71,25 @@ final class SpkWorkbook
             'Planned', 'Unit', 'Setup (min)', 'QC sample (min)', 'Hours', 'Made (good + NG)', 'Good', 'NG', 'Remaining', 'Note', 'Actual time (h)', 'Remark'], $bold));
         foreach ($spk['lines'] as $l) {
             $p = $l['progress'];
+            $good = SpkHours::num($p['goodQty']);
+            $ng = bcadd(SpkHours::num($p['ngReworkQty']), SpkHours::num($p['ngRejectQty']), 6);
             $writer->addRow(Row::fromValues([
                 (int) $l['priority'], $text($l['itemCode']), $text($l['itemName']), $text($l['workOrderCode']), $text($l['opSeq'].'/'.$l['opCount']),
                 $text($l['processName']), $text($l['machineCode']), $text($l['machineName']), $text($l['shiftCode']),
                 $num($l['sph']), $num($l['plannedQty']), $text($l['uomCode']), $num($l['setupMinutes']), $num($l['qcSampleMinutes']), $num($l['hours']),
-                $num($p['doneQty']), $num($p['goodQty']), $num(bcadd(SpkHours::num($p['ngReworkQty']), SpkHours::num($p['ngRejectQty']), 6)), $num($p['remainingQty']),
-                $text(trim(($l['note'] ?? '').($l['carriedFromSpk'] ? ' (carried over from '.$l['carriedFromSpk'].')' : ''))), null, null,
+                $num(bcadd($good, $ng, 6)), $num($good), $num($ng), $num($p['remainingQty']),
+                $text(trim(($l['note'] ?? '').($l['carriedFromSpk'] ? ' (carried over from '.$l['carriedFromSpk'].')' : '')
+                    // one stroke makes both, so this row's remaining may be 0 while its own part is short
+                    .(($l['pairedItemCode'] ?? null) === null ? '' : ' Remaining is of both parts: it follows the part with more pieces.'))), null, null,
             ]));
             if (($l['pairedItemCode'] ?? null) !== null) {
-                // the second part of the same strokes (D-164 R-8): its own results, no plan or hours of its own
+                // the second part of the same strokes (D-164 R-8), as on the PDF: its own quantity and results; machine, hours and
+                // what is left of the line stand in the row above
                 $good = SpkHours::num($p['pairedGoodQty']);
                 $ng = bcadd(SpkHours::num($p['pairedNgReworkQty']), SpkHours::num($p['pairedNgRejectQty']), 6);
-                $writer->addRow(Row::fromValues([null, $text($l['pairedItemCode']), $text($l['pairedItemName']), $text('with '.$l['itemCode']), null, null, null, null, null, null,
-                    null, $text($l['uomCode']), null, null, null, $num(bcadd($good, $ng, 6)), $num($good), $num($ng), null,
-                    'Made on the same strokes; the planned quantity above is of each part.', null, null]));
+                $writer->addRow(Row::fromValues([null, $text($l['pairedItemCode']), $text($l['pairedItemName']), $text($l['workOrderCode']), null, null, null, null, null, null,
+                    $num($l['plannedQty']), $text($l['uomCode']), null, null, null, $num(bcadd($good, $ng, 6)), $num($good), $num($ng), null,
+                    $text('Made on the same strokes as '.$l['itemCode'].'.'), null, null]));
             }
         }
         $writer->addRow(Row::fromValues([]));

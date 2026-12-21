@@ -473,9 +473,9 @@ test('a line that makes two parts shows both results, as far as the part with mo
   const pair = {
     ...LINE,
     itemCode: 'NUT-RH',
-    itemName: 'Footrest nut RH',
+    itemName: 'Reinforcement center pillar inner lower side RH assy',
     pairedItemCode: 'NUT-LH',
-    pairedItemName: 'Footrest nut LH',
+    pairedItemName: 'Reinforcement center pillar inner lower side LH assy',
     plannedQty: '171',
     progress: {
       ...LINE.progress,
@@ -493,9 +493,22 @@ test('a line that makes two parts shows both results, as far as the part with mo
   await mockApi(page, `/production/spk/${ID(10)}`, { status: 200, json: { data: released } });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/production/spk-line?spk=${ID(10)}`);
-  await expect(page.getByText('+ NUT-LH', { exact: true })).toBeVisible();
-  await expect(page.getByText('of each part')).toBeVisible();
-  await expect(page.getByText('NUT-RH: Good 150 · NG 0; NUT-LH: Good 160 · NG 11')).toBeVisible();
+  // as on the printed SPK: RH above LH in every column, each with its own quantity and result
+  const row = page.getByRole('row', { name: /NUT-RH/ });
+  await expect(row.getByText('NUT-LH', { exact: true })).toBeVisible();
+  await expect(row.getByText('171 PCS')).toHaveCount(3);
+  await expect(row.getByText('150 PCS')).toBeVisible();
+  await expect(row.getByText('Good 150 · NG 0')).toBeVisible();
+  await expect(row.getByText('Good 160 · NG 11')).toBeVisible();
+  await expect(row.getByText('follows the part with more pieces')).toBeVisible();
+  await expect(page.getByText(/of each/)).toHaveCount(0);
   await expect(page.getByText('Done', { exact: true })).toBeVisible();
+  await axe(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Good 160 · NG 11')).toBeVisible();
+  // a long name wraps on a phone, so its RH or LH ending stays readable
+  const name = page.getByText('Reinforcement center pillar inner lower side LH assy');
+  expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth && e.clientHeight > 30)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await axe(page);
 });
