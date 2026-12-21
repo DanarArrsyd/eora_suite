@@ -213,7 +213,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 94 | `ppc`: **Adjust** order itu ke `160`, lalu `171`. | `160` ditolak (kelipatan 19); `171` tersimpan. | |
 | 95 | Submit → `csa` approve → `ppc` Run MRP. | Satu planned work order `NUT-RH` 171, "9 sheets"; kebutuhan `SHEET-UAT` 9, tidak dobel. | |
 | 96 | `ppc`: rilis ke WO → ask for release → `csa` release. `mat`: issue 9 lembar ke line. | Satu WO; material 9 SHEET. | |
-| 97 | `ppc`: New SPK → **Add line** → pilih operasi WO itu (`NUT-RH + NUT-LH`) → qty 171 → Save → Release → PDF dan Excel. | Satu baris, dua part, "of each part", satu jam mesin. PDF: dua baris, `NUT-RH` 171 dan `NUT-LH` 171; mesin, material dan jam satu sel untuk keduanya; ukuran huruf tabel sama. Excel: baris kedua untuk `NUT-LH` tanpa rencana dan jam. | |
+| 97 | `ppc`: New SPK → **Add line** → pilih operasi WO itu (`NUT-RH + NUT-LH`) → qty 171 → Save → Release → PDF dan Excel. | Satu baris rencana dengan `NUT-RH` di atas `NUT-LH`, masing-masing Planned 171; satu jam mesin. PDF: dua baris, `NUT-RH` 171 dan `NUT-LH` 171; mesin, material dan jam satu sel untuk keduanya; ukuran huruf tabel sama. Excel: dua baris, qty 171 di keduanya, jam hanya di baris pertama. | |
 | 98 | `prl`: **Start run** dari SPK → post `NUT-RH` good 150; `NUT-LH` good 160, NG reject 11; bahan sisa 0. Bila diminta alasan atau scrap, isi. | Dua lot, satu per part; bahan terpakai sekali. | |
-| 99 | `ppc`: buka SPK lagi. | **Made 171** (bukan 321), Remaining **Done**; Good/NG tiap part tertulis di bawahnya. | |
+| 99 | `ppc`: buka SPK lagi. | Made `NUT-RH` 150 (Good 150) dan `NUT-LH` 171 (Good 160, NG 11), Remaining **Done**. | |
 | 100 | `ppc`: Daily Recovery tanggal kirim → buka `NUT-LH`. | "Made together with NUT-RH"; hasil dan sisa WO part itu sendiri terhitung. | |

@@ -149,8 +149,11 @@ it('plans one MPS order for both parts, releases one work order and posts both l
         'select trim_scale(eora_spk_line_done(?, ?))::text as done', [$this->t['tenant'], $line['lineKey']])->done))->toBe('171');
     $book = tempnam(sys_get_temp_dir(), 'spk-').'.xlsx';
     SpkWorkbook::write($book, ['lines' => [$line]] + $spk, 'PT Test', 'Planner', new DateTimeZone('UTC'));
-    $cells = array_map(fn (array $row) => array_map(strval(...), array_slice($row[1], 0, 18)), iterator_to_array(XlsxFile::rows($book), false));
-    expect(collect($cells)->first(fn (array $row) => ($row[1] ?? '') === 'NUT-LH'))->toMatchArray([3 => 'with NUT-RH', 15 => '171', 16 => '160', 17 => '11']);
+    $cells = array_map(fn (array $row) => array_map(strval(...), array_slice($row[1], 0, 20)), iterator_to_array(XlsxFile::rows($book), false));
+    $row = fn (string $code) => collect($cells)->first(fn (array $row) => ($row[1] ?? '') === $code);
+    // planned, made, good and NG of each part; the hours once
+    expect($row('NUT-RH'))->toMatchArray([3 => $wo['code'], 10 => '171', 15 => '150', 16 => '150', 17 => '0', 18 => '0', 19 => 'Remaining is of both parts: it follows the part with more pieces.'])
+        ->and($row('NUT-LH'))->toMatchArray([3 => $wo['code'], 10 => '171', 14 => '', 15 => '171', 16 => '160', 17 => '11', 18 => '']);
     // what is still short of good pieces stays open on the work order, per part
     $risk = collect(spa($this)->getJson('/api/v1/query/ct.delivery_risk')->assertOk()->json('data'))->keyBy('part');
     expect((float) $risk['NUT-LH']['plannedOutput'])->toBe(11.0)->and((float) $risk['NUT-RH']['plannedOutput'])->toBe(21.0);

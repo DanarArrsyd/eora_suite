@@ -931,31 +931,104 @@ function MachineLoadPanel({ load }: { load: MachineLoad[] }) {
   );
 }
 
-/** The part, and below it the second part a paired work order makes on the same strokes (D-164 R-8). */
+/**
+ * A value per part: a line that makes two (RH and LH) shows them one below the other at the same size, in the same order in
+ * every column, as the printed SPK does (D-164 R-8). A line that makes one part shows its value alone.
+ */
+function PerPart({ line, first, second }: { line: SpkLine; first: React.ReactNode; second: React.ReactNode }) {
+  if (!line.pairedItemCode) return first;
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="block truncate py-1 max-md:whitespace-normal">{first}</span>
+      <span className="block truncate border-t border-line py-1 max-md:whitespace-normal">{second}</span>
+    </span>
+  );
+}
+
+/** Says which part a stacked value is of: sighted readers see it by its row, screen readers hear the code. */
+function PartName({ code }: { code: string | null | undefined }) {
+  return code ? <span className="sr-only">{code}: </span> : null;
+}
+
 const PART_COLUMNS: EoraColumn<SpkLine>[] = [
   {
     id: 'itemName',
     header: 'Part name',
     textCol: true,
-    cell: (l) => l.itemName,
-    title: (l) => l.itemName,
-    sub: (l) => (l.pairedItemName ? `+ ${l.pairedItemName}` : undefined),
+    cell: (l) => <PerPart line={l} first={l.itemName} second={l.pairedItemName} />,
+    title: (l) => (l.pairedItemName ? `${l.itemName} + ${l.pairedItemName}` : l.itemName),
   },
-  { id: 'itemCode', header: 'Part no.', cell: (l) => l.itemCode, sub: (l) => (l.pairedItemCode ? `+ ${l.pairedItemCode}` : undefined) },
+  { id: 'itemCode', header: 'Part no.', cell: (l) => <PerPart line={l} first={l.itemCode} second={l.pairedItemCode} /> },
 ];
 
-/** Good and NG of a line, per part when it makes two. NG = rework + reject. */
-function madeSub(l: SpkLine): string {
+/** The planned quantity is of each part: one stroke makes both. */
+const PLANNED_COLUMN: EoraColumn<SpkLine> = {
+  id: 'plannedQty',
+  header: 'Planned',
+  numeric: true,
+  critical: true,
+  cell: (l) => {
+    const planned = <Quantity value={l.plannedQty} uom={l.uomCode} />;
+    return (
+      <PerPart
+        line={l}
+        first={
+          <>
+            <PartName code={l.pairedItemCode ? l.itemCode : null} />
+            {planned}
+          </>
+        }
+        second={
+          <>
+            <PartName code={l.pairedItemCode} />
+            {planned}
+          </>
+        }
+      />
+    );
+  },
+};
+
+/** Good and NG of one part. NG = rework + reject. */
+const results = (l: SpkLine, good: string, ng: number) => `Good ${formatNumber(good, l.uomCode)} · NG ${formatNumber(ng, l.uomCode)}`;
+
+/** Scrap is weighed for the whole line, so it never counts as pieces of a part. */
+const scrapText = (l: SpkLine) => (Number(l.progress.scrapKg) ? `scrap ${formatNumber(l.progress.scrapKg, 'KG')} kg` : undefined);
+
+/** What was made, per part, each with its good and NG; for a line that makes one part the results are its secondary text. */
+function Made({ line: l }: { line: SpkLine }) {
   const p = l.progress;
-  if (!p.runs) return 'No run yet';
-  const results = (good: string, rework: string, reject: string) =>
-    `Good ${formatNumber(good, l.uomCode)} · NG ${formatNumber(Number(rework) + Number(reject), l.uomCode)}`;
-  const own = results(p.goodQty, p.ngReworkQty, p.ngRejectQty);
-  const made = l.pairedItemCode
-    ? `${l.itemCode}: ${own}; ${l.pairedItemCode}: ${results(p.pairedGoodQty ?? '0', p.pairedNgReworkQty ?? '0', p.pairedNgRejectQty ?? '0')}`
-    : own;
-  return Number(p.scrapKg) ? `${made} · scrap ${formatNumber(p.scrapKg, 'KG')} kg` : made;
+  if (!l.pairedItemCode) return <Quantity value={p.doneQty} uom={l.uomCode} />;
+  const scrap = scrapText(l);
+  const part = (code: string, good: string, ng: number, ofLine?: string) => (
+    <>
+      <PartName code={code} />
+      <Quantity value={Number(good) + ng} uom={l.uomCode} />
+      <span data-sub className="ml-1.5 text-xs text-ink-2">
+        {p.runs ? [results(l, good, ng), ofLine].filter(Boolean).join(' · ') : 'No run yet'}
+      </span>
+    </>
+  );
+  return (
+    <PerPart
+      line={l}
+      // scrap is of the line, so it says so beside the first part
+      first={part(l.itemCode, p.goodQty, Number(p.ngReworkQty) + Number(p.ngRejectQty), scrap && `both parts: ${scrap}`)}
+      second={part(l.pairedItemCode, p.pairedGoodQty ?? '0', Number(p.pairedNgReworkQty ?? 0) + Number(p.pairedNgRejectQty ?? 0))}
+    />
+  );
 }
+
+/** Beside the made quantity of a line that makes one part; a line that makes two says it per part. */
+function madeSub(l: SpkLine): string | undefined {
+  const p = l.progress;
+  if (l.pairedItemCode) return undefined;
+  if (!p.runs) return 'No run yet';
+  return [results(l, p.goodQty, Number(p.ngReworkQty) + Number(p.ngRejectQty)), scrapText(l)].filter(Boolean).join(' · ');
+}
+
+/** One stroke makes both parts, so what is left follows the part with more pieces, not the one beside it. */
+const remainingSub = (l: SpkLine) => (l.pairedItemCode ? 'follows the part with more pieces' : undefined);
 
 const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
   { id: 'priority', header: 'Priority', numeric: true, cell: (l) => String(l.priority), minWidth: 72 },
@@ -971,21 +1044,13 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode },
   { id: 'machineName', header: 'Machine name', textCol: true, cell: (l) => l.machineName, title: (l) => l.machineName ?? undefined },
   { id: 'shiftCode', header: 'Shift', cell: (l) => l.shiftCode ?? '—' },
-  {
-    id: 'plannedQty',
-    header: 'Planned',
-    numeric: true,
-    critical: true,
-    cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} />,
-    sub: (l) => (l.pairedItemCode ? 'of each part' : undefined),
-  },
+  PLANNED_COLUMN,
   {
     id: 'doneQty',
     header: 'Made',
     numeric: true,
     critical: true,
-    cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} />,
-    // NG = rework + reject; scrap is weighed, so it never counts as pieces
+    cell: (l) => <Made line={l} />,
     sub: madeSub,
   },
   {
@@ -994,6 +1059,7 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
     numeric: true,
     critical: true,
     cell: (l) => (Number(l.progress.remainingQty) > 0 ? <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> : <Badge tone="success">Done</Badge>),
+    sub: remainingSub,
   },
   { id: 'sph', header: 'SPH', numeric: true, cell: (l) => l.sph ?? 'Not calculable' },
   {
@@ -1328,9 +1394,16 @@ const CARRY_COLUMNS: EoraColumn<SpkLine>[] = [
   },
   ...PART_COLUMNS,
   { id: 'machineCode', header: 'Machine', cell: (l) => l.machineCode, sub: (l) => `Op ${l.opSeq} · ${l.processName}` },
-  { id: 'plannedQty', header: 'Planned', numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
-  { id: 'doneQty', header: 'Made', numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },
-  { id: 'remainingQty', header: 'Carried over', numeric: true, critical: true, cell: (l) => <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> },
+  { ...PLANNED_COLUMN, critical: false },
+  { id: 'doneQty', header: 'Made', numeric: true, cell: (l) => <Made line={l} /> },
+  {
+    id: 'remainingQty',
+    header: 'Carried over',
+    numeric: true,
+    critical: true,
+    cell: (l) => <Quantity value={l.progress.remainingQty} uom={l.uomCode} />,
+    sub: remainingSub,
+  },
 ];
 
 /**
@@ -1454,7 +1527,8 @@ function CarryOverSpk({ id }: { id: string }) {
           empty={<EmptyState title="Nothing left — every line made its plan" />}
         />
         <p className="m-0 text-xs text-ink-2">
-          Remaining = planned − (good + NG) posted on the line. A line whose work order no longer runs, or that was carried over before, stays behind.
+          Remaining = planned − (good + NG) posted on the line; for RH and LH made together it follows the part with more pieces. A line whose work order no
+          longer runs, or that was carried over before, stays behind.
         </p>
         <FormActions>
           <Button type="button" onClick={() => router.push(back.href)}>

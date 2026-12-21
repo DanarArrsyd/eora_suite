@@ -8,9 +8,9 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - Dev workers crash-looped whenever Docker Desktop started (postgres/redis have no restart policy, the workers had one): fixed on `fix/dev-worker-restart` (`47e42e82`); the rendered server config is unchanged. Merged #168.
 - A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
 ## In progress
-- SPK PDF on `feat/spk-pdf-rows-per-part` (owner 2026-12-21): RH and LH as two rows with the machine cells shared, one font size for the grid, smaller page margins (doc 38 §16). SPK tests and independent review done; committed, not pushed. The SPK page still says "of each part" and the Excel leaves the second part without a planned quantity: owner to say whether to align them.
+- SPK print and page on `feat/spk-pdf-rows-per-part` (owner 2026-12-21): on the PDF, the page and the Excel, RH and LH each have their own planned and made; machine, hours and remaining stand once. PDF: one font size for the grid, smaller page margins (doc 38 §16). SPK tests and independent review done; committed, not pushed.
 ## Next step
-1. Owner "Push + PR" for the SPK PDF, then "cek ci dan merge" (CI runs the full suite).
+1. Owner "Push + PR" for the SPK print and page, then "cek ci dan merge" (CI runs the full suite).
 2. Owner: UAT M7 §A16; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (the local tool reads them).
 3. A17 (doc 54) → A15 PR-2 → A8.
 ## Decisions

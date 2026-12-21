@@ -180,7 +180,7 @@ A full optimising scheduler (APS: sequence by die family, minimum-cost search) b
 | ID | Rule | Why |
 |---|---|---|
 | X-1 | Remaining = planned − (good + NG rework + NG reject), never below 0; scrap is not subtracted. | Scrap is weighed in KG on a scrap item, never pieces of the part; §10 #4 already counts good + NG. |
-| X-2 | Actuals count only runs started from the line (by line key). A paired WO (D-164 R-8, amended 2026-12-19) is one line with two outputs: Good/NG per part, planned quantity is of each part, and made = the part with more good + NG pieces, never the sum. | A run opened without an SPK line belongs to no line; no guessing. One stroke makes both parts, so adding them would count it twice. |
+| X-2 | Actuals count only runs started from the line (by line key). A paired WO (D-164 R-8, amended 2026-12-19) is one line with two outputs: Good/NG per part, planned and made are shown per part, and the line's progress and remaining follow the part with more good + NG pieces, never the sum. | A run opened without an SPK line belongs to no line; no guessing. One stroke makes both parts, so adding them would count it twice. |
 | X-3 | Carry over only from a **closed** SPK, to the same line, a later day (≥ today); refused while a run started from a carried line is open; each line carried once; lines whose WO no longer runs or whose machine left the line are listed, not carried. | What is left is known only once the day is closed and its runs are closed; prevents double planning. |
 | X-4 | Carry over adds to that day's draft SPK, or creates one; a day with only a released SPK is refused — revise it first. | A released plan changes only through a revision (S-4). |
 | X-5 | A started line's work order, operation, machine, setup and QC sample minutes are fixed; its quantity, priority, shift and note may change. | §3 States. |
@@ -204,7 +204,7 @@ Owner 2026-12-07: an SPK left released is closed **by the system** (not a remind
 - `GET /production/spk/{id}/export` returns one SPK as an `.xlsx` sheet shaped like the factory's SPK LINE form. It is a synchronous download: one document, at most 999 lines, so no export job. It uses the same reader and plant scope as `GET /production/spk/{id}` (404 outside them).
 - The sheet:
   - Header: company, production date, line, SPK number and revision, status, released at / by, reference, hours per shift.
-  - One row per line: priority, part, work order, op n/m, process, machine, shift, SPH, planned, unit, setup / QC minutes, hours, made (good + NG), good, NG, remaining, note (carried-over origin included). Blank *Actual time* and *Remark* columns are left for hand writing.
+  - One row per line (two for a line that makes RH and LH, each with its own planned and made; hours and remaining stand on the first): priority, part, work order, op n/m, process, machine, shift, SPH, planned, unit, setup / QC minutes, hours, made (good + NG), good, NG, remaining, note (carried-over origin included). Blank *Actual time* and *Remark* columns are left for hand writing.
   - Machine load per machine and shift (planned, capacity, balance, overloaded).
   - Signature boxes: Prepared by (PPIC), Received by (Production), Acknowledged by (HR). The footer names who exported it and when, in the plant's time zone.
 - Text is escaped so nothing starts a formula, and numbers are typed. No logo or watermark until O-010.
