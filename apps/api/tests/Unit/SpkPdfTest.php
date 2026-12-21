@@ -19,3 +19,31 @@ it('watermarks a draft, cancelled or superseded SPK and nothing else', function 
         ->toBe(['DRAFT', 'CANCELLED', 'SUPERSEDED', null, null])
         ->and(SpkPdf::viewData($spk('DRAFT'), 'PT X', null, 'U', new DateTimeZone('UTC'))['code'])->toBe('Draft SPK');
 });
+
+// owner 2026-12-21: every text of the grid has the same size; the columns follow their longest text
+it('fits the grid at one font size: full texts first, then only descriptions are cut', function () {
+    $line = fn (array $over = []) => $over + ['itemCode' => 'AMI009-PRG', 'itemName' => 'REINF G RH', 'partNo' => '61311-K0JA-N000', 'opSeq' => 10, 'processName' => 'PROGRESSIVE',
+        'machineCode' => 'P1', 'machineName' => 'AMADA 150T', 'sph' => '1600', 'plannedQty' => '1200', 'material' => '708.896 KG', 'conv' => '1/stk', 'made' => '0',
+        'setupMinutes' => '10', 'qcSampleMinutes' => '5'];
+    $machines = fn (int $n) => array_combine(array_map(fn (int $i) => "m{$i}", range(1, $n)), array_map(fn (int $i) => ['code' => "P{$i}", 'name' => 'Press'], range(1, $n)));
+    $capacity = fn (int $n) => array_map(fn () => ['used' => 0], $machines($n));
+    $usual = SpkPdf::grid([$line()], $machines(8), $capacity(8));
+    expect($usual['size'])->toBe('7.2')->and($usual['compact'])->toBeFalse()->and($usual['widths'])->toHaveCount(24)
+        ->and(round(array_sum($usual['widths']), 1))->toBe(100.0)->and(min($usual['widths']))->toBeGreaterThan(2.0)
+        ->and($usual['cut']('REINF G RH', 'name'))->toBe('REINF G RH');
+    // a line with one or two machines: their columns are wide enough for the heading over them
+    foreach ([1, 2] as $few) {
+        $grid = SpkPdf::grid([$line()], $machines($few), $capacity($few));
+        expect(array_sum(array_slice($grid['widths'], -$few)) / 100 * 819)->toBeGreaterThan(55.0);
+    }
+    // the second part's longer text counts as much as the first's
+    $pair = SpkPdf::grid([$line(['second' => ['itemCode' => 'AMI010-PRG-LONGER-CODE', 'itemName' => 'REINF G LH', 'partNo' => null, 'made' => '0']])], $machines(8), $capacity(8));
+    expect($pair['widths'][1])->toBeGreaterThan($usual['widths'][1]);
+    // more than the page holds: a smaller size for everything, descriptions end in "…", machine times in one column
+    $name = str_repeat('REINFORCEMENT CENTER PILLAR ', 6);
+    $full = SpkPdf::grid([$line(['itemName' => $name, 'processName' => $name])], $machines(16), $capacity(16));
+    expect((float) $full['size'])->toBeGreaterThanOrEqual(3.6)->toBeLessThan(7.2)->and(round(array_sum($full['widths']), 1))->toBe(100.0)
+        ->and($full['cut']($name, 'name'))->toStartWith('REINF')->toEndWith('…');
+    expect(SpkPdf::grid([$line()], $machines(17), $capacity(17)))->toMatchArray(['compact' => true])
+        ->and(SpkPdf::grid([], [], [])['widths'])->not->toBeEmpty();
+});

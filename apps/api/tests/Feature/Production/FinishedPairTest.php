@@ -138,9 +138,12 @@ it('plans one MPS order for both parts, releases one work order and posts both l
     $line = spa($this)->getJson("/api/v1/production/spk/{$spk['id']}")->assertOk()->json('data.lines.0');
     expect($line['progress'])->toMatchArray(['goodQty' => '150', 'pairedGoodQty' => '160', 'pairedNgRejectQty' => '11', 'doneQty' => '171', 'remainingQty' => '0']);
     $extras = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => SpkPrintData::extras($db, [$line]));
-    expect($extras[$line['id']])->toMatchArray(['partNo' => 'C-NUT-RH', 'pairedPartNo' => 'C-NUT-LH', 'material' => '9 SHEET'])
-        ->and(view('pdf.spk', SpkPdf::viewData(['lines' => [$line]] + $spk, 'PT Test', null, 'Planner', new DateTimeZone('UTC'), extras: $extras))->render())
-        ->toContain('>NUT-RH<br>NUT-LH<')->toContain('>C-NUT-RH<br>C-NUT-LH<')->toContain('>171<br>of each<');
+    expect($extras[$line['id']])->toMatchArray(['partNo' => 'C-NUT-RH', 'pairedPartNo' => 'C-NUT-LH', 'material' => '9 SHEET']);
+    // the print: a row per part with its own quantity and result; machine, material and time once for both
+    $html = (string) preg_replace('/\s+/', ' ', view('pdf.spk', SpkPdf::viewData(['lines' => [$line]] + $spk, 'PT Test', null, 'Planner', new DateTimeZone('UTC'), extras: $extras))->render());
+    expect($html)->toContain('<td>NUT-RH</td>')->toContain('<td>C-NUT-RH</td>')->toContain('<td>NUT-LH</td>')->toContain('<td>C-NUT-LH</td>')
+        ->toContain('<td class="r">150</td>')->toContain('<td class="r">171</td>')->not->toContain('of each')
+        ->and(substr_count($html, '<td class="r bold">171</td>'))->toBe(2)->and(substr_count($html, '9 SHEET'))->toBe(1);
     // the database counts the line the same way: LH's 171, not RH's 150
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
         'select trim_scale(eora_spk_line_done(?, ?))::text as done', [$this->t['tenant'], $line['lineKey']])->done))->toBe('171');

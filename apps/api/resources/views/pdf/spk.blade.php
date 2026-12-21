@@ -1,12 +1,13 @@
 {{-- SPK per Line printed in the shape of the factory's SPK LINE form (doc 38 §16, D-150): A4 landscape, Helvetica,
-     every cell on one line (long text is cut, never wrapped). Rendered by dompdf: inline CSS only. --}}
+     every cell on one line. The grid has one font size: columns are as wide as their longest text and the size is the
+     largest at which the row fits (SpkPdf::grid). Rendered by dompdf: inline CSS only. --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{{ $code }}</title>
 <style>
-  @page { margin: 8mm 6mm 12mm 6mm; }
+  @page { margin: 5mm 4mm 9mm 4mm; }
   * { font-family: Helvetica, Arial, sans-serif; }
   body { font-size: 6.4pt; color: #111; }
   table { border-collapse: collapse; }
@@ -21,14 +22,16 @@
   table.title { width: 100%; margin-bottom: 4pt; }
   table.title td { vertical-align: middle; }
   .logo { max-height: 26pt; max-width: 150pt; }
-  table.form { width: 132mm; }
+  table.form { width: 118mm; }
   table.form td { font-size: 7pt; }
   .formtitle { font-size: 8pt; font-weight: bold; text-align: center; }
   .linebox { font-size: 10pt; font-weight: bold; text-align: center; }
   /* main grid */
   table.grid { width: 100%; table-layout: fixed; }
-  table.grid th { font-weight: bold; text-align: center; font-size: 5.6pt; white-space: normal; line-height: 1.05; }
+  table.grid th { font-weight: bold; text-align: center; white-space: normal; line-height: 1.05; }
   table.grid td.mach { text-align: center; font-weight: bold; }
+  table.grid td, table.grid th { vertical-align: middle; }
+  tr.first { page-break-after: avoid; } tr.second { page-break-before: avoid; }
   tr.ruler td { height: 0; padding: 0; border: none; font-size: 0; line-height: 0; }
   /* bottom */
   table.bottom { width: 100%; margin-top: 6pt; table-layout: fixed; }
@@ -36,7 +39,7 @@
   .note { border: 0.5pt solid #333; height: 70pt; width: 100%; white-space: normal; vertical-align: top; }
   .chart { border: 0.5pt solid #333; padding: 3pt; }
   .bar { position: relative; height: {{ 3 * 22 }}pt; }
-  .footer { position: fixed; bottom: -8mm; left: 0; right: 0; font-size: 6.5pt; color: #444; border-top: 0.5pt solid #bbb; padding-top: 2pt; }
+  .footer { position: fixed; bottom: -6mm; left: 0; right: 0; font-size: 6.5pt; color: #444; border-top: 0.5pt solid #bbb; padding-top: 2pt; }
   .watermark { position: fixed; top: 34%; left: 0; right: 0; text-align: center; font-size: 110pt; font-weight: bold;
                color: #c00000; opacity: 0.12; transform: rotate(-20deg); }
   .sign td { border: 0.5pt solid #333; text-align: center; }
@@ -60,7 +63,7 @@
   <td>
     <table class="form b">
       <tr><td colspan="3" class="formtitle">PRODUCTION WORK ORDER (SPK) — STAMPING</td></tr>
-      <tr><td style="width: 30mm;">DAY / DATE</td><td style="width: 52mm;">{{ $day }}</td>
+      <tr><td style="width: 27mm;">DAY / DATE</td><td style="width: 50mm;">{{ $day }}</td>
           <td rowspan="2" class="linebox yellow">{{ strtoupper($spk['workCenterName'] ?: $spk['workCenterCode']) }}</td></tr>
       <tr><td>SPK NO.</td><td>{{ $code }}@if ($spk['reference'] ?? null) &nbsp;·&nbsp; ref {{ $spk['reference'] }}@endif</td></tr>
     </table>
@@ -82,102 +85,65 @@
 
       return 'font-size: '.number_format(max(3.2, $size), 1).'pt;';
   };
-  // column weights of the form (owner 2026-12-08: priority, act time, act OT, cycle, need and problem left out of the PDF);
-  // a machine column is at most 3.6 %, the other columns share the rest in proportion
-  $fixed = ['conv' => 3.0, 'id' => 4.6, 'name' => 12.2, 'pno' => 7.4, 'op' => 3.0, 'proc' => 8.0, 'mid' => 2.6, 'mname' => 6.6, 'sph' => 2.4,
-            'qty' => 3.2, 'mat' => 4.6, 'aqty' => 2.9, 'pot' => 2.5, 'sact' => 2.5, 'dies' => 2.6, 'qc' => 2.6];
-  // the MACH. column grows for long machine codes, so a code fits at the 4pt floor of the text cells
-  $fixed['mid'] = max($fixed['mid'], round(($longest * 0.6 * 4.0 + 6) / 785 * 100, 2));
-  // machine columns never take more than 40 % together, so the other columns always keep at least 60 %
-  $mc = count($columns);
-  $machW = $mc > 0 ? min(3.6, max(2.4, 30 / $mc), 40 / $mc) : 0;
-  // more planned machines than a row can label (SpkPdf::MAX_MACHINE_COLUMNS), or codes too long for a column at 3.8pt bold:
-  // the grid shows one TIME (h) column, the machine code stays in MACH.; capacity table and chart go in blocks
-  $compact = $mc > \App\Modules\Production\Application\SpkPdf::MAX_MACHINE_COLUMNS || ($mc > 0 && $longest * 0.68 * 3.8 + 4 > $machW / 100 * 785);
+  // one font size for the whole grid and each column's width in percent (owner 2026-12-21)
+  ['size' => $size, 'widths' => $widths, 'compact' => $compact, 'cut' => $cut] = \App\Modules\Production\Application\SpkPdf::grid($lines, $columns, $capacity);
+  // more machines than the row can label (SpkPdf::MAX_MACHINE_COLUMNS), or codes too long for a column each: the grid shows one
+  // TIME (h) column, the machine code stays in MACH.; capacity table and chart go in blocks
   $gridCols = $compact ? ['__time' => ['code' => 'TIME (h)', 'name' => '']] : $columns;
   $mc = count($gridCols);
-  $machW = $compact ? 4.0 : $machW;
-  $widthScale = (100 - $mc * $machW) / array_sum($fixed);
-  $fixed = array_map(fn (float $w) => round($w * $widthScale, 2), $fixed);
 @endphp
-@php
-  // no wrapping: a long text shrinks its font to fit the cell (A4 landscape ≈ 785pt of table width, Helvetica ≈ 0.6em a character)
-  $fit = function (?string $text, string $key) use ($fixed): string {
-      $len = mb_strlen((string) $text);
-      if ($len === 0) {
-          return '';
-      }
-      $size = min(6.4, ($fixed[$key] / 100 * 785 - 4) / ($len * 0.6));
-
-      return $size < 6.4 ? 'font-size: '.number_format(max(4.0, $size), 1).'pt;' : '';
-  };
-  // a header may wrap between words, never inside one: its longest word sets the font (bold ≈ 0.68em a character)
-  $hfit = function (string $label, float $width): string {
-      $word = max(array_map('mb_strlen', explode(' ', $label)));
-      $size = min(5.6, ($width / 100 * 785 - 4) / ($word * 0.68));
-
-      return $size < 5.6 ? 'font-size: '.number_format(max(3.8, $size), 1).'pt;' : '';
-  };
-  // a line that makes two parts prints them one below the other, both at the size the longer one needs
-  $two = function (array $l, string $field, string $key) use ($fit): string {
-      $first = (string) ($l[$field] ?? '');
-      if (! isset($l['second'])) {
-          return '<span style="'.$fit($first, $key).'">'.e($first).'</span>';
-      }
-      $below = (string) ($l['second'][$field] ?? '');
-      $style = $fit(mb_strlen($below) > mb_strlen($first) ? $below : $first, $key);
-
-      return '<span style="'.$style.'">'.e($first === '' ? '—' : $first).'<br>'.e($below === '' ? '—' : $below).'</span>';
-  };
-  $order = ['conv', 'id', 'name', 'pno', 'op', 'proc', 'mid', 'mname', 'sph', 'qty', 'mat', 'aqty', 'pot', 'sact', 'dies', 'qc'];
-@endphp
-<table class="grid b">
+<table class="grid b" style="font-size: {{ $size }}pt;">
   <thead>
     {{-- a fixed-layout table takes its column widths from its first row: an invisible ruler row --}}
     <tr class="ruler">
-      @foreach ($order as $k)<td style="width: {{ $fixed[$k] }}%;"></td>@endforeach
-      @foreach ($gridCols as $c)<td style="width: {{ $machW }}%;"></td>@endforeach
+      @foreach ($widths as $width)<td style="width: {{ $width }}%;"></td>@endforeach
     </tr>
     <tr>
       <th colspan="9" class="grey"></th>
       <th class="orange">PLAN</th><th class="orange">MAT'L</th>
       <th colspan="3" class="green">ACTUAL PRODUCTION</th>
-      <th colspan="2" class="red" style="{{ $hfit('CHANGEOVER', $fixed['dies'] + $fixed['qc']) }}">CHANGEOVER</th>
-      @if ($mc)<th colspan="{{ $mc }}" class="yellow" style="{{ $compact ? $hfit('PROC. + C/O', $machW) : '' }}">{{ $compact ? 'PROC. + C/O' : 'PROCESS TIME + CHANGEOVER (h)' }}</th>@endif
+      <th colspan="2" class="red">CHANGEOVER</th>
+      @if ($mc)<th colspan="{{ $mc }}" class="yellow">{{ $compact ? 'PROC. + C/O' : 'PROCESS TIME + CHANGEOVER (h)' }}</th>@endif
     </tr>
-    @php
-      $heads = ['conv' => 'CONV PCS', 'id' => 'ID PART', 'name' => 'PART NAME', 'pno' => 'PART NO', 'op' => 'OP', 'proc' => 'PROCESS', 'mid' => 'MACH.',
-                'mname' => 'MACHINE NAME', 'sph' => 'SPH', 'qty' => 'QTY SPK', 'mat' => "MAT'L", 'aqty' => 'ACT QTY',
-                'pot' => 'PLAN OT', 'sact' => 'SPH ACT', 'dies' => 'DIE SET', 'qc' => 'QC SMPL'];
-    @endphp
     <tr class="blue">
-      @foreach ($heads as $k => $label)<th style="width: {{ $fixed[$k] }}%; {{ $hfit($label, $fixed[$k]) }}">{{ $label }}</th>@endforeach
-      @foreach ($gridCols as $c)<th style="width: {{ $machW }}%; {{ $hfit($c['code'], $machW) }}">{{ $c['code'] }}</th>@endforeach
+      @foreach (\App\Modules\Production\Application\SpkPdf::HEADS as $label)<th>{{ $label }}</th>@endforeach
+      @foreach ($gridCols as $c)<th>{{ $c['code'] }}</th>@endforeach
     </tr>
   </thead>
   <tbody>
   @forelse ($lines as $l)
-    <tr>
-      <td class="c" style="{{ $fit($l['conv'] ?? null, 'conv') }}">{{ $l['conv'] ?? '' }}</td>
-      <td>{!! $two($l, 'itemCode', 'id') !!}</td>
-      <td>{!! $two($l, 'itemName', 'name') !!}</td>
-      <td>{!! $two($l, 'partNo', 'pno') !!}</td>
-      <td class="c">OP {{ $l['opSeq'] }}</td>
-      <td style="{{ $fit($l['processName'], 'proc') }}">{{ $l['processName'] }}</td>
-      <td class="c" style="{{ $fit($l['machineCode'], 'mid') }}">{{ $l['machineCode'] }}</td>
-      <td style="{{ $fit($l['machineName'], 'mname') }}">{{ $l['machineName'] }}</td>
-      <td class="r">{{ $l['sph'] ?? 'n/c' }}</td>
-      <td class="r bold">{!! $two($l, 'plannedQty', 'qty') !!}</td>
-      <td class="r" style="{{ $fit($l['material'] ?? null, 'mat') }}">{{ $l['material'] ?? '' }}</td>
-      <td class="r">{{ $l['progress']['doneQty'] === '0' ? '' : $l['progress']['doneQty'] }}</td>
-      <td class="hand"></td><td class="hand"></td>
-      <td class="r">{{ $l['setupMinutes'] }}</td>
-      <td class="r">{{ $l['qcSampleMinutes'] }}</td>
+    {{-- a line that makes two parts is two rows, one per part; what the strokes share (machine, material, time) is one cell --}}
+    @php $span = isset($l['second']) ? ' rowspan=2' : ''; @endphp
+    <tr class="{{ $span === '' ? '' : 'first' }}">
+      <td class="c"{{ $span }}>{{ $l['conv'] ?? '' }}</td>
+      <td>{{ $l['itemCode'] }}</td>
+      <td>{{ $cut($l['itemName'], 'name') }}</td>
+      <td>{{ $l['partNo'] ?? '' }}</td>
+      <td class="c"{{ $span }}>OP {{ $l['opSeq'] }}</td>
+      <td{{ $span }}>{{ $cut($l['processName'], 'proc') }}</td>
+      <td class="c"{{ $span }}>{{ $l['machineCode'] }}</td>
+      <td{{ $span }}>{{ $cut($l['machineName'], 'mname') }}</td>
+      <td class="r"{{ $span }}>{{ $l['sph'] ?? 'n/c' }}</td>
+      <td class="r bold">{{ $l['plannedQty'] }}</td>
+      <td class="r"{{ $span }}>{{ $l['material'] ?? '' }}</td>
+      <td class="r">{{ $l['made'] === '0' ? '' : $l['made'] }}</td>
+      <td class="hand"{{ $span }}></td><td class="hand"{{ $span }}></td>
+      <td class="r"{{ $span }}>{{ $l['setupMinutes'] }}</td>
+      <td class="r"{{ $span }}>{{ $l['qcSampleMinutes'] }}</td>
       @foreach ($gridCols as $id => $c)
         @php $mine = $compact || $id === (string) $l['machineId']; @endphp
-        <td class="mach {{ $mine && $l['round'] !== null ? 'yellow' : '' }}">{{ $mine ? ($l['round'] ?? 'n/c') : '' }}</td>
+        <td class="mach {{ $mine && $l['round'] !== null ? 'yellow' : '' }}"{{ $span }}>{{ $mine ? ($l['round'] ?? 'n/c') : '' }}</td>
       @endforeach
     </tr>
+    @if ($span !== '')
+    <tr class="second">
+      <td>{{ $l['second']['itemCode'] }}</td>
+      <td>{{ $cut($l['second']['itemName'], 'name') }}</td>
+      <td>{{ $l['second']['partNo'] ?? '' }}</td>
+      <td class="r bold">{{ $l['plannedQty'] }}</td>
+      <td class="r">{{ $l['second']['made'] === '0' ? '' : $l['second']['made'] }}</td>
+    </tr>
+    @endif
   @empty
     <tr><td colspan="{{ 16 + $mc }}" class="c">No lines planned.</td></tr>
   @endforelse
