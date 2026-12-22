@@ -7,6 +7,8 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Provisioning\TenantProvisioner;
 use App\Platform\Provisioning\TenantSpec;
 use App\Platform\Security\SecurityHasher;
+use App\Platform\Tenancy\TenantContext;
+use App\Platform\Tenancy\TenantTransaction;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -256,4 +258,28 @@ it('A20 (D-168 T-3): renames a tenant by its code, name only, with a reason, aud
     expect(fn () => AccessFixtures::run(['tenant' => $renamed, 'actor' => TenantProvisioner::SYSTEM_ACTOR],
         fn (EoraPostgresConnection $db) => $db->update("update tenants set code = 'stolen' where id = ?", [$renamed])))->toThrow(QueryException::class, 'permission denied');
     expect($name($untouched))->toBe('Demo Stamping');
+})->group('integration', 'provisioning');
+
+it('A14 (D-170 K-4): sets the default language of one tenant by its code, audited; the application role cannot', function () {
+    [$code, $other] = [tenantCode(), tenantCode()];
+    $this->artisan('eora:tenant:provision', provisionArgs($code, IdentityFixtures::email()))->assertSuccessful();
+    $this->artisan('eora:tenant:provision', provisionArgs($other, IdentityFixtures::email()))->assertSuccessful();
+    $context = fn (string $tenant) => ['tenant' => $tenant, 'actor' => TenantProvisioner::SYSTEM_ACTOR];
+    $byCode = [];
+    foreach (DB::connection('pgsql_provisioner')->select('select tenant_id from prov_api.provisioned_tenants()') as $r) {
+        $byCode[AccessFixtures::run($context((string) $r->tenant_id), fn (EoraPostgresConnection $db) => $db->selectOne('select code from tenants')?->code)] = (string) $r->tenant_id;
+    }
+    $default = fn (string $code) => AccessFixtures::run($context($byCode[$code]), fn (EoraPostgresConnection $db) => $db->selectOne('select default_locale from tenants')->default_locale);
+
+    $this->artisan('eora:tenant:language', ['code' => $code, 'locale' => 'fr'])->assertExitCode(2);
+    $this->artisan('eora:tenant:language', ['code' => 'no-such-tenant', 'locale' => 'id'])->assertFailed();
+    expect($default($code))->toBe('en');
+    $this->artisan('eora:tenant:language', ['code' => $code, 'locale' => 'id'])->expectsOutputToContain('en → id')->assertSuccessful();
+    $this->artisan('eora:tenant:language', ['code' => $code, 'locale' => 'id'])->expectsOutputToContain('already id')->assertSuccessful();
+    expect($default($code))->toBe('id')->and($default($other))->toBe('en');
+
+    $audit = AccessFixtures::run($context($byCode[$code]), fn (EoraPostgresConnection $db) => $db->select("select detail from audit_events where action = 'tenant.default_locale_changed'"));
+    expect($audit)->toHaveCount(1);
+    expect(fn () => app(TenantTransaction::class)->run(TenantContext::forTenant($byCode[$code], TenantProvisioner::SYSTEM_ACTOR), fn (EoraPostgresConnection $db) => $db->update("update tenants set default_locale = 'en'")))
+        ->toThrow(QueryException::class, 'permission denied');
 })->group('integration', 'provisioning');
