@@ -29,4 +29,10 @@ export const id: SameKeys<typeof en> = {
   noApprover: 'Belum ada yang bisa menyetujui ini',
   askRole: (roles: string | number) => `Minta administrator tenant memberi role ${roles} ke seseorang. Anda tidak bisa menyetujui permintaan sendiri.`,
   askApprover: 'Minta administrator tenant memberi role penyetuju ke seseorang. Anda tidak bisa menyetujui permintaan sendiri.',
+  forbidden: 'Role Anda tidak mengizinkan ini.',
+  scopeForbidden: 'Ini di luar cakupan Anda. Minta administrator yang cakupannya lebih luas.',
+  rateLimited: 'Terlalu banyak permintaan. Tunggu satu menit, lalu coba lagi.',
+  retryableConflict: 'Data ini sedang diubah orang lain. Coba lagi.',
+  checkFields: 'Periksa isian yang ditandai.',
+  reference: (ref: string) => `Referensi ${ref}.`,
 };

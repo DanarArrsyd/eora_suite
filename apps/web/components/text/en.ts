@@ -26,4 +26,10 @@ export const en = {
   noApprover: 'No one can approve this yet',
   askRole: (roles: string | number) => `Ask a tenant administrator to give someone the ${roles} role. You cannot approve your own request.`,
   askApprover: 'Ask a tenant administrator to give someone an approver role. You cannot approve your own request.',
+  forbidden: 'Your roles do not allow this action.',
+  scopeForbidden: 'This is outside the scope you administer. Ask an administrator with a wider scope.',
+  rateLimited: 'Too many requests. Wait a minute and try again.',
+  retryableConflict: 'Someone changed this at the same time. Try again.',
+  checkFields: 'Check the highlighted fields.',
+  reference: (ref: string) => `Reference ${ref}.`,
 };

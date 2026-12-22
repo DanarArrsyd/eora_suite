@@ -4,7 +4,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellRing, ClipboardCheck, Lock, Scale, Stamp, SquareCheckBig } from 'lucide-react';
-import { Badge, Button, EmptyState, ErrorState, LoadingState, MockDataLabel, cn, useText } from '@eora/ui';
+import { Badge, Button, EmptyState, ErrorState, LoadingState, MockDataLabel, cn, useLocale, useText } from '@eora/ui';
+import { translate } from '../../messages/translate';
 import { useShellSession } from '../../shell/session';
 import { liveNotificationSource } from './live';
 import { mockNotificationSource } from './notifications.mock';
@@ -51,6 +52,7 @@ export function NotificationCenter({
   onNavigate?: () => void;
 }) {
   const tx = useText(patternsText);
+  const locale = useLocale();
   const { role, source: nav } = useShellSession();
   const { q, mark, source } = useInbox(override);
   const [filter, setFilter] = React.useState<Filter>(variant === 'panel' ? 'action' : 'all');
@@ -117,6 +119,8 @@ export function NotificationCenter({
       {shown.length ? (
         <ul aria-label={tx.notifications} className={cn('m-0 list-none p-0', variant === 'panel' && 'max-h-[60vh] overflow-y-auto')}>
           {shown.map((n) => {
+            const told = translate(n.message, locale);
+            const title = told?.title ?? n.title;
             const Icon = ICON[n.category];
             const open = canOpen(n);
             return (
@@ -134,7 +138,7 @@ export function NotificationCenter({
                 <div className="min-w-0 flex-1">
                   <p className="m-0 flex flex-wrap items-center gap-2 text-[13.5px] font-semibold">
                     {!n.read ? <span aria-hidden="true" className="size-2 rounded-full bg-accent" /> : null}
-                    <span>{n.title}</span>
+                    <span>{title}</span>
                     {!n.read ? <span className="sr-only">{tx.unreadMark}</span> : null}
                     {n.actionable ? <Badge tone="warning">{tx.needsAction}</Badge> : null}
                     {n.severity === 'CRITICAL' ? (
@@ -143,7 +147,7 @@ export function NotificationCenter({
                       <Badge tone="warning">{tx.warning}</Badge>
                     ) : null}
                   </p>
-                  <p className="m-0 mt-0.5 text-[13px] text-ink-2">{n.body}</p>
+                  <p className="m-0 mt-0.5 text-[13px] text-ink-2">{told?.text ?? n.body}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
                     <time dateTime={n.createdAt}>{fmt.format(new Date(n.createdAt))} WIB</time>
                     {n.href && open ? (
@@ -156,7 +160,7 @@ export function NotificationCenter({
                         className="font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         {tx.open}
-                        <span className="sr-only">: {n.title}</span>
+                        <span className="sr-only">: {title}</span>
                       </Link>
                     ) : n.href ? (
                       <span className="inline-flex items-center gap-1">
@@ -170,7 +174,7 @@ export function NotificationCenter({
                         className="font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         {tx.markRead}
-                        <span className="sr-only">: {n.title}</span>
+                        <span className="sr-only">: {title}</span>
                       </button>
                     ) : null}
                   </div>

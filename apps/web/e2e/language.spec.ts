@@ -89,6 +89,47 @@ test('a signed-in user who changes the language on the two-step page keeps it (s
   expect(stored).toEqual({ locale: 'en' });
 });
 
+test('the bell and a refused request speak Indonesian; a message without a key stays English', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: inLanguage('id') });
+  const row = { severity: 'INFO', actionRequired: false, deepLink: null, createdAt: '2026-10-09T02:15:00Z', readAt: null };
+  await mockApi(page, '/inbox', {
+    status: 200,
+    json: {
+      data: [
+        {
+          ...row,
+          id: '00000000-0000-7000-8000-00000000d001',
+          kind: 'approval.rejected',
+          title: 'Rejected: ADJ-1',
+          body: 'Budi rejected your stock adjustment. Reason: Salah rak',
+          message: { key: 'inbox.rejectedBecause', params: { document: 'ADJ-1', person: 'Budi', kind: 'stock_adjustment', reason: 'Salah rak' } },
+        },
+        { ...row, id: '00000000-0000-7000-8000-00000000d002', kind: 'system.older', title: 'An older message', body: 'Kept as it was written.', message: null },
+      ],
+      meta: { unread: 2, actionRequired: 0 },
+    },
+  });
+  await page.goto('/system/notifications');
+  await expect(page.getByText('Budi menolak koreksi stok Anda. Alasan: Salah rak')).toBeVisible();
+  await expect(page.getByText('Kept as it was written.')).toBeVisible();
+
+  await signedOut(page);
+  await mockApi(
+    page,
+    '/auth/login',
+    problem(503, 'RETRYABLE_CONFLICT', 'Conflicting change in progress', {
+      detail: 'Another change to the same records was in progress. Nothing was changed; please retry.',
+      message: { key: 'problem.retry', params: {} },
+      reference: 'ab12-cd34',
+    }),
+  );
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('review.user@example.test');
+  await page.getByLabel('Password').fill('a-long-test-password');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page.getByText('Data yang sama sedang diubah orang lain. Tidak ada yang berubah; coba lagi. Referensi ab12-cd34.')).toBeVisible();
+});
+
 test.describe('a browser in Indonesian', () => {
   test.use({ locale: 'id-ID' });
 
