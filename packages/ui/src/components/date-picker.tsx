@@ -1,11 +1,13 @@
 'use client';
 
+import { useText } from '../i18n';
 import * as React from 'react';
 import { Popover as P } from 'radix-ui';
 import { CalendarDays } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { formatDate, formatDateRange, type IsoDate } from '../lib/dates';
 import { Calendar, type DateRange } from './calendar';
+import { uiText } from '../text';
 
 type TriggerVariant = 'field' | 'segment';
 
@@ -43,11 +45,12 @@ function Trigger({
   'aria-required': _required, // a button cannot be "required"; the field label carries the marker
   ...rest
 }: Aria & { text: string; placeholder: string; variant: TriggerVariant; active?: boolean; label: string; className?: string; disabled?: boolean }) {
+  const tx = useText(uiText);
   return (
     <P.Trigger
       type="button"
       data-slot="date-picker"
-      aria-label={`${label}: ${text || 'not set'}. Choose date`}
+      aria-label={text ? tx.dateSet(label, text) : tx.dateNotSet(label)}
       className={cn(
         'inline-flex w-full min-w-0 items-center justify-between gap-2 text-left text-ink outline-hidden data-[state=open]:border-ring',
         triggerCls[variant],
@@ -87,7 +90,7 @@ export function DatePicker({
   onChange,
   clearable = true,
   label,
-  placeholder = 'Choose a date',
+  placeholder,
   min,
   max,
   today,
@@ -98,6 +101,7 @@ export function DatePicker({
   onBlur,
   ...aria
 }: Base & { value: IsoDate | ''; onChange: (value: IsoDate | '') => void; clearable?: boolean }) {
+  const tx = useText(uiText);
   const [open, setOpen] = React.useState(false);
   const set = (v: IsoDate | '') => {
     onChange(v);
@@ -114,7 +118,7 @@ export function DatePicker({
     >
       <Trigger
         text={value ? formatDate(value) : ''}
-        placeholder={placeholder}
+        placeholder={placeholder ?? tx.chooseDate}
         variant={variant}
         active={active}
         label={label}
@@ -127,14 +131,14 @@ export function DatePicker({
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
           {today ? (
             <button type="button" className={footerBtn} disabled={!todayAllowed} onClick={() => set(today)}>
-              Today
+              {tx.today}
             </button>
           ) : (
             <span />
           )}
           {clearable ? (
             <button type="button" className={footerBtn} disabled={!value} onClick={() => set('')}>
-              Clear
+              {tx.clear}
             </button>
           ) : null}
         </div>
@@ -152,7 +156,7 @@ export function DateRangePicker({
   value,
   onChange,
   label,
-  placeholder = 'Any date',
+  placeholder,
   min,
   max,
   today,
@@ -163,6 +167,7 @@ export function DateRangePicker({
   onBlur,
   ...aria
 }: Base & { value: DateRange; onChange: (value: DateRange) => void }) {
+  const tx = useText(uiText);
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<DateRange>(value);
   const [edge, setEdge] = React.useState<'range' | 'from' | 'to'>('range');
@@ -183,13 +188,13 @@ export function DateRangePicker({
   };
   const hint =
     edge === 'from'
-      ? 'Choose the first day; the end stays as it is.'
+      ? tx.pickFirstOnly
       : edge === 'to'
-        ? 'Choose the last day; the start stays as it is.'
+        ? tx.pickLastOnly
         : !draft.from
-          ? 'Choose the first day, or use Until for an end date only.'
+          ? tx.pickFirst
           : !draft.to
-            ? 'Choose the last day, or press Done to keep only the start.'
+            ? tx.pickLast
             : formatDateRange(draft.from, draft.to);
   const edgeBtn = (which: 'from' | 'to') => (
     <button
@@ -201,15 +206,15 @@ export function DateRangePicker({
         edge === which ? 'border-ring bg-accent-subtle' : 'border-line hover:bg-hover',
       )}
     >
-      <span className="text-[11px] text-ink-2">{which === 'from' ? 'From' : 'Until'}</span>
-      <span className="truncate text-[13px] font-medium text-ink tabular-nums">{draft[which] ? formatDate(draft[which]) : 'Any'}</span>
+      <span className="text-[11px] text-ink-2">{which === 'from' ? tx.from : tx.until}</span>
+      <span className="truncate text-[13px] font-medium text-ink tabular-nums">{draft[which] ? formatDate(draft[which]) : tx.any}</span>
     </button>
   );
   return (
     <P.Root open={open} onOpenChange={change}>
       <Trigger
         text={formatDateRange(value.from, value.to)}
-        placeholder={placeholder}
+        placeholder={placeholder ?? tx.anyDate}
         variant={variant}
         active={active}
         label={label}
@@ -228,7 +233,7 @@ export function DateRangePicker({
           <Calendar
             key={edge}
             mode="single"
-            label={`${label}, ${edge === 'from' ? 'from' : 'until'}`}
+            label={`${label}, ${(edge === 'from' ? tx.from : tx.until).toLowerCase()}`}
             value={draft[edge]}
             onChange={(d) => {
               setDraft({ ...draft, [edge]: d });
@@ -253,7 +258,7 @@ export function DateRangePicker({
               setOpen(false);
             }}
           >
-            Clear
+            {tx.clear}
           </button>
           <button
             type="button"
@@ -264,7 +269,7 @@ export function DateRangePicker({
               setOpen(false);
             }}
           >
-            Done
+            {tx.done}
           </button>
         </div>
       </Panel>

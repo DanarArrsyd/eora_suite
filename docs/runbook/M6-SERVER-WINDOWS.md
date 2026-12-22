@@ -284,6 +284,16 @@ Data uji coba di tenant `kenco` tidak dihapus. Data asli masuk ke **tenant baru 
 
 **Cek:** `eora:tenant:rename --list` menampilkan `kmi` dan `kenco` (LATIHAN); user yang hanya aktif di tenant baru login langsung masuk tanpa halaman pilih tenant. Akun owner (anggota dua tenant) memilih tenant saat login — pastikan nama di pojok atas adalah **PT Kenco Manufactur** sebelum import.
 
+## 14. Bahasa bawaan tenant (A14, D-170)
+
+User yang belum memilih bahasa mengikuti bahasa bawaan tenant (awalnya Inggris). Untuk memakai bahasa Indonesia:
+
+```bash
+docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:language kmi id
+```
+
+Kode tenant: `eora:tenant:rename --list`. User yang sudah memilih bahasa sendiri tidak berubah. Kembali ke Inggris: ganti `id` dengan `en`.
+
 ## Masalah umum
 
 | Gejala | Penyebab / tindakan |

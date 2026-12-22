@@ -114,6 +114,7 @@ describe('AppShell', () => {
       vi.fn(async () => new Response(JSON.stringify({ data: [], meta: { actionRequired: 0, unread: 0 } }), { status: 200 })),
     );
     pathname = '/inventory/opening-balances';
+    const selectLocale = vi.fn(async () => undefined);
     renderShell({
       user: { name: 'Plant Admin', email: 'admin@example.test' },
       tenant: { id: 't1', code: 'demo', name: 'Demo Stamping' },
@@ -123,6 +124,7 @@ describe('AppShell', () => {
       permissions: ['inventory.opening.view', 'inventory.opening.approve', 'quality.inspection.view'],
       selectTenant: async () => undefined,
       selectPlant: async () => undefined,
+      selectLocale,
       signOut: async () => undefined,
     });
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
@@ -131,9 +133,13 @@ describe('AppShell', () => {
     expect(screen.queryByText(/to action/)).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Account menu/ }));
-    expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+    // the only choice in the menu is the language, stored with the account (A14)
+    expect(screen.getAllByRole('menuitemradio').map((r) => r.textContent)).toEqual(['English', 'Indonesia']);
+    expect(screen.getByRole('menuitemradio', { name: 'English' })).toBeChecked();
     expect(screen.queryByText(/Prototype: mock modules/)).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Indonesia' }));
+    expect(selectLocale).toHaveBeenCalledWith('id');
     vi.unstubAllGlobals();
   });
 

@@ -32,6 +32,12 @@ Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADM
 
 **HP ketinggalan atau hilang:** di layar kode pilih **Use a recovery code**. Setiap kode sekali pakai. **Ganti HP:** menu akun → **Two-step sign-in** → **Change phone** selagi HP lama masih ada. **HP dan recovery code hilang:** minta administrator lain (CSA, SUP, atau TENANT_ADMIN) mereset di Administration → Users. Jangan pernah memberikan kode ke siapa pun, termasuk yang mengaku administrator.
 
+## Bahasa
+
+Menu akun (kanan atas) → **Language / Bahasa** → **English** atau **Indonesia**. Pilihan tersimpan di akun Anda dan berlaku di semua perangkat. Sebelum login, pilih bahasa di kanan atas halaman login.
+
+Menu, login, filter, tabel dan status sudah dalam dua bahasa. Isi layar menyusul bertahap; yang belum diterjemahkan tampil dalam bahasa Inggris. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
+
 ## Pasang EORA sebagai aplikasi
 
 EORA dibuka di browser, dan bisa dipasang supaya punya ikon sendiri dan tampil tanpa address bar.

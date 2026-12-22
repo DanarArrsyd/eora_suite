@@ -1,5 +1,5 @@
-import { LoadingState } from '@eora/ui';
+import { ScreenLoading } from '@/components/screen-loading';
 
 export default function Loading() {
-  return <LoadingState title="Loading page…" />;
+  return <ScreenLoading />;
 }

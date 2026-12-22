@@ -4,10 +4,11 @@ import * as React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
 import type { ListQuery } from '@eora/features/data';
-import { Button, Field, InlineAlert, Modal, ModalBody, ModalContent, Textarea } from '@eora/ui';
+import { Button, Field, InlineAlert, Modal, ModalBody, ModalContent, Textarea, useText } from '@eora/ui';
 import { useSelfApproval } from '@/modules/admin/self-approval';
 import { queryString } from './source';
 import type { BulkActionConfig, BulkConfig } from './types';
+import { recordText } from '@/modules/master/text';
 
 /*
  * A18 (doc 55 D-166): act on many rows of a list at once. The rows are always resolved by the server when the action is
@@ -46,6 +47,7 @@ export function MasterBulkBar({
   labelOf: (id: string) => string | undefined;
   onSelect: (ids: string[]) => void;
 }) {
+  const tx = useText(recordText);
   const me = useMe();
   const own = useSelfApproval();
   const client = useQueryClient();
@@ -88,14 +90,14 @@ export function MasterBulkBar({
       const rows = await resolve();
       const targets = rows.filter((r) => action.statuses.includes(r.status));
       if (!targets.length) {
-        setProblem(`${action.label}: none of the selected ${config.noun} is in a status it applies to.`);
+        setProblem(tx.noneApplies(action.label, config.noun));
       } else {
         setReason('');
         // left out: rows of another status, and rows with nothing to act on (a routing without a version waiting)
         setAsking({ action, targets, skipped: Math.max(0, count - targets.length) });
       }
     } catch (e) {
-      setProblem(failureMessage(e, 'The selection could not be read. Try again.'));
+      setProblem(failureMessage(e, tx.selectionNotRead));
     }
     setBusy(false);
   };
@@ -103,7 +105,7 @@ export function MasterBulkBar({
   const run = async () => {
     if (!asking) return;
     if (asking.action.reason && reason.trim().length < 3) {
-      setProblem('Give the reason in at least 3 characters.');
+      setProblem(tx.reasonAtLeast3);
       return;
     }
     setProblem(null);
@@ -121,7 +123,7 @@ export function MasterBulkBar({
       const reasons = new Map<string, string[]>();
       for (const r of failed) {
         const t = byId.get(r.id);
-        const message = r.message ?? 'Not done.';
+        const message = r.message ?? tx.notDoneShort;
         reasons.set(message, [...(reasons.get(message) ?? []), t?.label ?? (t ? labelOf(t.rowId) : undefined) ?? r.id]);
       }
       const failedRows = failed.map((r) => byId.get(r.id)?.rowId ?? r.id);
@@ -139,7 +141,7 @@ export function MasterBulkBar({
       onSelect(failedRows.filter((id) => pageIds.includes(id)));
       void client.invalidateQueries({ queryKey: ['master'] });
     } catch (e) {
-      setProblem(failureMessage(e, 'Nothing was changed. Try again.'));
+      setProblem(failureMessage(e, tx.nothingChangedRetry));
     }
     setBusy(false);
   };
@@ -148,12 +150,12 @@ export function MasterBulkBar({
     <>
       {/* one live region that stays mounted, so the first tick is announced too */}
       <span className="sr-only" aria-live="polite">
-        {selectedIds.length ? (all ? `All ${count} matching ${noun(count)} selected` : `${count} ${count === 1 ? 'row' : 'rows'} selected on this page`) : ''}
+        {selectedIds.length ? (all ? tx.allSelected(count, noun(count)) : tx.rowsSelected(count)) : ''}
       </span>
       {/* always shown, so ticking a row never moves the table and Select all is in sight */}
       {!selectedIds.length ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2 text-[13px] text-ink-2 max-md:px-4">
-          <span>Tick rows to act on several {config.noun} at once.</span>
+          <span>{tx.tickRows(config.noun)}</span>
           {total > 0 ? (
             <Button
               size="sm"
@@ -163,19 +165,17 @@ export function MasterBulkBar({
                 setAll(true);
               }}
             >
-              Select all {Math.min(total, 500)} {noun(Math.min(total, 500))}
+              {tx.selectAll(Math.min(total, 500), noun(Math.min(total, 500)))}
             </Button>
           ) : null}
         </div>
       ) : (
         <div
           role="region"
-          aria-label="Bulk actions"
+          aria-label={tx.bulkActions}
           className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-subtle px-5 py-2 text-[13px] font-medium text-accent max-md:px-4"
         >
-          <span aria-hidden="true">
-            {all ? `All ${count} matching ${noun(count)} selected` : `${count} ${count === 1 ? 'row' : 'rows'} selected on this page`}
-          </span>
+          <span aria-hidden="true">{all ? tx.allSelected(count, noun(count)) : tx.rowsSelected(count)}</span>
           {!all && total > selectedIds.length ? (
             <Button
               size="sm"
@@ -186,10 +186,10 @@ export function MasterBulkBar({
                 setAll(true);
               }}
             >
-              Select all {Math.min(total, 500)} matching
+              {tx.selectMatching(Math.min(total, 500))}
             </Button>
           ) : null}
-          {total > 500 && all ? <span className="text-ink-2">(the first 500 — run again for the rest)</span> : null}
+          {total > 500 && all ? <span className="text-ink-2">{tx.first500}</span> : null}
           <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
           {actions.map((a) => (
             <Button key={a.action} size="sm" variant={a.danger ? 'danger-outline' : 'secondary'} disabled={busy} onClick={() => void choose(a)}>
@@ -205,23 +205,23 @@ export function MasterBulkBar({
               onSelect([]);
             }}
           >
-            Clear selection
+            {tx.clearSelection}
           </Button>
         </div>
       )}
       {problem && !asking ? (
-        <InlineAlert tone="danger" title="Nothing was changed" className="mx-5 my-3 max-md:mx-4">
+        <InlineAlert tone="danger" title={tx.nothingWasChanged} className="mx-5 my-3 max-md:mx-4">
           {problem}
         </InlineAlert>
       ) : null}
       {outcome ? (
         <InlineAlert
           tone={outcome.failed ? 'warning' : 'success'}
-          title={`${outcome.action.label}: ${outcome.done} done${outcome.failed ? `, ${outcome.failed} not done` : ''}${outcome.skipped ? `, ${outcome.skipped} left out (not applicable)` : ''}`}
+          title={tx.outcome(outcome.action.label, outcome.done, outcome.failed, outcome.skipped)}
           className="mx-5 my-3 max-md:mx-4"
           action={
             <Button size="sm" onClick={() => setOutcome(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         >
@@ -229,12 +229,10 @@ export function MasterBulkBar({
             <ul className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
               {outcome.reasons.map((r) => (
                 <li key={r.message}>
-                  <span className="font-medium text-ink">
-                    {r.labels.length} not done: {r.message}
-                  </span>
+                  <span className="font-medium text-ink">{tx.notDoneBecause(r.labels.length, r.message)}</span>
                   <span className="block text-ink-2">
                     {r.labels.slice(0, 12).join(', ')}
-                    {r.labels.length > 12 ? ` and ${r.labels.length - 12} more` : ''}
+                    {r.labels.length > 12 ? ` ${tx.andMore(r.labels.length - 12)}` : ''}
                   </span>
                 </li>
               ))}
@@ -247,31 +245,24 @@ export function MasterBulkBar({
           <ModalBody>
             {asking ? (
               <div className="flex flex-col gap-3 text-[13.5px]">
-                <p className="m-0 text-ink">
-                  Each row is checked and done on its own, like doing it one by one. Rows that fail are listed afterwards; the others are not held back.
-                </p>
-                {asking.skipped ? (
-                  <p className="m-0 text-ink-2">
-                    {asking.skipped} selected {asking.skipped === 1 ? 'row is' : 'rows are'} left out: the action does not apply to them (another status, or
-                    nothing waiting).
-                  </p>
-                ) : null}
+                <p className="m-0 text-ink">{tx.eachOnItsOwn}</p>
+                {asking.skipped ? <p className="m-0 text-ink-2">{tx.leftOut(asking.skipped)}</p> : null}
                 {asking.action.reason ? (
-                  <Field label="Reason" required hint="One reason for every row; the preparers see it.">
+                  <Field label={tx.reason} required hint={tx.oneReason}>
                     {(control) => <Textarea {...control} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
                   </Field>
                 ) : null}
                 {problem ? (
-                  <InlineAlert tone="danger" title="Not sent">
+                  <InlineAlert tone="danger" title={tx.notSent}>
                     {problem}
                   </InlineAlert>
                 ) : null}
                 <div className="flex justify-end gap-2">
                   <Button disabled={busy} onClick={() => setAsking(null)}>
-                    Cancel
+                    {tx.cancel}
                   </Button>
                   <Button variant={asking.action.danger ? 'destructive' : 'primary'} disabled={busy} onClick={() => void run()}>
-                    {busy ? 'Working…' : `${asking.action.label} ${asking.targets.length}`}
+                    {busy ? tx.working : `${asking.action.label} ${asking.targets.length}`}
                   </Button>
                 </div>
               </div>

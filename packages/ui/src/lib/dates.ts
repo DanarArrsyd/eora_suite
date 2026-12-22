@@ -3,6 +3,9 @@
  * the browser's zone never shifts a day. Weeks are ISO (Monday–Sunday, week 1 holds the first Thursday; D-044).
  */
 
+import { text } from '../i18n/locale';
+import { uiText } from '../text';
+
 export type IsoDate = string;
 
 const RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -74,7 +77,7 @@ export function clampDate(d: IsoDate, min?: IsoDate, max?: IsoDate): IsoDate {
 
 /* Fixed English month abbreviations: ICU versions differ ("Sep" vs "Sept"); the UI shows one form everywhere. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const FULL = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const FULL = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function dayMonth(d: IsoDate): string {
@@ -86,7 +89,7 @@ export function formatDate(d: IsoDate): string {
   return `${dayMonth(d)} ${d.slice(0, 4)}`;
 }
 
-/** "Friday 9 October 2026" — accessible names of day cells. */
+/** "9 October 2026": the calendar puts the weekday in front, in the language in use. */
 export function formatDateLong(d: IsoDate): string {
   return FULL.format(toUtc(d));
 }
@@ -103,8 +106,8 @@ export function formatDateRange(from: IsoDate | '', to: IsoDate | ''): string {
     if (from.slice(0, 4) === to.slice(0, 4)) return `${dayMonth(from)} – ${formatDate(to)}`;
     return `${formatDate(from)} – ${formatDate(to)}`;
   }
-  if (from) return `from ${formatDate(from)}`;
-  if (to) return `until ${formatDate(to)}`;
+  if (from) return text(uiText).fromDate(formatDate(from));
+  if (to) return text(uiText).untilDate(formatDate(to));
   return '';
 }
 

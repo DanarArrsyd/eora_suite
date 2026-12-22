@@ -3319,7 +3319,16 @@
                                                     "type": "string"
                                                 },
                                                 "locale": {
-                                                    "type": "string"
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -3706,7 +3715,16 @@
                                                     "type": "string"
                                                 },
                                                 "locale": {
-                                                    "type": "string"
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -4118,7 +4136,16 @@
                                                     "type": "string"
                                                 },
                                                 "locale": {
-                                                    "type": "string"
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -4327,7 +4354,16 @@
                                                     "type": "string"
                                                 },
                                                 "locale": {
-                                                    "type": "string"
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -4689,7 +4725,16 @@
                                                     "type": "string"
                                                 },
                                                 "locale": {
-                                                    "type": "string"
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -4871,6 +4916,331 @@
                                             "type": "string",
                                             "enum": [
                                                 "NOT_FOUND"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "419": {
+                        "description": "CSRF_TOKEN_MISMATCH",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                419
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "CSRF_TOKEN_MISMATCH"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                422
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "VALIDATION_FAILED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/locale": {
+            "post": {
+                "operationId": "v1.auth.locale",
+                "summary": "The signed-in user's own language (D-161, D-170): stored with the account, so it follows the user to any device",
+                "tags": [
+                    "Auth"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "locale": {
+                                        "type": "string",
+                                        "enum": [
+                                            "en",
+                                            "id"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "locale"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "user": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "displayName": {
+                                                    "type": "string"
+                                                },
+                                                "email": {
+                                                    "type": "string"
+                                                },
+                                                "locale": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The language to show (D-170): the user's own choice, else the default of the active tenant; null when\nthere is neither yet (no workspace open), and the device decides.",
+                                                    "enum": [
+                                                        "en",
+                                                        "id",
+                                                        null
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "displayName",
+                                                "email",
+                                                "locale"
+                                            ]
+                                        },
+                                        "tenants": {
+                                            "type": "array",
+                                            "description": "Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone\n(D-044), used to read calendar dates such as a role's end date.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "code": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "timezone": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "code",
+                                                    "name",
+                                                    "timezone"
+                                                ]
+                                            }
+                                        },
+                                        "activeTenantId": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "plants": {
+                                            "type": "array",
+                                            "description": "Plants of the active tenant inside the user's assignment scopes (empty while no tenant is selected).",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "code": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "code",
+                                                    "name"
+                                                ]
+                                            }
+                                        },
+                                        "activePlantId": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "permissions": {
+                                            "type": "array",
+                                            "description": "Permission codes held anywhere in the active tenant: a navigation hint only, every endpoint authorizes itself.",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "mfa": {
+                                            "type": "object",
+                                            "description": "Two-step sign-in of the account: whether it is set up, and whether a role of the active tenant requires it. Required\nand not set up: every tenant endpoint answers 403 MFA_ENROLLMENT_REQUIRED until it is.",
+                                            "properties": {
+                                                "enrolled": {
+                                                    "type": "boolean"
+                                                },
+                                                "required": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "enrolled",
+                                                "required"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "user",
+                                        "tenants",
+                                        "activeTenantId",
+                                        "plants",
+                                        "activePlantId",
+                                        "permissions",
+                                        "mfa"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
                                             ]
                                         },
                                         "detail": {

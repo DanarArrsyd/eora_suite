@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { usePathname } from 'next/navigation';
-import { NAV_MODULES, isMenuItem, matchRoute, moduleBadge, visibleModules, type BadgeCounts, type NavModule, type RouteMatch } from '../navigation';
+import { isMenuItem, localizedModules, matchRoute, moduleBadge, visibleModules, type BadgeCounts, type NavModule, type RouteMatch } from '../navigation';
+import { useLocale } from '@eora/ui';
 import { useShellSession } from './session';
 
 export type ShellNavigation = {
@@ -23,24 +24,27 @@ export function useShellNavigation(): ShellNavigation {
   const pathname = usePathname() ?? '/';
   const { role, source, identity } = useShellSession();
   const permissions = identity?.permissions;
+  const all = localizedModules(useLocale());
   const modules = React.useMemo(() => {
     // a signed-in user (D-126): only pages on the live API, and of those only the ones whose permission the user holds;
     // pages not built yet and mock screens stay out of the menu (the server still decides every call)
     if (permissions) {
-      return NAV_MODULES.map((m) => ({
-        ...m,
-        groups: m.groups.map((g) => ({ ...g, items: g.items.filter((i) => isMenuItem(i, permissions)) })).filter((g) => g.items.length > 0),
-      })).filter((m) => m.groups.length > 0);
+      return all
+        .map((m) => ({
+          ...m,
+          groups: m.groups.map((g) => ({ ...g, items: g.items.filter((i) => isMenuItem(i, permissions)) })).filter((g) => g.items.length > 0),
+        }))
+        .filter((m) => m.groups.length > 0);
     }
     // the prototype without a session (design review): the prototype role's modules
-    return visibleModules(NAV_MODULES, { allowedModules: source.allowedModules(role), showPendingDecisions: false });
-  }, [role, source, permissions]);
+    return visibleModules(all, { allowedModules: source.allowedModules(role), showPendingDecisions: false });
+  }, [all, role, source, permissions]);
   // badge numbers come from the mock source only for the prototype; signed in there is no live count yet, so none shows
   // (D-025: a number must be real work to act on). The bell reads the live inbox itself.
   const signedIn = !!permissions;
   const counts = React.useMemo<BadgeCounts>(() => (signedIn ? {} : source.badgeCounts(role)), [signedIn, role, source]);
   // the route's place in the whole navigation (breadcrumb, title), also for a page that is not one of the user's menus
-  const match = React.useMemo(() => matchRoute(NAV_MODULES, pathname), [pathname]);
+  const match = React.useMemo(() => matchRoute(all, pathname), [all, pathname]);
   // A module previewed from the primary sidebar applies only to the route it was chosen on.
   const [preview, setPreview] = React.useState<{ pathname: string; moduleId: string } | undefined>(undefined);
   const menuModuleId = preview?.pathname === pathname ? preview.moduleId : undefined;

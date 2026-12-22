@@ -271,6 +271,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The signed-in user's own language (D-161, D-170): stored with the account, so it follows the user to any device */
+        post: operations["v1.auth.locale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/invitations/accept": {
         parameters: {
             query?: never;
@@ -6204,7 +6221,12 @@ export interface operations {
                             id: string;
                             displayName: string;
                             email: string;
-                            locale: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
                         };
                         /**
                          * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -6368,7 +6390,12 @@ export interface operations {
                             id: string;
                             displayName: string;
                             email: string;
-                            locale: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
                         };
                         /**
                          * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -6555,7 +6582,12 @@ export interface operations {
                             id: string;
                             displayName: string;
                             email: string;
-                            locale: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
                         };
                         /**
                          * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -6638,7 +6670,12 @@ export interface operations {
                             id: string;
                             displayName: string;
                             email: string;
-                            locale: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
                         };
                         /**
                          * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -6790,7 +6827,12 @@ export interface operations {
                             id: string;
                             displayName: string;
                             email: string;
-                            locale: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
                         };
                         /**
                          * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -6859,6 +6901,141 @@ export interface operations {
                         status: 404;
                         /** @enum {string} */
                         code: "NOT_FOUND";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description CSRF_TOKEN_MISMATCH */
+            419: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 419;
+                        /** @enum {string} */
+                        code: "CSRF_TOKEN_MISMATCH";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "v1.auth.locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    locale: "en" | "id";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: {
+                            id: string;
+                            displayName: string;
+                            email: string;
+                            /**
+                             * @description The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                             *     there is neither yet (no workspace open), and the device decides.
+                             * @enum {string|null}
+                             */
+                            locale: "en" | "id" | null;
+                        };
+                        /**
+                         * @description Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
+                         *     (D-044), used to read calendar dates such as a role's end date.
+                         */
+                        tenants: {
+                            id: string;
+                            code: string;
+                            name: string;
+                            timezone: string;
+                        }[];
+                        activeTenantId: string | null;
+                        /** @description Plants of the active tenant inside the user's assignment scopes (empty while no tenant is selected). */
+                        plants: {
+                            id: string;
+                            code: string;
+                            name: string;
+                        }[];
+                        activePlantId: string | null;
+                        /** @description Permission codes held anywhere in the active tenant: a navigation hint only, every endpoint authorizes itself. */
+                        permissions: string[];
+                        /**
+                         * @description Two-step sign-in of the account: whether it is set up, and whether a role of the active tenant requires it. Required
+                         *     and not set up: every tenant endpoint answers 403 MFA_ENROLLMENT_REQUIRED until it is.
+                         */
+                        mfa: {
+                            enrolled: boolean;
+                            required: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         correlationId?: string;

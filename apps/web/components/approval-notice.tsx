@@ -2,7 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api, call } from '@eora/features/auth';
-import { InlineAlert } from '@eora/ui';
+import { InlineAlert, useText } from '@eora/ui';
+import { commonText } from '@/components/text';
 
 /** Documents that wait for a second person (D-129); the names match the API's `kind`. */
 export type ApprovalKind =
@@ -40,6 +41,7 @@ function list(words: string[], last: string): string {
  * Shown only while it waits; the people named were told in their inbox when it was submitted.
  */
 export function ApprovalNotice({ kind, id, waiting, className }: { kind: ApprovalKind; id: string; waiting: boolean; className?: string }) {
+  const tx = useText(commonText);
   const query = useQuery({
     queryKey: ['approvals', kind, id],
     enabled: waiting,
@@ -49,16 +51,16 @@ export function ApprovalNotice({ kind, id, waiting, className }: { kind: Approva
   if (!waiting || !status?.waiting) return null;
   const roles = list(
     status.roles.map((r) => r.name),
-    'or',
+    tx.or,
   );
   const names = status.approvers.map((a) => a.name);
   return names.length ? (
-    <InlineAlert tone="info" title={`Waiting for approval by ${roles || 'an approver'}`} className={className}>
-      {`Approvers: ${list(names, 'and')}. They were notified in their inbox.`}
+    <InlineAlert tone="info" title={tx.waitingFor(roles || tx.anApprover)} className={className}>
+      {tx.approvers(list(names, tx.and))}
     </InlineAlert>
   ) : (
-    <InlineAlert tone="warning" title="No one can approve this yet" className={className}>
-      {`Ask a tenant administrator to give someone ${roles ? `the ${roles} role` : 'an approver role'}. You cannot approve your own request.`}
+    <InlineAlert tone="warning" title={tx.noApprover} className={className}>
+      {roles ? tx.askRole(roles) : tx.askApprover}
     </InlineAlert>
   );
 }

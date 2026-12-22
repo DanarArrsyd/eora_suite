@@ -26,9 +26,11 @@ import {
   PermissionDeniedState,
   Skeleton,
   cn,
+  useText,
 } from '@eora/ui';
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, isSourceError, useColumnWidths, type SortRule } from '../../data';
 import type { ColumnGroup, ColumnVisibility, EoraColumn, RowAction, RowSelection } from './types';
+import { patternsText } from '../text';
 
 const features = tableFeatures({ rowSortingFeature, rowSelectionFeature, columnVisibilityFeature });
 
@@ -99,6 +101,7 @@ function resolve<V>(u: Updater<V>, prev: V): V {
  * selection for bulk actions, card reflow on phones, and loading / error / empty / no-permission states.
  */
 export function DataTable<T extends RowData>(props: DataTableProps<T>) {
+  const tx = useText(patternsText);
   const {
     label,
     columns,
@@ -219,9 +222,9 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Width of ${col.header} column`}
+          aria-label={tx.widthOf(col.header)}
           data-col-resize={col.id}
-          title="Drag to resize · click for width options · double-click for the natural width"
+          title={tx.resizeHint}
           onPointerDown={startResize(col.id)}
           onClick={clickEdge(col.id)}
           onDoubleClick={() => {
@@ -244,7 +247,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(colHead(col.id))) + 64));
           }}
         >
-          Wider
+          {tx.wider}
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={(e) => {
@@ -252,10 +255,10 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             setWidth(col.id, clampWidth((widthOf(col.id) ?? contentWidth(colHead(col.id))) - 64));
           }}
         >
-          Narrower
+          {tx.narrower}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setWidth(col.id, null)}>Natural width</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setWidth(col.id, null)}>{tx.naturalWidth}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -318,17 +321,17 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   if (status === 'error') {
     return (
       <ErrorState
-        title={`${label} could not be loaded`}
+        title={tx.notLoaded(label)}
         description={
           <>
-            {error instanceof Error ? error.message : 'The server did not respond.'} Your filters are kept.
-            {errorRef ? ` Reference ${errorRef} for support.` : null}
+            {error instanceof Error ? error.message : tx.noServer} {tx.filtersKept}
+            {errorRef ? ` ${tx.reference(errorRef)}` : null}
           </>
         }
         action={
           onRetry ? (
             <Button size="sm" variant="primary" onClick={onRetry}>
-              Try again
+              {tx.tryAgain}
             </Button>
           ) : undefined
         }
@@ -343,12 +346,12 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     >
       {isFetching && !showSkeleton ? (
         <span role="status" className="sr-only">
-          Updating {label.toLowerCase()}
+          {tx.updating(label.toLowerCase())}
         </span>
       ) : null}
       {showSkeleton ? (
         <span role="status" className="sr-only">
-          Loading {label.toLowerCase()}
+          {tx.loadingList(label.toLowerCase())}
         </span>
       ) : null}
       {/* a table wider than its container scrolls inside it and can then be reached and scrolled with the keyboard (WCAG 2.1.1) */}
@@ -357,7 +360,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
         onScroll={measure}
         tabIndex={scroll.overflow ? 0 : undefined}
         role={scroll.overflow ? 'region' : undefined}
-        aria-label={scroll.overflow ? `${label}, scrolls sideways` : undefined}
+        aria-label={scroll.overflow ? tx.scrollsSideways(label) : undefined}
         className="relative overflow-x-auto overscroll-x-contain max-md:overflow-visible"
       >
         <table aria-busy={showSkeleton || isFetching ? true : undefined} className="w-full border-separate border-spacing-0 text-[12.5px] max-md:block">
@@ -386,7 +389,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
               {selectable ? (
                 <th scope="col" className={cn('sticky left-0 z-3 w-11 min-w-11 border-b border-line bg-subtle pl-3', hdrH)}>
                   <Checkbox
-                    aria-label="Select all rows on this page"
+                    aria-label={tx.selectPage}
                     checked={pageAllSelected}
                     indeterminate={!pageAllSelected && pageSomeSelected}
                     onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
@@ -468,7 +471,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
               ) : null}
               {hasActions ? (
                 <th scope="col" data-pinned="end" className={cn('sticky top-0 right-0 z-3 border-b border-line bg-subtle', hdrH, cellPad, stickyShadowEnd)}>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{tx.actions}</span>
                   {!anyWidth && visible.length > 0 && !visible[visible.length - 1]!.col.hideHeader && !visible[visible.length - 1]!.col.lead
                     ? edge(visible[visible.length - 1]!.col, 'before')
                     : null}
@@ -514,7 +517,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                             'max-md:absolute max-md:top-3 max-md:right-3 max-md:left-auto max-md:h-auto max-md:w-auto max-md:border-0 max-md:bg-transparent! max-md:p-0',
                           )}
                         >
-                          <Checkbox aria-label={`Select ${name}`} checked={selected} onChange={row.getToggleSelectedHandler()} />
+                          <Checkbox aria-label={tx.selectRow(name)} checked={selected} onChange={row.getToggleSelectedHandler()} />
                         </td>
                       ) : null}
                       {visible.map(({ tc, col }, i) => {
@@ -589,7 +592,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                                 size="sm"
                                 variant="ghost"
                                 aria-label={
-                                  primary.disabledReason ? `${primary.label} ${name} — unavailable: ${primary.disabledReason}` : `${primary.label} ${name}`
+                                  primary.disabledReason ? tx.unavailable(`${primary.label} ${name}`, primary.disabledReason) : `${primary.label} ${name}`
                                 }
                                 aria-disabled={primary.disabledReason ? true : undefined}
                                 title={primary.disabledReason}
@@ -617,10 +620,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 }
 
 function RowMenu<T extends RowData>({ row, name, items }: { row: T; name: string; items: (RowAction<T> | 'separator')[] }) {
+  const tx = useText(patternsText);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton aria-label={`More actions for ${name}`} size="icon-sm" className="size-7 max-md:size-11">
+        <IconButton aria-label={tx.moreActions(name)} size="icon-sm" className="size-7 max-md:size-11">
           <Ellipsis aria-hidden="true" />
         </IconButton>
       </DropdownMenuTrigger>

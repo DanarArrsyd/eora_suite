@@ -18,10 +18,12 @@ import {
   cn,
   isIsoDate,
   type DateRange,
+  useText,
 } from '@eora/ui';
 import { activeFilterCount, useMediaQuery, type FilterValue, type FilterValues } from '../../data';
 import { formatRange, parseRange, type FilterField } from './types';
 import { optionLabel, useFieldOptions } from './use-field-options';
+import { patternsText } from '../text';
 
 /* ------------------------------------------------------------------ panel state ------------------------------------------------------------------ */
 
@@ -36,11 +38,12 @@ export function useFilterPanel(initiallyExpanded = true): FilterPanel {
 
 /** Toolbar trigger(s): icon toggle on ≥ 768 px, "Filters (n)" button opening the bottom sheet on phones. */
 export function FilterToggle({ panel, count, controlsId }: { panel: FilterPanel; count: number; controlsId: string }) {
+  const tx = useText(patternsText);
   return (
     <>
       <IconButton
         variant="secondary"
-        aria-label={panel.barOpen ? 'Hide filters' : 'Show filters'}
+        aria-label={panel.barOpen ? tx.hideFilters : tx.showFilters}
         aria-pressed={panel.barOpen}
         aria-controls={controlsId}
         onClick={() => panel.setBarOpen(!panel.barOpen)}
@@ -50,13 +53,13 @@ export function FilterToggle({ panel, count, controlsId }: { panel: FilterPanel;
       </IconButton>
       <Button aria-haspopup="dialog" aria-expanded={panel.sheetOpen} onClick={() => panel.setSheetOpen(true)} className="md:hidden">
         <SlidersHorizontal aria-hidden="true" />
-        Filters
+        {tx.filters}
         {count ? (
           <span className="ml-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent tabular-nums">
             {count}
           </span>
         ) : null}
-        {count ? <span className="sr-only">{` (${count} active)`}</span> : null}
+        {count ? <span className="sr-only">{` ${tx.activeCount(count)}`}</span> : null}
       </Button>
     </>
   );
@@ -90,6 +93,7 @@ const segInput =
 const segActive = 'font-semibold text-accent';
 
 function SegmentControl({ field, value, draft, onChange }: ControlProps) {
+  const tx = useText(patternsText);
   const { options, loading } = useFieldOptions(field, draft);
   const str = typeof value === 'string' ? value : '';
   if (field.type === 'text' || field.type === 'search') {
@@ -127,7 +131,7 @@ function SegmentControl({ field, value, draft, onChange }: ControlProps) {
         <div className={segCls}>
           <PopoverTrigger
             className={cn(segInput, selected.length && segActive)}
-            aria-label={`${field.label}${selected.length ? `, ${selected.length} selected` : ''}`}
+            aria-label={selected.length ? tx.selectedIn(field.label, selected.length) : field.label}
           >
             {text}
           </PopoverTrigger>
@@ -141,15 +145,15 @@ function SegmentControl({ field, value, draft, onChange }: ControlProps) {
   }
   // select / entity
   return (
-    <div className={segCls} title={field.locked ? 'From your workspace' : undefined}>
+    <div className={segCls} title={field.locked ? tx.fromWorkspace : undefined}>
       <Select
         variant="segment"
-        aria-label={field.locked ? `${field.label} (from your workspace)` : field.label}
+        aria-label={field.locked ? tx.lockedField(field.label) : field.label}
         value={str}
         onValueChange={(v) => onChange(v || undefined)}
         options={options}
-        placeholder={loading ? `${field.label}: loading…` : field.label}
-        emptyLabel={`Any ${field.label.toLowerCase()}`}
+        placeholder={loading ? tx.fieldLoading(field.label) : field.label}
+        emptyLabel={tx.anyOf(field.label.toLowerCase())}
         disabled={loading}
         locked={field.locked}
         active={!!str}
@@ -159,6 +163,7 @@ function SegmentControl({ field, value, draft, onChange }: ControlProps) {
 }
 
 function StackedControl({ field, value, draft, onChange }: ControlProps) {
+  const tx = useText(patternsText);
   const { options, loading } = useFieldOptions(field, draft);
   const str = typeof value === 'string' ? value : '';
   if (field.type === 'multiselect') {
@@ -173,7 +178,7 @@ function StackedControl({ field, value, draft, onChange }: ControlProps) {
     );
   }
   return (
-    <Field label={field.label} hint={field.locked ? 'From your workspace' : undefined}>
+    <Field label={field.label} hint={field.locked ? tx.fromWorkspace : undefined}>
       {(c) =>
         field.type === 'text' || field.type === 'search' ? (
           <Input {...c} value={str} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value || undefined)} />
@@ -183,8 +188,8 @@ function StackedControl({ field, value, draft, onChange }: ControlProps) {
             value={str}
             onValueChange={(v) => onChange(v || undefined)}
             options={options}
-            placeholder={loading ? 'Loading…' : `Any ${field.label.toLowerCase()}`}
-            emptyLabel={`Any ${field.label.toLowerCase()}`}
+            placeholder={loading ? tx.loading : tx.anyOf(field.label.toLowerCase())}
+            emptyLabel={tx.anyOf(field.label.toLowerCase())}
             disabled={loading}
             locked={field.locked}
           />
@@ -209,10 +214,11 @@ function CheckboxList({
   onChange: (v: string[]) => void;
   touch?: boolean;
 }) {
+  const tx = useText(patternsText);
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={cn('mb-1 text-[13px] font-medium', !touch && 'sr-only')}>{legend}</legend>
-      {loading ? <p className="m-0 px-2 py-1.5 text-[13px] text-ink-2">Loading options…</p> : null}
+      {loading ? <p className="m-0 px-2 py-1.5 text-[13px] text-ink-2">{tx.loadingOptions}</p> : null}
       {options.map((o) => (
         <label
           key={o.value}
@@ -255,6 +261,7 @@ type FilterBarProps = {
  * on phones (dialog semantics, focus trap, Esc, scroll lock via Radix Dialog). Filtering happens server-side on Apply.
  */
 export function FilterBar({ id, fields, values, onApply, panel }: FilterBarProps) {
+  const tx = useText(patternsText);
   const isPhone = useMediaQuery('(max-width: 767px)');
   const focus = useReturnFocus();
   const [draft, setDraft] = React.useState<FilterValues>(values);
@@ -287,12 +294,12 @@ export function FilterBar({ id, fields, values, onApply, panel }: FilterBarProps
             {...focus}
             className="fixed inset-x-0 bottom-0 z-71 flex max-h-[85dvh] flex-col rounded-t-xl bg-surface shadow-[var(--shadow-popover)] focus-visible:outline-none"
           >
-            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" aria-label="Filters">
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" aria-label={tx.filters}>
               <div className="flex min-h-14 items-center justify-between px-4">
-                <D.Title className="text-base font-semibold">Filters</D.Title>
+                <D.Title className="text-base font-semibold">{tx.filters}</D.Title>
                 <D.Close
                   className="inline-grid size-11 place-items-center rounded-md text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
-                  aria-label="Close filters"
+                  aria-label={tx.closeFilters}
                 >
                   <X aria-hidden="true" className="size-5" />
                 </D.Close>
@@ -304,10 +311,10 @@ export function FilterBar({ id, fields, values, onApply, panel }: FilterBarProps
               </div>
               <div className="flex gap-2 border-t border-line px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
                 <Button className="h-12 flex-1" onClick={reset}>
-                  Reset
+                  {tx.reset}
                 </Button>
                 <Button type="submit" variant="primary" className="h-12 flex-1">
-                  Apply
+                  {tx.apply}
                 </Button>
               </div>
             </form>
@@ -321,11 +328,11 @@ export function FilterBar({ id, fields, values, onApply, panel }: FilterBarProps
   return (
     <form
       id={id}
-      aria-label="Filters"
+      aria-label={tx.filters}
       onSubmit={submit}
       className="mx-5 mb-3 flex w-fit max-w-[calc(100%-40px)] flex-wrap items-stretch overflow-hidden rounded-md border border-line-control bg-surface max-md:hidden"
     >
-      <span className="flex items-center border-r border-line bg-subtle px-3 text-[12.5px] whitespace-nowrap text-ink-2">Filter by</span>
+      <span className="flex items-center border-r border-line bg-subtle px-3 text-[12.5px] whitespace-nowrap text-ink-2">{tx.filterBy}</span>
       {fields.map((f) => (
         <SegmentControl key={f.key} field={f} value={draft[f.key]} draft={draft} onChange={change(f.key)} />
       ))}
@@ -334,14 +341,14 @@ export function FilterBar({ id, fields, values, onApply, panel }: FilterBarProps
           type="submit"
           className="px-4 text-[13px] font-semibold text-accent hover:bg-accent-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          Apply
+          {tx.apply}
         </button>
         <button
           type="button"
           onClick={reset}
           className="border-l border-line px-3 text-[13px] text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          Reset
+          {tx.reset}
         </button>
       </div>
     </form>

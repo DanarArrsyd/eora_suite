@@ -1,17 +1,18 @@
 'use client';
 
 import * as React from 'react';
-import { Button, Field, InlineAlert, Input } from '@eora/ui';
+import { Button, Field, InlineAlert, Input, useText, text } from '@eora/ui';
 import { ApiError, failureMessage } from './api';
+import { authText } from './text';
 
 /** What to tell when a code was refused (doc 24 §5), in words that say what to do next. */
 export function codeMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === 'MFA_LOCKED') return error.problem?.detail ?? 'Too many wrong codes. Wait 15 minutes, then try again.';
-    if (error.status === 429) return 'Too many attempts. Wait one minute, then try again.';
-    if (error.code === 'MFA_CODE_INVALID' || error.status === 422) return 'This code is not correct or was already used. Enter the next one.';
+    if (error.code === 'MFA_LOCKED') return error.problem?.detail ?? text(authText).tooManyWrong;
+    if (error.status === 429) return text(authText).tooMany;
+    if (error.code === 'MFA_CODE_INVALID' || error.status === 422) return text(authText).codeWrong;
   }
-  return failureMessage(error, 'The code could not be checked.');
+  return failureMessage(error, text(authText).codeNotChecked);
 }
 
 /**
@@ -29,6 +30,7 @@ export function CodeForm({
   recovery?: boolean;
   onCancel?: () => void;
 }) {
+  const tx = useText(authText);
   const [code, setCode] = React.useState('');
   const [useRecovery, setUseRecovery] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -40,7 +42,7 @@ export function CodeForm({
     e.stopPropagation(); // a dialog opened from another form never submits that one
     const plain = code.replace(/[\s-]/g, '');
     if (useRecovery ? plain.length !== 10 : !/^\d{6}$/.test(plain)) {
-      setError(useRecovery ? 'Enter the recovery code: ten letters and digits.' : 'Enter the 6 digits from your authenticator app.');
+      setError(useRecovery ? tx.enterRecovery : tx.enterSix);
       input.current?.focus();
       return;
     }
@@ -60,7 +62,7 @@ export function CodeForm({
   return (
     <form noValidate aria-label={submitLabel} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
       {error ? <InlineAlert tone="danger" title={error} /> : null}
-      <Field label={useRecovery ? 'Recovery code' : '6-digit code'} required>
+      <Field label={useRecovery ? tx.recoveryCode : tx.sixDigits} required>
         {(control) => (
           <Input
             {...control}
@@ -89,17 +91,17 @@ export function CodeForm({
             input.current?.focus();
           }}
         >
-          {useRecovery ? 'Use the authenticator app' : 'Use a recovery code'}
+          {useRecovery ? tx.useApp : tx.useRecovery}
         </Button>
       ) : null}
       <div className="flex justify-end gap-2">
         {onCancel ? (
           <Button type="button" disabled={busy} onClick={onCancel}>
-            Cancel
+            {tx.cancel}
           </Button>
         ) : null}
         <Button type="submit" variant="primary" disabled={busy} className={onCancel ? undefined : 'w-full'}>
-          {busy ? 'Checking…' : submitLabel}
+          {busy ? tx.checking : submitLabel}
         </Button>
       </div>
     </form>

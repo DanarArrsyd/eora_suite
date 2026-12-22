@@ -273,3 +273,17 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 131 | Minta reversal posting itu (`inv` / `csa` menyetujui) → `prl`: buka run dari laporan → **Post a correction** → `ppc` menutup WO. | Stok dan bahan sesuai angka yang benar; WO **Closed**. | |
 | 132 | Biarkan satu laporan lewat 2 hari kerja tanpa diperiksa → `ppc`: Control Tower. | Baris **Review overdue** di Exception queue; **Open** membuka daftar yang sudah tersaring. | |
 | 133 | QC memproses hasil laporan sebelum diperiksa. | Bisa; QC tidak menunggu pemeriksaan laporan. | |
+
+## A14. Dua bahasa (D-161, D-170, doc 56) — bagian 1: login, menu, komponen bersama
+
+**Persiapan:** migrasi `008200`. Akun `mat` dan `opr`. Isi layar masih Inggris sampai bagian berikutnya.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 134 | Halaman login → pilih **Indonesia** di kanan atas, lalu muat ulang. | Halaman login tetap dalam bahasa Indonesia di perangkat itu. | |
+| 135 | `mat` login → menu akun → **Indonesia**. | Menu, filter, tabel dan status langsung berganti tanpa memuat ulang halaman. | |
+| 136 | `mat` login di HP lain. | Langsung dalam bahasa Indonesia. | |
+| 137 | Bandingkan angka, tanggal dan satuan di kedua bahasa. | Sama persis, mis. `1,250.5 KG`, `27 Nov 2026`. | |
+| 138 | Dalam bahasa Indonesia, cari `material issue` lalu `pengeluaran` (Ctrl K). | Keduanya menemukan **Pengeluaran Bahan**. | |
+| 139 | Operator server: `eora:tenant:language <kode> id`. `opr`, yang belum memilih bahasa, memuat ulang halaman. | `opr` melihat bahasa Indonesia; `mat` yang memilih English tetap English. | |
+| 140 | Baca nama menu bersama `mat`, `opr`, `qci`, `fgw`, `dlv`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |

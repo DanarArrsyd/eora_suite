@@ -1,4 +1,6 @@
+import { text } from '@eora/ui';
 import { createApiClient, isProblemDetails, type ProblemDetails } from '@eora/api-client';
+import { authText } from './text';
 
 /**
  * Same-origin API client for the browser (ADR-0006): session cookie + Sanctum CSRF. Every state-changing request carries
@@ -36,7 +38,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly problem: ProblemDetails | null,
   ) {
-    super(problem?.title ?? `Request failed (${status})`);
+    super(problem?.title ?? text(authText).requestFailedStatus(status));
     this.name = 'ApiError';
   }
 
@@ -46,7 +48,7 @@ export class ApiError extends Error {
 
   /** Field errors of a 422 VALIDATION_FAILED, first message per field. */
   get fieldErrors(): Record<string, string> {
-    return Object.fromEntries(Object.entries(this.problem?.errors ?? {}).map(([k, v]) => [k, v[0] ?? 'Invalid value.']));
+    return Object.fromEntries(Object.entries(this.problem?.errors ?? {}).map(([k, v]) => [k, v[0] ?? text(authText).invalidValue]));
   }
 }
 
@@ -77,10 +79,10 @@ export async function call<T>(request: () => Promise<Result<T>>): Promise<T> {
 }
 
 /** Message safe to show for an unexpected failure, with the support reference when present. */
-export function failureMessage(error: unknown, fallback = 'The request could not be completed.'): string {
+export function failureMessage(error: unknown, fallback = text(authText).requestFailed): string {
   if (error instanceof ApiError) {
     const base = error.problem?.detail ?? error.problem?.title ?? fallback;
-    return error.problem?.reference ? `${base} Reference ${error.problem.reference}.` : base;
+    return error.problem?.reference ? `${base} ${text(authText).reference(error.problem.reference)}` : base;
   }
-  return `${fallback} Check your connection and try again.`;
+  return `${fallback} ${text(authText).checkConnection}`;
 }

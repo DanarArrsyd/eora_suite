@@ -79,6 +79,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('tenant', [AuthController::class, 'selectTenant'])->name('tenant');
         Route::post('plant', [AuthController::class, 'selectPlant'])->name('plant');
+        // the user's own language (A14, D-170)
+        Route::post('locale', [AuthController::class, 'selectLocale'])->name('locale');
         Route::post('invitations/accept', [AuthController::class, 'acceptInvitation'])->middleware('throttle:invitation-accept')->name('invitations.accept');
         Route::post('password/forgot', [AuthController::class, 'forgotPassword'])->name('password.forgot');
         Route::post('password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:invitation-accept')->name('password.reset');

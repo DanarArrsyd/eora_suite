@@ -23,7 +23,7 @@ import {
   type RowSelection,
   type ListUrlConfig,
 } from '@eora/features/patterns';
-import { Button, EmptyState, InlineAlert, LoadingState, PermissionDeniedState, Tooltip } from '@eora/ui';
+import { Button, EmptyState, InlineAlert, LoadingState, PermissionDeniedState, Tooltip, useText } from '@eora/ui';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSavedViews } from '@/components/use-saved-views';
@@ -31,6 +31,7 @@ import { MasterBulkBar } from './bulk-bar';
 import { MasterEditor } from './editor';
 import { exportSource, querySource } from './source';
 import type { MasterResource, MasterRow } from './types';
+import { recordText } from '@/modules/master/text';
 
 /** doc 18 master-data table: lists need `master.org.view`, changes `master.org.create` (the server decides scope). */
 export const ORG_PERMISSION = { view: 'master.org.view', create: 'master.org.create', label: 'organisation master data' } as const;
@@ -44,9 +45,11 @@ const EXCEL_ONLY = ['xlsx'] as const;
  * GET /api/v1/query/{resource}; filtering, sorting and paging are server-side and kept in the URL.
  */
 export function MasterScreen<T extends MasterRow>({ config, heading }: { config: MasterResource<T>; heading?: { title: string; sections: React.ReactNode } }) {
+  const tx = useText(recordText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const perm = config.permission ?? ORG_PERMISSION;
+  const permLabel = perm === ORG_PERMISSION ? tx.orgData : perm.label;
   const canView = permissions.includes(perm.view) || ('alsoView' in perm && !!perm.alsoView?.some((p) => permissions.includes(p)));
   const canCreate = permissions.includes(perm.create) && !config.noCreate;
   // why the row action is not available to this user: its own permission, then the lists its drawer reads
@@ -130,14 +133,11 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
     enabled: canView,
   });
 
-  if (me.isPending) return <LoadingState title={`Loading ${config.title}`} />;
+  if (me.isPending) return <LoadingState title={tx.loadingWhat(config.title)} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title={`${config.title} is not available for your roles`}
-          description={`Ask a tenant administrator for a role that includes ${perm.label}.`}
-        />
+        <PermissionDeniedState title={tx.notForRoles(config.title)} description={tx.askRoleFor(permLabel)} />
       </div>
     );
   }
@@ -146,8 +146,8 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   const status = rows.isError ? 'error' : rows.isPending ? 'loading' : 'ready';
   const filtersApplied = activeFilterCount(query.filters);
   const hasFilters = filtersApplied > 0 || !!query.search;
-  const createLabel = config.createLabel ?? `New ${config.singular}`;
-  const createReason = `Your roles do not allow changes to ${perm.label}.`;
+  const createLabel = config.createLabel ?? tx.newRecord(config.singular);
+  const createReason = tx.noChanges(permLabel);
 
   const createButton = config.noCreate ? undefined : canCreate ? (
     <Button variant="primary" onClick={() => router.push(config.createHref ?? hrefWith('new', '1'))}>
@@ -176,23 +176,23 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
       router.push(listHref);
     }
   };
-  const back = { label: `Back to ${(heading?.title ?? config.title).toLowerCase()}`, href: listHref };
+  const back = { label: tx.backTo((heading?.title ?? config.title).toLowerCase()), href: listHref };
   if (creating || editId) {
     if (creating && !canCreate) {
       return (
         <div className="p-6 max-md:p-4">
-          <PermissionDeniedState title={`Creating a ${config.singular} is not available for your roles`} description={createReason} />
+          <PermissionDeniedState title={tx.creatingNotForRoles(config.singular)} description={createReason} />
         </div>
       );
     }
     // a save drops the cached record (onSaved), so a cached copy here is never older than the last save
     if (editId && !targetRow) {
       return target.isPending || target.isFetching ? (
-        <LoadingState title={`Loading ${config.singular}`} />
+        <LoadingState title={tx.loadingWhat(config.singular)} />
       ) : (
         <div className="p-6 max-md:p-4">
           <EmptyState
-            title={`This ${config.singular} is not in your scope`}
+            title={tx.notInScope(config.singular)}
             action={
               <Button size="sm" onClick={closeEditor}>
                 {back.label}
@@ -234,15 +234,15 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
       {notice ? (
         <InlineAlert
           tone={notice.partial ? 'warning' : 'success'}
-          title={notice.partial ? 'Saved in part' : notice.title}
+          title={notice.partial ? tx.savedInPart : notice.title}
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         >
-          {notice.partial ? notice.title : notice.saved ? (config.savedNote ?? 'The list shows the posted stock.') : 'The list shows the saved record.'}
+          {notice.partial ? notice.title : notice.saved ? (config.savedNote ?? tx.listShowsPosted) : tx.listShowsSaved}
         </InlineAlert>
       ) : null}
       <ListWorkspace
@@ -268,7 +268,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
         toolbar={
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
-              <ListSearch label={`Search ${config.itemLabel}`} placeholder={config.searchPlaceholder} value={query.search} onChange={list.setSearch} />
+              <ListSearch label={tx.searchFor(config.itemLabel)} placeholder={config.searchPlaceholder} value={query.search} onChange={list.setSearch} />
               {filters.length ? <FilterToggle panel={panel} count={filtersApplied} controlsId={`${config.id}-filters`} /> : null}
               <span className="text-[13px] whitespace-nowrap text-ink-2" aria-live="polite">
                 <b className="font-semibold text-ink tabular-nums">{meta ? meta.total.toLocaleString('en-US') : '…'}</b>{' '}
@@ -291,7 +291,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
                 filtersApplied={filtersApplied}
                 query={{ filters: apiFilters, search: query.search, sort: query.sort }}
                 formats={EXCEL_ONLY}
-                disabledReason={permissions.includes('exchange.export.export') ? undefined : 'Your roles do not allow exports.'}
+                disabledReason={permissions.includes('exchange.export.export') ? undefined : tx.noExports}
               />
               <ColumnSettings columns={config.columns} value={visibility} onChange={setVisibility} />
             </div>
@@ -347,21 +347,21 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
           empty={
             hasFilters ? (
               <EmptyState
-                title={`No ${config.itemLabel} match these filters`}
+                title={tx.noMatches(config.itemLabel)}
                 action={
                   <Button size="sm" onClick={list.clearFilters}>
-                    Clear filters
+                    {tx.clearFilters}
                   </Button>
                 }
               />
             ) : (
-              <EmptyState title={`No ${config.itemLabel} yet`} />
+              <EmptyState title={tx.noneYet(config.itemLabel)} />
             )
           }
           rowActions={{
             primary: (r) =>
               config.openHref
-                ? { id: 'open', label: 'Open', icon: FolderOpen, onSelect: () => router.push(config.openHref!(r)) }
+                ? { id: 'open', label: tx.open, icon: FolderOpen, onSelect: () => router.push(config.openHref!(r)) }
                 : config.rowAction
                   ? {
                       id: 'act',
@@ -375,7 +375,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
                   : config.appendOnly || config.readOnly?.(r) || !canCreate
                     ? {
                         id: 'open',
-                        label: 'View',
+                        label: tx.view,
                         icon: Pencil,
                         onSelect: () => {
                           setPicked(r);
@@ -384,7 +384,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
                       }
                     : {
                         id: 'open',
-                        label: 'Edit',
+                        label: tx.edit,
                         icon: Pencil,
                         onSelect: () => {
                           setPicked(r);
@@ -418,12 +418,13 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
 export type MasterGroup = { title: string; parts: MasterResource<MasterRow>[] };
 
 export function MasterGroupScreen({ group }: { group: MasterGroup }) {
+  const tx = useText(recordText);
   const pathname = usePathname() ?? '/';
   const show = useSearchParams()?.get('show');
   const active = group.parts.find((p) => p.id === show) ?? group.parts[0]!;
   const sections =
     group.parts.length < 2 ? null : (
-      <nav aria-label={`${group.title} sections`} className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      <nav aria-label={tx.sections(group.title)} className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
         {group.parts.map((p) => (
           <Link
             key={p.id}

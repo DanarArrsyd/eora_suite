@@ -16,6 +16,8 @@ export type PageEntry = {
   href: string;
   icon: LucideIcon;
   kind: 'module' | 'page';
+  /** The English name, when the label is in another language. */
+  english?: string;
   /** Initials of the label words, e.g. "Master Production Schedule" → "mps". */
   acronym: string;
 };
@@ -34,16 +36,26 @@ function acronymOf(label: string): string {
 
 export function buildPageIndex(modules: readonly NavModule[]): PageEntry[] {
   return modules.flatMap((m) => [
-    { id: m.id, label: m.label, path: 'Module', href: moduleHref(m.id), icon: m.icon, kind: 'module' as const, acronym: acronymOf(m.label) },
+    {
+      id: m.id,
+      label: m.label,
+      english: m.english,
+      path: 'Module',
+      href: moduleHref(m.id),
+      icon: m.icon,
+      kind: 'module' as const,
+      acronym: acronymOf(m.english ?? m.label),
+    },
     ...m.groups.flatMap((g) =>
       g.items.map((i) => ({
         id: `${m.id}/${i.id}`,
         label: i.label,
+        english: i.english,
         path: `${m.label} › ${g.label}`,
         href: itemHref(m.id, i.id),
         icon: i.icon,
         kind: 'page' as const,
-        acronym: acronymOf(i.label),
+        acronym: acronymOf(i.english ?? i.label),
       })),
     ),
   ]);
@@ -66,6 +78,8 @@ function wordScore(e: PageEntry, word: string): { score: number; range?: [number
   }
   if (word.length >= 2 && e.acronym.startsWith(word)) return { score: 60 };
   if (at > 0) return { score: 40, range: [at, at + word.length] };
+  // colleagues, guides and older notes use the English name
+  if (e.english && new RegExp(`(^|[\\s/&·(-])${escape(word)}`).test(e.english.toLowerCase())) return { score: 35 };
   // module/group names only narrow a search ("quality inspection"); short fragments there are noise ("wo" → "Workspace")
   if (word.length >= 3 && new RegExp(`(^|[\\s/&·›-])${escape(word)}`).test(e.path.toLowerCase())) return { score: 15 };
   return { score: 0 };

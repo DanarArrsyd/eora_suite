@@ -3,7 +3,8 @@
 import * as React from 'react';
 import { Toast as T } from 'radix-ui';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
-import { cn } from '@eora/ui';
+import { cn, useText } from '@eora/ui';
+import { patternsText } from '../text';
 
 type Tone = 'info' | 'success' | 'warning' | 'danger';
 export type FeedbackMessage = { tone?: Tone; title: string; description?: string };
@@ -61,9 +62,10 @@ const NO_ITEMS: Item[] = [];
 
 /** Sibling of the page tree (not a wrapper), so its internal state never re-renders the page. */
 function FeedbackViewport({ store }: { store: Store }) {
+  const tx = useText(patternsText);
   const items = React.useSyncExternalStore(store.subscribe, store.snapshot, () => NO_ITEMS);
   return (
-    <T.Provider swipeDirection="right" duration={6000} label="Notifications">
+    <T.Provider swipeDirection="right" duration={6000} label={tx.notifications}>
       {items.map((it) => {
         const tone = it.tone ?? 'info';
         return (
@@ -83,7 +85,7 @@ function FeedbackViewport({ store }: { store: Store }) {
               {it.description ? <T.Description className="mt-0.5 text-[13px] text-ink-2">{it.description}</T.Description> : null}
             </div>
             <T.Close
-              aria-label="Dismiss"
+              aria-label={tx.dismiss}
               className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
             >
               <X aria-hidden="true" className="size-4" />

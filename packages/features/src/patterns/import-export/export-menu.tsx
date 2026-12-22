@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import { ChevronDown, Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@eora/ui';
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, useText } from '@eora/ui';
 import { useFeedback } from '../feedback';
 import type { ExportFormat, ExportQuery, ExportSource } from './types';
+import { patternsText } from '../text';
 
 type Props = {
   resource: string;
@@ -19,31 +20,30 @@ type Props = {
 
 /** EoraExportMenu — Excel / PDF from the same query scope as the table; large exports run as jobs and notify via the bell. */
 export function ExportMenu({ resource, source, filtersApplied, query, formats = ['xlsx', 'pdf'], disabledReason }: Props) {
+  const tx = useText(patternsText);
   const notify = useFeedback();
   const run = async (format: ExportFormat) => {
     try {
       const { jobId } = await source.queue(format, { resource, filtersApplied, query });
       notify({
         tone: 'success',
-        title: `${format === 'xlsx' ? 'Excel' : 'PDF'} export queued`,
-        description: source.isMock
-          ? `Job ${jobId} uses the current filters (mock — no file is produced). You will be notified when it is ready.`
-          : 'It uses the current filters, search and sort. You will be notified when the file is ready; it is also listed under Exports.',
+        title: tx.exportQueued(format === 'xlsx' ? 'Excel' : 'PDF'),
+        description: source.isMock ? tx.exportMock(jobId) : tx.exportNote,
       });
     } catch (e) {
       notify({
         tone: 'danger',
-        title: 'Export could not be queued',
-        description: e instanceof Error && e.message ? e.message : 'Nothing was exported. Try again or contact support.',
+        title: tx.exportNotQueued,
+        description: e instanceof Error && e.message ? e.message : tx.nothingExported,
       });
     }
   };
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button aria-label="Export">
+        <Button aria-label={tx.export}>
           <Download aria-hidden="true" />
-          <span className="max-md:hidden">Export</span>
+          <span className="max-md:hidden">{tx.export}</span>
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -59,17 +59,15 @@ export function ExportMenu({ resource, source, filtersApplied, query, formats = 
             className={disabledReason ? 'cursor-not-allowed text-ink-2' : undefined}
           >
             {f === 'xlsx' ? <FileSpreadsheet aria-hidden="true" /> : <FileText aria-hidden="true" />}
-            {f === 'xlsx' ? 'Excel (.xlsx)' : 'PDF'} — current filters
+            {tx.withCurrentFilters(f === 'xlsx' ? 'Excel (.xlsx)' : 'PDF')}
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem onSelect={() => window.print()}>
           <Printer aria-hidden="true" />
-          Print
+          {tx.print}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <p className="m-0 px-3 py-1.5 text-xs text-ink-2">
-          {disabledReason ?? 'Same server query and permissions as this table. Large exports run in the background and notify you.'}
-        </p>
+        <p className="m-0 px-3 py-1.5 text-xs text-ink-2">{disabledReason ?? tx.exportScope}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   );

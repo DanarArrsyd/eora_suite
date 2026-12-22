@@ -3,8 +3,9 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ChevronDown, Menu, PanelLeftClose } from 'lucide-react';
-import { cn, EoraMark, IconButton, NumericBadge, Tooltip } from '@eora/ui';
+import { cn, EoraMark, IconButton, NumericBadge, Tooltip, useText } from '@eora/ui';
 import { itemBadge, itemHref, moduleHref, type BadgeCounts, type NavModule } from '../navigation';
+import { shellText } from './text';
 
 /* ===================== EoraPrimarySidebar — modules only ===================== */
 type PrimaryProps = {
@@ -16,6 +17,7 @@ type PrimaryProps = {
 
 /** Slim icon rail. Roving focus with ↑/↓, → moves into the module menu. Tooltip on hover and focus. */
 export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }: PrimaryProps) {
+  const tx = useText(shellText);
   const refs = React.useRef<(HTMLAnchorElement | null)[]>([]);
   const ordered = [...modules.filter((m) => !m.pinBottom), ...modules.filter((m) => m.pinBottom)];
 
@@ -38,7 +40,7 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
     const active = m.id === activeModuleId;
     return (
       <li key={m.id}>
-        <Tooltip side="right" content={n ? `${m.label} · ${n} to action` : m.label}>
+        <Tooltip side="right" content={n ? tx.moduleTip(m.label, n) : m.label}>
           <Link
             ref={(el) => {
               refs.current[index] = el;
@@ -46,7 +48,7 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
             href={moduleHref(m.id)}
             onClick={() => onPreview(m.id)}
             onKeyDown={(e) => onKeyDown(e, index)}
-            aria-label={n ? `${m.label}, ${n} to action` : m.label}
+            aria-label={n ? tx.moduleActions(m.label, n) : m.label}
             aria-current={active ? 'true' : undefined}
             className={cn(
               'relative grid size-11 place-items-center rounded-lg text-sidebar-ink transition-colors duration-[var(--dur-fast)] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
@@ -54,7 +56,7 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
             )}
           >
             <Icon aria-hidden="true" className="size-5" />
-            {n ? <NumericBadge count={n} label="to action" className="absolute top-0.5 right-0 shadow-[0_0_0_2px_var(--color-bg-sidebar-primary)]" /> : null}
+            {n ? <NumericBadge count={n} label={tx.toAction} className="absolute top-0.5 right-0 shadow-[0_0_0_2px_var(--color-bg-sidebar-primary)]" /> : null}
           </Link>
         </Tooltip>
       </li>
@@ -63,7 +65,7 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
 
   return (
     <nav
-      aria-label="Modules"
+      aria-label={tx.modules}
       className="relative flex h-full flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto bg-sidebar py-3 [scrollbar-width:none]"
     >
       <EoraMark tone="inverse" label="EORA Suite" className="mb-3 size-9" />
@@ -79,6 +81,7 @@ type MenuProps = { module: NavModule; counts: BadgeCounts; pathname: string; siz
 
 /** Grouped feature menu; groups collapsible; aria-current from the route. */
 export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavigate }: MenuProps) {
+  const tx = useText(shellText);
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
   const baseId = React.useId();
   return (
@@ -118,7 +121,7 @@ export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavig
                     >
                       <Icon aria-hidden="true" className={cn('size-4 shrink-0', current ? 'text-accent' : 'text-ink-2')} />
                       <span className="min-w-0 flex-1">{i.label}</span>
-                      {n ? <NumericBadge count={n} label="to action" /> : null}
+                      {n ? <NumericBadge count={n} label={tx.toAction} /> : null}
                     </Link>
                   </li>
                 );
@@ -134,16 +137,17 @@ export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavig
 /* ===================== EoraSecondarySidebar (docked ≥ 1280 px) ===================== */
 type SecondaryProps = { module: NavModule | undefined; counts: BadgeCounts; pathname: string; onClose: () => void; closeLabel?: string };
 
-export function SecondarySidebar({ module, counts, pathname, onClose, closeLabel = 'Collapse module menu' }: SecondaryProps) {
+export function SecondarySidebar({ module, counts, pathname, onClose, closeLabel }: SecondaryProps) {
+  const tx = useText(shellText);
   if (!module) return null;
   return (
-    <nav aria-label={`${module.label} menu`} className="flex h-full min-w-0 flex-col overflow-hidden border-r border-line bg-surface">
+    <nav aria-label={tx.moduleMenu(module.label)} className="flex h-full min-w-0 flex-col overflow-hidden border-r border-line bg-surface">
       <div className="flex h-[var(--shell-topbar-h)] shrink-0 items-center justify-between border-b border-line pr-3 pl-4">
         <span className="flex min-w-0 items-center gap-2 truncate text-[13px] font-semibold tracking-[0.06em] uppercase">
           <Menu aria-hidden="true" className="size-4" />
           {module.label}
         </span>
-        <IconButton aria-label={closeLabel} onClick={onClose} className="text-ink-2">
+        <IconButton aria-label={closeLabel ?? tx.collapseMenu} onClick={onClose} className="text-ink-2">
           <PanelLeftClose aria-hidden="true" />
         </IconButton>
       </div>

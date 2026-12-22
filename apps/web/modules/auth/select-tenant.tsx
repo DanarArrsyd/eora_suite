@@ -4,11 +4,13 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, ChevronRight } from 'lucide-react';
 import { failureMessage, safeNext, useMe, useSessionActions } from '@eora/features/auth';
-import { Button, EmptyState, InlineAlert, LoadingState } from '@eora/ui';
+import { Button, EmptyState, InlineAlert, LoadingState, useText } from '@eora/ui';
 import { AuthCard } from './auth-card';
+import { signInText } from './text';
 
 /** Tenant picker (doc 25 §2.6, DD-07): only workspaces where the user holds an ACTIVE membership are listed. */
 export function SelectTenant() {
+  const tx = useText(signInText);
   const router = useRouter();
   const next = safeNext(useSearchParams().get('next'));
   const me = useMe();
@@ -20,33 +22,33 @@ export function SelectTenant() {
     if (signedOut) router.replace(`/login?next=${encodeURIComponent(next)}`);
   }, [signedOut, next, router]);
 
-  if (me.isPending || !me.data) return <LoadingState title="Checking your session…" />;
+  if (me.isPending || !me.data) return <LoadingState title={tx.checkingSession} />;
 
   const choose = (id: string) => {
     setError(null);
     selectTenant.mutate(id, {
       onSuccess: () => router.replace(next),
-      onError: (e) => setError(failureMessage(e, 'The workspace could not be opened.')),
+      onError: (e) => setError(failureMessage(e, tx.workspaceNotOpened)),
     });
   };
   const signOut = () => logout.mutate(undefined, { onSettled: () => router.replace('/login') });
 
   return (
     <AuthCard
-      title="Choose a workspace"
-      description={`Signed in as ${me.data.user.email}. Each workspace is a separate company account.`}
+      title={tx.chooseWorkspace}
+      description={tx.signedInAs(me.data.user.email)}
       footer={
         <Button variant="link" onClick={signOut}>
-          Sign out
+          {tx.signOut}
         </Button>
       }
     >
       {me.data.tenants.length === 0 ? (
-        <EmptyState className="py-4" title="No active workspace — ask your administrator to invite or reactivate you" />
+        <EmptyState className="py-4" title={tx.noWorkspace} />
       ) : (
         <div className="flex flex-col gap-3">
           {error ? <InlineAlert tone="danger" title={error} /> : null}
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Workspaces">
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={tx.workspaces}>
             {me.data.tenants.map((t) => (
               <li key={t.id}>
                 <button

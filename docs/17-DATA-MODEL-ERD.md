@@ -54,12 +54,12 @@ erDiagram
 ### Core / tenancy / security
 | Table | Key columns | Notes |
 |---|---|---|
-| `tenants` | id, code, status, plan, timezone (default Asia/Jakarta), data_region | **not** RLS-scoped; platform table |
+| `tenants` | id, code, status, plan, timezone (default Asia/Jakarta), data_region, default_locale (`en`/`id`, D-170; set by `eora:tenant:language`) | **not** RLS-scoped; platform table |
 | `companies` | tenant_id, id, legal_name | |
 | `plants` | tenant_id, id, company_id, code, timezone, shift_calendar_id | |
 | `warehouses`, `locations` | tenant_id, id, plant_id, `location_type` (ADR-0002 §3), work_center_id nullable | virtual locations seeded per plant — **implemented M2 step 1 (migration `000900`)**: `warehouses.warehouse_type` RAW_MATERIAL/FINISHED_GOODS/GENERAL, status; locations of a warehouse share its plant (composite FK); `V_*` = code, no warehouse, always active, created by an AFTER INSERT trigger on `plants`; codes immutable |
 | `work_centers`, `machines`, `dies` | tenant_id, id, plant_id, die stroke counters | **implemented M2 step 1b (migration `001000`)**: `work_centers.work_center_type` (tenant code), `available_hours_per_shift` (NULL = not configured, D-046 warning-only); one `MAT_AT_PROD` location per work center (`locations.work_center_id`, trigger, code `MAP-<wc>`) instead of a `mat_at_prod_location_id` column; machines in one work center of the same plant (composite FK), `stroke_counter`; dies DIE/JIG/FIXTURE, `UNIQUE (tenant_id, code)`, cavities, `stroke_life`, `current_strokes`, status ACTIVE/INACTIVE/MAINTENANCE |
-| `users` | id, display_name, locale, email_display | global profile only; login identity (normalized email, account status) and credentials live in `auth.identities`, reachable only through reviewed definer functions — never by the business runtime role (doc 25 §2.1–§2.2, proposed) |
+| `users` | id, display_name, locale + locale_set_at (empty = follows the tenant's default, D-170), email_display | global profile only; login identity (normalized email, account status) and credentials live in `auth.identities`, reachable only through reviewed definer functions — never by the business runtime role (doc 25 §2.1–§2.2, proposed) |
 | `memberships` | tenant_id, id, user_id, status | user ↔ tenant |
 | `roles`, `permissions`, `role_permissions` | tenant_id (roles), permission key | permission catalogue global; + `role_templates`, `role_template_permissions` (global, read-only) — M1 step 5 |
 | `role_assignments` | tenant_id, membership_id, role_id, scope_type (`TENANT/COMPANY/PLANT` in B1; `warehouse/work_center` with B2), typed scope columns `company_id`, `plant_id` (D-B1-02, composite FKs), valid_from, valid_until, granted_by, grant_reason, revoked_at, revoked_by, revoke_reason | data scope (doc 18); revocation keeps the row |
@@ -230,7 +230,7 @@ SO line 1—n schedule lines (D-034); Customer PO line 1—1 SO line (unique map
 - Allocations: partial `stock_allocations (tenant_id, demand_type, demand_id) WHERE status = 'ACTIVE'`.
 - Demand: `delivery_schedule_lines (tenant_id, plant_id, requirement_date) WHERE status IN ('FIRM','PARTIALLY_FULFILLED')`; `(tenant_id, so_line_id, revision)`.
 - Outbox: partial `outbox_events (created_at) WHERE dispatched_at IS NULL` (relay with `FOR UPDATE SKIP LOCKED`).
-- Inbox: `inbox_notifications (tenant_id, user_id, read_at, created_at DESC)`.
+- Inbox: `inbox_notifications (tenant_id, user_id, read_at, created_at DESC)`; `message_key` + `params` carry a message in translatable form beside the English `title`/`body` (migration 008200, D-170; filled from A14 PR-2).
 - Saved list views (D-137): `list_views (tenant_id, id, user_id, list_key, name, state jsonb ≤ 8 KB, audit stamps; UNIQUE(tenant_id, user_id, list_key, name))`, forced RLS on tenant **and** actor; screen settings only, never business data.
 - Keyset pagination indexes match each QueryDefinition default sort (e.g. `(tenant_id, plant_id, requirement_date, id)`); OFFSET only for small master data (ADR-0008 §4).
 - RLS columns indexed; policy uses `(SELECT c.tenant FROM ctx_api.context() c)` so the verifier runs once per RLS table reference (InitPlan) and an invalid or reset context fails closed (ADR-0001 Amendment 2).

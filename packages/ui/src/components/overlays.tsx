@@ -1,10 +1,12 @@
 'use client';
 
+import { useText } from '../i18n';
 import * as React from 'react';
 import { Dialog as D, Popover as P, Tooltip as T, DropdownMenu as M, Tabs as TB } from 'radix-ui';
 import { X } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useReturnFocus } from '../lib/return-focus';
+import { uiText } from '../text';
 
 /* ---------------- Tooltip (hover + focus; supplementary only) ---------------- */
 export const TooltipProvider = T.Provider;
@@ -158,13 +160,14 @@ export function DrawerContent({
   className,
   title,
   side = 'right',
-  closeLabel = 'Close',
+  closeLabel,
   hideHeader,
   children,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
 }: DrawerContentProps) {
+  const tx = useText(uiText);
   const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <D.Portal>
@@ -183,7 +186,7 @@ export function DrawerContent({
           <D.Title className="text-lg font-semibold">{title}</D.Title>
           <D.Close
             className="inline-grid size-9 place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? tx.close}
           >
             <X aria-hidden="true" className="size-4" />
           </D.Close>

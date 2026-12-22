@@ -141,8 +141,8 @@ final class AuthController
         $user = $this->requireSession();
 
         $profile = $this->transaction->run(TenantContext::tenantless($user), fn (EoraPostgresConnection $db) => [
-            'user' => $db->selectOne('select id, display_name, email_display, locale, credential_version, mfa_enrolled_at from users where id = ?', [$user]),
-            'tenants' => $db->select('select t.id, t.code, t.name, t.timezone from tenants t order by t.name'),
+            'user' => $db->selectOne('select id, display_name, email_display, locale, locale_set_at, credential_version, mfa_enrolled_at from users where id = ?', [$user]),
+            'tenants' => $db->select('select t.id, t.code, t.name, t.timezone, t.default_locale from tenants t order by t.name'),
         ]);
         $this->assertCredentialVersion($profile['user']->credential_version ?? null);
 
@@ -176,7 +176,13 @@ final class AuthController
                 'id' => $profile['user']->id,
                 'displayName' => $profile['user']->display_name,
                 'email' => $profile['user']->email_display,
-                'locale' => $profile['user']->locale,
+                /**
+                 * The language to show (D-170): the user's own choice, else the default of the active tenant; null when
+                 * there is neither yet (no workspace open), and the device decides.
+                 *
+                 * @var 'en'|'id'|null
+                 */
+                'locale' => $this->locale($profile['user'], $profile['tenants']),
             ],
             /**
              * Tenants where the user holds an ACTIVE membership (tenant picker). `timezone` is the tenant's IANA zone
@@ -269,6 +275,19 @@ final class AuthController
             throw new NotFoundHttpException;
         }
         $this->auth->switchPlant($plant);
+
+        return $this->me();
+    }
+
+    /** The signed-in user's own language (D-161, D-170): stored with the account, so it follows the user to any device. */
+    public function selectLocale(Request $request): JsonResponse
+    {
+        $user = $this->requireSession();
+        $locale = (string) $request->validate(['locale' => ['required', 'string', 'in:en,id']])['locale'];
+        $this->assertCredentialVersion($this->account($user)->credential_version ?? null); // an ended session changes nothing
+        $this->transaction->run(TenantContext::tenantless($user), fn (EoraPostgresConnection $db) => $db->update(
+            'update users set locale = ?, locale_set_at = now() where id = ?', [$locale, $user],
+        ));
 
         return $this->me();
     }
@@ -378,6 +397,21 @@ final class AuthController
         }
 
         return response()->noContent();
+    }
+
+    /** @param array<int, stdClass> $tenants */
+    private function locale(stdClass $user, array $tenants): ?string
+    {
+        if ($user->locale_set_at !== null) {
+            return (string) $user->locale;
+        }
+        foreach ($tenants as $tenant) {
+            if ((string) $tenant->id === $this->auth->tenantId()) {
+                return (string) $tenant->default_locale;
+            }
+        }
+
+        return null;
     }
 
     private function requireSession(): string

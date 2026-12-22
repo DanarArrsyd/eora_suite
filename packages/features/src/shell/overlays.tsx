@@ -4,9 +4,10 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, CornerDownLeft, Menu, Search, X } from 'lucide-react';
-import { DialogPrimitive, EmptyState, EoraMark, Kbd, NumericBadge, cn } from '@eora/ui';
+import { DialogPrimitive, EmptyState, EoraMark, Kbd, NumericBadge, cn, useText } from '@eora/ui';
 import { buildPageIndex, guardedNavigate, moduleHref, searchPages, type BadgeCounts, type NavModule } from '../navigation';
 import { ModuleMenu } from './sidebars';
+import { shellText } from './text';
 
 /* ===================== EoraGlobalSearch dialog ===================== */
 type SearchDialogProps = {
@@ -23,6 +24,7 @@ type SearchDialogProps = {
  * Esc closes. Record search joins here when the module APIs exist; nothing is presented as a record match before that.
  */
 export function GlobalSearchDialog({ open, onOpenChange, modules, returnFocusTo }: SearchDialogProps) {
+  const tx = useText(shellText);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -38,7 +40,7 @@ export function GlobalSearchDialog({ open, onOpenChange, modules, returnFocusTo 
           }}
           className="fixed top-[12vh] left-1/2 z-80 flex max-h-[70vh] w-[calc(100vw-32px)] max-w-[640px] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-popover)] focus-visible:outline-none max-md:inset-0 max-md:top-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:rounded-none max-md:border-0"
         >
-          <DialogPrimitive.Title className="sr-only">Search</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">{tx.search}</DialogPrimitive.Title>
           <SearchBody modules={modules} onDone={() => onOpenChange(false)} />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -65,6 +67,7 @@ function Highlight({ text, ranges }: { text: string; ranges: [number, number][] 
 
 /** Mounted only while the dialog is open, so the query resets on close without effects. */
 function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone: () => void }) {
+  const tx = useText(shellText);
   const router = useRouter();
   const [query, setQuery] = React.useState('');
   const [active, setActive] = React.useState(0);
@@ -108,14 +111,14 @@ function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone
           aria-controls={listId}
           aria-activedescendant={shown.length ? `${listId}-${current}` : undefined}
           aria-autocomplete="list"
-          aria-label="Search"
+          aria-label={tx.search}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Search pages, e.g. work orders, MPS, delivery"
+          placeholder={tx.searchPages}
           autoComplete="off"
           spellCheck={false}
           className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-2 focus:outline-none focus-visible:outline-none max-md:text-base"
@@ -129,12 +132,12 @@ function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone
             }}
             className="h-8 rounded-md px-2 text-[13px] text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
           >
-            Clear
+            {tx.clear}
           </button>
         ) : null}
         <DialogPrimitive.Close
           className="inline-grid size-9 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ring max-md:size-11"
-          aria-label="Close search"
+          aria-label={tx.closeSearch}
         >
           <X aria-hidden="true" className="size-4" />
         </DialogPrimitive.Close>
@@ -142,16 +145,16 @@ function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone
       {/* focusable so the result list scrolls by keyboard too (axe scrollable-region-focusable) */}
       <div
         tabIndex={0}
-        aria-label="Search results"
+        aria-label={tx.searchResults}
         role="region"
         className="min-h-0 flex-1 overflow-y-auto p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         {shown.length ? (
           <>
             <p className="m-0 px-2 pt-1 pb-1.5 text-xs font-medium text-ink-2" aria-live="polite">
-              {query.trim() ? `${hits.length} ${hits.length === 1 ? 'page' : 'pages'}` : 'Modules'}
+              {query.trim() ? tx.pages(hits.length) : tx.modules}
             </p>
-            <ul ref={listRef} id={listId} role="listbox" aria-label="Search results" className="m-0 list-none p-0">
+            <ul ref={listRef} id={listId} role="listbox" aria-label={tx.searchResults} className="m-0 list-none p-0">
               {shown.map((h, i) => {
                 const Icon = h.icon;
                 return (
@@ -176,7 +179,7 @@ function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone
                       <span className="truncate text-[13.5px] text-ink">
                         <Highlight text={h.label} ranges={h.ranges} />
                       </span>
-                      <span className={cn('truncate text-xs', i === current ? 'text-ink-2s' : 'text-ink-2')}>{h.kind === 'module' ? 'Module' : h.path}</span>
+                      <span className={cn('truncate text-xs', i === current ? 'text-ink-2s' : 'text-ink-2')}>{h.kind === 'module' ? tx.module : h.path}</span>
                     </span>
                     {i === current ? <CornerDownLeft aria-hidden="true" className="size-4 shrink-0 text-ink-2" /> : null}
                   </li>
@@ -185,24 +188,21 @@ function SearchBody({ modules, onDone }: { modules: readonly NavModule[]; onDone
             </ul>
           </>
         ) : (
-          <EmptyState
-            title={`No page matches “${query.trim()}”`}
-            description="Try another word or a page initial such as WO or MPS. Only pages your roles can open are searched."
-          />
+          <EmptyState title={tx.noPage(query.trim())} description={tx.noPageHint} />
         )}
       </div>
       <div id="global-search-scope" className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-subtle px-4 py-2 text-xs text-ink-2">
-        <span>Pages you can open in this workspace. Record search (PO, WO, lots) comes with each module’s live data.</span>
+        <span>{tx.searchScope}</span>
         <span className="flex items-center gap-2 max-md:hidden">
           <span className="flex items-center gap-1">
             <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> move
+            <Kbd>↓</Kbd> {tx.move}
           </span>
           <span className="flex items-center gap-1">
-            <Kbd>↵</Kbd> open
+            <Kbd>↵</Kbd> {tx.open}
           </span>
           <span className="flex items-center gap-1">
-            <Kbd>Esc</Kbd> close
+            <Kbd>Esc</Kbd> {tx.close}
           </span>
         </span>
       </div>
@@ -222,6 +222,7 @@ type SecondaryOverlayProps = {
 
 /** Below 1280 px the module menu opens as an overlay next to the primary sidebar (backdrop, Esc, focus return). */
 export function SecondaryOverlay({ open, onOpenChange, module, counts, pathname, returnFocusTo }: SecondaryOverlayProps) {
+  const tx = useText(shellText);
   if (!module) return null;
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -244,7 +245,7 @@ export function SecondaryOverlay({ open, onOpenChange, module, counts, pathname,
             </DialogPrimitive.Title>
             <DialogPrimitive.Close
               className="inline-grid size-9 place-items-center rounded-md text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
-              aria-label="Close module menu"
+              aria-label={tx.closeMenu}
             >
               <X aria-hidden="true" className="size-4" />
             </DialogPrimitive.Close>
@@ -272,6 +273,7 @@ type MobileNavProps = {
  * Radix Dialog provides aria-modal, focus trap, Esc, scroll lock and focus return (navigation doc §9).
  */
 export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathname }: MobileNavProps) {
+  const tx = useText(shellText);
   const [open, setOpen] = React.useState(false);
   const [level, setLevel] = React.useState<'menu' | 'modules'>('menu');
   const [moduleId, setModuleId] = React.useState<string | undefined>(activeModule?.id);
@@ -297,7 +299,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Trigger className="inline-flex h-11 items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-sm font-semibold hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring md:hidden">
         <Menu aria-hidden="true" className="size-5" />
-        Menu
+        {tx.menu}
       </DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-46 bg-overlay" />
@@ -317,7 +319,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
             <DialogPrimitive.Close
               ref={closeRef}
               className="inline-grid size-11 place-items-center rounded-md text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
-              aria-label="Close navigation"
+              aria-label={tx.closeNavigation}
             >
               <X aria-hidden="true" className="size-5" />
             </DialogPrimitive.Close>
@@ -326,7 +328,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
             {level === 'modules' || !shown ? (
               <>
                 <p id="mnav-modules" className="px-3 pt-3 pb-1 text-xs font-semibold tracking-[0.06em] text-ink-2 uppercase">
-                  Modules
+                  {tx.modules}
                 </p>
                 <ul aria-labelledby="mnav-modules">
                   {modules.map((m) => {
@@ -349,7 +351,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
                         >
                           <Icon aria-hidden="true" className="size-5" />
                           <span className="flex-1">{m.label}</span>
-                          {n ? <NumericBadge count={n} label="to action" /> : null}
+                          {n ? <NumericBadge count={n} label={tx.toAction} /> : null}
                           <ChevronRight aria-hidden="true" className="size-4 text-ink-2" />
                         </button>
                       </li>
@@ -365,7 +367,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
                   className="flex min-h-12 w-full items-center gap-2 rounded-md px-2 text-sm font-semibold text-link hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <ChevronLeft aria-hidden="true" className="size-4" />
-                  All modules
+                  {tx.allModules}
                 </button>
                 <p className="flex items-center justify-between px-3 pt-3 pb-1 text-xs font-semibold tracking-[0.06em] text-ink-2 uppercase">
                   {shown.label}
@@ -374,7 +376,7 @@ export function MobileNavSheet({ modules, activeModule, counts, badgeFor, pathna
                     onClick={() => setOpen(false)}
                     className="inline-flex min-h-8 items-center tracking-normal text-link normal-case"
                   >
-                    Module overview
+                    {tx.overview}
                   </Link>
                 </p>
                 <ModuleMenu module={shown} counts={counts} pathname={pathname} size="touch" onNavigate={() => setOpen(false)} />

@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { MockDataLabel, cn } from '@eora/ui';
+import { MockDataLabel, cn, useText } from '@eora/ui';
 import { PageHeader } from '../shell/page-header';
 import { StatusTabs, type StatusTabItem } from './status-tabs';
+import { patternsText } from './text';
 
 type EnterprisePageProps = {
   title: React.ReactNode;
@@ -108,6 +109,7 @@ type FormPageProps = {
  * on wide screens, the record's facts beside it. Small confirmations stay in a dialog; detail views stay in a drawer.
  */
 export function FormPage({ title, description, back, facts, aside, notice, width = 'default', children, className }: FormPageProps) {
+  const tx = useText(patternsText);
   const side = (facts && facts.length > 0) || aside;
   return (
     <div className={cn('p-6 max-md:p-4', className)}>
@@ -132,7 +134,7 @@ export function FormPage({ title, description, back, facts, aside, notice, width
         {side ? (
           <aside className="flex min-w-0 flex-col gap-4 max-lg:order-first lg:sticky lg:top-4">
             {facts && facts.length > 0 ? (
-              <section aria-label="Record" className="rounded-lg border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+              <section aria-label={tx.record} className="rounded-lg border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
                 <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[13px]">
                   {facts.map((f) => (
                     <React.Fragment key={f.label}>

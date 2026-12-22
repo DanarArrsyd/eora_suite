@@ -2,22 +2,25 @@
 
 import * as React from 'react';
 import { FlaskConical } from 'lucide-react';
-import { cn } from '@eora/ui';
-import { trailForPath } from '../navigation';
+import { cn, useLocale, useText } from '@eora/ui';
+import { localizedTrail, trailForPath } from '../navigation';
 import { GlobalSearchDialog, MobileNavSheet, SecondaryOverlay } from './overlays';
 import { OfflineNote } from './offline-note';
 import { PrimarySidebar, SecondarySidebar } from './sidebars';
 import { useShellSession } from './session';
 import { Topbar } from './topbar';
 import { useShellNavigation } from './use-navigation';
+import { shellText } from './text';
 
 /**
  * EoraAppShell — primary sidebar (modules) + secondary sidebar (grouped features) + topbar + workspace.
  * Docked secondary ≥ 1280 px; overlay 768–1279 px; mobile sheet < 768 px (navigation doc §2, §8–9).
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const tx = useText(shellText);
   const nav = useShellNavigation();
   const { identity } = useShellSession();
+  const locale = useLocale();
   const [collapsed, setCollapsed] = React.useState(false);
   const [overlayOpen, setOverlayOpen] = React.useState(false);
   const [searchOpen, setSearchOpenState] = React.useState(false);
@@ -62,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-90 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-[var(--shadow-popover)]"
       >
-        Skip to main content
+        {tx.skip}
       </a>
       <div
         className={cn(
@@ -93,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ) : null}
         <div className="flex min-h-0 min-w-0 flex-col">
           <Topbar
-            trail={trailForPath(nav.match, nav.pathname)}
+            trail={nav.match ? trailForPath(nav.match, nav.pathname) : localizedTrail(trailForPath(undefined, nav.pathname), locale)}
             context={nav.match?.item?.topbarContext}
             actionCount={nav.counts.bell ?? 0}
             onOpenSearch={() => setSearchOpen(true)}
