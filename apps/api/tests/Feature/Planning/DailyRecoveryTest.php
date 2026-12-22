@@ -26,7 +26,7 @@ it('nets real Before Check through QC and FG receipt, persists editable plans an
     $ppc = rtSwitch($this, $t, 'PPC');
     $read = fn () => spa($this)->getJson('/api/v1/planning/daily-recovery?'.http_build_query(['plantId' => $f['plant'], 'targetDate' => $target]));
     $first = $read()->assertOk()->json('data.0');
-    expect($first)->toMatchArray(['customerCode' => 'OEM-W', 'requiredQty' => '90', 'beforeCheckQty' => '90', 'fgQty' => '0', 'netQty' => '0', 'proposedQty' => '0', 'status' => 'WAIT_QC']);
+    expect($first)->toMatchArray(['customerCode' => 'OEM-W', 'requiredQty' => '90', 'beforeCheckQty' => '90', 'inRepairQty' => '5', 'fgQty' => '0', 'netQty' => '0', 'proposedQty' => '0', 'status' => 'WAIT_QC']);
     expect($first['lots'][0]['lot_no'])->not->toBeNull();
     $mps = spa($this)->postJson('/api/v1/planning/mps-versions', ['plantId' => $f['plant']])->assertCreated()->json('data');
     expect($mps['plannedQty'])->toBe('0')->and(array_column($mps['items'][0]['supplies'], 'kind'))->toContain('PENDING_QC');
@@ -35,7 +35,7 @@ it('nets real Before Check through QC and FG receipt, persists editable plans an
     qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '70'], ['outcome' => 'REJECT', 'qty' => '20', 'reasonCode' => 'CRACK']], 'recovery-qc-first')->assertCreated();
     mpsAs($this, $t, $ppc);
     $afterQc = $read()->assertOk()->json('data.0');
-    expect($afterQc)->toMatchArray(['beforeCheckQty' => '0', 'acceptedQty' => '70', 'fgQty' => '0', 'netQty' => '20']);
+    expect($afterQc)->toMatchArray(['beforeCheckQty' => '0', 'acceptedQty' => '70', 'inRepairQty' => '5', 'fgQty' => '0', 'netQty' => '20']);
     $fg = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($f, $t) {
         $wh = $db->selectOne("select id from warehouses where plant_id = ? and code = 'RM'", [$f['plant']])->id;
 

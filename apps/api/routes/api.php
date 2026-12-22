@@ -35,6 +35,7 @@ use App\Modules\Production\Http\ProductionController;
 use App\Modules\Production\Http\ReworkOrderController;
 use App\Modules\Production\Http\SpkController;
 use App\Modules\Production\Http\UnplannedOutputController;
+use App\Modules\Quality\Http\FgRecallController;
 use App\Modules\Quality\Http\QualityController;
 use App\Modules\Traceability\Http\LotTraceController;
 use App\Modules\Traceability\Http\ReconCaseController;
@@ -351,6 +352,10 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('release-requests', [QualityController::class, 'requestRelease'])->name('release-requests.store');
         Route::post('release-requests/{release}/approve', [QualityController::class, 'approve'])->name('release-requests.approve');
         Route::post('release-requests/{release}/reject', [QualityController::class, 'reject'])->name('release-requests.reject');
+        // A17 PR-2: FG back to repair (doc 54 W-11, D-165)
+        Route::post('fg-recalls', [FgRecallController::class, 'store'])->name('fg-recalls.store');
+        Route::post('fg-recalls/{recall}/approve', [FgRecallController::class, 'approve'])->name('fg-recalls.approve');
+        Route::post('fg-recalls/{recall}/reject', [FgRecallController::class, 'reject'])->name('fg-recalls.reject');
     });
 
     // Warehouse → FG receipt (doc 33 §1.6, D-114): one tenant transaction, retried on deadlock (postings are idempotent)

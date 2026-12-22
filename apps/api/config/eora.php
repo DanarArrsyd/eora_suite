@@ -80,6 +80,7 @@ use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Production\Queries\ReworkOrdersQuery;
 use App\Modules\Production\Queries\SpkQuery;
 use App\Modules\Quality\Queries\DispositionsQuery;
+use App\Modules\Quality\Queries\FgRecallsQuery;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
 use App\Modules\Traceability\Queries\WorkOrderResultsQuery;
 use App\Modules\Warehouse\Queries\FgReceiptsQuery;
@@ -185,6 +186,8 @@ return [
         'recon.cases' => ReconCasesQuery::class,
         'recon.wo_results' => WorkOrderResultsQuery::class,
         'quality.dispositions' => DispositionsQuery::class,
+        // A17 PR-2 (D-165, doc 54 W-11): FG pulled back to repair
+        'quality.fg_recalls' => FgRecallsQuery::class,
         'warehouse.fg_receipts' => FgReceiptsQuery::class,
         'delivery.schedule_lines' => OpenDemandQuery::class,
         'delivery.picks' => PicksQuery::class,

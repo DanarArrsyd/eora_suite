@@ -319,6 +319,7 @@ export type FgAvailabilityRow = {
   available: number;
   blocked: number;
   incomingFromQc: number; // QC_RELEASED not yet received — not available
+  inRepair: number; // REWORK of the part in the plant (doc 54 W-9) — never supply
   atRiskDemand: boolean; // part has CT-8 risk lines (server flag)
   partName?: string;
   itemId?: string;

@@ -42,7 +42,7 @@ use stdClass;
 final class InventoryPostingService
 {
     /** Requests decided by a second person (D-060): never posted directly. */
-    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION', 'OPENING_BALANCE', 'RETURN_TO_SENDER'];
+    private const array REQUESTED = ['STOCK_ADJUSTMENT', 'REVERSAL', 'WO_CLOSE_EXCEPTION', 'OPENING_BALANCE', 'RETURN_TO_SENDER', 'FG_RECALL'];
 
     /** Material-owner guards of the ledger (D-135) in the user's words (D-136); the database keeps its own wording. */
     private const array OWNER_REFUSALS = [
@@ -101,12 +101,14 @@ final class InventoryPostingService
         'OPENING_BALANCE' => ['OPENING_IN'],
         // A10 (D-152 R-6): defective raw material back to its supplier or owner customer (MAT asks, INV decides)
         'RETURN_TO_SENDER' => ['RETURN_TO_SENDER'],
+        // A17 PR-2 (D-165, doc 54 W-11): FG found damaged, back to the repair area (inspector asks, QCS decides)
+        'FG_RECALL' => ['FG_RECALL'],
     ];
 
     private const array PREFIX = [
         'RM_RECEIPT' => 'RCV', 'INCOMING_RELEASE' => 'REL', 'MAT_ISSUE' => 'ISS', 'CUSTODY_ACCEPT' => 'CUS', 'MAT_TRANSFER' => 'TRF',
         'MAT_RETURN' => 'RTN', 'LOT_SPLIT' => 'SPL', 'PRODUCTION_POSTING' => 'PRD', 'QC_DISPOSITION' => 'QCD', 'FG_RECEIPT' => 'FGR',
-        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT', 'RETURN_TO_SENDER' => 'RTS', 'MAT_REALLOCATE' => 'RAL',
+        'PICK' => 'PCK', 'SHIPMENT' => 'SHP', 'WO_CLOSE_EXCEPTION' => 'WCX', 'SCRAP_DISPOSITION' => 'SCR', 'REWORK_POSTING' => 'RWK', 'STOCK_ADJUSTMENT' => 'ADJ', 'REVERSAL' => 'REV', 'OPENING_BALANCE' => 'OB', 'CUSTOMER_RETURN' => 'CRT', 'RETURN_TO_SENDER' => 'RTS', 'MAT_REALLOCATE' => 'RAL', 'FG_RECALL' => 'FRC',
     ];
 
     public function __construct(
@@ -264,6 +266,10 @@ final class InventoryPostingService
                 // doc 45 §3.5: raw material out of the warehouse to whoever sent it, in the status it has
                 'RETURN_TO_SENDER' => ($leg->woId === null && in_array($leg->stockStatus, ['UNRESTRICTED', 'BLOCKED'], true) && $type === ($out ? 'RM_WAREHOUSE' : 'V_SUPPLIER'))
                     || $refuse('A return to sender moves raw material from a raw-material location back to its supplier or owner.'),
+                // D-165 (doc 54 W-11): unrestricted finished goods out of the FG warehouse to the repair area
+                'FG_RECALL' => ($leg->woId === null && ($itemTypes[$leg->itemId] ?? null) === 'FINISHED'
+                        && "{$type} {$leg->stockStatus}" === ($out ? 'FG_WAREHOUSE UNRESTRICTED' : 'NG_AREA REWORK'))
+                    || $refuse('A recall moves unrestricted finished goods from the FG warehouse to the repair area.'),
                 'PRODUCTION_POSTING' => ($leg->movementCode === 'CONSUME'
                         ? ($out ? $type === 'MAT_AT_PROD' && $leg->woId !== null && $leg->measurementMethod !== null : $type === 'V_CONSUMED' && $leg->woId === null)
                         : ($out ? $type === 'V_PRODUCED' : ! str_starts_with($type, 'V_')) && $leg->woId === null)
@@ -277,7 +283,7 @@ final class InventoryPostingService
             if ($command->docType === 'MAT_TRANSFER') {
                 $places[$line][$out ? 'from' : 'to'][$leg->locationId] = true;
             }
-            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'REWORK_POSTING', 'FG_RECEIPT', 'CUSTOMER_RETURN'], true)) {
+            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'REWORK_POSTING', 'FG_RECEIPT', 'CUSTOMER_RETURN', 'FG_RECALL'], true)) {
                 // consumption and output change place and status by design (ADR-0004); the database checks each category
                 continue;
             }
@@ -596,6 +602,11 @@ final class InventoryPostingService
         if ((bool) $db->selectOne('select eora_quality_stock_moved_on(?) as gone', [$original->id])->gone) {
             throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Stock has moved on',
                 "Goods of {$original->doc_no} were decided, repaired or moved since. Reverse what came after it first.");
+        }
+        // goods pulled back from FG and repaired or moved since: other goods of the lot do not stand in for them (doc 54 W-11)
+        $repaired = $original->doc_type === 'FG_RECALL' ? $db->selectOne('select eora_recall_moved_on_by(?) as docs', [$original->id])?->docs : null;
+        if ($repaired !== null) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Repaired or moved since', "Goods of {$original->doc_no} were repaired or moved on {$repaired}. Reverse that first.");
         }
         // goods it sent to rework and an open rework order asks for (doc 16: downstream first)
         foreach ($db->select(

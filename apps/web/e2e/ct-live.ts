@@ -95,8 +95,32 @@ export const CT_RISK = [
 ];
 
 export const CT_FG = [
-  { id: 'f-1', ...base, location: 'FG-01', lot: 'L2612-0001', onHand: 90, allocated: 0, available: 90, blocked: 0, incomingFromQc: 300, atRiskDemand: true },
-  { id: 'f-2', ...base, location: 'FG-02', lot: 'L2612-0002', onHand: 60, allocated: 60, available: 0, blocked: 0, incomingFromQc: 300, atRiskDemand: true },
+  {
+    id: 'f-1',
+    ...base,
+    location: 'FG-01',
+    lot: 'L2612-0001',
+    onHand: 90,
+    allocated: 0,
+    available: 90,
+    blocked: 0,
+    incomingFromQc: 300,
+    inRepair: 12,
+    atRiskDemand: true,
+  },
+  {
+    id: 'f-2',
+    ...base,
+    location: 'FG-02',
+    lot: 'L2612-0002',
+    onHand: 60,
+    allocated: 60,
+    available: 0,
+    blocked: 0,
+    incomingFromQc: 300,
+    inRepair: 12,
+    atRiskDemand: true,
+  },
 ];
 
 export const CT_WO = [

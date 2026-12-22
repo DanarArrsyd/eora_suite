@@ -67,6 +67,7 @@ export type RecoveryRow = {
   fgQty: string;
   beforeCheckQty: string;
   acceptedQty: string;
+  inRepairQty: string;
   allocated: { fg: string; beforeCheck: string; accepted: string; wo: string };
   materialCapacityQty: string | null;
   minimumQty: string;
@@ -244,6 +245,16 @@ export function DailyRecoveryScreen() {
       cell: (r) => pcs(r.acceptedQty),
       emptyOnPhone: (r) => zero(r.acceptedQty),
       minWidth: 92,
+    },
+    // doc 54 W-9: shown apart, never counted as supply
+    {
+      id: 'inRepairQty',
+      header: 'In repair',
+      group: 'supply',
+      numeric: true,
+      cell: (r) => pcs(r.inRepairQty),
+      emptyOnPhone: (r) => zero(r.inRepairQty),
+      minWidth: 84,
     },
     {
       id: 'wo',
@@ -540,6 +551,7 @@ function RecoveryDetail({
     <div role="region" aria-label="Production plan detail" className="flex flex-col gap-5 text-[13px]">
       <p className="text-ink-2">
         {row.partNo} · Target {targetDate} · Backlog {pcs(row.backlogQty)} · Shipped today {pcs(row.shippedTodayQty)}
+        {zero(row.inRepairQty) ? '' : ` · In repair ${pcs(row.inRepairQty)} (not counted)`}
       </p>
       <section>
         <h3 className="mb-2 text-sm font-semibold">Supply used for this demand</h3>

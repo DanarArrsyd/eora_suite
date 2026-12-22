@@ -28,6 +28,7 @@ const row = {
   shippedTodayQty: '0',
   fgQty: '100',
   beforeCheckQty: '380',
+  inRepairQty: '15',
   acceptedQty: '0',
   allocated: { fg: '100', beforeCheck: '380', accepted: '0', wo: '0' },
   materialCapacityQty: '900',

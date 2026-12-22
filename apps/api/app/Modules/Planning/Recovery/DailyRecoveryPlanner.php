@@ -325,6 +325,8 @@ final class DailyRecoveryPlanner
                 && ($s->owner_customer_id === null || $s->owner_customer_id === $part->customer_id)));
             $before = $this->sum(array_filter($stockRows, static fn (stdClass $s): bool => $s->stock_status === 'PENDING_QC'), 'qty');
             $accepted = $this->sum(array_filter($stockRows, static fn (stdClass $s): bool => $s->stock_status === 'QC_RELEASED'), 'qty');
+            // in repair (doc 54 W-9): shown, never supply
+            $repair = $this->sum(array_filter($stockRows, static fn (stdClass $s): bool => $s->stock_status === 'REWORK'), 'qty');
             $fg = $this->sum(array_filter($stockRows, static fn (stdClass $s): bool => $s->location_type === 'FG_WAREHOUSE' && $s->stock_status === 'UNRESTRICTED'), 'qty');
             $status = $p?->work_order_id !== null ? 'WO_CREATED' : (bccomp($calc['netQty'], '0', 6) === 0
                 ? (bccomp($allocated['beforeCheck'], '0', 6) > 0 ? 'WAIT_QC' : 'COVERED')
@@ -335,7 +337,7 @@ final class DailyRecoveryPlanner
                 'madeWithItemCode' => $madeWith[(string) $part->item_id] ?? null,
                 'requiredQty' => RecoveryCalculation::plain($required), 'backlogQty' => RecoveryCalculation::plain($this->sum(array_filter($demands, static fn (stdClass $d): bool => $d->due < $today), 'outstanding')),
                 'shippedTodayQty' => RecoveryCalculation::plain($this->sum($demands, 'shipped_today')),
-                'fgQty' => RecoveryCalculation::plain($fg), 'beforeCheckQty' => RecoveryCalculation::plain($before), 'acceptedQty' => RecoveryCalculation::plain($accepted),
+                'fgQty' => RecoveryCalculation::plain($fg), 'beforeCheckQty' => RecoveryCalculation::plain($before), 'acceptedQty' => RecoveryCalculation::plain($accepted), 'inRepairQty' => RecoveryCalculation::plain($repair),
                 'allocated' => array_map(RecoveryCalculation::plain(...), $allocated), 'materialCapacityQty' => $capacity,
                 'minimumQty' => (string) ($p->minimum_qty ?? 500), 'batchQty' => $p?->batch_qty === null ? null : (string) $p->batch_qty,
                 'bufferQty' => $buffer, 'shift1Qty' => MpsItemInput::num($p->shift_1_qty ?? 0),

@@ -45,6 +45,7 @@ const DOC_TYPES: Record<string, string> = {
   REVERSAL: 'Reversal',
   OPENING_BALANCE: 'Opening balance',
   RETURN_TO_SENDER: 'Return to sender',
+  FG_RECALL: 'FG back to repair',
   QC_DISPOSITION: 'Quality decision',
   WO_CLOSE_EXCEPTION: 'WO close exception',
   MAT_RETURN: 'Material return',

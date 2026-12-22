@@ -1067,6 +1067,7 @@ export const FG_AVAILABILITY: FgAvailabilityRow[] = Object.entries(SUPPLY).flatM
       available: s.fgAvailable,
       blocked: 0,
       incomingFromQc: s.qcReleased,
+      inRepair: 0,
       atRiskDemand: riskParts.has(part),
     });
   }
@@ -1081,6 +1082,7 @@ export const FG_AVAILABILITY: FgAvailabilityRow[] = Object.entries(SUPPLY).flatM
       available: 0,
       blocked: 45,
       incomingFromQc: 0,
+      inRepair: 0,
       atRiskDemand: riskParts.has(part),
     });
   if (!rows.length)
@@ -1094,6 +1096,7 @@ export const FG_AVAILABILITY: FgAvailabilityRow[] = Object.entries(SUPPLY).flatM
       available: 0,
       blocked: 0,
       incomingFromQc: 0,
+      inRepair: 0,
       atRiskDemand: riskParts.has(part),
     });
   return rows;

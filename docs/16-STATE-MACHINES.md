@@ -75,7 +75,7 @@ Disposition lines (each is a status-change movement at `QC_AREA`/`NG_AREA`):
 |---|---|---|
 | Accept | `PENDING_QC → QC_RELEASED` | FG Receipt (separate) |
 | Hold | `PENDING_QC → HOLD` | later Accept/Reject (`HOLD → PENDING_QC` then dispose, or `HOLD → REJECTED`) |
-| Rework | `PENDING_QC / HOLD → REWORK` (move to the repair area, an NG_AREA) | Rework Order (`OPEN → COMPLETED / CANCELLED`; a reversed result reopens a completed order) → `REWORK → PENDING_QC / REJECTED` (D-165) |
+| Rework | `PENDING_QC / HOLD → REWORK` (move to the repair area, an NG_AREA) | Rework Order (`OPEN → COMPLETED / CANCELLED`; a reversed result reopens a completed order) → `REWORK → PENDING_QC / REJECTED` (D-165). FG found damaged in the warehouse joins here: `UNRESTRICTED → REWORK` by an approved `FG_RECALL`, undone by a reversal after its Rework Order |
 | Reject | `PENDING_QC → REJECTED` (move to NG_AREA) | Scrap Disposition |
 Guards: BR-QC-01..03. Reversal of a disposition allowed only if no downstream document (FG Receipt, Rework Order, Scrap Disposition) is posted; otherwise reverse downstream first.
 

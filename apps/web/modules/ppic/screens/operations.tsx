@@ -408,6 +408,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
     },
     { id: 'blocked', header: 'Blocked', numeric: true, critical: true, cell: (r) => q(r.blocked, 'pcs') },
     { id: 'incoming', header: 'Incoming from QC', numeric: true, cell: (r) => q(r.incomingFromQc, 'pcs') },
+    { id: 'inRepair', header: 'In repair', numeric: true, cell: (r) => q(r.inRepair, 'pcs') },
     { id: 'risk', header: 'Demand', cell: (r) => (r.atRiskDemand ? <Badge tone="danger">Delivery risk</Badge> : <span className="text-ink-2">Covered</span>) },
   ],
   detail: (r) => ({
@@ -422,6 +423,7 @@ const FGA: CtScreenConfig<FgAvailabilityRow> = {
           ['Available', fmtQty(r.available, 'pcs')],
           ['Blocked', fmtQty(r.blocked, 'pcs')],
           ['Incoming from QC (not available)', fmtQty(r.incomingFromQc, 'pcs')],
+          ['In repair, whole part (not available)', fmtQty(r.inRepair, 'pcs')],
         ],
       },
     ],

@@ -50,6 +50,7 @@ No customer      —                 —                       …
 | S-6 | Tanpa kebutuhan | **bila kekurangan FG nol, material availability tampil "No requirement", bukan 100 %** | **sesuai kolom ini** |
 | S-7 | Customer | **customer = customer demand dari schedule line; stok company dibagi seperti S-4; stok milik customer tanpa demand di horizon tampil di baris customer itu tanpa persen** | **sesuai kolom ini** |
 | S-8 | Kolom qty per tahap | **RM (kg/lembar + estimasi pcs), At production (kg/lembar + estimasi pcs), Before Check/Pending QC (pcs), QC released belum diterima (pcs), FG available, FG allocated, terkirim di horizon yang sudah lewat** | **sesuai kolom ini** |
+| S-8a | Dalam repair *(ditambah D-165, doc 54 W-9)* | **stok `REWORK` tampil di kolom sendiri (pcs), tidak dihitung sebagai FG atau supply** | **sesuai kolom ini** |
 | S-9 | Target dan warna | (a) **target per tenant (default 100 % untuk FG dan material); badge hijau bila ≥ target, kuning bila ≥ target − 10 poin, merah di bawahnya**; (b) tanpa target | **(a)** — sama dengan doc 50 K-10 |
 | S-10 | Kesegaran data | (a) **langsung dari ledger dengan `as of`; bila waktu muat p95 > 2 dtk di profil PC kantor, pindah ke proyeksi (ADR-0016) dengan badge lag**; (b) langsung proyeksi | **(a)** |
 | S-11 | Tabel selisih material | **tidak di layar ini: selisih per WO tetap di Reconciliation Cases; tabel bulanan per customer/part = B1 Material Monitoring (doc 35), labelnya "Material Variance", kata "hilang" hanya untuk case yang sudah dikonfirmasi (BR-REC-02)** | **sesuai kolom ini** |

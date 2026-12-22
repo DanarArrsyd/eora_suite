@@ -60,6 +60,8 @@ it('nets weekly demand, projects delivery risk per due date with supply classes,
     $fg = ctList($this, 'ct.fg_availability')['data'];
     expect(array_map(fn ($r) => [$r['location'], $r['onHand'], $r['allocated'], $r['available'], $r['atRiskDemand']], $fg))
         ->toBe([['FG-01', 90, 0, 90, true], ['FG-02', 90, 0, 90, true]]);
+    // the part's rework of both runs, shown apart (doc 54 W-9)
+    expect(array_column($fg, 'inRepair'))->toBe([10, 10]);
 
     // CT-10: good output is counted, it is not FG
     $wo = ctList($this, 'ct.wo_progress', 'filter[open]=true')['data'];
