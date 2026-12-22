@@ -35,6 +35,7 @@ Components (updated D-021, see uiux/EORA-PAGE-TEMPLATES.md §4): filter bar → 
 Exception types (ordered by impact: due date proximity × quantity):
 | Exception | Source | Rule |
 |---|---|---|
+| Review overdue *(A15, D-162 U-5)* | Production (`production.unplanned.view`) | Reports of output without a work order still waiting for review after their review day; one row for all of them, dated by the oldest |
 | Delivery at risk | CT-8 | projected available FG < outstanding before due date |
 | Material shortage for released WO | CT-1 | allocated + available RM < WO requirement (in material UOM) |
 | Conversion not calculable for planned material | CT-1 | CP missing/unvalidated |

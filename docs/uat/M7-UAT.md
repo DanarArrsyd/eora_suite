@@ -254,3 +254,22 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 119 | Ulangi penarikan, lalu `rpr` buat order dan post hasilnya. `inv` minta reversal `FRC-…`. | Ditolak: barangnya sudah direpair. | |
 | 120 | `ppc`: Daily Recovery dan Control Tower → FG Available / Reserved, selagi ada barang di REPAIR-01. | Kolom **In repair** terisi dan tidak ikut dihitung sebagai FG atau supply. | |
 | 121 | Ulangi langkah membuat order dan posting hasil di HP. | Form dan daftar muat di layar. | |
+
+## A15. Hasil produksi tanpa work order (D-162, doc 49)
+
+**Persiapan:** `eora:tenants:sync`. Satu WO BRK-A100 **In progress** di PRS-01 dengan coil dan mur yang sudah di-issue ke sana, dan BOM, routing serta map BRK-A100 **Approved**. Akun `opr`, `prl`, satu `prl` kedua, `ppc`, `inv`, `csa`.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 122 | `opr` di HP: Production → **Unplanned Output** → **Report unplanned output** → pilih PRS-01. | Form muat di layar. Daftar Part hanya berisi part yang bisa dibuat di PRS-01 dengan BOM dan routing yang disetujui. | |
+| 123 | Pilih BRK-A100, alasan *Leftover material*, Good 20, NG reject 1. Material: coil, *Weighed what was used*, angka di atas yang ada di sana. | Ditolak: hanya sekian KG milik WO asal yang ada di sana. | |
+| 124 | Isi angka yang benar dan buktinya; tambah mur; centang **There was no scrap** → **Report output**. | `UPO-…` terbuka dengan pcs, bahan (dan WO asalnya). Status **Waiting for review**. Bila pcs melebihi hitungan bahan, alasannya diminta dulu. | |
+| 125 | `opr`: buka laporannya. | Tidak ada tombol Accept; tertulis siapa yang memeriksa. | |
+| 126 | `ppc`: buka Work Orders, filter Reason = *Unplanned output*. | WO otomatis dari laporan itu, status Production complete. MPS dan MRP tidak menghitungnya sebagai rencana. | |
+| 127 | Buka WO asal bahan. | Bahan yang dipakai laporan berkurang dari WO itu; sisanya tetap. | |
+| 128 | `ppc`: lonceng → buka laporan → **Accept**. | Laporan **Accepted**, WO **Closed**. `opr` menerima pesan Accepted. | |
+| 129 | `prl` membuat laporan kedua, lalu mencoba memeriksanya sendiri. | Tidak bisa. `prl` kedua bisa. | |
+| 130 | `prl` kedua: **Correction needed** dengan catatan. | Laporan menampilkan catatan dan langkah berikutnya. `prl` pertama menerima pesan. | |
+| 131 | Minta reversal posting itu (`inv` / `csa` menyetujui) → `prl`: buka run dari laporan → **Post a correction** → `ppc` menutup WO. | Stok dan bahan sesuai angka yang benar; WO **Closed**. | |
+| 132 | Biarkan satu laporan lewat 2 hari kerja tanpa diperiksa → `ppc`: Control Tower. | Baris **Review overdue** di Exception queue; **Open** membuka daftar yang sudah tersaring. | |
+| 133 | QC memproses hasil laporan sebelum diperiksa. | Bisa; QC tidak menunggu pemeriksaan laporan. | |

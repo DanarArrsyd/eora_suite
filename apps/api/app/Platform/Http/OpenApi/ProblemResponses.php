@@ -339,6 +339,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.rework-orders.postings.store' => [404 => ['NOT_FOUND'], 409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
         'v1.production.rework-orders.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.unplanned.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION', 'WO_MASTER_MISSING']] + self::POSTING,
+        'v1.production.unplanned.options' => self::TENANT_READ + self::MASTER_403 + [409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.production.unplanned.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.unplanned.review' => self::SCOPED_403 + self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-113: quality disposition (inspector, never the output reporter) and releases out of policy (second person)

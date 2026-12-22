@@ -324,6 +324,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('postings', [ProductionController::class, 'post'])->name('postings.store');
         // Output without a work order (A15, doc 49, D-162)
         Route::post('unplanned-reports', [UnplannedOutputController::class, 'report'])->name('unplanned.store');
+        Route::get('unplanned-reports/options', [UnplannedOutputController::class, 'options'])->name('unplanned.options');
         Route::get('unplanned-reports/{report}', [UnplannedOutputController::class, 'show'])->name('unplanned.show');
         Route::post('unplanned-reports/{report}/actions/review', [UnplannedOutputController::class, 'review'])->name('unplanned.review');
         // Rework Order: repair before the final QC (A17, doc 54, D-165)

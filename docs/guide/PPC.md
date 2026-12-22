@@ -21,6 +21,10 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 - **Inbound Schedule** — Jadwal kedatangan bahan dari supplier.
 
+**Production**
+
+- **Unplanned Output** — Hasil produksi tanpa work order yang menunggu pemeriksaan Anda.
+
 **Quality**
 
 - **Pending QC Queue** — Barang hasil produksi yang masih menunggu QC (hanya lihat). Belum dihitung sebagai stok tersedia.
@@ -56,6 +60,7 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
    - Barang pengganti retur customer yang belum dikirim muncul sebagai kebutuhan sendiri di MPS (**Replacement of a return**, nomor `CRT-…`) dan di Daily Recovery, tidak dobel dengan jadwal kirim.
 6. PPIC → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
    - Isi **Production customer** bila WO memakai bahan milik customer. Bahan customer hanya bisa dipakai untuk WO customer itu. Bila WO untuk delivery, customer-nya harus sama.
+7. Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
 
 ## Persetujuan
 

@@ -390,7 +390,15 @@ export type FlowStage = { id: string; label: string; quantities: { value: number
 
 export type ExceptionRow = {
   id: string;
-  type: 'DELIVERY_AT_RISK' | 'MATERIAL_SHORTAGE' | 'CONVERSION_NOT_CALCULABLE' | 'PENDING_QC_AGING' | 'VARIANCE_CASE' | 'MATERIAL_IDLE' | DemandExceptionType;
+  type:
+    | 'UNPLANNED_REVIEW_OVERDUE'
+    | 'DELIVERY_AT_RISK'
+    | 'MATERIAL_SHORTAGE'
+    | 'CONVERSION_NOT_CALCULABLE'
+    | 'PENDING_QC_AGING'
+    | 'VARIANCE_CASE'
+    | 'MATERIAL_IDLE'
+    | DemandExceptionType;
   title: string;
   detail: string;
   part: string | null;

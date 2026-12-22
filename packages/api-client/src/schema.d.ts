@@ -4412,6 +4412,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/production/unplanned-reports/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen
+         *     one its machines, the material running work orders have there, the finished parts it can make today with an approved
+         *     BOM, routing and map (U-3), and the scrap items
+         */
+        get: operations["v1.production.unplanned.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/production/unplanned-reports/{report}": {
         parameters: {
             query?: never;
@@ -4419,6 +4440,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** A report with what it made and used, for its review */
         get: operations["v1.production.unplanned.show"];
         put?: never;
         post?: never;
@@ -55539,6 +55561,17 @@ export interface operations {
                             reviewedBy: string;
                             reviewedAt: string;
                             reviewNote: string;
+                            plantCode: string;
+                            uomCode: string;
+                            machineCode: string;
+                            postingStatus: string;
+                            overdue: boolean;
+                            reportedByName: string;
+                            reviewedByName: string;
+                            output: unknown[];
+                            material: unknown[];
+                            correctionDocNo: string | null;
+                            scrap: unknown[];
                             version: number;
                         };
                     };
@@ -55578,6 +55611,17 @@ export interface operations {
                             reviewedBy: string;
                             reviewedAt: string;
                             reviewNote: string;
+                            plantCode: string;
+                            uomCode: string;
+                            machineCode: string;
+                            postingStatus: string;
+                            overdue: boolean;
+                            reportedByName: string;
+                            reviewedByName: string;
+                            output: unknown[];
+                            material: unknown[];
+                            correctionDocNo: string | null;
+                            scrap: unknown[];
                             version: number;
                         };
                     };
@@ -55768,6 +55812,158 @@ export interface operations {
             };
         };
     };
+    "v1.production.unplanned.options": {
+        parameters: {
+            query?: {
+                workCenterId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            workCenters: unknown[];
+                            machines: unknown[];
+                            materials: unknown[];
+                            parts: unknown[];
+                            scrapItems: unknown[];
+                        };
+                    } | {
+                        data: {
+                            workCenters: unknown[];
+                            machines: string[];
+                            materials: string[];
+                            parts: string[];
+                            scrapItems: string[];
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description INVALID_STATE_TRANSITION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 409;
+                        /** @enum {string} */
+                        code: "INVALID_STATE_TRANSITION";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                    };
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 429;
+                        /** @enum {string} */
+                        code: "RATE_LIMITED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
     "v1.production.unplanned.show": {
         parameters: {
             query?: never;
@@ -55813,6 +56009,17 @@ export interface operations {
                             reviewedBy: string;
                             reviewedAt: string;
                             reviewNote: string;
+                            plantCode: string;
+                            uomCode: string;
+                            machineCode: string;
+                            postingStatus: string;
+                            overdue: boolean;
+                            reportedByName: string;
+                            reviewedByName: string;
+                            output: unknown[];
+                            material: unknown[];
+                            correctionDocNo: string | null;
+                            scrap: unknown[];
                             version: number;
                         };
                     };
@@ -55962,6 +56169,17 @@ export interface operations {
                             reviewedBy: string;
                             reviewedAt: string;
                             reviewNote: string;
+                            plantCode: string;
+                            uomCode: string;
+                            machineCode: string;
+                            postingStatus: string;
+                            overdue: boolean;
+                            reportedByName: string;
+                            reviewedByName: string;
+                            output: unknown[];
+                            material: unknown[];
+                            correctionDocNo: string | null;
+                            scrap: unknown[];
                             version: number;
                         };
                     };

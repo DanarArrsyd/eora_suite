@@ -75,10 +75,12 @@ use App\Modules\Planning\Queries\RoutingVersionsQuery;
 use App\Modules\Planning\Queries\WoCloseExceptionsQuery;
 use App\Modules\Planning\Queries\WorkOrdersQuery;
 use App\Modules\Production\Application\SpkReleasedNotifier;
+use App\Modules\Production\Application\UnplannedOutputNotifier;
 use App\Modules\Production\Queries\ProductionPostingsQuery;
 use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Production\Queries\ReworkOrdersQuery;
 use App\Modules\Production\Queries\SpkQuery;
+use App\Modules\Production\Queries\UnplannedReportsQuery;
 use App\Modules\Quality\Queries\DispositionsQuery;
 use App\Modules\Quality\Queries\FgRecallsQuery;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
@@ -133,6 +135,9 @@ return [
      */
     'outbox_consumers' => [
         'production.spk_released' => [SpkReleasedNotifier::class],
+        // A15 (D-162): who may review a report hears of it, its reporter hears of the review
+        'production.unplanned_reported' => [UnplannedOutputNotifier::class],
+        'production.unplanned_reviewed' => [UnplannedOutputNotifier::class],
     ],
 
     // Query resources (ADR-0008): name => QueryDefinition class, registered by the modules.
@@ -183,6 +188,8 @@ return [
         'production.postings' => ProductionPostingsQuery::class,
         // A17 (D-165, doc 54): repair before the final QC
         'production.rework_orders' => ReworkOrdersQuery::class,
+        // A15 (D-162, doc 49): output reported without a work order
+        'production.unplanned_reports' => UnplannedReportsQuery::class,
         'recon.cases' => ReconCasesQuery::class,
         'recon.wo_results' => WorkOrderResultsQuery::class,
         'quality.dispositions' => DispositionsQuery::class,

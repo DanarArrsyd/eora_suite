@@ -69,6 +69,7 @@ EORA tetap butuh koneksi. Saat terputus, halaman yang sedang terbuka menampilkan
 | Routing dan BOM | SUP | CSA (bukan pembuatnya) |
 | Conversion data (berat, coil/sheet) | SUP | CSA atau QCS |
 | Release QC di luar kebijakan, termasuk barang retur yang sudah direpair | QCI / QCS | QCS (bukan pemintanya) |
+| Hasil produksi tanpa work order (diperiksa setelah diposting, ≤ 2 hari kerja) | OPR / PRL | PPC atau PRL lain (bukan pelapor) |
 | Tarik FG ke repair | QCI / QCS | QCS (bukan pemintanya) |
 | WO close exception | PPC | CSA / INV |
 | Retur bahan ke pengirim | MAT | INV |

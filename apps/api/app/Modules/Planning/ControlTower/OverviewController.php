@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\ControlTower;
 
+use App\Modules\Production\Queries\UnplannedReportsQuery;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Query\QueryDefinition;
@@ -26,7 +27,7 @@ final class OverviewController
     private const int SLA_HOURS = 24;
 
     /** Exception order after the due date (doc 19 §3 CT-0). */
-    private const array ORDER = ['DELIVERY_AT_RISK', 'MATERIAL_SHORTAGE', 'PENDING_QC_AGING', 'VARIANCE_CASE'];
+    private const array ORDER = ['UNPLANNED_REVIEW_OVERDUE', 'DELIVERY_AT_RISK', 'MATERIAL_SHORTAGE', 'PENDING_QC_AGING', 'VARIANCE_CASE'];
 
     public function __construct(private readonly Authorizer $authorizer, private readonly QueryRunner $runner) {}
 
@@ -74,6 +75,11 @@ final class OverviewController
         $casePlants = $plantsFor('recon.case.view');
         $cases = $casePlants === null ? null : $this->openCases($db, $casePlants, $item);
         $stockPlants = $plantsFor('inventory.stock.view');
+        // D-162 U-5: reports of output without a work order nobody reviewed in time; like QC, they belong to no customer
+        $reportPlants = $plantsFor('production.unplanned.view');
+        $overdue = $reportPlants === null ? null : $db->selectOne(
+            'select count(*) as n, min(r.review_due_date)::text as due, min(r.report_no) as first from unplanned_output_reports r join work_orders w on w.id = r.work_order_id
+              where '.UnplannedReportsQuery::OVERDUE.' and r.plant_id = any(?::uuid[]) and (?::uuid is null or w.item_id = ?::uuid)', [$reportPlants, $item, $item]);
 
         $risk7 = $risk === null ? [] : array_values(array_filter($risk, static fn (array $r) => $r['atRisk'] && $r['dueDate'] <= self::plus($today, 7)));
         $short = $wos === null ? [] : array_values(array_filter($wos, static fn (array $w) => $w['materialShort']));
@@ -102,6 +108,13 @@ final class OverviewController
         ];
 
         $exceptions = [];
+        // one row for all of them, dated by the oldest; it keeps its place in the queue below, however many others are older
+        if ($overdue !== null && (int) $overdue->n > 0) {
+            $exceptions[] = ['id' => 'x-unplanned-overdue', 'type' => 'UNPLANNED_REVIEW_OVERDUE',
+                'title' => (int) $overdue->n === 1 ? "{$overdue->first} waits for its review" : "{$overdue->n} reports of output without a work order wait for their review",
+                'detail' => 'Production output made without a work order, past its review day', 'part' => null, 'dueDate' => (string) $overdue->due,
+                'qty' => null, 'uom' => null, 'href' => '/production/unplanned-output?f.overdue=true'];
+        }
         foreach ($risk ?? [] as $r) {
             if ($r['atRisk']) {
                 $exceptions[] = ['id' => "x-{$r['id']}", 'type' => 'DELIVERY_AT_RISK', 'title' => "{$r['part']} · {$r['scheduleRef']} ({$r['customer']})",
@@ -124,9 +137,7 @@ final class OverviewController
                 'detail' => ($c->case_type === 'VARIANCE_BREACH' ? 'FINAL tolerance breach' : 'Unmeasured or over-reported posting').' — '.($c->status === 'EXPLAINED' ? 'explained, waiting for the decision' : 'waiting for the explanation'),
                 'part' => $c->part, 'dueDate' => null, 'qty' => null, 'uom' => null, 'href' => "/traceability/reconciliation-cases/{$c->id}"];
         }
-        usort($exceptions, static fn (array $a, array $b) => [$a['dueDate'] ?? '9999-12-31', array_search($a['type'], self::ORDER, true), -($a['qty'] ?? 0)]
-            <=> [$b['dueDate'] ?? '9999-12-31', array_search($b['type'], self::ORDER, true), -($b['qty'] ?? 0)]);
-        $exceptions = array_slice($exceptions, 0, 10);
+        $exceptions = self::queue($exceptions);
         foreach ($exceptions as $i => $e) {
             $exceptions[$i]['impactRank'] = $i + 1;
         }
@@ -143,6 +154,24 @@ final class OverviewController
             'timezone' => (string) ($db->selectOne('select t.timezone from tenants t where t.id = (select c.tenant from ctx_api.context() c)')->timezone ?? 'Asia/Jakarta'),
             'freshness' => QueryRunner::LIVE,
         ]]);
+    }
+
+    /**
+     * The ten exceptions shown, by due date, then type, then quantity. Overdue reviews keep a place however many others are
+     * older (D-162 U-5).
+     *
+     * @param  list<array<string, mixed>>  $exceptions
+     * @return list<array<string, mixed>>
+     */
+    public static function queue(array $exceptions): array
+    {
+        usort($exceptions, static fn (array $a, array $b) => [$a['dueDate'] ?? '9999-12-31', array_search($a['type'], self::ORDER, true), -($a['qty'] ?? 0)]
+            <=> [$b['dueDate'] ?? '9999-12-31', array_search($b['type'], self::ORDER, true), -($b['qty'] ?? 0)]);
+        $reviews = array_filter($exceptions, static fn (array $e): bool => $e['type'] === 'UNPLANNED_REVIEW_OVERDUE');
+        $kept = $reviews + array_slice(array_diff_key($exceptions, $reviews), 0, 10 - count($reviews), true);
+        ksort($kept); // back in the order above
+
+        return array_values($kept);
     }
 
     /**

@@ -33,6 +33,7 @@ const FIELDS = [LIVE_CUSTOMER_FIELD, LIVE_PART_FIELD];
 const CFG: ListUrlConfig = { filterKeys: FIELDS.map((f) => f.key), defaultSort: [], defaultPageSize: 20 };
 
 const TYPE: Record<ExceptionRow['type'], { label: string; tone: 'danger' | 'warning' | 'info' | 'neutral' }> = {
+  UNPLANNED_REVIEW_OVERDUE: { label: 'Review overdue', tone: 'warning' },
   DELIVERY_AT_RISK: { label: 'Delivery at risk', tone: 'danger' },
   MATERIAL_SHORTAGE: { label: 'Material shortage', tone: 'danger' },
   CONVERSION_NOT_CALCULABLE: { label: 'Conversion not calculable', tone: 'warning' },

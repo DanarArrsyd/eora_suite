@@ -118,7 +118,14 @@ export const WO_REASONS: Option[] = [
   { value: 'NG_REPLACEMENT', label: 'Replacement of NG output' },
   { value: 'OTHER', label: 'Other (explain in the note)' },
 ];
-const reason = (code: string) => (code === 'PLANNED' ? 'From the plan (MRP)' : (WO_REASONS.find((r) => r.value === code)?.label ?? code));
+/** Reasons a work order shows but nobody chooses: made from the plan, by Generate SPK, or by a report of unplanned output (D-162). */
+const MADE_BY: Option[] = [
+  { value: 'PLANNED', label: 'From the plan (MRP)' },
+  { value: 'SPK', label: 'Generate SPK' },
+  { value: 'UNPLANNED', label: 'Unplanned output' },
+];
+const ALL_REASONS = [...WO_REASONS, ...MADE_BY];
+const reason = (code: string) => ALL_REASONS.find((r) => r.value === code)?.label ?? code;
 const STATUS_OPTIONS: Option[] = [
   { value: 'DRAFT', label: 'Draft' },
   { value: 'SUBMITTED', label: 'Waiting for release' },
@@ -204,7 +211,7 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
     filters: [
       PLANT_FILTER,
       { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS },
-      { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: WO_REASONS },
+      { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: ALL_REASONS },
     ],
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
