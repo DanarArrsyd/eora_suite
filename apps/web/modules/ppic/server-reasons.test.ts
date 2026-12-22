@@ -5,21 +5,34 @@ import { serverReason, serverReasons } from './server-reasons';
 
 const API = join(__dirname, '../../../api/app/Modules');
 const php = (path: string) => readFileSync(join(API, path), 'utf8');
-/** The PHP strings of one line pattern, with each `{$value}` as a plain word. */
-const strings = (source: string, line: RegExp) => [...source.matchAll(line)].map((m) => (m[1] ?? m[2])!.replace(/\{\$[^}]+\}/g, '7').replace(/\\"/g, '"'));
+/** Every text put in one of these variables, whatever the statement looks like (list, condition, joined parts); each value is a plain word. */
+function sentences(path: string, variables: string): string[] {
+  const statements = [...php(path).matchAll(new RegExp(`\\$(?:${variables})(?:\\[[^\\]]*\\])* = ([\\s\\S]*?);\\n`, 'g'))].map((m) => m[1]!);
+  return statements.flatMap((statement) =>
+    [
+      ...statement
+        .replace(/'\.\$[\w>-]+\.'/g, '7')
+        .replace(/'\.implode\(.*$/, "7'")
+        .matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g),
+    ]
+      .map((m) => (m[1] ?? m[2])!.replace(/\{\$[^}]+\}/g, '7'))
+      .filter((text) => !/^(gyv|pvs|umv|missing)$/.test(text)),
+  );
+}
 
+const RECONCILER = 'Traceability/Variance/WorkOrderReconciler.php';
 /** What the API can say, read from its source, so a new or reworded sentence fails here first. */
 const SENTENCES = [
-  ...strings(php('Planning/Http/WorkOrderController.php'), /\$why\[\] = (?:"((?:[^"\\]|\\.)*)"|'([^']*)');/g),
-  ...strings(php('Traceability/Variance/WorkOrderReconciler.php'), /\$notFinal\[\] = (?:"((?:[^"\\]|\\.)*)"|'([^']*)');/g),
-  ...strings(php('Traceability/Variance/WorkOrderReconciler.php'), /->reconcile\([^"\n]*"([^"]*)"\)/g),
-  ...strings(php('Traceability/Variance/VarianceCalculator.php'), /[mM]issing\[\] = (?:"((?:[^"\\]|\\.)*)"|'([^']*)');/g),
-  ...strings(php('Traceability/Variance/VarianceCalculator.php'), /missing\['pvs'\] = \['([^']*)'\]/g),
-  'validated conversion profile of BRKT-01 from COIL-A, COIL-B',
+  ...new Set([
+    ...sentences('Planning/Http/WorkOrderController.php', 'why'),
+    ...sentences(RECONCILER, 'notFinal|missing'),
+    ...[...php(RECONCILER).matchAll(/->reconcile\([^"\n]*"([^"]*)"\)/g)].map((m) => m[1]!.replace(/\{\$[^}]+\}/g, '7')),
+    ...sentences('Traceability/Variance/VarianceCalculator.php', 'missing|umvMissing'),
+  ]),
 ];
 
 describe('serverReason (A14)', () => {
-  it('finds the sentences in the API', () => expect(SENTENCES.length).toBeGreaterThanOrEqual(19));
+  it('finds the sentences in the API', () => expect(SENTENCES.length).toBe(21));
 
   it.each(SENTENCES)('says "%s" in Indonesian', (sentence) => {
     expect(serverReason(sentence, 'id')).not.toBe(sentence);

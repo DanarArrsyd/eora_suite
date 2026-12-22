@@ -301,11 +301,11 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ### Bagian 3: bahan, stok, reversal, Work Order, MRP
 
-**Persiapan:** akun `mat`, `inv`, `ppc`; semuanya memakai bahasa Indonesia. Pesan di menu produksi, QC, FG dan pengiriman masih Inggris sampai bagian berikutnya.
+**Persiapan:** akun `mat`, `qci`, `inv`, `ppc`; semuanya memakai bahasa Indonesia. Satu item coil yang wajib diloloskan sebelum dipakai (incoming release). Pesan di menu produksi, QC, FG dan pengiriman masih Inggris sampai bagian berikutnya.
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 145 | `mat`: **Penerimaan Bahan Baku** → terima satu coil → **Pelolosan Bahan Masuk** → loloskan. | Kolom, isian, petunjuk, konfirmasi dan pesan hasilnya dalam bahasa Indonesia. Statusnya Diblokir, lalu Siap pakai. | |
+| 145 | `mat`: **Penerimaan Bahan Baku** → terima satu coil dari item itu. `qci`: **Pelolosan Bahan Masuk** → loloskan. | Kolom, isian, petunjuk, konfirmasi dan pesan hasilnya dalam bahasa Indonesia. Statusnya Diblokir, lalu Siap pakai. | |
 | 146 | `mat`: **Pengeluaran Bahan** → isi jumlah melebihi yang tersedia, lalu jumlah yang benar. | Pesan kesalahan menyebut item, jumlah dan rak yang benar; setelah itu bahan keluar. | |
 | 147 | `ppc`: buka WO yang masih punya bahan di produksi. | Bagian **Penutupan** dan **Rekonsiliasi** menjelaskan dalam bahasa Indonesia apa yang menahan dan kenapa belum final. | |
 | 148 | `mat` minta reversal → `inv` menyetujui. | Halaman reversal dan pesan "Reversal disetujui dan diposting" dalam bahasa Indonesia. | |

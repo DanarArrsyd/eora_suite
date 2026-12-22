@@ -318,7 +318,7 @@ function ReversalPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={r.code ?? tx.reversalTitle(r.originalCode)}
-      description={tx.undoes(labelOf(tx.documentTypes, r.originalType).toLowerCase(), r.originalCode, r.reason)}
+      description={tx.undoes(labelOf(tx.documentTypes, r.originalType), r.originalCode, r.reason)}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/reversals')}>

@@ -57,7 +57,7 @@ export const en = {
   closedMonth: 'Closed-month correction',
   evidenceIs: (text: string | number) => `Evidence: ${text}`,
   reversalTitle: (code: string | number) => `Reversal of ${code}`,
-  undoes: (type: string | number, code: string | number, reason: string | number) => `Undoes ${type} ${code}: ${reason}`,
+  undoes: (type: string | number, code: string | number, reason: string | number) => `Undoes ${String(type).toLowerCase()} ${code}: ${reason}`,
   allReversals: 'All reversals',
   youRequested: 'You requested this reversal',
   anotherDecides: 'Another person approves or rejects it.',

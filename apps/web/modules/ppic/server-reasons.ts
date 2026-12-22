@@ -9,10 +9,10 @@ const REASONS_ID: readonly (readonly [RegExp, string])[] = [
   // WorkOrderController::closeBlockers
   [/^(\d+) production run\(s\) still open; close or cancel them first\.$/, '$1 run produksi masih terbuka; tutup atau batalkan dulu.'],
   [/^material is still at production; return it, or ask for a close exception\.$/, 'Masih ada bahan di produksi; kembalikan, atau minta pengecualian tutup.'],
-  [/^its unplanned output report waits for its review\.$/, 'Laporan hasil tanpa WO-nya masih menunggu pemeriksaan.'],
+  [/^its unplanned output report waits for its review\.$/, 'Laporan Hasil Tanpa WO untuk work order ini masih menunggu pemeriksaan.'],
   [
     /^its unplanned output report needs a correction; reverse its posting and post the correction first\.$/,
-    'Laporan hasil tanpa WO-nya perlu koreksi; reversal postingnya, lalu posting koreksinya dulu.',
+    'Laporan Hasil Tanpa WO untuk work order ini perlu koreksi; reversal postingnya, lalu posting koreksinya dulu.',
   ],
   [
     /^a return or close exception \(or, for an unplanned work order, a reversal of its posting\) is still waiting for its decision\.$/,
@@ -25,9 +25,10 @@ const REASONS_ID: readonly (readonly [RegExp, string])[] = [
   [/^consumption by difference \((.*)\)$/, 'pemakaian dihitung dari selisih ($1)'],
   [/^reversal requested for (.+), not decided yet$/, 'reversal $1 sudah diminta, belum diputuskan'],
   [/^reversal (.+) of (.+)$/, 'reversal $1 untuk $2'],
-  // VarianceCalculator: not calculable without …
+  // VarianceCalculator and WorkOrderReconciler: not calculable without …
   [/^(\S+) in KG \(it is counted in (\S+)\)$/, '$1 dalam KG (dihitung dalam $2)'],
   [/^(\S+) in whole sheets$/, '$1 dalam sheet utuh'],
+  [/^production posted$/, 'produksi yang sudah diposting'],
   [/^material consumed$/, 'bahan yang terpakai'],
   [/^validated conversion profile of (\S+) from (.+)$/, 'profil konversi $1 dari $2 yang sudah divalidasi'],
   [/^mass of (\S+) \(no validated net weight per (\S+)\)$/, 'berat $1 (belum ada berat bersih per $2 yang divalidasi)'],

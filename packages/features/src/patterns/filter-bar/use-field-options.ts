@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocale } from '@eora/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { FilterValues, Option } from '../../data';
 import type { FilterField } from './types';
@@ -12,8 +13,10 @@ export function useFieldOptions(field: FilterField, values: FilterValues): { opt
     field.type === 'entity' || ((field.type === 'select' || field.type === 'multiselect') && field.source === 'api') ? field.loadOptions : undefined;
   const dependsOn = 'dependsOn' in field ? (field.dependsOn ?? []) : [];
   const deps = Object.fromEntries(dependsOn.map((k) => [k, values[k]]));
+  // a loader may add a translated option of its own (the Owner filter's Company)
+  const locale = useLocale();
   const q = useQuery({
-    queryKey: ['filter-options', field.key, deps],
+    queryKey: ['filter-options', field.key, deps, locale],
     queryFn: ({ signal }) => loader!(deps, signal),
     enabled: !!loader,
     staleTime: 5 * 60_000,

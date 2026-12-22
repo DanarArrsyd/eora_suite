@@ -89,7 +89,7 @@ export const id: SameKeys<typeof en> = {
   askSplit: (qty: string | number, unit: string | number, lot: string | number) => `Pecah ${qty} ${unit} dari lot ${lot}?`,
   splitNote: 'Menjadi lot anak baru di tempat dan status yang sama; pemecahan yang sudah diposting dibetulkan lewat reversal.',
   alreadySplit: (doc: string | number) => `${doc} sudah pernah diposting; tidak ada lot baru`,
-  wasSplit: (doc: string | number, lots: string | number) => `${doc} memecah lot baru ${lots}`,
+  wasSplit: (doc: string | number, lots: string | number) => `${doc} diposting; lot baru ${lots}`,
   open: 'Terbuka',
   partiallyReceived: 'Diterima sebagian',
   scheduleNoun: 'jadwal kedatangan',

@@ -14,7 +14,10 @@ const ROOT = join(__dirname);
  * line, so every rule below still reads words. The dictionaries are the ones the screen imports, and the shared field names.
  */
 function withTexts(path: string, text: string): string {
-  const areas = [...text.matchAll(/import (?:type )?\{ [^}]*\} from '(\.\/text|@\/[\w/-]+\/text)';/g)].map((m) => m[1]!);
+  const areas = [...text.matchAll(/import (?:type )?\{ [^}]*\} from '(\.\/text|@\/[\w/-]+\/text)';/g)]
+    .map((m) => m[1]!)
+    // the screen's own texts first: a key may exist in the shared dictionary too
+    .sort((a, b) => Number(b.startsWith('.')) - Number(a.startsWith('.')));
   if (areas.length === 0) return text;
   const dictionary = [
     ...areas.map((area) => (area.startsWith('.') ? join(path, '..', area, 'en.ts') : join(ROOT, '..', area.slice(2), 'en.ts'))),
@@ -24,7 +27,7 @@ function withTexts(path: string, text: string): string {
     .join('\n');
   return text.replace(/\btx\.(\w+)\b/g, (use, key: string) => {
     const value = dictionary.match(new RegExp(`^  ${key}:\\s*(?:\\([^)]*\\) =>\\s*)?(['"\\x60])(.*)\\1,$`, 'm'))?.[2];
-    return value === undefined ? use : `'${value.replace(/\$\{\w+\}/g, 'x').replace(/'/g, '’')}'`;
+    return value === undefined ? use : `'${value.replace(/\$\{[^}]+\}/g, 'x').replace(/'/g, '’')}'`;
   });
 }
 const files: { path: string; text: string }[] = [];
