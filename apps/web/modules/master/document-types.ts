@@ -9,6 +9,7 @@ export const DOCUMENT_TYPES: Record<string, string> = {
   MAT_REALLOCATE: 'Material re-allocation',
   PRODUCTION_POSTING: 'Production posting',
   QC_DISPOSITION: 'QC disposition',
+  REWORK_POSTING: 'Rework posting',
   FG_RECEIPT: 'FG receipt',
   PICK: 'Pick',
   SHIPMENT: 'Shipment',

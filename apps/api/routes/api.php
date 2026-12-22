@@ -32,6 +32,7 @@ use App\Modules\Planning\Http\RoutingController;
 use App\Modules\Planning\Http\WoCloseExceptionController;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Http\ProductionController;
+use App\Modules\Production\Http\ReworkOrderController;
 use App\Modules\Production\Http\SpkController;
 use App\Modules\Production\Http\UnplannedOutputController;
 use App\Modules\Quality\Http\QualityController;
@@ -324,6 +325,11 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('unplanned-reports', [UnplannedOutputController::class, 'report'])->name('unplanned.store');
         Route::get('unplanned-reports/{report}', [UnplannedOutputController::class, 'show'])->name('unplanned.show');
         Route::post('unplanned-reports/{report}/actions/review', [UnplannedOutputController::class, 'review'])->name('unplanned.review');
+        // Rework Order: repair before the final QC (A17, doc 54, D-165)
+        Route::post('rework-orders', [ReworkOrderController::class, 'store'])->name('rework-orders.store');
+        Route::get('rework-orders/{order}', [ReworkOrderController::class, 'show'])->name('rework-orders.show');
+        Route::post('rework-orders/{order}/postings', [ReworkOrderController::class, 'post'])->name('rework-orders.postings.store');
+        Route::post('rework-orders/{order}/actions/cancel', [ReworkOrderController::class, 'cancel'])->name('rework-orders.cancel');
         // SPK per Line — daily dispatch (doc 38, D-138)
         Route::post('spk', [SpkController::class, 'store'])->name('spk.store');
         Route::post('spk/generate', [SpkController::class, 'generate'])->name('spk.generate');

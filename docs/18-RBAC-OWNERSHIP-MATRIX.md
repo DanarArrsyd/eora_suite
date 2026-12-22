@@ -16,6 +16,7 @@ Legend: **V** view · **C** create/edit draft · **S** submit · **P** post/exec
 | OPR | Production Operator | assigned work centers, own runs |
 | QCI | Quality Inspector | plant |
 | QCS | Quality Supervisor | plant |
+| RPR | Repair (D-165, A17) | plant |
 | FGW | FG Warehouse | plant + FG warehouses |
 | DLV | Delivery | plant |
 | INV | Inventory Controller | plant |
@@ -86,8 +87,9 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | `materials.return` | V: AUD CSA INV MAT OPR PPC PRL · C: OPR PRL · S: PRL · P: MAT | PRL asks, MAT receives measured qty (D-110) |
 | `materials.return_to_sender` | V: AUD CSA INV MAT PPC QCI QCS · C: MAT · A: INV | Defective raw material back to its supplier or owner customer: MAT asks, INV decides, never the requester (A10, doc 45 R-6, D-060) |
 | `production.run / production.posting` | V: AUD CSA INV MAT OPR PPC PRL QCI QCS · C S: OPR PRL · P: PRL | Open/close run, post consumption + output + scrap (PRL, D-111) |
+| `production.rework` | V: AUD CSA INV OPR PPC PRL QCI QCS RPR · C: PRL QCS RPR · P: PRL RPR | Rework orders (C, also cancel) and their results (P); QCS orders but never posts (A17, D-165, doc 54 W-1). RPR also reads parts, organisation, calendar, stock and QC, exports, and may ask a reversal |
 | `quality.inspection` | V: AUD CSA FGW INV PPC PRL QCI QCS · C S P: QCI QCS | QC disposition of a Pending QC lot; never by its output reporter (SoD-01, D-113) |
-| `quality.disposition_release` | V: AUD CSA FGW INV PPC · P: QCI QCS · A: QCS | Release out of HOLD/REJECTED: QCI asks, QCS decides (D-113) |
+| `quality.disposition_release` | V: AUD CSA FGW INV PPC · P: QCI QCS · A: QCS | Release out of HOLD/REJECTED, and of customer returns after their repair (D-165): QCI asks, QCS decides (D-113) |
 | `warehouse.fg_receipt` | V: AUD CSA DLV FGW INV PPC QCI QCS · C S P: FGW | FG receipt of QC-released goods (D-114) |
 | `delivery.shipment` | V: AUD CSA DLV FGW INV PPC · C S: DLV · P: DLV FGW | Allocate/release (C, DLV); pick (P, FGW); ship (P, DLV or FGW) (D-115, D-116) |
 | `delivery.customer_return` | V: AUD CSA DLV FGW INV PPC QCI QCS · P: DLV FGW | Post a customer return (A10, doc 45 R-4) |
@@ -104,7 +106,7 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 ## 3. Separation-of-duties rules (enforced in policy layer)
 | SoD-ID | Conflict | Rule |
 |---|---|---|
-| SoD-01 | Production output reporter vs QC release of same lot | different user (BR-QC-03) |
+| SoD-01 | Production output reporter vs QC release of same lot; who posted a repair of the lot vs its release (D-165) | different user (BR-QC-03, BR-OUT-06) |
 | SoD-02 | Adjustment/reversal maker vs approver | different user, step-up auth (BR-APR-01) |
 | SoD-03 | Stock counter vs count variance approver | different user (BR-CNT-03) |
 | SoD-04 | Issuer vs custody acceptor (two-step) | different user (BR-ISS-03) |

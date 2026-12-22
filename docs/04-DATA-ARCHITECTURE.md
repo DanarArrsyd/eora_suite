@@ -75,7 +75,7 @@ is, independent of the document type. A reversal leg repeats the original code w
 | `OUTPUT_SCRAP` | weighed process scrap | 8 produce leg | `V_PRODUCED` → `SCRAP_YARD` |
 | `OUTPUT_OTHER` | other documented output (e.g. lab sample) | 8 produce leg | `V_PRODUCED` → per document |
 | `QC_RELEASE` / `QC_HOLD` / `QC_REWORK` / `QC_REJECT` | quality disposition of a partial quantity | 9 `QC_DISPOSITION` | `QC_AREA` / PENDING_QC → status per disposition |
-| `REWORK_IN` / `REWORK_OUT` | rework posting (R2) | `REWORK_POSTING` | REWORK → re-inspection |
+| `REWORK_OUT` / `REWORK_IN` | repair result of a rework order (A17, D-165) | 9a `REWORK_POSTING` (`RWK-…`) | `NG_AREA` / REWORK → good: `QC_AREA` / PENDING_QC; rejected: `NG_AREA` / REJECTED with a reason |
 | `FG_RECEIPT` | QC-released quantity received into the FG warehouse | 10 `FG_RECEIPT` | `QC_AREA` / QC_RELEASED → FG bin / UNRESTRICTED |
 | `PICK` | picked for a delivery | 11 `PICK` | FG → `STAGING` |
 | `SHIP` | dispatched to the customer | 11 `SHIPMENT` | `STAGING` → `V_CUSTOMER` |

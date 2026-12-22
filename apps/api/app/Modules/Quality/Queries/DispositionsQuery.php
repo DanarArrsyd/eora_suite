@@ -112,6 +112,8 @@ final class DispositionsQuery extends QueryDefinition
             new Field('rejectQty', sprintf(self::QTY, 'QC_REJECT')),
             // R-10 (doc 45 §3.4): a decision on goods back from the customer, not production NG (Phase B2 reads this flag)
             new Field('fromCustomerReturn', 'exists (select 1 from customer_return_dispositions x where x.tenant_id = d.tenant_id and x.document_id = d.id)', Field::BOOLEAN, filterable: true),
+            // D-165 (doc 54 W-4): a decision on goods that came back from repair
+            new Field('fromRepair', 'exists (select 1 from repaired_stock_documents x where x.tenant_id = d.tenant_id and x.document_id = d.id)', Field::BOOLEAN, filterable: true),
             new Field('uomCode', 'u.code'),
             new Field('note', 'd.note'),
             new Field('reasons', self::REASONS),

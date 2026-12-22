@@ -86,7 +86,9 @@ final class Approvals
                        where m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT') and m.qty_signed > 0 and od.posted_by is not null
                          and (m.lot_id in (select lot_id from line)
                               or (d.request -> 'legs' -> 0 ->> 'lotId' is null and m.lot_id is null
-                                  and m.item_id = (d.request -> 'legs' -> 0 ->> 'itemId')::uuid and od.plant_id = d.plant_id))) as excluded
+                                  and m.item_id = (d.request -> 'legs' -> 0 ->> 'itemId')::uuid and od.plant_id = d.plant_id))) || array(
+                      -- D-165 (doc 54 W-7): nor who repaired it
+                      select w from eora_repair_posters(d.plant_id, (d.request -> 'legs' -> 0 ->> 'itemId')::uuid, (d.request -> 'legs' -> 0 ->> 'lotId')::uuid) w) as excluded
                from inventory_documents d where d.id = ? and d.doc_type = 'QC_DISPOSITION'", ],
         'wo_close_exception' => ['planning.wo_close_exceptions', 'planning.wo_close_exception.approve', 'work order close exception',
             "select d.id, coalesce(d.doc_no, 'WO close exception') as label, d.plant_id, d.requested_by as requester, d.submitted_at as requested_at,

@@ -77,3 +77,5 @@ Coil sample UMV: `612.400 − (1,641 × 0.290 + 128.900) = 7.610 kg` (1.24%). Sa
 
 ## Verification
 Golden tests for all rows above; NG never subtracted in PvS; unit-mismatch and pitch-without-unit return NOT_CALCULABLE; by-difference consumption blocks FINAL; reversal reopens to PROVISIONAL with versioned history; tolerance resolution order.
+
+**Amendment (D-165, A17):** stock marked as repaired (`repaired_stock_documents`) or returned by the customer is outside a work order's finality: waiting for QC again it does not hold the result, and reversing a QC decision on it does not reopen a FINAL one.

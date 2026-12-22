@@ -1,5 +1,5 @@
 # Handoff
-Updated: 2026-12-21 by Claude Code (Opus 5.5)
+Updated: 2026-12-22 by Claude Code (Opus 5.6)
 ## Goal
 M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 → A15 PR-2 → A8 (doc 55 §3). Running backlog: doc 51.
 ## Done
@@ -7,14 +7,17 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
 - Dev workers crash-looped whenever Docker Desktop started (postgres/redis have no restart policy, the workers had one): fixed on `fix/dev-worker-restart` (`47e42e82`); the rendered server config is unchanged. Merged #168.
 - A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
+- SPK print and page with RH and LH as rows of their own: merged #170 (main `76e9b772`).
 ## In progress
-- SPK print and page on `feat/spk-pdf-rows-per-part` (owner 2026-12-21): on the PDF, the page and the Excel, RH and LH each have their own planned and made; machine, hours and remaining stand once. PDF: one font size for the grid, smaller page margins (doc 38 §16). SPK tests and independent review done; committed, not pushed.
+- A17 Rework Order (doc 54) PR-1 backend on `feat/a17-rework-order` (migration `007900`): role RPR, `rework_orders`, `REWORK_POSTING`, HOLD to Rework, repairer never releases (W-7), origin of stock in quality (`eora_stock_pools`), reversal guard. Two independent reviews done and their findings fixed. Committed, not pushed.
 ## Next step
-1. Owner "Push + PR" for the SPK print and page, then "cek ci dan merge" (CI runs the full suite).
-2. Owner: UAT M7 §A16; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (the local tool reads them).
-3. A17 (doc 54) → A15 PR-2 → A8.
+1. Owner "Push + PR" for A17 PR-1, then "cek ci dan merge".
+2. A17 PR-2: `FG_RECALL` (W-11) and REWORK shown as "dalam repair" in Daily Recovery and Stock & Availability (W-9). PR-3: screens (Rework Orders, separate rework and reject place in QC and production), role guides, UAT.
+3. Then A15 PR-2 → A8. Each on the owner's go.
+4. Owner: UAT M7 §A16; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
+- A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
 ## Open issues / risks
 - After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
@@ -23,5 +26,5 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 ## Commands
 - slow tests or `cleanup_orphan_identities` timeouts in `eora_test` come from leftover orphan identities: index `auth.invitations(user_id)` and `auth.delivery_queue(user_id)` for the run, drop them after
 - after `dc.sh up`, run the bootstrap line below: the service starts an old image and puts old `lifecycle_api` functions in `eora_test` (SingleOperatorModeTest fails)
-- dev: see docs/runbook and apps/api/README.md  test: `~/.cache/eora-validation/t.sh <log> <paths>` (serial, never --parallel)  web: `npx -y pnpm@12.10.1 typecheck|lint|test`
+- dev: see docs/runbook and apps/api/README.md  test: `~/.cache/eora-validation/t.sh <log> <paths>` (serial, never --parallel); beside it `shard.sh 1|2 <log> <paths>` runs on its own copy `eora_test_test_N` (recreate the copy after a migration)  web: `npx -y pnpm@12.10.1 typecheck|lint|test`
 - migrate test DB: `dc.sh run --rm -e DB_DATABASE=eora_test --entrypoint php db-migrate artisan migrate --database=pgsql_owner --force`; bootstrap: `dc.sh run --rm -T --no-deps -v $A/database:/app/database db-bootstrap`

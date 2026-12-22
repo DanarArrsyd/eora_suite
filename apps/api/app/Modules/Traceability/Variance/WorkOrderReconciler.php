@@ -103,7 +103,9 @@ final class WorkOrderReconciler
                  where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is not null
                 union
                 select l.id from lots l join out_lots o on l.parent_lot_id = o.id)
-             select coalesce(trim_scale(sum(b.qty)), 0)::text as q from stock_balances b
+             -- goods back from repair or from the customer wait for QC again on their own account (doc 54 W-4, W-8)
+             select coalesce(trim_scale(sum(b.qty - p.returned - p.repaired)), 0)::text as q from stock_balances b
+               cross join lateral eora_stock_pools(b.location_id, b.item_id, b.lot_id, b.stock_status) p
               where b.stock_status = 'PENDING_QC' and b.qty > 0 and b.lot_id in (select id from out_lots)",
             [$workOrder],
         )->q;
@@ -113,12 +115,13 @@ final class WorkOrderReconciler
         // output without a lot cannot be told apart from other orders' at QC: while the plant holds any of that item
         // Pending QC, this work order's inspection cannot be shown complete (Codex on #109)
         foreach ($db->select(
-            "select i.code, coalesce(trim_scale(sum(b.qty)), 0)::text as q from items i
+            "select i.code, trim_scale(sum(b.qty - p.returned - p.repaired))::text as q from items i
                join stock_balances b on b.item_id = i.id and b.lot_id is null and b.stock_status = 'PENDING_QC' and b.qty > 0 and b.plant_id = ?
+               cross join lateral eora_stock_pools(b.location_id, b.item_id, b.lot_id, b.stock_status) p
               where i.id in (select m.item_id from inventory_movements m join inventory_documents d on d.id = m.document_id join production_runs r on r.id = d.source_id
                               where r.work_order_id = ? and d.status = 'POSTED' and m.movement_code = 'OUTPUT_GOOD' and m.lot_id is null
                                 and m.stock_status = 'PENDING_QC' and m.qty_signed > 0)
-              group by i.code order by i.code",
+              group by i.code having sum(b.qty - p.returned - p.repaired) > 0 order by i.code",
             [$wo->plant_id, $workOrder],
         ) as $nl) {
             $notFinal[] = "{$nl->q} pcs of {$nl->code} (not lot-tracked) still Pending QC at the plant";
@@ -231,8 +234,10 @@ final class WorkOrderReconciler
         if ($r === null || ! in_array($r->doc_type, ['PRODUCTION_POSTING', 'QC_DISPOSITION'], true)) {
             return [];
         }
-        // R-10 (doc 45 §3.4): a QC decision on goods back from the customer never reopens the work orders that made them
-        if ($db->selectOne('select 1 as ok from customer_return_dispositions where document_id = ?', [$r->original]) !== null) {
+        // R-10 (doc 45 §3.4), doc 54 W-8: a QC decision on goods back from the customer or from repair never reopens the
+        // work orders that made them
+        if ($db->selectOne('select 1 as ok from customer_return_dispositions where document_id = ? union all select 1 from repaired_stock_documents where document_id = ?',
+            [$r->original, $r->original]) !== null) {
             return [];
         }
         if ($r->doc_type === 'PRODUCTION_POSTING') {
@@ -273,7 +278,8 @@ final class WorkOrderReconciler
 
     /**
      * The documents a work order result stands on with a reversal requested and not decided yet (its postings, the QC
-     * dispositions of its output and of lots split off it, never those of goods back from the customer, R-10),
+     * dispositions of its output and of lots split off it, never those of goods back from the customer or from repair,
+     * R-10, doc 54 W-8),
      * comma-separated; null when none. ADR-0005: such a result is
      * not final, whatever status was stored before the request (Codex on #110).
      */
@@ -284,7 +290,8 @@ final class WorkOrderReconciler
               where rv.doc_type = 'REVERSAL' and rv.status = 'SUBMITTED' and (
                     o.id in (select d.id from inventory_documents d join production_runs r on r.id = d.source_id
                               where d.doc_type = 'PRODUCTION_POSTING' and r.work_order_id = ?)
-                 or (o.doc_type = 'QC_DISPOSITION' and not exists (select 1 from customer_return_dispositions x where x.document_id = o.id) and exists (
+                 or (o.doc_type = 'QC_DISPOSITION' and not exists (select 1 from customer_return_dispositions x where x.document_id = o.id)
+                     and not exists (select 1 from repaired_stock_documents x where x.document_id = o.id) and exists (
                       select 1 from inventory_movements q join inventory_movements m on m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
                          and m.item_id = q.item_id and (m.lot_id in (with recursive anc(id) as (select q.lot_id union select l.parent_lot_id from lots l join anc on l.id = anc.id where l.parent_lot_id is not null)
                                       select id from anc) or (q.lot_id is null and m.lot_id is null))

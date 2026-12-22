@@ -332,6 +332,12 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.spk.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.postings.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION']] + self::POSTING,
         // A15 (D-162): output without a work order, and its review by someone other than the reporter
+        // A17 (D-165, doc 54): repair before the final QC
+        'v1.production.rework-orders.store' => self::TENANT_WRITE + self::MASTER_403 + [400 => ['IDEMPOTENCY_KEY_REQUIRED'],
+            409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS'], 422 => ['VALIDATION_FAILED']],
+        'v1.production.rework-orders.show' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND']],
+        'v1.production.rework-orders.postings.store' => [404 => ['NOT_FOUND'], 409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
+        'v1.production.rework-orders.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.unplanned.store' => [409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION', 'WO_MASTER_MISSING']] + self::POSTING,
         'v1.production.unplanned.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.unplanned.review' => self::SCOPED_403 + self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
@@ -414,13 +420,13 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
 
     /** Posting routes (doc 24 §5.3): the Idempotency-Key header and the posted document, 201 first time, 200 on replay. */
     private const array POSTINGS = ['v1.inventory.receipts.store', 'v1.inventory.incoming-releases.store', 'v1.inventory.transfers.store', 'v1.inventory.lot-splits.store',
-        'v1.inventory.adjustments.approve', 'v1.inventory.opening-balances.approve', 'v1.inventory.returns-to-sender.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store',
+        'v1.inventory.adjustments.approve', 'v1.inventory.opening-balances.approve', 'v1.inventory.returns-to-sender.approve', 'v1.inventory.reversals.approve', 'v1.inventory.material-issues.store', 'v1.inventory.material-returns.receive', 'v1.production.postings.store', 'v1.production.rework-orders.postings.store',
         'v1.quality.dispositions.store', 'v1.quality.release-requests.approve', 'v1.warehouse.fg-receipts.store',
         'v1.delivery.picks.store', 'v1.delivery.unpicks.store', 'v1.delivery.shipments.store', 'v1.delivery.customer-returns.store',
         'v1.planning.wo-close-exceptions.approve'];
 
     /** Other writes taking the Idempotency-Key header (ADR-0014), answering with their own body: an allocation (D-115). */
-    private const array KEYED = ['v1.delivery.allocations.store', 'v1.production.unplanned.store'];
+    private const array KEYED = ['v1.delivery.allocations.store', 'v1.production.unplanned.store', 'v1.production.rework-orders.store'];
 
     /** Requests decided by a second person (D-060): the Idempotency-Key header and the submitted request, 201 first time, 200 on replay. */
     private const array REQUESTS = ['v1.inventory.adjustments.store', 'v1.inventory.opening-balances.store', 'v1.inventory.returns-to-sender.store', 'v1.inventory.reversals.store', 'v1.inventory.material-returns.store', 'v1.quality.release-requests.store', 'v1.planning.work-orders.close-exceptions.store'];

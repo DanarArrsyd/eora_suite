@@ -7,6 +7,7 @@ namespace App\Modules\Production\Http;
 use App\Modules\Inventory\Application\InventoryPostingService;
 use App\Modules\Inventory\Application\LotNumbers;
 use App\Modules\Inventory\Application\MaterialOwnership;
+use App\Modules\Inventory\Application\NgPlaces;
 use App\Modules\Inventory\Contracts\GenealogyLink;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
@@ -228,7 +229,9 @@ final class ProductionController
             'scrap.*.note' => ['nullable', 'string', 'max:500'],
             'qcLocationId' => ['nullable', 'uuid'],
             'semiFinishedLocationId' => ['nullable', 'uuid'],
+            // D-165 (doc 54 W-2): NG to reject, and NG to rework in the repair area
             'ngLocationId' => ['nullable', 'uuid'],
+            'reworkLocationId' => ['nullable', 'uuid'],
             'scrapLocationId' => ['nullable', 'uuid'],
             'correctsPostingId' => ['nullable', 'uuid'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -369,8 +372,11 @@ final class ProductionController
                         $to = $place($data['qcLocationId'] ?? null, 'QC_AREA', 'qcLocationId');
                     }
                 } else {
-                    $status = $code === 'OUTPUT_NG_REWORK' ? 'REWORK' : 'REJECTED';
-                    $to = $place($data['ngLocationId'] ?? null, 'NG_AREA', 'ngLocationId');
+                    $rework = $code === 'OUTPUT_NG_REWORK';
+                    $status = $rework ? 'REWORK' : 'REJECTED';
+                    $to = $rework
+                        ? NgPlaces::rework($db, $plant, $data['reworkLocationId'] ?? null, $data['ngLocationId'] ?? null)
+                        : NgPlaces::reject($db, $plant, $data['ngLocationId'] ?? null);
                 }
                 $legs[] = new PostingLeg($code, $produced, (string) $item->item_id, $outputLot, $status, '-'.$qty);
                 $legs[] = new PostingLeg($code, $to, (string) $item->item_id, $outputLot, $status, $qty);

@@ -243,3 +243,43 @@ it('takes engineering data validated after the posting: a reconcile recalculates
         ->assertJsonPath('data.theoreticalQty', '128')->assertJsonPath('data.gyvStatus', 'PROVISIONAL')
         ->assertJsonPath('data.umvKg', '19.58')->assertJsonPath('data.missing', null);
 })->group('integration', 'production', 'recon');
+
+it('D-165 W-8: a repair and the QC of repaired goods never reopen a FINAL result', function () {
+    $f = prFixture($this, $this->t);
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update('update items set inspection_required = true where id = ?', [$f['item']['id']]));
+    viEngineering($this, $this->t, $f);
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    prPost($this, $f, $run['id'], ['scrap' => [], 'consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
+    ]])->assertCreated();
+    $run = spa($this)->getJson("/api/v1/production/runs/{$run['id']}")->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
+    $line = fn (string $status) => (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        'select id from stock_balances where item_id = ? and stock_status = ? and qty > 0', [$f['item']['id'], $status]))->id;
+    viFreshLogins($f['prl']);
+    $qci = rtSwitch($this, $this->t, 'QCI');
+    qcDispose($this, $line('PENDING_QC'), [['outcome' => 'RELEASE', 'qty' => '90']], 'wr-rw-0001')->assertCreated();
+    $ppc = rtSwitch($this, $this->t, 'PPC');
+    $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data');
+    woAct($this, $wo['id'], 'close', $wo['version'])->assertOk();
+    $results = fn () => spa($this)->getJson("/api/v1/query/recon.wo_results?filter[workOrderId]={$f['wo']['id']}")->assertOk()->json('data');
+    expect($results()[0])->toMatchArray(['versionNo' => 1, 'gyvStatus' => 'FINAL']);
+
+    viFreshLogins($qci, $ppc);
+    rtSwitch($this, $this->t, 'RPR');
+    $order = spa($this)->postJson('/api/v1/production/rework-orders', ['stockLineId' => $line('REWORK'), 'qty' => '5'], ['Idempotency-Key' => 'wr-rw-0002'])->assertCreated()->json('data.id');
+    spa($this)->postJson("/api/v1/production/rework-orders/{$order}/postings", ['goodQty' => '5'], ['Idempotency-Key' => 'wr-rw-0003'])->assertCreated();
+    // repaired goods waiting for QC, then their release reversed: the work order's own output is all decided
+    spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+    signIn($this, $qci, $this->t);
+    $disposition = qcDispose($this, $line('PENDING_QC'), [['outcome' => 'RELEASE', 'qty' => '5']], 'wr-rw-0004')->assertCreated()->json('data.documentId');
+    viFreshLogins($qci, $ppc);
+    rtSwitch($this, $this->t, 'INV');
+    $rv = rvRequest($this, $disposition, 'wr-rw-0005')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'QCS');
+    rvApprove($this, $rv, 'wr-rw-0006')->assertCreated();
+    spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+    signIn($this, $ppc, $this->t);
+    expect($results())->toHaveCount(1)->and($results()[0])->toMatchArray(['gyvStatus' => 'FINAL', 'notFinalBecause' => null]);
+})->group('integration', 'production', 'recon');

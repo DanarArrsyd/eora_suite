@@ -59,6 +59,22 @@ Barang retur 5 pcs karat (HOLD): inspector memutus **Rework** → repair 5 Good 
 7. FG di gudang bisa ditarik ke repair lewat pengajuan inspector dan persetujuan QCS (bukan orang yang sama); qty di atas stok tersedia yang belum dialokasikan ditolak, juga saat disetujui; stok yang dialokasikan atau di-pick ditolak; setelah repair dan final QC, barang masuk FG lagi lewat FG Receipt.
 8. Panduan role RPR, QCI, QCS dan PRL serta skrip UAT diperbarui.
 
+## 5a. Implementasi
+
+Tiga PR: **PR-1** backend (role RPR, Rework Order, posting repair, HOLD → Rework, pemisahan tugas, reversal), **PR-2** `FG_RECALL` (W-11) dan kolom "dalam repair" di planning (W-9), **PR-3** layar, panduan role dan UAT.
+
+PR-1 (migration `007900`), rincian yang tidak tertulis di W-1..W-8:
+
+- Area repair dikenali dari kode lokasi yang berawalan `REPAIR`. Plant tanpa lokasi itu tetap memakai NG area untuk keduanya.
+- Satu lot di QC/NG area bisa berisi barang produksi, hasil repair dan retur sekaligus. Database menghitung sisa tiap asal per baris stok (`eora_stock_pools`); satu dokumen hanya mengambil satu asal, retur dulu, lalu hasil repair, lalu produksi.
+- Transfer dan split lot stok hasil repair atau retur ikut membawa tandanya.
+- Permintaan release yang menunggu persetujuan tidak mengubah asal barang: barang retur yang sedang diajukan tidak bisa di-release langsung. Database juga menolak dokumen yang mengambil lebih banyak dari sisa asal yang ditandainya.
+- Barang `REWORK` yang masih diminta Rework Order OPEN tidak bisa dipindah, dan disposisi QC atau posting produksi asalnya tidak bisa di-reversal, sebelum order itu diposting atau dibatalkan.
+- Barang Reject tidak pernah otomatis masuk area repair; plant yang hanya punya area repair harus memilih lokasi.
+- W-7 berlaku juga untuk lot hasil split dari lot yang direpair. Keputusan selain release (mis. Reject) tetap boleh oleh yang merepair.
+- Rework Order yang seluruh qty-nya terposting menjadi COMPLETED; reversal posting membukanya lagi. Order OPEN bisa dibatalkan dengan alasan, sisa qty bebas untuk order lain.
+- Reversal dokumen ditolak bila barang yang ditaruhnya di QC/NG area sudah diputus, direpair atau dipindah, walaupun baris stok yang sama masih berisi barang lain dari lot itu.
+
 ## 6. Tidak termasuk
 
 - Jam kerja repair, material tambahan, laporan harian repair (dibahas nanti).

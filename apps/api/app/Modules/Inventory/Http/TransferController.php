@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Http;
 
 use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Application\StockOrigins;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Queries\StockQuery;
@@ -78,6 +79,11 @@ final class TransferController
             throw ValidationException::withMessages(['toLocationId' => 'A transfer stays between locations of the same kind. Issue to production, returns, QC and finished-goods receipt have their own documents.']);
         }
 
-        return $this->answer($db, $this->postings->post($db, $command));
+        // goods back from the customer or from repair keep their origin where they go (doc 54 W-4)
+        $origin = in_array($source->location_type, ['QC_AREA', 'NG_AREA'], true)
+            ? StockOrigins::of($db, $from, $item, $lot, $data['stockStatus'], $data['qty'], (string) $unit->uom, 'qty', 'Move')
+            : null;
+
+        return $this->answer($db, $this->postings->post($db, $command, StockOrigins::mark($db, $origin)));
     }
 }

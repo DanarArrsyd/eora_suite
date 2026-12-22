@@ -81,6 +81,8 @@ final class InventoryPostingService
         'CUSTOMER_RETURN' => ['RETURN_FROM_CUSTOMER'],
         // A15 (D-162, doc 49 U-4): material at a work center re-allocated from a running work order to an unplanned one
         'MAT_REALLOCATE' => ['RETURN_FROM_PROD', 'ISSUE_TO_PROD'],
+        // A17 (D-165, doc 54 W-4): what was repaired of a rework order, good and rejected
+        'REWORK_POSTING' => ['REWORK_OUT', 'REWORK_IN'],
     ];
 
     /** Asked by one role and received by another with what was measured (D-110): a return, asked by production. */
@@ -239,6 +241,10 @@ final class InventoryPostingService
                         ? $type === 'RM_WAREHOUSE' && $leg->stockStatus === 'UNRESTRICTED'
                         : in_array($type, ['QC_AREA', 'NG_AREA'], true)))
                     || $refuse('A disposition moves a lot between QC, NG and the materials warehouse for released semi-finished stock.'),
+                // D-165 (doc 54 W-4): REWORK out of the NG area; Good back to a QC area as PENDING_QC, Reject to an NG area
+                'REWORK_POSTING' => ($leg->woId === null && $leg->movementCode === ($out ? 'REWORK_OUT' : 'REWORK_IN')
+                        && in_array("{$type} {$leg->stockStatus}", $out ? ['NG_AREA REWORK'] : ['QC_AREA PENDING_QC', 'NG_AREA REJECTED'], true))
+                    || $refuse('A rework posting moves REWORK stock of the NG area to the QC area for inspection or to rejected stock.'),
                 // doc 04 row 10, BR-FG-01: QC_RELEASED out of the QC area, into the FG warehouse as UNRESTRICTED
                 'FG_RECEIPT' => ($leg->woId === null && ($out ? $type === 'QC_AREA' && $leg->stockStatus === 'QC_RELEASED' : $type === 'FG_WAREHOUSE' && $leg->stockStatus === 'UNRESTRICTED'))
                     || $refuse('An FG receipt moves QC-released stock from the QC area into the FG warehouse as unrestricted stock.'),
@@ -271,7 +277,7 @@ final class InventoryPostingService
             if ($command->docType === 'MAT_TRANSFER') {
                 $places[$line][$out ? 'from' : 'to'][$leg->locationId] = true;
             }
-            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'FG_RECEIPT', 'CUSTOMER_RETURN'], true)) {
+            if (in_array($command->docType, ['PRODUCTION_POSTING', 'QC_DISPOSITION', 'REWORK_POSTING', 'FG_RECEIPT', 'CUSTOMER_RETURN'], true)) {
                 // consumption and output change place and status by design (ADR-0004); the database checks each category
                 continue;
             }
@@ -391,6 +397,7 @@ final class InventoryPostingService
             throw new DomainProblem(409, 'REVERSAL_PENDING', 'Reversal already requested', "A reversal of {$original->doc_no} is already waiting for approval.");
         }
         self::requireReturnsReversible($db, $original);
+        self::requireQualityStockThere($db, $original);
         $legs = array_map(static fn (stdClass $m) => [
             'movementCode' => $m->movement_code, 'locationId' => $m->location_id, 'itemId' => $m->item_id, 'lotId' => $m->lot_id,
             'stockStatus' => $m->stock_status, 'qty' => $m->qty, 'reversesMovementId' => $m->id, 'woId' => $m->wo_id, 'scheduleLineId' => $m->schedule_line_id,
@@ -499,7 +506,9 @@ final class InventoryPostingService
                 throw new DomainProblem(409, 'CORRECTION_REQUIRED', 'Month closed since the request',
                     "The month of {$original->doc_no} has been closed since this request. Reject it and request the reversal again with its evidence.");
             }
-            self::requireReturnsReversible($db, $db->selectOne('select id, doc_type, doc_no from inventory_documents where id = ?', [$reversed]));
+            $moved = $db->selectOne('select id, doc_type, doc_no from inventory_documents where id = ?', [$reversed]);
+            self::requireReturnsReversible($db, $moved);
+            self::requireQualityStockThere($db, $moved);
         }
         $db->statement("set local statement_timeout = '10s'");
         try {
@@ -508,6 +517,13 @@ final class InventoryPostingService
                 $db->update("update inventory_documents set status = 'REVERSED' where id = ?", [$reversed]);
                 // a reversed customer return owes nothing any more (doc 45 §3.4a)
                 $db->update("update replacement_obligations set status = 'VOIDED' where return_document_id = ? and status = 'OPEN'", [$reversed]);
+                // a rework order whose result is reversed has goods to repair again (doc 54 W-3)
+                $reopened = $db->selectOne("update rework_orders set status = 'OPEN' where status = 'COMPLETED'
+                    and id = (select source_id from inventory_documents where id = ? and doc_type = 'REWORK_POSTING') returning *", [$reversed]);
+                if ($reopened !== null) {
+                    $this->audit->record($db, 'rework_order.reopened', 'rework_order', (string) $reopened->id, ['status' => 'COMPLETED'], (array) $reopened,
+                        ['reversedDocumentId' => $reversed], (string) $reopened->plant_id);
+                }
             }
             $db->statement('set constraints all immediate');
         } catch (QueryException $e) {
@@ -554,7 +570,7 @@ final class InventoryPostingService
             "select 1 as ok from inventory_movements c join inventory_documents r on r.id = c.document_id
               join customer_return_dispositions x on true join inventory_documents q on q.id = x.document_id and q.status in ('POSTED', 'SUBMITTED')
              where c.document_id = ? and c.qty_signed > 0 and q.created_at >= r.posted_at
-               and (exists (select 1 from inventory_movements m where m.document_id = q.id and m.location_id = c.location_id and m.item_id = c.item_id and m.lot_id is not distinct from c.lot_id)
+               and (exists (select 1 from inventory_movements m where m.document_id = q.id and m.location_id = c.location_id and m.item_id = c.item_id and m.lot_id is not distinct from c.lot_id and m.stock_status = c.stock_status)
                     or (q.request -> 'legs' -> 0 ->> 'locationId' = c.location_id::text and q.request -> 'legs' -> 0 ->> 'itemId' = c.item_id::text
                         and q.request -> 'legs' -> 0 ->> 'lotId' is not distinct from c.lot_id::text))
              limit 1",
@@ -562,6 +578,34 @@ final class InventoryPostingService
         ) !== null) {
             throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'QC decided it',
                 "QC decided goods of {$original->doc_no} since it was posted. Reverse that decision first.");
+        }
+    }
+
+    /**
+     * D-165 (doc 54 W-4): goods this document put in quality (pending QC, hold, rework, rejected) are still there of their
+     * own origin — production, repaired or back from the customer. The line may hold other goods of the same lot; those do
+     * not stand in for goods decided, repaired or moved since (the database holds it too).
+     */
+    private static function requireQualityStockThere(EoraPostgresConnection $db, stdClass $original): void
+    {
+        foreach ($db->select(
+            "select distinct m.item_id, m.lot_id from inventory_movements m join locations l on l.id = m.location_id and l.location_type in ('QC_AREA', 'NG_AREA')
+              where m.document_id = ? order by 1, 2", [$original->id]) as $line) {
+            StockOrigins::lock($db, (string) $line->item_id, $line->lot_id);
+        }
+        if ((bool) $db->selectOne('select eora_quality_stock_moved_on(?) as gone', [$original->id])->gone) {
+            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Stock has moved on',
+                "Goods of {$original->doc_no} were decided, repaired or moved since. Reverse what came after it first.");
+        }
+        // goods it sent to rework and an open rework order asks for (doc 16: downstream first)
+        foreach ($db->select(
+            "select m.location_id, m.item_id, m.lot_id, sum(m.qty_signed)::text as qty from inventory_movements m
+               join locations l on l.id = m.location_id and l.location_type = 'NG_AREA'
+              where m.document_id = ? and m.stock_status = 'REWORK' group by 1, 2, 3 having sum(m.qty_signed) > 0", [$original->id]) as $line) {
+            $orders = StockOrigins::reworkOrdersShort($db, (string) $line->location_id, (string) $line->item_id, $line->lot_id, StockOrigins::num($line->qty));
+            if ($orders !== null) {
+                throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Rework order open', "Goods of {$original->doc_no} are ordered for repair on {$orders}. Cancel it first.");
+            }
         }
     }
 
