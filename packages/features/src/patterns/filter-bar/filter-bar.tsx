@@ -152,7 +152,7 @@ function SegmentControl({ field, value, draft, onChange }: ControlProps) {
         value={str}
         onValueChange={(v) => onChange(v || undefined)}
         options={options}
-        placeholder={loading ? `${field.label}: ${tx.loading}` : field.label}
+        placeholder={loading ? tx.fieldLoading(field.label) : field.label}
         emptyLabel={tx.anyOf(field.label.toLowerCase())}
         disabled={loading}
         locked={field.locked}

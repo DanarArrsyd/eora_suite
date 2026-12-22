@@ -57,6 +57,7 @@ export const en = {
   lockedField: (field: string | number) => `${field} (from your workspace)`,
   anyOf: (field: string | number) => `Any ${field}`,
   loading: 'Loading…',
+  fieldLoading: (field: string | number) => `${field}: loading…`,
   loadingOptions: 'Loading options…',
   closeFilters: 'Close filters',
   reset: 'Reset',

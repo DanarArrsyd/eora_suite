@@ -8,12 +8,26 @@ import { describe, expect, it } from 'vitest';
  * literals), not a line regex.
  */
 const ROOT = join(__dirname);
+
+/**
+ * A translated screen (A14) names its texts by key (`tx.reject`): the English text is put back in its place on the same
+ * line, so every rule below still reads words. The dictionary is the one the screen passes to `useText`.
+ */
+function withTexts(path: string, text: string): string {
+  const area = text.match(/import \{ \w+Text \} from '(\.\/text|@\/[\w/-]+\/text)';/)?.[1];
+  if (!area) return text;
+  const dictionary = readFileSync(area.startsWith('.') ? join(path, '..', area, 'en.ts') : join(ROOT, '..', area.slice(2), 'en.ts'), 'utf8');
+  return text.replace(/\btx\.(\w+)\b/g, (use, key: string) => {
+    const value = dictionary.match(new RegExp(`^  ${key}:\\s*(?:\\([^)]*\\) =>\\s*)?(['"\\x60])(.*)\\1,$`, 'm'))?.[2];
+    return value === undefined ? use : `'${value.replace(/\$\{\w+\}/g, 'x').replace(/'/g, '’')}'`;
+  });
+}
 const files: { path: string; text: string }[] = [];
 (function walk(dir: string) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) walk(path);
-    else if (path.endsWith('.tsx') && !path.endsWith('.test.tsx')) files.push({ path, text: readFileSync(path, 'utf8') });
+    else if (path.endsWith('.tsx') && !path.endsWith('.test.tsx')) files.push({ path, text: withTexts(path, readFileSync(path, 'utf8')) });
   }
 })(ROOT);
 
@@ -119,6 +133,12 @@ const SENTENCE = {
 };
 
 describe('UI declutter (D-154, doc 46)', () => {
+  it('reads the words behind the keys of a translated screen', () => {
+    const screen = files.find((f) => f.path.endsWith('master/version-ui.tsx'))!;
+    expect(screen.text).toContain("'Submit for approval'");
+    expect(screen.text).not.toContain('tx.reject}');
+  });
+
   it('U-4: confirm titles name their object as a question, never "Verb this thing"', () => {
     const hits: string[] = [];
     const old = /^\s*[A-Z][a-z]+ this\b/;

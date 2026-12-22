@@ -5,7 +5,7 @@ export const id: SameKeys<typeof en> = {
   previousMonth: 'Bulan sebelumnya',
   nextMonth: 'Bulan berikutnya',
   isoWeek: 'Minggu ISO',
-  weekShort: 'Mg',
+  weekShort: 'Mgg',
   todayIs: (day: string | number) => `${day}, hari ini`,
   fromDate: (date: string | number) => `mulai ${date}`,
   untilDate: (date: string | number) => `sampai ${date}`,

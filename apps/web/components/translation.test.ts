@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { NAV_ID } from '../../../packages/features/src/navigation/labels.id';
+import { STATUS_ID } from '../../../packages/features/src/patterns/status-text.id';
 
 /**
  * A14 (doc 56 T-6, D-161): the two languages have the same texts, and a translated screen writes none of its own. Types
@@ -34,9 +36,16 @@ function flatten(texts: Texts, prefix = ''): Map<string, string> {
   }
   return out;
 }
+/** The glossary's prohibitions (doc 56 §3.1): no WIP, and a variance is never called a loss. */
+const FORBIDDEN = /\bWIP\b|\b(selisih|variance|miss)\b[^.]*\b(hilang|rugi|loss|lost)\b/i;
 const values = (s: string) => [...new Set(s.match(/<\d>/g) ?? [])].sort();
 
 describe('dictionaries', () => {
+  it('menus and statuses keep the glossary too', () => {
+    const statuses = Object.values(STATUS_ID).flatMap((domain) => Object.values(domain));
+    expect([...Object.values(NAV_ID), ...statuses].filter((label) => !label.trim() || FORBIDDEN.test(label))).toEqual([]);
+  });
+
   it('are found', () => expect(dictionaries.length).toBeGreaterThanOrEqual(7));
 
   it.each(dictionaries.map((d) => [relative(ROOT, d), d]))('%s: the same keys and values in both languages, none empty', async (_name, dir) => {
@@ -47,8 +56,7 @@ describe('dictionaries', () => {
       const indonesian = id.get(key)!;
       expect(indonesian.trim(), key).not.toBe('');
       expect(values(indonesian), key).toEqual(values(english));
-      // the glossary's prohibitions (doc 56 §3.1): no WIP, and a variance is never called a loss
-      expect(`${english} ${indonesian}`, key).not.toMatch(/\bWIP\b/);
+      expect(`${english} ${indonesian}`, key).not.toMatch(FORBIDDEN);
     }
   });
 });
@@ -57,16 +65,16 @@ describe('dictionaries', () => {
 const TRANSLATED = [
   /^packages\/ui\/src\/components\//,
   /^packages\/features\/src\/(auth|shell)\//,
-  /^packages\/features\/src\/patterns\/(?!import-export\/import-wizard)/,
+  /^packages\/features\/src\/patterns\/(?!import-export\/import-wizard|status-badge)/, // the status catalogue is the English side of STATUS_ID
   // pages of the app folder hold no visible text but the browser tab's name, which stays English (static metadata)
   /^apps\/web\/app\/(\(auth\)\/layout|not-found|\(workspace\)\/(error|loading|layout))\.tsx$/,
   /^apps\/web\/components\/(planned-page|screen-loading|notifications-page|module-overview|approval-notice|quantity)\.tsx$/,
   /^apps\/web\/modules\/auth\//,
-  /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer)\.tsx$/,
+  /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer|source)\.tsx?$/,
 ];
-/** Names, keys on a keyboard, and the prototype shown without a session. */
+/** Codes, names, keys on a keyboard, the prototype shown without a session, and a label the screen replaces by its own text. */
 const SAME_IN_BOTH =
-  /^(EORA( Suite)?|English|Indonesia|WIB|Ctrl K|Esc|PDF|Excel( \(\.xlsx\))?|EORA Suite · Prototype review\.|No session: modules, .*|Prototype: mock modules .*|Profile & devices \(later\)|Sign out \(no session\)|Company|Plant|Only companies and plants assigned to you .*|Plant [AB] · .*|PT Sample .*)$/;
+  /^([A-Z0-9-]+|organisation master data|EORA( Suite)?|English|Indonesia|WIB|Ctrl K|Esc|PDF|Excel( \(\.xlsx\))?|EORA Suite · Prototype review\.|No session: modules, .*|Prototype: mock modules .*|Profile & devices \(later\)|Sign out \(no session\)|Company|Plant|Only companies and plants assigned to you .*|Plant [AB] · .*|PT Sample .*)$/;
 const SPOKEN = /^(aria-label|title|label|placeholder|description|hint|alt|closeLabel|confirmLabel|submitLabel|searchPlaceholder|emptyLabel|footer)$/;
 
 function writtenTexts(path: string): string[] {
@@ -87,20 +95,28 @@ function writtenTexts(path: string): string[] {
       [node.left, node.right].forEach((side) => (ts.isBinaryExpression(node) && /^(===|!==)$/.test(node.operatorToken.getText()) ? undefined : shown(side)));
     else if (ts.isParenthesizedExpression(node)) shown(node.expression);
   };
+  /** A sentence or a label of several words, wherever it is written: a message handed to a function, a default, a return. */
+  const isSentence = (value: string) => /^[A-Z][a-z]+('[a-z]+)?( [^/]|…|\.$)/.test(value.trim());
   const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isTypeNode(node) || (ts.isNewExpression(node) && node.expression.getText() === 'Error')) return;
+    if (ts.isJsxAttribute(node) && node.name.getText() === 'className') return;
+    if ((ts.isStringLiteralLike(node) && isSentence(node.text)) || (ts.isTemplateExpression(node) && isSentence(node.head.text + '…')))
+      report(node, ts.isTemplateExpression(node) ? node.head.text : node.text);
     if (ts.isJsxText(node)) report(node, node.text);
     else if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) shown(node.expression);
     else if (ts.isJsxAttribute(node) && SPOKEN.test(node.name.getText()) && node.initializer) {
       shown(ts.isJsxExpression(node.initializer) && node.initializer.expression ? node.initializer.expression : node.initializer);
-    } else if (ts.isPropertyAssignment(node) && /^(message|title|description|hint)$/.test(node.name.getText())) shown(node.initializer);
+    } else if (ts.isPropertyAssignment(node) && /^(message|title|description|hint|label)$/.test(node.name.getText())) shown(node.initializer);
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return found;
+  return [...new Set(found)];
 }
 
 describe('translated screens', () => {
-  const files = sources.filter((p) => p.endsWith('.tsx') && !/\.test\.|\/examples\/|\.mock\./.test(p) && TRANSLATED.some((r) => r.test(relative(ROOT, p))));
+  const files = sources.filter(
+    (p) => /\.tsx?$/.test(p) && !/\.test\.|\/examples\/|\.mock\.|\/text\/|status-text\.id/.test(p) && TRANSLATED.some((r) => r.test(relative(ROOT, p))),
+  );
 
   it('exist', () => {
     expect(files.length).toBeGreaterThan(40);

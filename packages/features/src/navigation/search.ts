@@ -40,7 +40,7 @@ export function buildPageIndex(modules: readonly NavModule[]): PageEntry[] {
       id: m.id,
       label: m.label,
       english: m.english,
-      path: '',
+      path: 'Module',
       href: moduleHref(m.id),
       icon: m.icon,
       kind: 'module' as const,

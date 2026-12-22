@@ -22,9 +22,9 @@ function withLanguage(me: Me): Me {
 export function useMe() {
   return useQuery({
     queryKey: ME_KEY,
-    queryFn: async (): Promise<Me | null> => {
+    queryFn: async ({ signal }): Promise<Me | null> => {
       try {
-        return withLanguage(await call(() => api.GET('/auth/me')));
+        return withLanguage(await call(() => api.GET('/auth/me', { signal })));
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null;
         throw e;
@@ -73,6 +73,8 @@ export function useSessionActions() {
   /** The user's own language, stored with the account: the tenant's data stays (only `me` is renewed). */
   const selectLocale = useMutation({
     mutationFn: (locale: Locale) => call(() => api.POST('/auth/locale', { body: { locale } })),
+    // an answer read before the change must not put the old language back
+    onMutate: () => client.cancelQueries({ queryKey: ME_KEY }),
     onSuccess: (me) => client.setQueryData(ME_KEY, withLanguage(me)),
   });
   const logout = useMutation({

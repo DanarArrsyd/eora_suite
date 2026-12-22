@@ -37,6 +37,7 @@ export const en = {
   offline: 'No connection. Figures on this page may be out of date.',
   modules: 'Modules',
   moduleActions: (module: string | number, count: string | number) => `${module}, ${count} to action`,
+  moduleTip: (module: string | number, count: string | number) => `${module} · ${count} to action`,
   toAction: 'to action',
   collapseMenu: 'Collapse module menu',
   moduleMenu: (module: string | number) => `${module} menu`,

@@ -40,6 +40,7 @@ export const id: SameKeys<typeof en> = {
   offline: 'Tidak ada koneksi. Angka di halaman ini mungkin sudah lama.',
   modules: 'Modul',
   moduleActions: (module: string | number, count: string | number) => `${module}, ${count} perlu ditindak`,
+  moduleTip: (module: string | number, count: string | number) => `${module} · ${count} perlu ditindak`,
   toAction: 'perlu ditindak',
   collapseMenu: 'Sembunyikan menu modul',
   moduleMenu: (module: string | number) => `Menu ${module}`,

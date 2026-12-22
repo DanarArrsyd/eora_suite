@@ -3,7 +3,7 @@ import type { en } from './en';
 
 export const id: SameKeys<typeof en> = {
   noLot: 'tanpa lot',
-  outstanding: (qty: string | number) => `sisa ${qty}`,
+  outstanding: (qty: string | number) => `${qty} belum datang`,
   atMost: (count: string | number) => `Pakai paling banyak ${count} karakter.`,
   enterField: (field: string | number) => `Isi ${field}.`,
   codeRule: 'Pakai A-Z, 0-9, "_" atau "-", diawali huruf atau angka.',

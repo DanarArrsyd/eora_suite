@@ -40,7 +40,7 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
     const active = m.id === activeModuleId;
     return (
       <li key={m.id}>
-        <Tooltip side="right" content={n ? tx.moduleActions(m.label, n) : m.label}>
+        <Tooltip side="right" content={n ? tx.moduleTip(m.label, n) : m.label}>
           <Link
             ref={(el) => {
               refs.current[index] = el;

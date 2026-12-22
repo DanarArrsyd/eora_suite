@@ -49,6 +49,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const perm = config.permission ?? ORG_PERMISSION;
+  const permLabel = perm === ORG_PERMISSION ? tx.orgData : perm.label;
   const canView = permissions.includes(perm.view) || ('alsoView' in perm && !!perm.alsoView?.some((p) => permissions.includes(p)));
   const canCreate = permissions.includes(perm.create) && !config.noCreate;
   // why the row action is not available to this user: its own permission, then the lists its drawer reads
@@ -136,7 +137,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title={tx.notForRoles(config.title)} description={tx.askRoleFor(perm.label)} />
+        <PermissionDeniedState title={tx.notForRoles(config.title)} description={tx.askRoleFor(permLabel)} />
       </div>
     );
   }
@@ -146,7 +147,7 @@ export function MasterScreen<T extends MasterRow>({ config, heading }: { config:
   const filtersApplied = activeFilterCount(query.filters);
   const hasFilters = filtersApplied > 0 || !!query.search;
   const createLabel = config.createLabel ?? tx.newRecord(config.singular);
-  const createReason = tx.noChanges(perm.label);
+  const createReason = tx.noChanges(permLabel);
 
   const createButton = config.noCreate ? undefined : canCreate ? (
     <Button variant="primary" onClick={() => router.push(config.createHref ?? hrefWith('new', '1'))}>

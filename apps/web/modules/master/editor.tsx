@@ -16,7 +16,7 @@ import {
   type StatusOf,
 } from '@eora/features/patterns';
 import type { Option } from '@eora/features/data';
-import { Button, Drawer, DrawerContent, InlineAlert, Modal, ModalBody, ModalContent, type IsoDate, type SameKeys, useText, text } from '@eora/ui';
+import { Button, Drawer, DrawerContent, InlineAlert, Modal, ModalBody, ModalContent, type IsoDate, type SameKeys, useLocale, useText, text } from '@eora/ui';
 import { formFailure } from '@/modules/admin/errors';
 import { PHYSICAL_LOCATION_TYPES } from './resources';
 import { queryOptions, searchOptions } from './source';
@@ -129,8 +129,10 @@ const PICKERS: Record<
 
 function usePicker(source: OptionSource | undefined, extra: Record<string, string | string[]> = {}) {
   const p = source ? PICKERS[source] : undefined;
+  // the labels hold words and statuses: another language is another list
+  const locale = useLocale();
   return useQuery({
-    queryKey: ['master', 'picker', source, extra],
+    queryKey: ['master', 'picker', source, extra, locale],
     queryFn: ({ signal }) =>
       queryOptions(p!.resource, p!.label, { ...(p!.activeOnly ? { status: 'ACTIVE' } : {}), ...(p!.filters ?? {}), ...extra }, signal, p!.sortBy),
     enabled: !!p,

@@ -74,6 +74,21 @@ test('before sign-in the device decides, and the account takes over afterwards',
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+test('a signed-in user who changes the language on the two-step page keeps it (stored, not only on the device)', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: inLanguage('id') });
+  await mockApi(page, '/auth/mfa', { status: 200, json: { data: { enrolled: true, required: true, enrolledAt: null, recoveryCodesLeft: 8 } } });
+  let stored: unknown;
+  await page.route('**/api/v1/auth/locale', (route) => {
+    stored = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(inLanguage('en')) });
+  });
+  await page.goto('/mfa');
+  await expect(page.getByRole('heading', { name: 'Login dua langkah aktif' })).toBeVisible();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Two-step sign-in is on' })).toBeVisible();
+  expect(stored).toEqual({ locale: 'en' });
+});
+
 test.describe('a browser in Indonesian', () => {
   test.use({ locale: 'id-ID' });
 

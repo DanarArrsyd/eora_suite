@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -66,4 +67,16 @@ it('refuses another language and a visitor who is not signed in, and changes nob
     $written = app(TenantTransaction::class)->run(new TenantContext($this->t['tenant'], $u['id']),
         fn (EoraPostgresConnection $db) => $db->update("update users set locale = 'id', locale_set_at = now() where id = ?", [$other['id']]));
     expect($written)->toBe(0);
+})->group('integration', 'auth');
+
+it('changes nothing for a session that a password change has ended', function () {
+    $u = ($this->person)();
+    ($this->open)($u);
+    // "another browser" reset the password: this session's credential version is stale
+    $token = resetToken($this, $u['email']);
+    expect(DB::connection('pgsql_auth')->selectOne('select auth_api.consume_password_reset(?, ?) as ok', [$token, '$argon2id$v=19$m=65536,t=3,p=1$c2FsdHNhbHQ$aGFzaGhhc2g'])->ok)->toBeTrue();
+
+    spa($this)->postJson('/api/v1/auth/locale', ['locale' => 'id'])->assertUnauthorized()->assertJsonPath('code', 'SESSION_EXPIRED');
+    $row = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select locale, locale_set_at from users where id = ?', [$u['id']]));
+    expect($row->locale)->toBe('en')->and($row->locale_set_at)->toBeNull();
 })->group('integration', 'auth');
