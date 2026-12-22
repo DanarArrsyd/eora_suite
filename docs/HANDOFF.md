@@ -13,9 +13,9 @@ M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; left are A14 stage 1, A8, A
 - A17 PR-3 (repair screens, recall reversal by QCS D-169, guides, UAT §A17) merged #173 (main `f763f89f`). A17 complete.
 - A15 PR-2 (Unplanned Output screen, review, notifications, "Review overdue" in the Control Tower, guides, UAT §A15) merged #174 (main `446ea7ea`). A15 complete.
 ## In progress
-- Nothing. This refresh is a local commit on `docs/handoff-after-a15`, not pushed; branch the next work from it.
+- A14 stage 1 (two UI languages): plan written, **waiting for the owner's approval, no code yet**. Doc 56 = screens per role, text counts, Indonesian glossary, technical findings, questions K-1..K-5; text list = `docs/review/2026-12-22-A14-TEXT-INVENTORY.csv`. Branch `feat/a14-two-languages` (local, not pushed; it carries the handoff refresh of `docs/handoff-after-a15`).
 ## Next step
-1. On the owner's go: A14 stage 1, two UI languages (D-161). Plan first: texts per stage 1 screen and the Indonesian glossary (start: `docs/review/2026-11-19-CODEX-OWNERSHIP-AND-LANGUAGE-REVIEW.md` §3) for the owner to approve, then one migration (user language, tenant default; next number `008200`). Ask whether the Repair role (RPR, newer than D-161) joins stage 1.
+1. Owner answers K-1..K-5 of doc 56 and corrects the glossary; then record D-170 and start PR-1 (doc 56 §6): migration `008200`, language endpoint, typed dictionaries, sign-in, shell, shared components.
 2. A8: UAT of the main flow with the owner. Then A20, A7 and A9 (doc 44).
 3. Owner: update the office PC, then `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR; UAT M7 §A15, §A16 and §A17 (the new screens were tested with mocked data only); real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`.
 ## Decisions
