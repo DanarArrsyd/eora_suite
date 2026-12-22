@@ -146,14 +146,14 @@ function indicator(value: string | null, pct: string | null, status: Indicator |
 
 /** ADR-0003 methods; by difference (D-144 B-1) consumes all of the lot here and opens a reconciliation case. */
 const BY_DIFFERENCE = 'UNMEASURED_BY_DIFFERENCE' as const;
-const METHODS = [
+export const METHODS = [
   { value: 'WEIGHED_REMAINING', label: 'Weighed what is left' },
   { value: 'COUNTED_REMAINING', label: 'Counted what is left' },
   { value: 'WEIGHED_CONSUMED', label: 'Weighed what was used' },
   { value: BY_DIFFERENCE, label: 'Not measured: all of it' },
 ];
 /** BR-OUT-04 scrap reasons (D-111). */
-const SCRAP_REASONS = [
+export const SCRAP_REASONS = [
   { value: 'SKELETON', label: 'Skeleton / web' },
   { value: 'SETUP', label: 'Setup and trial pieces' },
   { value: 'EDGE_TRIM', label: 'Edge trim / coil end' },

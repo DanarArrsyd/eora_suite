@@ -10,12 +10,13 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - SPK print and page with RH and LH as rows of their own: merged #170 (main `76e9b772`).
 - A17 PR-1 (rework orders, role RPR, repair posting, HOLD to Rework) merged #171 (main `225795dd`), with `league/commonmark` 2.11.1.
 - A17 PR-2 (`FG_RECALL`, "in repair" in planning) merged #172 (main `5bfaa8eb`).
+- A17 PR-3 (repair screens, recall reversal by QCS D-169, guides, UAT §A17) merged #173 (main `f763f89f`). A17 complete.
 ## In progress
-- A17 PR-3 on `feat/a17-screens` (migration `008100`): screens Rework Orders and FG Back to Repair, rework and reject area in QC and production, Rework from HOLD, release request for repaired customer returns, recall reversal decided by QCS (D-169), guides (new `docs/guide/RPR.md`), UAT M7 §A17. Independent review clean after two rounds; backend 709 green on the final code; browser suite 319 green before the last review fixes, the related specs after them. Committed, not pushed.
+- A15 PR-2 on `feat/a15-unplanned-ui` (no migration): Unplanned Output screen (report on desktop and phone, list, review), form options for operators, notifications, "Review overdue" in the Control Tower, guides, UAT M7 §A15. Independent review: no P1/P2 left. Backend 713 and browser 324 green. Committed, not pushed.
 ## Next step
-1. Owner "Push + PR" for A17 PR-3, then "cek ci dan merge". A17 is complete after it.
-2. A15 PR-2 → A8. Each on the owner's go.
-3. Owner: UAT M7 §A16 and §A17; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
+1. Owner "Push + PR" for A15 PR-2, then "cek ci dan merge". A15 is complete after it.
+2. A8 (UAT on the demo tenant with the owner), then the rest of M7 Phase A (doc 44).
+3. Owner: UAT M7 §A15, §A16 and §A17; real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.

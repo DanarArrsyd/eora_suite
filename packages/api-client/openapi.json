@@ -115048,6 +115048,45 @@
                                                 "reviewNote": {
                                                     "type": "string"
                                                 },
+                                                "plantCode": {
+                                                    "type": "string"
+                                                },
+                                                "uomCode": {
+                                                    "type": "string"
+                                                },
+                                                "machineCode": {
+                                                    "type": "string"
+                                                },
+                                                "postingStatus": {
+                                                    "type": "string"
+                                                },
+                                                "overdue": {
+                                                    "type": "boolean"
+                                                },
+                                                "reportedByName": {
+                                                    "type": "string"
+                                                },
+                                                "reviewedByName": {
+                                                    "type": "string"
+                                                },
+                                                "output": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "material": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "correctionDocNo": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "scrap": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
                                                 "version": {
                                                     "type": "integer"
                                                 }
@@ -115080,6 +115119,17 @@
                                                 "reviewedBy",
                                                 "reviewedAt",
                                                 "reviewNote",
+                                                "plantCode",
+                                                "uomCode",
+                                                "machineCode",
+                                                "postingStatus",
+                                                "overdue",
+                                                "reportedByName",
+                                                "reviewedByName",
+                                                "output",
+                                                "material",
+                                                "correctionDocNo",
+                                                "scrap",
                                                 "version"
                                             ]
                                         }
@@ -115182,6 +115232,45 @@
                                                 "reviewNote": {
                                                     "type": "string"
                                                 },
+                                                "plantCode": {
+                                                    "type": "string"
+                                                },
+                                                "uomCode": {
+                                                    "type": "string"
+                                                },
+                                                "machineCode": {
+                                                    "type": "string"
+                                                },
+                                                "postingStatus": {
+                                                    "type": "string"
+                                                },
+                                                "overdue": {
+                                                    "type": "boolean"
+                                                },
+                                                "reportedByName": {
+                                                    "type": "string"
+                                                },
+                                                "reviewedByName": {
+                                                    "type": "string"
+                                                },
+                                                "output": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "material": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "correctionDocNo": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "scrap": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
                                                 "version": {
                                                     "type": "integer"
                                                 }
@@ -115214,6 +115303,17 @@
                                                 "reviewedBy",
                                                 "reviewedAt",
                                                 "reviewNote",
+                                                "plantCode",
+                                                "uomCode",
+                                                "machineCode",
+                                                "postingStatus",
+                                                "overdue",
+                                                "reportedByName",
+                                                "reviewedByName",
+                                                "output",
+                                                "material",
+                                                "correctionDocNo",
+                                                "scrap",
                                                 "version"
                                             ]
                                         }
@@ -115652,9 +115752,400 @@
                 }
             }
         },
+        "/production/unplanned-reports/options": {
+            "get": {
+                "operationId": "v1.production.unplanned.options",
+                "summary": "What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen\none its machines, the material running work orders have there, the finished parts it can make today with an approved\nBOM, routing and map (U-3), and the scrap items",
+                "tags": [
+                    "UnplannedOutput"
+                ],
+                "parameters": [
+                    {
+                        "name": "workCenterId",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "workCenters": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        },
+                                                        "machines": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        },
+                                                        "materials": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        },
+                                                        "parts": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        },
+                                                        "scrapItems": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "workCenters",
+                                                        "machines",
+                                                        "materials",
+                                                        "parts",
+                                                        "scrapItems"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "workCenters": {
+                                                            "type": "array",
+                                                            "items": {}
+                                                        },
+                                                        "machines": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            },
+                                                            "minItems": 0,
+                                                            "maxItems": 0
+                                                        },
+                                                        "materials": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            },
+                                                            "minItems": 0,
+                                                            "maxItems": 0
+                                                        },
+                                                        "parts": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            },
+                                                            "minItems": 0,
+                                                            "maxItems": 0
+                                                        },
+                                                        "scrapItems": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            },
+                                                            "minItems": 0,
+                                                            "maxItems": 0
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "workCenters",
+                                                        "machines",
+                                                        "materials",
+                                                        "parts",
+                                                        "scrapItems"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN",
+                                                "MFA_ENROLLMENT_REQUIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "INVALID_STATE_TRANSITION",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                409
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "INVALID_STATE_TRANSITION"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                422
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "VALIDATION_FAILED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                429
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "RATE_LIMITED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying.",
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/production/unplanned-reports/{report}": {
             "get": {
                 "operationId": "v1.production.unplanned.show",
+                "summary": "A report with what it made and used, for its review",
                 "tags": [
                     "UnplannedOutput"
                 ],
@@ -115760,6 +116251,45 @@
                                                 "reviewNote": {
                                                     "type": "string"
                                                 },
+                                                "plantCode": {
+                                                    "type": "string"
+                                                },
+                                                "uomCode": {
+                                                    "type": "string"
+                                                },
+                                                "machineCode": {
+                                                    "type": "string"
+                                                },
+                                                "postingStatus": {
+                                                    "type": "string"
+                                                },
+                                                "overdue": {
+                                                    "type": "boolean"
+                                                },
+                                                "reportedByName": {
+                                                    "type": "string"
+                                                },
+                                                "reviewedByName": {
+                                                    "type": "string"
+                                                },
+                                                "output": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "material": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "correctionDocNo": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "scrap": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
                                                 "version": {
                                                     "type": "integer"
                                                 }
@@ -115792,6 +116322,17 @@
                                                 "reviewedBy",
                                                 "reviewedAt",
                                                 "reviewNote",
+                                                "plantCode",
+                                                "uomCode",
+                                                "machineCode",
+                                                "postingStatus",
+                                                "overdue",
+                                                "reportedByName",
+                                                "reviewedByName",
+                                                "output",
+                                                "material",
+                                                "correctionDocNo",
+                                                "scrap",
                                                 "version"
                                             ]
                                         }
@@ -116142,6 +116683,45 @@
                                                 "reviewNote": {
                                                     "type": "string"
                                                 },
+                                                "plantCode": {
+                                                    "type": "string"
+                                                },
+                                                "uomCode": {
+                                                    "type": "string"
+                                                },
+                                                "machineCode": {
+                                                    "type": "string"
+                                                },
+                                                "postingStatus": {
+                                                    "type": "string"
+                                                },
+                                                "overdue": {
+                                                    "type": "boolean"
+                                                },
+                                                "reportedByName": {
+                                                    "type": "string"
+                                                },
+                                                "reviewedByName": {
+                                                    "type": "string"
+                                                },
+                                                "output": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "material": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
+                                                "correctionDocNo": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "scrap": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                },
                                                 "version": {
                                                     "type": "integer"
                                                 }
@@ -116174,6 +116754,17 @@
                                                 "reviewedBy",
                                                 "reviewedAt",
                                                 "reviewNote",
+                                                "plantCode",
+                                                "uomCode",
+                                                "machineCode",
+                                                "postingStatus",
+                                                "overdue",
+                                                "reportedByName",
+                                                "reviewedByName",
+                                                "output",
+                                                "material",
+                                                "correctionDocNo",
+                                                "scrap",
                                                 "version"
                                             ]
                                         }

@@ -18,6 +18,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 - **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin (hanya lihat).
 - **Production Runs** — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Unplanned Output** — Melaporkan hasil produksi tanpa work order, dan memeriksa laporan orang lain.
 - **Rework Orders** — Order repair barang NG rework: buat, posting hasil Good / Rejected, batalkan sisanya.
 
 **Inventory**
@@ -36,6 +37,9 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
    - NG rework diperbaiki lewat **Rework Orders** oleh tim repair (atau Anda); caranya di [panduan Repair](RPR.md). Hasil Good kembali ke antrean QC dan tidak mengubah hasil WO.
 4. Materials → Material Return → minta pengembalian sisa bahan ke gudang.
 5. Tutup run setelah selesai.
+6. Hasil produksi **tanpa work order**: Production → **Unplanned Output** → **Report unplanned output**. Cara mengisinya di [panduan operator](OPR.md) langkah 3.
+7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Batasnya 2 hari kerja.
+8. Setelah **Correction needed**: minta reversal posting-nya di Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** dengan angka yang benar → PPC menutup WO-nya.
 
 ## Persetujuan
 

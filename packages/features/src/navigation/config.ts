@@ -435,6 +435,17 @@ export const NAV_MODULES: readonly NavModule[] = [
             phase: 4,
           },
           {
+            // A15 (D-162, doc 49): output made without a work order, reported after the fact and reviewed
+            id: 'unplanned-output',
+            live: true,
+            menu: ['production.unplanned.report', 'production.unplanned.review'],
+            label: 'Unplanned Output',
+            icon: FileWarning,
+            release: 'R1',
+            permission: 'production.unplanned.view',
+            phase: 'later',
+          },
+          {
             // A17 (D-165, doc 54): repair before the final QC
             id: 'rework-orders',
             live: true,

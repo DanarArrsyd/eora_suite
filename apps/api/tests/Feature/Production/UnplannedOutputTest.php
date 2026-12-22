@@ -8,6 +8,7 @@ use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -217,6 +218,10 @@ it('corrects a report marked Correction needed: reversal, correcting posting, th
         'goodQty' => '18', 'ngRejectQty' => '3', 'noScrap' => true,
     ], ['Idempotency-Key' => 'up-correct-0001'])->assertCreated();
     expect(prStock($this->t, $f['item']['id']))->toBe(['NG-01 / REJECTED' => '3', 'QC-01 / QC_RELEASED' => '18']);
+    // the report shows what stands now, and which posting corrected it
+    $now = spa($this)->getJson("/api/v1/production/unplanned-reports/{$report['id']}")->assertOk()->assertJsonPath('data.postingStatus', 'REVERSED')->json('data');
+    expect($now['correctionDocNo'])->toStartWith('PRD-')->not->toBe($report['postingDocNo'])
+        ->and(array_map(fn ($o) => [$o['category'], $o['qty']], $now['output']))->toEqualCanonicalizing([['OUTPUT_GOOD', '18'], ['OUTPUT_NG_REJECT', '3']]);
     // nothing is left at production: the planner closes it as any other work order
     rtSwitch($this, $this->t, 'PPC');
     $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$report['workOrderId']}")->assertOk()->json('data');
@@ -277,4 +282,97 @@ it('keeps an unplanned work order open until its review and correction, and retu
     // nothing is left and nothing waits: the planner closes it
     rtSwitch($this, $this->t, 'PPC');
     $close()->assertOk()->assertJsonPath('data.status', 'CLOSED');
+})->group('integration', 'production');
+
+it('offers an operator what a report can use, without reading master data (PR-2)', function () {
+    $f = upFixture($this, $this->t);
+    viFreshLogins();
+    rtSwitch($this, $this->t, 'OPR');
+    spa($this)->getJson('/api/v1/query/core.items')->assertForbidden();
+    $url = '/api/v1/production/unplanned-reports/options';
+    $centers = spa($this)->getJson($url)->assertOk()->assertJsonPath('data.materials', [])->json('data.workCenters');
+    expect(array_column($centers, 'id'))->toContain($f['wc']['id']);
+    $o = spa($this)->getJson("{$url}?workCenterId={$f['wc']['id']}")->assertOk()->json('data');
+    expect(array_map(fn ($m) => [$m['workOrderCode'], $m['itemCode'], $m['qty'], $m['uomCode']], $o['materials']))->toBe([[$f['wo']['code'], 'COIL-9', '60', 'KG'], [$f['wo']['code'], 'NUT-9', '200', 'PCS']])
+        ->and($o['materials'][0]['lotId'])->toBe($f['lot'])
+        ->and(array_column($o['parts'], 'id'))->toBe([$f['item']['id']])->and($o['parts'][0]['pairedItemCode'])->toBeNull()
+        ->and($o['parts'][0]['materialItemIds'])->toEqualCanonicalizing([$f['coil']['id'], $f['nut']['id']])
+        ->and(array_column($o['scrapItems'], 'id'))->toContain($f['scrapItem']);
+    spa($this)->getJson("{$url}?workCenterId=00000000-0000-7000-8000-000000000001")->assertStatus(422);
+    // who only reviews reports nothing; a reporter of another plant sees no work center of this one
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->getJson($url)->assertForbidden();
+    rtSwitch($this, $this->t, 'OPR', ['PLANT', $this->t['plants'][1]]);
+    expect(array_column(spa($this)->getJson($url)->assertOk()->json('data.workCenters'), 'id'))->not->toContain($f['wc']['id']);
+    spa($this)->getJson("{$url}?workCenterId={$f['wc']['id']}")->assertStatus(422);
+})->group('integration', 'production');
+
+it('lists reports, tells reviewers and the reporter, and shows a late review in the Control Tower (U-5, PR-2)', function () {
+    $f = upFixture($this, $this->t);
+    viFreshLogins();
+    $ppc = rtSwitch($this, $this->t, 'PPC');
+    $opr = rtSwitch($this, $this->t, 'OPR');
+    $report = upReport($this, $f)->assertCreated()->json('data');
+    expect(array_map(fn ($o) => [$o['category'], $o['itemCode'], $o['qty']], $report['output']))->toEqualCanonicalizing([['OUTPUT_GOOD', $f['item']['code'], '20'], ['OUTPUT_NG_REJECT', $f['item']['code'], '1']])
+        ->and(array_map(fn ($m) => [$m['itemCode'], $m['qty'], $m['workOrderCode']], $report['material']))->toBe([['COIL-9', '10', $f['wo']['code']], ['NUT-9', '50', $f['wo']['code']]])
+        ->and($report['overdue'])->toBeFalse()->and($report['postingStatus'])->toBe('POSTED');
+    spa($this)->getJson('/api/v1/query/production.unplanned_reports?filter[reviewStatus]=PENDING')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.code', $report['reportNo'])->assertJsonPath('data.0.workOrderCode', $report['woNo'])->assertJsonPath('data.0.overdue', false);
+    $told = fn (string $kind) => collect(spa($this)->getJson('/api/v1/inbox')->assertOk()->json('data'))->where('kind', $kind)->values();
+    spkDrainOutbox();
+    expect($told('production.unplanned_reported'))->toHaveCount(0); // the reporter is not asked to review
+    viFreshLogins($ppc, $opr);
+    $as = function (array $user) {
+        spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+        signIn($this, $user, $this->t);
+    };
+    $as($ppc);
+    expect($told('production.unplanned_reported')[0]['deepLink'])->toBe("/production/unplanned-output?report={$report['id']}");
+    $finding = fn () => collect(spa($this)->getJson('/api/v1/planning/control-tower/overview')->assertOk()->json('data.exceptions'))->firstWhere('type', 'UNPLANNED_REVIEW_OVERDUE');
+    expect($finding())->toBeNull();
+
+    // the review day passes (the report keeps what was reported, so only the owner of the table can move it here)
+    $owner = DB::connection('pgsql_owner');
+    $owner->transaction(function () use ($owner, $report) {
+        $owner->unprepared('alter table unplanned_output_reports no force row level security, disable trigger user');
+        expect($owner->update('update unplanned_output_reports set review_due_date = production_date - 1, production_date = production_date - 3 where id = ?', [$report['id']]))->toBe(1);
+        $owner->unprepared('alter table unplanned_output_reports force row level security, enable trigger user');
+    });
+    expect($finding())->toMatchArray(['title' => "{$report['reportNo']} waits for its review", 'href' => '/production/unplanned-output?f.overdue=true'])
+        ->and(spa($this)->getJson('/api/v1/query/production.unplanned_reports?filter[overdue]=true')->assertOk()->json('data.0.code'))->toBe($report['reportNo']);
+
+    spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'CORRECTION_NEEDED', 'note' => 'Good is 18'],
+        ['If-Match' => '"'.$report['version'].'"'])->assertOk()->assertJsonPath('data.reviewedByName', fn ($n) => $n !== null);
+    expect($finding())->toBeNull();
+    spkDrainOutbox();
+    $as($opr);
+    $review = $told('production.unplanned_reviewed');
+    expect($review)->toHaveCount(1)->and($review[0]['title'])->toBe("Correction needed: {$report['reportNo']}")->and($review[0]['body'])->toContain('Good is 18');
+})->group('integration', 'production');
+
+it('consumes a lot, and an item without lots, taken from two running work orders as one line each (PR-2)', function () {
+    $f = upFixture($this, $this->t);
+    viFreshLogins();
+    rtSwitch($this, $this->t, 'PPC');
+    $second = woCreate($this, $f)->assertCreated()->json('data');
+    $sent = woAct($this, $second['id'], 'submit', $second['version'])->assertOk()->json('data');
+    rtSwitch($this, $this->t, 'CSA');
+    woAct($this, $second['id'], 'release', $sent['version'])->assertOk();
+    rtSwitch($this, $this->t, 'MAT');
+    mfIssue($this, ['wo' => $second] + $f, ['lines' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'fromLocationId' => $f['rack'], 'qty' => '20'],
+        ['itemId' => $f['nut']['id'], 'fromLocationId' => $f['rack'], 'qty' => '100'],
+    ]], 'up-issue-0002')->assertCreated();
+    rtSwitch($this, $this->t, 'OPR');
+    $line = fn (array $wo, array $rest) => ['sourceWorkOrderId' => $wo['id'], 'evidence' => 'Scale S-01'] + $rest;
+    $report = upReport($this, $f, ['goodQty' => '40', 'ngRejectQty' => null, 'consumptions' => [
+        $line($f['wo'], ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '8']),
+        $line($second, ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '10']),
+        $line($f['wo'], ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '150']),
+        $line($second, ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '50']),
+    ]])->assertCreated()->json('data');
+    $orders = collect([$f['wo']['code'], $second['code']])->sort()->implode(', ');
+    expect(array_map(fn ($m) => [$m['itemCode'], $m['qty'], $m['workOrderCode']], $report['material']))->toBe([['COIL-9', '18', $orders], ['NUT-9', '100', $orders]])
+        ->and(upAtProduction($this->t))->toMatchArray(["{$f['wo']['code']} / COIL-9" => '52', "{$second['code']} / COIL-9" => '10', "{$f['wo']['code']} / NUT-9" => '150', "{$second['code']} / NUT-9" => '50',
+            "{$report['woNo']} / COIL-9" => '0', "{$report['woNo']} / NUT-9" => '0']);
 })->group('integration', 'production');
