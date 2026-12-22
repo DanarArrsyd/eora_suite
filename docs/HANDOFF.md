@@ -1,7 +1,7 @@
 # Handoff
 Updated: 2026-12-22 by Claude Code (Opus 5.6)
 ## Goal
-M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 → A15 PR-2 → A8 (doc 55 §3). Running backlog: doc 51.
+M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; left are A14 stage 1, A8, A20, A7 and A9. Running backlog: doc 51.
 ## Done
 - A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-168 (docs 49–55).
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
@@ -11,12 +11,13 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - A17 PR-1 (rework orders, role RPR, repair posting, HOLD to Rework) merged #171 (main `225795dd`), with `league/commonmark` 2.11.1.
 - A17 PR-2 (`FG_RECALL`, "in repair" in planning) merged #172 (main `5bfaa8eb`).
 - A17 PR-3 (repair screens, recall reversal by QCS D-169, guides, UAT §A17) merged #173 (main `f763f89f`). A17 complete.
+- A15 PR-2 (Unplanned Output screen, review, notifications, "Review overdue" in the Control Tower, guides, UAT §A15) merged #174 (main `446ea7ea`). A15 complete.
 ## In progress
-- A15 PR-2 on `feat/a15-unplanned-ui` (no migration): Unplanned Output screen (report on desktop and phone, list, review), form options for operators, notifications, "Review overdue" in the Control Tower, guides, UAT M7 §A15. Independent review: no P1/P2 left. Backend 713 and browser 324 green. Committed, not pushed.
+- Nothing. This refresh is a local commit on `docs/handoff-after-a15`, not pushed; branch the next work from it.
 ## Next step
-1. Owner "Push + PR" for A15 PR-2, then "cek ci dan merge". A15 is complete after it.
-2. A8 (UAT on the demo tenant with the owner), then the rest of M7 Phase A (doc 44).
-3. Owner: UAT M7 §A15, §A16 and §A17; real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
+1. On the owner's go: A14 stage 1, two UI languages (D-161). Plan first: texts per stage 1 screen and the Indonesian glossary (start: `docs/review/2026-11-19-CODEX-OWNERSHIP-AND-LANGUAGE-REVIEW.md` §3) for the owner to approve, then one migration (user language, tenant default; next number `008200`). Ask whether the Repair role (RPR, newer than D-161) joins stage 1.
+2. A8: UAT of the main flow with the owner. Then A20, A7 and A9 (doc 44).
+3. Owner: update the office PC, then `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR; UAT M7 §A15, §A16 and §A17 (the new screens were tested with mocked data only); real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
