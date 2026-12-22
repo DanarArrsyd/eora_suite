@@ -9,7 +9,7 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
 - SPK print and page with RH and LH as rows of their own: merged #170 (main `76e9b772`).
 ## In progress
-- A17 Rework Order (doc 54) PR-1 backend on `feat/a17-rework-order` (migration `007900`): role RPR, `rework_orders`, `REWORK_POSTING`, HOLD to Rework, repairer never releases (W-7), origin of stock in quality (`eora_stock_pools`), reversal guard. Two independent reviews done and their findings fixed. Committed, not pushed.
+- A17 Rework Order (doc 54) PR-1 backend on `feat/a17-rework-order` (migration `007900`): role RPR, `rework_orders`, `REWORK_POSTING`, HOLD to Rework, repairer never releases (W-7), origin of stock in quality (`eora_stock_pools`), reversal guard. Independent review clean after three rounds; full backend suite green except the local 15 µs verifier gate (16.5 µs on this laptop, passes with the CI budget of 25). Committed, not pushed.
 ## Next step
 1. Owner "Push + PR" for A17 PR-1, then "cek ci dan merge".
 2. A17 PR-2: `FG_RECALL` (W-11) and REWORK shown as "dalam repair" in Daily Recovery and Stock & Availability (W-9). PR-3: screens (Rework Orders, separate rework and reject place in QC and production), role guides, UAT.

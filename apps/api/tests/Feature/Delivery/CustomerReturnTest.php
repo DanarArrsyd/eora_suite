@@ -180,6 +180,26 @@ it('D-165 W-6: goods back from the customer are repaired on their own and releas
     rtSwitch($this, $this->t, 'RPR');
     $order = spa($this)->postJson('/api/v1/production/rework-orders', ['stockLineId' => $line('NG_AREA', 'REWORK'), 'qty' => '4'], ['Idempotency-Key' => 'cr-rw-0002'])
         ->assertCreated()->assertJsonPath('data.customerReturn', true)->json('data.id');
+
+    // the ordered returned goods stay, although production rework of the lot lies on the same line
+    $rework = $line('NG_AREA', 'REWORK');
+    $ng = (array) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "with other as (insert into locations (tenant_id, plant_id, warehouse_id, code, name, location_type)
+           select l.tenant_id, l.plant_id, l.warehouse_id, 'NG-02', 'Second NG area', 'NG_AREA' from locations l join stock_balances b on b.location_id = l.id where b.id = ? returning id)
+         select b.plant_id as \"plantId\", b.item_id as \"itemId\", b.lot_id as \"lotId\", b.location_id as \"fromLocationId\", other.id as \"toLocationId\", trim_scale(b.qty)::text as qty
+           from stock_balances b, other where b.id = ?", [$rework, $rework]));
+    expect((float) $ng['qty'])->toBeGreaterThanOrEqual(8.0);
+    rtSwitch($this, $this->t, 'INV');
+    spa($this)->postJson('/api/v1/inventory/transfers', ['qty' => '4', 'stockStatus' => 'REWORK'] + $ng, ['Idempotency-Key' => 'cr-rw-0010'])
+        ->assertStatus(422)->assertJsonValidationErrors(['qty']);
+
+    viFreshLogins($f['dlv']);
+    // a second return of the lot, posted by mistake; it is reversed at the end
+    spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+    signIn($this, $f['dlv'], $this->t);
+    $second = crReturn($this, $f, ['lines' => [['lotId' => $a, 'qty' => '3']]], 'cr-return-0002')->assertCreated()->json('data.documentId');
+
+    rtSwitch($this, $this->t, 'PRL');
     spa($this)->postJson("/api/v1/production/rework-orders/{$order}/postings", ['goodQty' => '4'], ['Idempotency-Key' => 'cr-rw-0003'])->assertCreated();
 
     // the return keeps its mark through the repair: an inspector asks, a quality supervisor decides
@@ -205,4 +225,8 @@ it('D-165 W-6: goods back from the customer are repaired on their own and releas
     expect(spa($this)->getJson("/api/v1/query/quality.dispositions?filter[id]={$asked}")->json('data.0'))->toMatchArray(['fromCustomerReturn' => true, 'fromRepair' => false]);
     rtSwitch($this, $this->t, 'QCS');
     spa($this)->postJson("/api/v1/quality/release-requests/{$asked}/approve", [], ['Idempotency-Key' => 'cr-rw-0006'])->assertCreated();
+    viFreshLogins($f['dlv']);
+    // QC decided the first return's goods, not the second's: that one is still reversed
+    rtSwitch($this, $this->t, 'INV');
+    rvRequest($this, $second, 'cr-rw-0011')->assertCreated();
 })->group('integration', 'delivery');

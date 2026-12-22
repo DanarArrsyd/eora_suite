@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  */
 return new class extends Migration
 {
-    /** [code, action, templates]; SUP receives every new permission by trigger (D-126) */
+    /** [code, action, templates]; SUP receives every new permission by trigger (D-126), and here when a rollback left the permission */
     private const array PERMISSIONS = [
         ['production.rework.view', 'view', ['RPR', 'PRL', 'OPR', 'QCI', 'QCS', 'PPC', 'INV', 'CSA', 'AUD']],
         ['production.rework.create', 'create', ['RPR', 'PRL', 'QCS']],
@@ -73,6 +73,9 @@ return new class extends Migration
         ['eora_guard_customer_return_document()',
             'AND m.location_id = c.location_id AND m.item_id = c.item_id AND m.lot_id IS NOT DISTINCT FROM c.lot_id)',
             'AND m.location_id = c.location_id AND m.item_id = c.item_id AND m.lot_id IS NOT DISTINCT FROM c.lot_id AND m.stock_status = c.stock_status)'],
+        ['eora_guard_customer_return_document()',
+            "AND q.request -> 'legs' -> 0 ->> 'lotId' IS NOT DISTINCT FROM c.lot_id::text)",
+            "AND q.request -> 'legs' -> 0 ->> 'lotId' IS NOT DISTINCT FROM c.lot_id::text AND q.request -> 'legs' -> 0 ->> 'stockStatus' = c.stock_status)"],
         // a mark now also names the repair, transfer or split of goods back from the customer
         ['eora_guard_customer_return_disposition()',
             "AND d.doc_type = 'QC_DISPOSITION'",
@@ -85,7 +88,7 @@ return new class extends Migration
         DB::unprepared("INSERT INTO role_templates (code, name, default_scope_type) VALUES ('RPR', 'Repair', 'PLANT') ON CONFLICT (code) DO NOTHING");
         foreach (self::PERMISSIONS as [$code, $action, $templates]) {
             DB::insert("insert into permissions (code, module, action, sensitive) values (?, 'production', ?, false) on conflict (code) do nothing", [$code, $action]);
-            foreach ($templates as $template) {
+            foreach ([...$templates, 'SUP'] as $template) {
                 DB::insert('insert into role_template_permissions (template_code, permission_code) values (?, ?) on conflict do nothing', [$template, $code]);
             }
         }
@@ -166,8 +169,8 @@ return new class extends Migration
             -- what a stock line in quality holds: its balance, and of it goods back from the customer and repaired goods, as a
             -- running cap in the order written (movement ids are time-ordered; posted_at is when the transaction began):
             -- marked movements move their pool; any other movement leaves the pools at most what the line then holds,
-            -- repaired goods giving way first (one lot, not told apart; BR-RET-05). A reversed document and its reversal
-            -- leave no trace. REWORK stock is waiting for its repair whatever happened before, so nothing there counts as
+            -- repaired goods giving way first (one lot, not told apart; BR-RET-05). Goods taken out and put back by a
+            -- reversal never left; goods put in and taken out again stay in the replay, as others may have left meanwhile. REWORK stock is waiting for its repair whatever happened before, so nothing there counts as
             -- repaired. p_without leaves one document out: the line as that document found it.
             CREATE OR REPLACE FUNCTION eora_stock_pools(p_location uuid, p_item uuid, p_lot uuid, p_status text, p_without uuid DEFAULT NULL,
                                                         OUT balance numeric, OUT returned numeric, OUT repaired numeric)
@@ -186,12 +189,13 @@ return new class extends Migration
               FOR m IN
                 SELECT x.qty_signed AS qty,
                        (x.movement_code = 'RETURN_FROM_CUSTOMER' OR EXISTS (SELECT 1 FROM public.customer_return_dispositions r
-                           WHERE r.tenant_id = t AND r.document_id = d.id)) AS is_returned,
+                           WHERE r.tenant_id = t AND r.document_id IN (d.id, d.reverses_document_id))) AS is_returned,
                        (p_status <> 'REWORK' AND EXISTS (SELECT 1 FROM public.repaired_stock_documents r
-                           WHERE r.tenant_id = t AND r.document_id = d.id)) AS is_repaired
+                           WHERE r.tenant_id = t AND r.document_id IN (d.id, d.reverses_document_id))) AS is_repaired
                   FROM public.inventory_movements x JOIN public.inventory_documents d ON d.tenant_id = x.tenant_id AND d.id = x.document_id
                  WHERE x.tenant_id = t AND x.location_id = p_location AND x.item_id = p_item AND x.lot_id IS NOT DISTINCT FROM p_lot AND x.stock_status = p_status
-                   AND d.status <> 'REVERSED' AND d.doc_type <> 'REVERSAL' AND d.id IS DISTINCT FROM p_without
+                   AND NOT (d.status = 'REVERSED' AND x.qty_signed < 0) AND NOT (d.doc_type = 'REVERSAL' AND x.qty_signed > 0)
+                   AND d.id IS DISTINCT FROM p_without
                  ORDER BY x.id
               LOOP
                 balance := balance + m.qty;

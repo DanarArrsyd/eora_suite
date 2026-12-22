@@ -572,7 +572,7 @@ final class InventoryPostingService
              where c.document_id = ? and c.qty_signed > 0 and q.created_at >= r.posted_at
                and (exists (select 1 from inventory_movements m where m.document_id = q.id and m.location_id = c.location_id and m.item_id = c.item_id and m.lot_id is not distinct from c.lot_id and m.stock_status = c.stock_status)
                     or (q.request -> 'legs' -> 0 ->> 'locationId' = c.location_id::text and q.request -> 'legs' -> 0 ->> 'itemId' = c.item_id::text
-                        and q.request -> 'legs' -> 0 ->> 'lotId' is not distinct from c.lot_id::text))
+                        and q.request -> 'legs' -> 0 ->> 'lotId' is not distinct from c.lot_id::text and q.request -> 'legs' -> 0 ->> 'stockStatus' = c.stock_status))
              limit 1",
             [$original->id],
         ) !== null) {
@@ -599,10 +599,12 @@ final class InventoryPostingService
         }
         // goods it sent to rework and an open rework order asks for (doc 16: downstream first)
         foreach ($db->select(
-            "select m.location_id, m.item_id, m.lot_id, sum(m.qty_signed)::text as qty from inventory_movements m
+            "select m.location_id, m.item_id, m.lot_id, sum(m.qty_signed)::text as qty,
+                    exists (select 1 from customer_return_dispositions r where r.document_id = m.document_id) as returned
+               from inventory_movements m
                join locations l on l.id = m.location_id and l.location_type = 'NG_AREA'
-              where m.document_id = ? and m.stock_status = 'REWORK' group by 1, 2, 3 having sum(m.qty_signed) > 0", [$original->id]) as $line) {
-            $orders = StockOrigins::reworkOrdersShort($db, (string) $line->location_id, (string) $line->item_id, $line->lot_id, StockOrigins::num($line->qty));
+              where m.document_id = ? and m.stock_status = 'REWORK' group by m.document_id, 1, 2, 3 having sum(m.qty_signed) > 0", [$original->id]) as $line) {
+            $orders = StockOrigins::reworkOrdersShort($db, (string) $line->location_id, (string) $line->item_id, $line->lot_id, StockOrigins::num($line->qty), (bool) $line->returned);
             if ($orders !== null) {
                 throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Rework order open', "Goods of {$original->doc_no} are ordered for repair on {$orders}. Cancel it first.");
             }

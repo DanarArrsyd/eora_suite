@@ -150,6 +150,30 @@ it('does not let other goods of the lot stand in for repaired goods in a reversa
     rvRequest($this, $repair, 'rw-rv-0001')->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
 })->group('integration', 'production');
 
+it('counts the origins right when a repair is reversed after its own goods left (production does not become repaired)', function () {
+    $f = rwFixture($this, $this->t);
+    $rpr = rtSwitch($this, $this->t, 'RPR');
+    $order = rwOrder($this, $f['rework'], '10')->assertCreated()->json('data.id');
+    $first = rwPost($this, $order, ['goodQty' => '5'])->assertCreated()->json('data.documentId');
+    viFreshLogins($f['qci'], $rpr);
+    $as = function (array $user) {
+        spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+        signIn($this, $user, $this->t);
+    };
+    $as($f['qci']);
+    qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '5']], 'rw-qc-0002')->assertCreated();
+    $as($rpr);
+    rwPost($this, $order, ['goodQty' => '5'], 'rw-post-0002')->assertCreated();
+    // the second repair covers the first one's reversal: nothing repaired waits any more, 78 of production do
+    $rv = rvRequest($this, $first, 'rw-rv-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv, 'rw-rv-0002')->assertCreated();
+    $line = AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        'select trim_scale(b.qty)::text as qty, trim_scale(p.balance)::text as balance, trim_scale(p.repaired)::text as repaired
+           from stock_balances b, eora_stock_pools(b.location_id, b.item_id, b.lot_id, b.stock_status) p where b.id = ?', [$f['pending']]));
+    expect((array) $line)->toBe(['qty' => '78', 'balance' => '78', 'repaired' => '0']);
+})->group('integration', 'production');
+
 it('holds the rework rules in the database', function () {
     $f = rwFixture($this, $this->t);
     $rpr = rtSwitch($this, $this->t, 'RPR');

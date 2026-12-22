@@ -39,9 +39,6 @@ final class StockOrigins
     public static function of(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $status, string $qty, string $uom, string $field, string $verb): ?string
     {
         self::lock($db, $item, $lot);
-        if ($status === 'REWORK') {
-            self::requireNoReworkOrder($db, $location, $item, $lot, $qty, $field);
-        }
         $left = $db->selectOne(
             // what a release request waiting for approval asks is no longer left (its first leg leaves the line: negative)
             "select trim_scale(p.balance - p.returned - p.repaired)::text as production, trim_scale(p.balance)::text as balance,
@@ -67,12 +64,19 @@ final class StockOrigins
                 throw ValidationException::withMessages([$field => "{$verb} the {$pool} {$uom} {$what} on their own first."]);
             }
 
+            if ($status === 'REWORK') {
+                self::requireNoReworkOrder($db, $location, $item, $lot, $qty, $field, true);
+            }
+
             return $origin;
         }
         // goods asked for in a release request are still there: they are not production goods because of it
         $production = self::num($left->production);
         if (bccomp($qty, $production, 6) > 0 && bccomp($production, self::num($left->balance), 6) < 0) {
             throw ValidationException::withMessages([$field => "Only {$production} {$uom} there is production goods; the rest was returned or repaired and waits for its release request."]);
+        }
+        if ($status === 'REWORK') {
+            self::requireNoReworkOrder($db, $location, $item, $lot, $qty, $field, false);
         }
 
         return null;
@@ -83,28 +87,29 @@ final class StockOrigins
      *
      * @param  numeric-string  $qty
      */
-    private static function requireNoReworkOrder(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $qty, string $field): void
+    private static function requireNoReworkOrder(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $qty, string $field, bool $returned): void
     {
-        $orders = self::reworkOrdersShort($db, $location, $item, $lot, $qty);
+        $orders = self::reworkOrdersShort($db, $location, $item, $lot, $qty, $returned);
         if ($orders !== null) {
             throw ValidationException::withMessages([$field => "These goods are ordered for repair on {$orders}. Post or cancel it first."]);
         }
     }
 
     /**
-     * The open rework orders of a REWORK stock line that would lack goods when $qty leaves it; null when none would.
+     * The open rework orders of one origin (back from the customer, or not) on a REWORK stock line that would lack goods when
+     * $qty of that origin leaves it; null when none would.
      *
      * @param  numeric-string  $qty
      */
-    public static function reworkOrdersShort(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $qty): ?string
+    public static function reworkOrdersShort(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $qty, bool $returned): ?string
     {
         $row = $db->selectOne(
             "select string_agg(o.rwo_no, ', ' order by o.rwo_no) as orders,
-                    eora_rework_free(s.l, s.i, s.b, true) + eora_rework_free(s.l, s.i, s.b, false) < s.q as short
-               from (select ?::uuid as l, ?::uuid as i, ?::uuid as b, ?::numeric as q) s
-               left join rework_orders o on o.location_id = s.l and o.item_id = s.i and o.lot_id is not distinct from s.b and o.status = 'OPEN'
-              group by s.l, s.i, s.b, s.q",
-            [$location, $item, $lot, $qty],
+                    eora_rework_free(s.l, s.i, s.b, s.r) < s.q as short
+               from (select ?::uuid as l, ?::uuid as i, ?::uuid as b, ?::numeric as q, ?::boolean as r) s
+               left join rework_orders o on o.location_id = s.l and o.item_id = s.i and o.lot_id is not distinct from s.b and o.status = 'OPEN' and o.customer_return = s.r
+              group by s.l, s.i, s.b, s.q, s.r",
+            [$location, $item, $lot, $qty, $returned ? 'true' : 'false'],
         );
 
         return $row !== null && (bool) $row->short && $row->orders !== null ? (string) $row->orders : null;
