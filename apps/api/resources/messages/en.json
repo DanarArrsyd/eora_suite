@@ -315,6 +315,10 @@
       "title": "SPK not released",
       "text": "A run starts from a line of the released SPK; {spk} is {status|status}. Open the SPK in force for the day."
     },
+    "run.spkWithoutNumber": {
+      "title": "SPK not released",
+      "text": "A run starts from a line of the released SPK; this SPK is {status|status}. Open the SPK in force for the day."
+    },
     "run.notReleased": {
       "title": "Work order not released",
       "text": "A run is opened for a released work order; {workOrder} is {status|status}."
@@ -346,10 +350,13 @@
     },
     "plant.noLocation": {
       "title": "Plant not set up",
-      "text": "This plant has no {type} location."
+      "text": "This plant has no {type|locationType} location."
     },
     "location.ofType": {
-      "text": "Choose an active {type} location of this plant."
+      "text": "Choose an active {type|locationType} location of this plant."
+    },
+    "location.ofKind": {
+      "text": "Choose an active {kind|locationKind} location of this plant."
     },
     "output.onlyOne": {
       "text": "This work order has only one output item."
@@ -963,6 +970,22 @@
       "Decide": "Decide",
       "Move": "Move",
       "Split": "Split"
+    },
+    "locationType": {
+      "FG_WAREHOUSE": "FG_WAREHOUSE",
+      "MAT_AT_PROD": "MAT_AT_PROD",
+      "NG_AREA": "NG_AREA",
+      "QC_AREA": "QC_AREA",
+      "RM_WAREHOUSE": "RM_WAREHOUSE",
+      "SCRAP_YARD": "SCRAP_YARD",
+      "STAGING": "STAGING",
+      "V_CONSUMED": "V_CONSUMED",
+      "V_CUSTOMER": "V_CUSTOMER",
+      "V_PRODUCED": "V_PRODUCED"
+    },
+    "locationKind": {
+      "STAGING": "staging",
+      "FG_WAREHOUSE": "fg warehouse"
     }
   }
 }

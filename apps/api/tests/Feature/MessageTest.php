@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Platform\Approvals\Approvals;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Exceptions\ProblemDetails;
 use App\Platform\Messages\Message;
@@ -68,7 +69,16 @@ it('field errors stay strings, each with its key beside it: ours, a rule, a know
 
     $rules = Validator::make(['name' => str_repeat('x', 61)], ['name' => 'string|max:60', 'plantId' => 'required|uuid']);
     $body = ProblemDetails::render(new ValidationException($rules), false)->getData(true);
-    expect($body['errorMessages'])->toBe(['name' => [['key' => 'rule.max', 'params' => ['limit' => '60']]], 'plantId' => [['key' => 'rule.required', 'params' => []]]]);
+    expect($body['errorMessages'])->toBe(['name' => [['key' => 'rule.maxText', 'params' => ['limit' => '60']]], 'plantId' => [['key' => 'rule.required', 'params' => []]]]);
+
+    // a limit says what it counts: characters, entries of a list, or the number itself
+    $rules = Validator::make(['reason' => 'ab', 'lines' => [], 'qty' => '0.5', 'n' => 9], ['reason' => 'string|min:3', 'lines' => 'array|min:1', 'qty' => 'numeric|min:1', 'n' => 'integer|max:5']);
+    $body = ProblemDetails::render(new ValidationException($rules), false)->getData(true);
+    expect(array_map(static fn (array $m) => $m[0]['key'], $body['errorMessages']))->toBe(['reason' => 'rule.minText', 'lines' => 'rule.minList', 'qty' => 'rule.min', 'n' => 'rule.max']);
+});
+
+it('has words for every kind of document that is approved', function () {
+    expect(array_keys(messageCatalogue()['terms']['approvalKind']))->toEqualCanonicalizing(Approvals::kinds());
 });
 
 it('never leaks an internal error through the message', function () {

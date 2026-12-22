@@ -35,13 +35,13 @@ final class ProblemDetails
     private const array RETRYABLE_SQLSTATES = ['40001', '40P01', '55P03'];
 
     /**
-     * @return array{status: int, code: string, title: string, detail: string|null, message?: Message|null, errors?: array<string, array<int, string>>, errorMessages?: array<string, list<array{key: string, params: object}|null>>}
+     * @return array{status: int, code: string, title: string, detail: string|null, message?: Message, errors?: array<string, array<int, string>>, errorMessages?: array<string, list<array{key: string, params: object}|null>>}
      */
     public static function describe(Throwable $e, bool $debug): array
     {
         return match (true) {
             $e instanceof ValidationException => self::told(422, 'VALIDATION_FAILED', Message::of('problem.validation')) + FieldMessages::of($e),
-            $e instanceof DomainProblem => ['status' => $e->status, 'code' => $e->errorCode, 'title' => $e->title, 'detail' => $e->detail, 'message' => $e->told],
+            $e instanceof DomainProblem => ['status' => $e->status, 'code' => $e->errorCode, 'title' => $e->title, 'detail' => $e->detail] + ($e->told !== null ? ['message' => $e->told] : []),
             $e instanceof SessionExpiredException => ['status' => 401, 'code' => 'SESSION_EXPIRED', 'title' => 'Session expired', 'detail' => null],
             $e instanceof AuthenticationException => ['status' => 401, 'code' => 'UNAUTHENTICATED', 'title' => 'Authentication required', 'detail' => null],
             // ADR-0006 / D-B1-08: a stale or missing XSRF token on a stateful request

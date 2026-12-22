@@ -644,7 +644,7 @@ final class DeliveryController
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = ? and status = 'ACTIVE' for share", [strtolower($id), $plant, $type])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = ? and status = 'ACTIVE' order by code limit 1 for share", [$plant, $type]);
 
-        return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofType', ['type' => strtolower(str_replace('_', ' ', $type))])]))->id;
+        return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofKind', ['kind' => $type])]))->id;
     }
 
     /** @return numeric-string */

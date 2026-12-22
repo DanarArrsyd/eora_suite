@@ -110,7 +110,9 @@ final class ProductionController
             ?? throw ValidationException::withMessages(['workOrderId' => Message::of('workOrder.unknown')]);
         $this->authorizer->authorize($db, self::RUN, Scope::plant((string) $wo->plant_id, (string) $wo->company_id));
         if ($spkLine !== null && $spkLine->status !== 'RELEASED') {
-            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.spkNotReleased', ['spk' => $spkLine->spk_no ?? 'SPK', 'status' => (string) $spkLine->status]));
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', $spkLine->spk_no === null
+                ? Message::of('run.spkWithoutNumber', ['status' => (string) $spkLine->status])
+                : Message::of('run.spkNotReleased', ['spk' => (string) $spkLine->spk_no, 'status' => (string) $spkLine->status]));
         }
         if (! in_array($wo->status, ['RELEASED', 'IN_PROGRESS'], true)) {
             throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.notReleased', ['workOrder' => $wo->wo_no, 'status' => (string) $wo->status]));
