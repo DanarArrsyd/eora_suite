@@ -1,3 +1,5 @@
+import { optionsOf } from '@/components/text/fields';
+import { fieldsEn } from '@/components/text/fields.en';
 import { api, call, failureMessage } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
@@ -83,13 +85,7 @@ const UOM_CLASSES = opts([
   ['VOLUME', 'Volume'],
 ]);
 /** Semi-Finished Material: an intermediate stage item with its own stock (D-059), never "WIP". */
-export const ITEM_TYPES = opts([
-  ['RAW', 'Raw material'],
-  ['SEMI_FINISHED', 'Semi-Finished Material'],
-  ['FINISHED', 'Finished good'],
-  ['SCRAP', 'Scrap'],
-  ['CONSUMABLE', 'Consumable'],
-]);
+export const ITEM_TYPES = optionsOf(fieldsEn.itemTypes);
 const ITEM_STATUS = [...STATUS_OPTIONS, { value: 'OBSOLETE', label: 'Obsolete' }];
 const STATUS_FILTER: FilterField = { key: 'status', type: 'select', source: 'static', label: 'Status', options: STATUS_OPTIONS };
 

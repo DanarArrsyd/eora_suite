@@ -7,16 +7,31 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api, call, useMe } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DataTable, DomainStatusBadge, EnterprisePage, type STATUS_CATALOGUE, type EoraColumn } from '@eora/features/patterns';
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState } from '@eora/ui';
-import { DOCUMENT_TYPES } from '@/modules/master/document-types';
-import { MasterScreen } from '@/modules/master/master-screen';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  InlineAlert,
+  LoadingState,
+  PermissionDeniedState,
+  useText,
+  text,
+} from '@eora/ui';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
+import { recordText } from '@/modules/master/text';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { Quantity } from '@/components/quantity';
 import { formatDay } from '@/components/format';
+import { labelOf, optionsOf } from '@/components/text/fields';
 import { useSelfApproval } from '@/modules/admin/self-approval';
+import { inventoryText, type InventoryTexts } from './text';
 
 /*
  * M3 step 7 (doc 32 §1.7, doc 04 row 13, D-060, D-101): Inventory → Control → Reversals on the live API. Anyone who may
@@ -82,97 +97,96 @@ type PostedDocument = {
 async function findDocument(no: string): Promise<PostedDocument | string> {
   const number = no.trim().toUpperCase();
   const doc = (await queryAll<PostedDocument>('inventory.documents', { code: number }, undefined, 'code')).find((d) => d.code === number);
-  return doc ?? `No posted document ${number} in the plants you can see.`;
+  return doc ?? text(inventoryText).noDocument(number);
 }
 
 const READ = ['inventory.reversal.view', 'inventory.reversal.request_correction', 'inventory.reversal.approve'] as const;
-const typeLabel = (t: string) => DOCUMENT_TYPES[t] ?? t;
-const TYPE_OPTIONS: Option[] = Object.entries(DOCUMENT_TYPES)
-  .filter(([value]) => value !== 'REVERSAL')
-  .map(([value, label]) => ({ value, label }));
-const STATUS_OPTIONS: Option[] = [
-  { value: 'SUBMITTED', label: 'Submitted (waiting for approval)' },
-  { value: 'POSTED', label: 'Posted' },
-  { value: 'REJECTED', label: 'Rejected' },
+const statusOptions = (tx: InventoryTexts): Option[] => [
+  { value: 'SUBMITTED', label: tx.submittedWaiting },
+  { value: 'POSTED', label: tx.posted },
+  { value: 'REJECTED', label: tx.rejected },
 ];
 
-export const REVERSALS: MasterResource<ReversalRow> = {
+export const reversals = (tx: InventoryTexts): MasterResource<ReversalRow> => ({
   id: 'reversals',
   resource: 'inventory.reversals',
-  permission: { view: READ[0], create: 'inventory.reversal.request_correction', label: 'reversals', alsoView: READ.slice(1) },
-  title: 'Reversals',
-  itemLabel: 'reversals',
-  singular: 'reversal request',
-  searchPlaceholder: 'Search reversal…',
-  rowLabel: (r) => `${r.code ?? 'reversal request'} of ${r.originalCode}`,
+  permission: { view: READ[0], create: 'inventory.reversal.request_correction', label: tx.reversalsNoun, alsoView: READ.slice(1) },
+  title: tx.reversals,
+  itemLabel: tx.reversalsNoun,
+  singular: tx.reversalRequestNoun,
+  searchPlaceholder: tx.searchReversal,
+  rowLabel: (r) => tx.reversalOf(r.code ?? tx.reversalRequestNoun, r.originalCode),
   openHref: (r) => `/inventory/reversals?request=${r.id}`,
   defaultSort: [{ id: 'submittedAt', desc: true }],
   filters: [
     PLANT_FILTER,
-    { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS },
-    { key: 'originalType', type: 'multiselect', source: 'static', label: 'Document type', options: TYPE_OPTIONS },
+    { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: statusOptions(tx) },
+    {
+      key: 'originalType',
+      type: 'multiselect',
+      source: 'static',
+      label: tx.documentType,
+      options: optionsOf(tx.documentTypes).filter((t) => t.value !== 'REVERSAL'),
+    },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
     {
       id: 'submittedAt',
-      header: 'Requested',
+      header: tx.requested,
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
     },
-    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
-    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
+    { id: 'code', header: tx.document, cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'requestedByName', header: tx.requestedBy, cell: (r) => r.requestedByName ?? '—' },
     {
       id: 'originalCode',
-      header: 'Reverses',
+      header: tx.reverses,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.originalCode}</span>,
-      sub: (r) => typeLabel(r.originalType),
+      sub: (r) => labelOf(tx.documentTypes, r.originalType),
     },
-    { id: 'reason', header: 'Reason', cell: (r) => r.reason },
-    { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'reason', header: tx.reason, cell: (r) => r.reason },
+    { id: 'plantCode', header: tx.plant, sortable: true, cell: (r) => r.plantCode },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [
     {
       key: 'documentNo',
-      label: 'Document number',
+      label: tx.documentNumber,
       kind: 'text',
       required: true,
       code: true,
-      codePattern: { pattern: /^[A-Z0-9/_-]*$/, message: 'Use the number as printed, e.g. RCV-P1-2026-0001.' },
+      codePattern: { pattern: /^[A-Z0-9/_-]*$/, message: tx.asPrintedRule },
       maxLength: 40,
-      hint: 'As printed on the document, e.g. RCV-P1-2026-0001.',
+      hint: tx.asPrintedHint,
     },
-    { key: 'reason', label: 'Reason', kind: 'text', required: true, maxLength: 500, hint: 'Why it is wrong, e.g. "Received on the wrong rack".' },
+    { key: 'reason', label: tx.reason, kind: 'text', required: true, maxLength: 500, hint: tx.reasonHint },
     {
       key: 'evidence',
-      label: 'Evidence',
+      label: tx.evidence,
       kind: 'text',
       maxLength: 200,
-      hint: 'Required for a document of a closed month (a correction): e.g. the report or count sheet number.',
+      hint: tx.evidenceHint,
     },
   ],
   blank: { documentNo: '', reason: '', evidence: '' },
   toForm: () => ({ documentNo: '', reason: '', evidence: '' }),
   check: async (v): Promise<Record<string, string>> => {
     const problems: Record<string, string> = {};
-    if ((v.reason ?? '').trim().length < 3) problems.reason = 'Say why the document is wrong.';
+    if ((v.reason ?? '').trim().length < 3) problems.reason = tx.sayWhyWrong;
     const found = v.documentNo ? await findDocument(v.documentNo) : null;
     if (typeof found === 'string') problems.documentNo = found;
     return problems;
   },
   confirm: () => ({
-    title: 'Request a reversal of the whole document?',
-    description: 'Every leg is undone only after a second person approves it.',
-    confirmLabel: 'Request reversal',
+    title: tx.askReversal,
+    description: tx.askReversalNote,
+    confirmLabel: tx.requestReversal,
   }),
-  savedMessage: (result) =>
-    (result as Submitted).data.replayed
-      ? 'This request was already sent; it is waiting for approval'
-      : 'Reversal requested; it waits for a second person to approve it',
-  savedNote: 'It is listed as Submitted until a second person approves or rejects it.',
+  savedMessage: (result) => ((result as Submitted).data.replayed ? tx.alreadySent : tx.reversalRequested),
+  savedNote: tx.requestListed,
   create: async (v, ctx) => {
     const found = await findDocument(v.documentNo!);
     if (typeof found === 'string') throw new Error(found);
@@ -184,24 +198,24 @@ export const REVERSALS: MasterResource<ReversalRow> = {
     );
   },
   update: () => Promise.reject(new Error('A request is never edited: reject it and request again.')),
-};
+});
 
-const LEG_COLUMNS: EoraColumn<Leg>[] = [
-  { id: 'legNo', header: 'Leg', cell: (l) => l.legNo },
+const legColumns = (tx: InventoryTexts): EoraColumn<Leg>[] => [
+  { id: 'legNo', header: tx.leg, cell: (l) => l.legNo },
   {
     id: 'locationCode',
-    header: 'Location',
+    header: tx.location,
     lead: true,
     cell: (l) => l.locationCode,
-    sub: (l) => (l.locationType.startsWith('V_') ? 'Outside stock' : undefined),
+    sub: (l) => (l.locationType.startsWith('V_') ? tx.outsideStock : undefined),
   },
-  { id: 'itemCode', header: 'Item', cell: (l) => <span className="font-mono">{l.itemCode}</span> },
-  { id: 'lotNo', header: 'Lot', cell: (l) => l.lotNo ?? 'No lot' },
-  { id: 'stockStatus', header: 'Status', cell: (l) => <DomainStatusBadge domain="stock" status={l.stockStatus} /> },
-  { id: 'qty', header: 'Posted', numeric: true, cell: (l) => <Quantity value={l.qty} uom={l.uomCode} /> },
+  { id: 'itemCode', header: tx.item, cell: (l) => <span className="font-mono">{l.itemCode}</span> },
+  { id: 'lotNo', header: tx.lot, cell: (l) => l.lotNo ?? tx.withoutLot },
+  { id: 'stockStatus', header: tx.status, cell: (l) => <DomainStatusBadge domain="stock" status={l.stockStatus} /> },
+  { id: 'qty', header: tx.posted, numeric: true, cell: (l) => <Quantity value={l.qty} uom={l.uomCode} /> },
   {
     id: 'undo',
-    header: 'Reversal',
+    header: tx.reversal,
     numeric: true,
     critical: true,
     cell: (l) => <Quantity value={l.qty.startsWith('-') ? l.qty.slice(1) : `-${l.qty}`} uom={l.uomCode} />,
@@ -211,10 +225,11 @@ const LEG_COLUMNS: EoraColumn<Leg>[] = [
 /** Inventory → Control → Reversals: the list, or one request's page with `?request=<id>`. */
 export function ReversalsScreen() {
   const request = useSearchParams()?.get('request');
-  return request ? <ReversalPage key={request} id={request} /> : <MasterScreen config={REVERSALS} />;
+  return request ? <ReversalPage key={request} id={request} /> : <TextScreen texts={inventoryText} config={reversals} />;
 }
 
 function ReversalPage({ id }: { id: string }) {
+  const tx = useText(inventoryText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode decides their own request too
   const selfOk = useSelfApproval();
@@ -252,14 +267,11 @@ function ReversalPage({ id }: { id: string }) {
     enabled: !!originalId && canReadLegs,
   });
 
-  if (me.isPending || (canView && row.isPending)) return <LoadingState title="Loading reversal" />;
+  if (me.isPending || (canView && row.isPending)) return <LoadingState title={tx.loadingReversal} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Reversals are not available for your roles"
-          description="Ask a tenant administrator for a role that includes reversals."
-        />
+        <PermissionDeniedState title={tx.reversalsDenied} description={tx.reversalsDeniedNote} />
       </div>
     );
   }
@@ -269,20 +281,20 @@ function ReversalPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {row.isError ? (
           <ErrorState
-            title="The reversal could not be loaded"
-            description="Check your connection and try again."
+            title={tx.reversalNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void row.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Reversal not found in your plants"
+            title={tx.reversalNotFound}
             action={
               <Button size="sm" onClick={() => router.push('/inventory/reversals')}>
-                Back to reversals
+                {tx.backToReversals}
               </Button>
             }
           />
@@ -293,25 +305,25 @@ function ReversalPage({ id }: { id: string }) {
 
   const mine = me.data?.user.id === r.requestedById;
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Reverses', value: <span className="font-mono">{r.originalCode}</span> },
-    { label: 'Document type', value: typeLabel(r.originalType) },
-    { label: 'Posted for', value: formatDay(r.originalDate) },
-    { label: 'Plant', value: r.plantCode },
-    { label: 'Reason', value: r.reason },
-    { label: 'Reversal day', value: formatDay(r.effectiveDate) },
-    ...(r.correction ? [{ label: 'Closed-month correction', value: `Evidence: ${r.evidence ?? '—'}` }] : []),
-    ...(r.status === 'REJECTED' ? [{ label: 'Rejected because', value: r.rejectReason ?? '—' }] : []),
+    { label: tx.reverses, value: <span className="font-mono">{r.originalCode}</span> },
+    { label: tx.documentType, value: labelOf(tx.documentTypes, r.originalType) },
+    { label: tx.postedFor, value: formatDay(r.originalDate) },
+    { label: tx.plant, value: r.plantCode },
+    { label: tx.reason, value: r.reason },
+    { label: tx.reversalDay, value: formatDay(r.effectiveDate) },
+    ...(r.correction ? [{ label: tx.closedMonth, value: tx.evidenceIs(r.evidence ?? '—') }] : []),
+    ...(r.status === 'REJECTED' ? [{ label: tx.rejectedBecause, value: r.rejectReason ?? '—' }] : []),
   ];
 
   return (
     <EnterprisePage
-      title={r.code ?? `Reversal of ${r.originalCode}`}
-      description={`Undoes ${typeLabel(r.originalType).toLowerCase()} ${r.originalCode}: ${r.reason}`}
+      title={r.code ?? tx.reversalTitle(r.originalCode)}
+      description={tx.undoes(labelOf(tx.documentTypes, r.originalType).toLowerCase(), r.originalCode, r.reason)}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <Button onClick={() => router.push('/inventory/reversals')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All reversals
+          {tx.allReversals}
         </Button>
       }
     >
@@ -322,21 +334,21 @@ function ReversalPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {r.status === 'SUBMITTED' && mine && !selfOk ? (
-        <InlineAlert tone="info" title="You requested this reversal" className="mb-4">
-          Another person approves or rejects it.
+        <InlineAlert tone="info" title={tx.youRequested} className="mb-4">
+          {tx.anotherDecides}
         </InlineAlert>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 max-lg:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>Request</CardTitle>
+              <CardTitle>{tx.request}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="m-0 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-1">
@@ -351,43 +363,43 @@ function ReversalPage({ id }: { id: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Legs undone</CardTitle>
+              <CardTitle>{tx.legsUndone}</CardTitle>
             </CardHeader>
             <CardContent>
               {!canReadLegs ? (
-                <InlineAlert tone="warning" title="The legs cannot be shown">
-                  Your roles cannot read stock, so this reversal is decided by someone who can see what it undoes.
+                <InlineAlert tone="warning" title={tx.legsHidden}>
+                  {tx.legsHiddenNote}
                 </InlineAlert>
               ) : legs.isError ? (
                 <ErrorState
-                  title="The legs could not be loaded"
-                  description="They are needed before this reversal can be approved."
+                  title={tx.legsNotLoaded}
+                  description={tx.legsNeeded}
                   action={
                     <Button size="sm" onClick={() => void legs.refetch()}>
-                      Try again
+                      {tx.tryAgain}
                     </Button>
                   }
                 />
               ) : !legs.data ? (
-                <LoadingState title="Loading the legs" />
+                <LoadingState title={tx.loadingLegs} />
               ) : (
                 <DataTable
-                  label={`Legs of ${r.originalCode}`}
-                  columns={LEG_COLUMNS}
+                  label={tx.legsOf(r.originalCode)}
+                  columns={legColumns(tx)}
                   rows={legs.data}
                   getRowId={(l) => l.id}
-                  rowLabel={(l) => `Leg ${l.legNo} ${l.itemCode} at ${l.locationCode}`}
+                  rowLabel={(l) => tx.legAt(l.legNo, l.itemCode, l.locationCode)}
                   status="ready"
                   sort={[]}
                   onSortChange={() => undefined}
-                  empty={<EmptyState title="This document posted no legs" />}
+                  empty={<EmptyState title={tx.noLegs} />}
                 />
               )}
             </CardContent>
           </Card>
         </div>
         <ApprovalPanel
-          label="Reversal"
+          label={tx.reversal}
           approval={{ kind: 'reversal', id: r.id }}
           record={{
             status: r.status === 'POSTED' ? 'APPROVED' : r.status,
@@ -397,8 +409,8 @@ function ReversalPage({ id }: { id: string }) {
           }}
           // the approver decides only with the legs in front of them (what the reversal undoes)
           can={{ view: true, create: false, submit: false, approve: approves(r.originalType) && (!mine || selfOk) && legs.isSuccess }}
-          approvedNote={`Posted as ${r.code ?? 'a reversal'}. ${r.originalCode} is now reversed; post the corrected document if one is needed.`}
-          rejectNote="Nothing changes in stock. The requester sees the reason and can request again."
+          approvedNote={tx.postedAs(r.code ?? tx.aReversal, r.originalCode)}
+          rejectNote={tx.rejectNote}
           act={async () => {
             const posted = await call(() =>
               api.POST('/inventory/reversals/{reversal}/approve', { params: { path: { reversal: id }, header: { 'Idempotency-Key': key.current } } }),
@@ -408,7 +420,7 @@ function ReversalPage({ id }: { id: string }) {
           }}
           reject={(why) => call(() => api.POST('/inventory/reversals/{reversal}/reject', { params: { path: { reversal: id } }, body: { reason: why } }))}
           onDone={(message) => {
-            setNotice(message.replace(/approved$/, 'approved and posted'));
+            setNotice(message === text(recordText).words.approve.did(tx.reversal) ? tx.approvedAndPosted : message);
             void client.invalidateQueries({ queryKey: ['master'] });
           }}
         />

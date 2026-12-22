@@ -23,6 +23,7 @@ import { queryOptions, searchOptions } from './source';
 import { PartialSave, type Confirmation, type FieldSpec, type FormValues, type MasterResource, type MasterRow, type OptionSource } from './types';
 import { formatDay, formatQty } from '@/components/format';
 import { ownerLabel } from '@/modules/inventory/owner';
+import { fieldText } from '@/components/text/fields';
 import { useUnsavedGuard } from './unsaved-guard';
 import type { en } from './text/en';
 import { recordText } from '@/modules/master/text';
@@ -114,7 +115,7 @@ const PICKERS: Record<
   inboundLines: {
     resource: 'materials.inbound_schedule',
     label: (r) =>
-      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${ownerLabel({ ownership: r.ownerCode ? 'CUSTOMER' : 'OWN', ownerCode: r.ownerCode as string | null })} · ${formatDay(String(r.expectedDate))} · ${text(recordText).outstanding(formatQty(String(r.outstandingQty), String(r.uomCode)))}`,
+      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${ownerLabel({ ownership: r.ownerCode ? 'CUSTOMER' : 'OWN', ownerCode: r.ownerCode as string | null }, text(fieldText))} · ${formatDay(String(r.expectedDate))} · ${text(recordText).outstanding(formatQty(String(r.outstandingQty), String(r.uomCode)))}`,
     filters: { status: ['OPEN', 'PARTIALLY_RECEIVED'] },
     sortBy: 'expectedDate',
   },

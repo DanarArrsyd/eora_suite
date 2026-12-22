@@ -25,6 +25,8 @@ import {
   Textarea,
 } from '@eora/ui';
 import { MasterScreen } from '@/modules/master/master-screen';
+import { optionsOf } from '@/components/text/fields';
+import { fieldsEn } from '@/components/text/fields.en';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
@@ -116,15 +118,7 @@ type Returnable = {
 
 const BASE = '/delivery/customer-returns';
 
-export const REASONS = [
-  { value: 'RUST', label: 'Rust' },
-  { value: 'DENT', label: 'Dent / deformed' },
-  { value: 'DIMENSION', label: 'Dimension / spec' },
-  { value: 'SURFACE', label: 'Surface defect' },
-  { value: 'WRONG_ITEM', label: 'Wrong item' },
-  { value: 'QTY_DIFF', label: 'Quantity difference' },
-  { value: 'OTHER', label: 'Other' },
-];
+export const REASONS = optionsOf(fieldsEn.returnReasons);
 const reasonLabel = (code: string) => REASONS.find((r) => r.value === code)?.label ?? code;
 
 const OBLIGATION: Record<ObligationStatus, { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }> = {

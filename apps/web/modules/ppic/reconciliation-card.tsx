@@ -3,9 +3,11 @@
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, InlineAlert } from '@eora/ui';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, InlineAlert, useLocale, useText } from '@eora/ui';
 import { queryString } from '@/modules/master/source';
 import { formatMoment, formatQty } from '@/components/format';
+import { serverReasons } from './server-reasons';
+import { planningText } from './text';
 
 type Status = 'NOT_CALCULABLE' | 'PROVISIONAL' | 'FINAL';
 
@@ -39,11 +41,7 @@ export type WorkOrderResult = {
   calculatedAt: string;
 };
 
-const STATUS: Record<Status, { tone: 'neutral' | 'info' | 'success'; label: string }> = {
-  NOT_CALCULABLE: { tone: 'neutral', label: 'Not calculable' },
-  PROVISIONAL: { tone: 'info', label: 'Provisional' },
-  FINAL: { tone: 'success', label: 'Final' },
-};
+const TONE: Record<Status, 'neutral' | 'info' | 'success'> = { NOT_CALCULABLE: 'neutral', PROVISIONAL: 'info', FINAL: 'success' };
 
 function signed(value: string, unit: string): string {
   return Number(value) > 0 ? `+${formatQty(value, unit)}` : formatQty(value, unit);
@@ -65,6 +63,7 @@ function Indicator({
   breach: boolean | null;
   unit: string;
 }) {
+  const tx = useText(planningText);
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-line py-2 last:border-b-0">
       <dt className="text-[13.5px] text-ink-2">{label}</dt>
@@ -75,8 +74,8 @@ function Indicator({
             {pct !== null ? <span className="text-ink-2">{` · ${pct}%`}</span> : null}
           </span>
         ) : null}
-        <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
-        {breach === true ? <Badge tone="danger">Beyond tolerance</Badge> : breach === false ? <Badge tone="success">Within tolerance</Badge> : null}
+        <Badge tone={TONE[status]}>{tx.indicators[status]}</Badge>
+        {breach === true ? <Badge tone="danger">{tx.beyondTolerance}</Badge> : breach === false ? <Badge tone="success">{tx.withinTolerance}</Badge> : null}
       </dd>
     </div>
   );
@@ -88,6 +87,8 @@ function Indicator({
  * on demand; the WO close does it by itself.
  */
 export function ReconciliationCard({ workOrderId, uomCode }: { workOrderId: string; uomCode: string }) {
+  const tx = useText(planningText);
+  const locale = useLocale();
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('recon.case.view') || permissions.includes('planning.wo.view');
@@ -116,7 +117,7 @@ export function ReconciliationCard({ workOrderId, uomCode }: { workOrderId: stri
       await call(() => api.POST('/traceability/work-orders/{order}/actions/reconcile', { params: { path: { order: workOrderId } } }));
       await client.invalidateQueries({ queryKey: ['master', 'recon.wo_results', workOrderId] });
     } catch (e) {
-      setProblem(failureMessage(e, 'The work order could not be reconciled.'));
+      setProblem(failureMessage(e, tx.notReconciledError));
     }
     setBusy(false);
   };
@@ -124,46 +125,46 @@ export function ReconciliationCard({ workOrderId, uomCode }: { workOrderId: stri
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle>Reconciliation</CardTitle>
+        <CardTitle>{tx.reconciliation}</CardTitle>
         {canRun ? (
           <Button size="sm" disabled={busy} onClick={() => void reconcile()}>
-            {busy ? 'Reconciling…' : 'Reconcile now'}
+            {busy ? tx.reconciling : tx.reconcileNow}
           </Button>
         ) : null}
       </CardHeader>
       <CardContent>
         {problem ? (
-          <InlineAlert tone="danger" title="Not reconciled" className="mb-3">
+          <InlineAlert tone="danger" title={tx.notReconciled} className="mb-3">
             {problem}
           </InlineAlert>
         ) : null}
         {result.isPending ? (
-          <p className="m-0 text-[13.5px] text-ink-2">Loading…</p>
+          <p className="m-0 text-[13.5px] text-ink-2">{tx.loadingDots}</p>
         ) : result.isError ? (
-          <p className="m-0 text-[13.5px] text-stat-err">The reconciliation could not be loaded.</p>
+          <p className="m-0 text-[13.5px] text-stat-err">{tx.reconNotLoaded}</p>
         ) : !r ? (
-          <p className="m-0 text-[13.5px] text-ink-2">Not reconciled yet. The close of the work order reconciles it.</p>
+          <p className="m-0 text-[13.5px] text-ink-2">{tx.notReconciledYet}</p>
         ) : (
           <>
             <p className="m-0 mb-2 text-[13px] text-ink-2">
-              {`Version ${r.versionNo} · ${r.postings} posting${r.postings === 1 ? '' : 's'} · ${formatMoment(r.calculatedAt)}${r.calculatedByName ? ` · ${r.calculatedByName}` : ''}`}
+              {tx.reconVersion(r.versionNo, r.postings, formatMoment(r.calculatedAt), r.calculatedByName ? ` · ${r.calculatedByName}` : '')}
             </p>
             <dl className="m-0">
               <div className="flex items-baseline justify-between gap-3 border-b border-line py-2">
-                <dt className="text-[13.5px] text-ink-2">Theoretical (T) · reported</dt>
+                <dt className="text-[13.5px] text-ink-2">{tx.theoreticalReported}</dt>
                 <dd className="m-0 text-[13.5px] text-ink tabular-nums">
                   {`${r.theoreticalQty === null ? '—' : formatQty(r.theoreticalQty, uomCode)} · ${formatQty(r.accountedQty, uomCode)}`}
                 </dd>
               </div>
-              <Indicator label="GYV (pieces)" value={r.gyv} pct={r.gyvPct} status={r.gyvStatus} breach={r.gyvBreach} unit={uomCode} />
-              <Indicator label="PvS (good vs standard)" value={r.pvs} pct={r.pvsPct} status={r.pvsStatus} breach={null} unit={uomCode} />
-              <Indicator label="UMV (material)" value={r.umvKg} pct={r.umvPct} status={r.umvStatus} breach={r.umvBreach} unit="KG" />
+              <Indicator label={tx.gyv} value={r.gyv} pct={r.gyvPct} status={r.gyvStatus} breach={r.gyvBreach} unit={uomCode} />
+              <Indicator label={tx.pvs} value={r.pvs} pct={r.pvsPct} status={r.pvsStatus} breach={null} unit={uomCode} />
+              <Indicator label={tx.umv} value={r.umvKg} pct={r.umvPct} status={r.umvStatus} breach={r.umvBreach} unit="KG" />
             </dl>
-            {r.notFinalBecause ? <p className="m-0 mt-3 text-[13px] text-ink-2">{`Not final yet: ${r.notFinalBecause}.`}</p> : null}
-            {r.missing ? <p className="m-0 mt-2 text-[13px] text-ink-2">{`Not calculable without: ${r.missing}.`}</p> : null}
+            {r.notFinalBecause ? <p className="m-0 mt-3 text-[13px] text-ink-2">{tx.notFinalYet(serverReasons(r.notFinalBecause, locale))}</p> : null}
+            {r.missing ? <p className="m-0 mt-2 text-[13px] text-ink-2">{tx.notCalculableWithout(serverReasons(r.missing, locale))}</p> : null}
             {r.caseCode ? (
-              <InlineAlert tone="warning" title={`Case ${r.caseCode} is open`} className="mt-3">
-                A final value is beyond its tolerance. The case is explained and closed in Reconciliation Cases.
+              <InlineAlert tone="warning" title={tx.caseOpen(r.caseCode)} className="mt-3">
+                {tx.caseOpenNote}
               </InlineAlert>
             ) : null}
           </>

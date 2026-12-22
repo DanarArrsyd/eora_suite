@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MATERIAL_LOTS, type LotLineRow, unitPrecisionError } from './resources';
+import { materialLots, type LotLineRow, unitPrecisionError } from './resources';
+import { materialsText } from './text';
 
 describe('unitPrecisionError (BR-INV-10)', () => {
   it('accepts quantities within the unit decimals, trailing zeros included', () => {
@@ -39,7 +40,7 @@ describe('Material Lots split check (D-099)', () => {
     uomDecimals: 3,
     ...over,
   });
-  const check = (qty: string, r: LotLineRow) => MATERIAL_LOTS.check!({ qty }, r);
+  const check = (qty: string, r: LotLineRow) => materialLots(materialsText.en).check!({ qty }, r);
 
   it('splits unrestricted stock up to what is not allocated', async () => {
     expect(await check('8', line({}))).toEqual({});

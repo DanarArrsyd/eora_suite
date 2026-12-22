@@ -1,23 +1,4 @@
-/** Inventory document types by their screen names (doc 04 §Inventory ledger posting specification). */
-export const DOCUMENT_TYPES: Record<string, string> = {
-  RM_RECEIPT: 'Receipt',
-  INCOMING_RELEASE: 'Incoming release',
-  MAT_TRANSFER: 'Transfer',
-  LOT_SPLIT: 'Lot split',
-  MAT_ISSUE: 'Material issue',
-  MAT_RETURN: 'Material return',
-  MAT_REALLOCATE: 'Material re-allocation',
-  PRODUCTION_POSTING: 'Production posting',
-  QC_DISPOSITION: 'QC disposition',
-  REWORK_POSTING: 'Rework posting',
-  FG_RECEIPT: 'FG receipt',
-  PICK: 'Pick',
-  SHIPMENT: 'Shipment',
-  CUSTOMER_RETURN: 'Customer return',
-  RETURN_TO_SENDER: 'Return to sender',
-  FG_RECALL: 'FG back to repair',
-  WO_CLOSE_EXCEPTION: 'WO close exception',
-  STOCK_ADJUSTMENT: 'Adjustment',
-  OPENING_BALANCE: 'Opening balance',
-  REVERSAL: 'Reversal',
-};
+import { fieldsEn } from '@/components/text/fields.en';
+
+/** English names of the inventory document types; a translated screen reads them from its own texts (`tx.documentTypes`). */
+export const DOCUMENT_TYPES: Record<string, string> = fieldsEn.documentTypes;

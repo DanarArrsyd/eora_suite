@@ -1,14 +1,14 @@
 import { api, call } from '@eora/features/auth';
-import type { Option } from '@eora/features/data';
-import { DomainStatusBadge, STATUS_CATALOGUE, type FilterField } from '@eora/features/patterns';
-import { ITEM_TYPES as ITEM_TYPE_OPTIONS } from '@/modules/master/part-resources';
-import { PHYSICAL_LOCATION_TYPES, PLANT_FILTER } from '@/modules/master/resources';
+import { DomainStatusBadge, STATUS_CATALOGUE, statusEntry, type FilterField } from '@eora/features/patterns';
+import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryOptions } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
-import { OWNER_FILTER, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
+import { ownerFilter, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { Quantity } from '@/components/quantity';
 import { formatQty } from '@/components/format';
+import { labelOf, optionsOf } from '@/components/text/fields';
+import type { InventoryTexts } from './text';
 
 /*
  * M3 step 4 (doc 32 §1.4, D-048, D-098): Inventory → Stock Overview on the live API. Every balance above zero from the
@@ -43,84 +43,89 @@ export type StockLineRow = {
   uomDecimals: number;
 };
 
-const STATUS_OPTIONS: Option[] = Object.entries(STATUS_CATALOGUE.stock).map(([value, e]) => ({ value, label: e.label }));
-const typeLabel = (type: string) => PHYSICAL_LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
+const STOCK_STATUSES = Object.keys(STATUS_CATALOGUE.stock) as StockStatus[];
 const place = (r: StockLineRow) => `${r.plantCode} / ${r.warehouseCode ?? (r.workCenterCode ? `work center ${r.workCenterCode}` : '—')}`;
 
-const FILTERS: FilterField[] = [
+const filters = (tx: InventoryTexts): FilterField[] => [
   PLANT_FILTER,
   {
     key: 'itemId',
     type: 'entity',
     entity: 'material',
-    label: 'Item',
+    label: tx.item,
     loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
   },
-  { key: 'itemType', type: 'multiselect', source: 'static', label: 'Item type', options: ITEM_TYPE_OPTIONS },
-  { key: 'stockStatus', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS },
-  { key: 'locationType', type: 'multiselect', source: 'static', label: 'Location kind', options: PHYSICAL_LOCATION_TYPES },
-  OWNER_FILTER,
+  { key: 'itemType', type: 'multiselect', source: 'static', label: tx.itemType, options: optionsOf(tx.itemTypes) },
+  {
+    key: 'stockStatus',
+    type: 'multiselect',
+    source: 'static',
+    label: tx.status,
+    options: STOCK_STATUSES.map((value) => ({ value, label: statusEntry('stock', value).label })),
+  },
+  { key: 'locationType', type: 'multiselect', source: 'static', label: tx.locationKind, options: optionsOf(tx.locationTypes) },
+  ownerFilter(tx),
 ];
 
 type Posted = { data: { docNo: string; replayed: boolean } };
 
-export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
+export const stockOverview = (tx: InventoryTexts): MasterResource<StockLineRow> => ({
   id: 'stock-overview',
   resource: 'inventory.stock',
-  permission: { view: 'inventory.stock.view', create: 'materials.transfer.post', label: 'stock' },
+  permission: { view: 'inventory.stock.view', create: 'materials.transfer.post', label: tx.stockNoun },
   noCreate: true,
   rowAction: {
-    label: 'Transfer',
+    label: tx.transfer,
     permission: 'materials.transfer.post',
-    deniedReason: 'Your roles do not allow transfers.',
+    deniedReason: tx.noTransfers,
     // the destination comes from the locations list (organisation master data)
-    needs: [{ permission: 'master.org.view', reason: 'Transfers choose a destination from the locations list, which your roles cannot read.' }],
+    needs: [{ permission: 'master.org.view', reason: tx.transferNeedsLocations }],
   },
-  title: 'Stock Overview',
-  itemLabel: 'stock lines',
-  singular: 'stock line',
-  searchPlaceholder: 'Search item…',
-  rowLabel: (r) => `${r.itemCode} ${r.lotNo ?? 'no lot'} at ${r.locationCode} ${STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus}`,
-  drawerTitle: (r) => `Transfer ${r.itemCode}${r.lotNo ? ` lot ${r.lotNo}` : ''}`,
+  title: tx.stockOverview,
+  itemLabel: tx.stockLines,
+  singular: tx.stockLine,
+  searchPlaceholder: tx.searchItem,
+  rowLabel: (r) => tx.itemLotAtStatus(r.itemCode, r.lotNo ?? tx.noLot, r.locationCode, statusEntry('stock', r.stockStatus).label),
+  drawerTitle: (r) => tx.transferItem(r.itemCode, r.lotNo ? ` lot ${r.lotNo}` : ''),
   defaultSort: [
     { id: 'itemCode', desc: false },
     { id: 'lotNo', desc: false },
     { id: 'locationCode', desc: false },
   ],
-  filters: FILTERS,
+  filters: filters(tx),
   // stock is for every role; plant and item options come from master data, which some roles (operators) do not read
   filterPermissions: { plantId: 'master.org.view', itemId: 'master.part.view', owner: 'master.part.view' },
   mapFilters: ownerFilters,
   columns: [
-    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'itemName', header: tx.itemName, lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
-      header: 'Lot',
+      header: tx.lot,
       sortable: true,
-      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot'),
+      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot),
     },
-    { id: 'supplierLotNo', header: 'Supplier lot', cell: (r) => r.supplierLotNo ?? '—' },
+    { id: 'supplierLotNo', header: tx.supplierLot, cell: (r) => r.supplierLotNo ?? '—' },
     {
       id: 'locationCode',
-      header: 'Location',
+      header: tx.location,
       sortable: true,
       textCol: true,
       cell: (r) => r.locationCode,
-      sub: (r) => typeLabel(r.locationType),
-      title: (r) => `${r.locationCode} · ${typeLabel(r.locationType)}`,
+      sub: (r) => labelOf(tx.locationTypes, r.locationType),
+      title: (r) => `${r.locationCode} · ${labelOf(tx.locationTypes, r.locationType)}`,
     },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'store', header: 'Warehouse or work center', cell: (r) => r.warehouseCode ?? r.workCenterCode ?? '—' },
-    ownerColumn<StockLineRow>(),
-    { id: 'stockStatus', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { id: 'qty', header: 'On hand', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
-    { id: 'availableQty', header: 'Available', numeric: true, cell: (r) => <Quantity value={r.availableQty} uom={r.uomCode} /> },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'store', header: tx.warehouseOrWorkCenter, cell: (r) => r.warehouseCode ?? r.workCenterCode ?? '—' },
+    ownerColumn<StockLineRow>(tx),
+    { id: 'stockStatus', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { id: 'qty', header: tx.onHand, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'availableQty', header: tx.available, numeric: true, cell: (r) => <Quantity value={r.availableQty} uom={r.uomCode} /> },
   ],
   fields: [
     {
       key: 'toLocationId',
-      label: 'To location',
+      label: tx.toLocation,
       kind: 'select',
       required: true,
       options: 'locations',
@@ -129,49 +134,49 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
         const r = row as StockLineRow;
         return { plantId: r.plantId, locationType: [r.locationType] };
       },
-      hint: 'Same plant and same kind of location. Issue, return and QC have their own documents.',
+      hint: tx.toLocationHint,
     },
     {
       key: 'qty',
-      label: 'Quantity',
+      label: tx.quantity,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: 'Up to what is available: allocated stock stays where it is.',
+      hint: tx.upToAvailable,
     },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
   ],
   blank: { toLocationId: '', qty: '', note: '' },
   // unrestricted stock moves only what is not allocated (BR-INV-08)
   toForm: (r) => ({ toLocationId: '', qty: r.stockStatus === 'UNRESTRICTED' ? r.availableQty : r.qty, note: '' }),
   facts: (r) => [
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    ownerFact(r),
-    { label: 'Lot', value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : 'No lot' },
-    { label: 'From', value: `${r.locationCode} · ${place(r)}` },
-    { label: 'Status', value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { label: 'On hand', value: `${formatQty(r.qty, r.uomCode)}` },
-    { label: 'Available', value: `${formatQty(r.availableQty, r.uomCode)}` },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    ownerFact(r, tx),
+    { label: tx.lot, value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : tx.withoutLot },
+    { label: tx.from, value: `${r.locationCode} · ${place(r)}` },
+    { label: tx.status, value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { label: tx.onHand, value: `${formatQty(r.qty, r.uomCode)}` },
+    { label: tx.available, value: `${formatQty(r.availableQty, r.uomCode)}` },
   ],
   check: async (v, r): Promise<Record<string, string>> => {
     const problems: Record<string, string> = {};
-    if (r && v.toLocationId === r.locationId) problems.toLocationId = 'Choose another location than the one the stock is in.';
+    if (r && v.toLocationId === r.locationId) problems.toLocationId = tx.otherLocation;
     const qty = r && v.qty ? unitPrecisionError(v.qty, r.uomCode, r.uomDecimals) : undefined;
     if (qty) problems.qty = qty;
     else if (r?.stockStatus === 'UNRESTRICTED' && v.qty && Number(v.qty) > Number(r.availableQty)) {
-      problems.qty = `Only ${formatQty(r.availableQty, r.uomCode)} is available here; the rest is allocated.`;
+      problems.qty = tx.onlyAvailable(formatQty(r.availableQty, r.uomCode));
     }
     return problems;
   },
   confirm: (v, r) => ({
-    title: `Transfer ${v.qty ?? ''} ${r?.uomCode ?? ''} from ${r?.locationCode ?? 'its location'}?`,
-    description: 'It moves now with its status unchanged; a posted transfer is corrected by its reversal.',
-    confirmLabel: 'Transfer',
+    title: tx.askTransfer(v.qty ?? '', r?.uomCode ?? '', r?.locationCode ?? tx.itsLocation),
+    description: tx.transferNote,
+    confirmLabel: tx.transfer,
   }),
   savedMessage: (result) => {
     const d = (result as Posted).data;
-    return d.replayed ? `${d.docNo} was already posted; nothing new was moved` : `${d.docNo} transferred`;
+    return d.replayed ? tx.alreadyMoved(d.docNo) : tx.wasTransferred(d.docNo);
   },
   create: () => Promise.reject(new Error('Transfers start from a stock line.')),
   update: (r, v, ctx) =>
@@ -190,4 +195,4 @@ export const STOCK_OVERVIEW: MasterResource<StockLineRow> = {
         },
       }),
     ),
-};
+});

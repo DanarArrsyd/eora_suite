@@ -298,3 +298,16 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 142 | `opr`: kirim Unplanned Output dengan bahan melebihi yang ada di work center. | Pesan di isiannya dalam bahasa Indonesia. | |
 | 143 | `mat` minta reversal → `inv` menolak dengan alasan. | Lonceng `mat` dalam bahasa Indonesia; alasannya persis seperti yang ditulis `inv`. | |
 | 144 | `mat` ganti ke English, buka lonceng yang sama. | Pesan yang sama dalam bahasa Inggris. Pesan dari sebelum update tetap Inggris di kedua bahasa. | |
+
+### Bagian 3: bahan, stok, reversal, Work Order, MRP
+
+**Persiapan:** akun `mat`, `inv`, `ppc`; semuanya memakai bahasa Indonesia. Pesan di menu produksi, QC, FG dan pengiriman masih Inggris sampai bagian berikutnya.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 145 | `mat`: **Penerimaan Bahan Baku** → terima satu coil → **Pelolosan Bahan Masuk** → loloskan. | Kolom, isian, petunjuk, konfirmasi dan pesan hasilnya dalam bahasa Indonesia. Statusnya Diblokir, lalu Siap pakai. | |
+| 146 | `mat`: **Pengeluaran Bahan** → isi jumlah melebihi yang tersedia, lalu jumlah yang benar. | Pesan kesalahan menyebut item, jumlah dan rak yang benar; setelah itu bahan keluar. | |
+| 147 | `ppc`: buka WO yang masih punya bahan di produksi. | Bagian **Penutupan** dan **Rekonsiliasi** menjelaskan dalam bahasa Indonesia apa yang menahan dan kenapa belum final. | |
+| 148 | `mat` minta reversal → `inv` menyetujui. | Halaman reversal dan pesan "Reversal disetujui dan diposting" dalam bahasa Indonesia. | |
+| 149 | `ppc`: **Hasil MRP** → buka satu run. | Tabel kekurangan bahan dan rencana work order dimengerti tanpa penjelasan. Angkanya sama dengan tampilan English. | |
+| 150 | Baca istilah di layar ini bersama `mat`, `inv` dan `ppc`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |

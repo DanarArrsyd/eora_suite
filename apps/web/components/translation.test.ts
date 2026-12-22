@@ -69,12 +69,14 @@ const TRANSLATED = [
   // pages of the app folder hold no visible text but the browser tab's name, which stays English (static metadata)
   /^apps\/web\/app\/(\(auth\)\/layout|not-found|\(workspace\)\/(error|loading|layout))\.tsx$/,
   /^apps\/web\/components\/(planned-page|screen-loading|notifications-page|module-overview|approval-notice|quantity)\.tsx$/,
-  /^apps\/web\/modules\/auth\//,
+  /^apps\/web\/modules\/(auth|materials)\//,
+  /^apps\/web\/modules\/inventory\/(owner|resources|reversals)\.tsx$/,
+  /^apps\/web\/modules\/ppic\/(work-orders|reconciliation-card|mrp)\.tsx$/,
   /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer|source)\.tsx?$/,
 ];
 /** Codes, names, keys on a keyboard, the prototype shown without a session, and a label the screen replaces by its own text. */
 const SAME_IN_BOTH =
-  /^([A-Z0-9-]+|organisation master data|EORA( Suite)?|English|Indonesia|WIB|Ctrl K|Esc|PDF|Excel( \(\.xlsx\))?|EORA Suite · Prototype review\.|No session: modules, .*|Prototype: mock modules .*|Profile & devices \(later\)|Sign out \(no session\)|Company|Plant|Only companies and plants assigned to you .*|Plant [AB] · .*|PT Sample .*)$/;
+  /^([A-Z0-9-]+|organisation master data|EORA( Suite)?|English|Indonesia|WIB|Ctrl K|Esc|PDF|Excel( \(\.xlsx\))?|EORA Suite · Prototype review\.|No session: modules, .*|Prototype: mock modules .*|Profile & devices \(later\)|Sign out \(no session\)|Company|Plant|BOM v|· \(op \)|Only companies and plants assigned to you .*|Plant [AB] · .*|PT Sample .*)$/;
 const SPOKEN = /^(aria-label|title|label|placeholder|description|hint|alt|closeLabel|confirmLabel|submitLabel|searchPlaceholder|emptyLabel|footer)$/;
 
 function writtenTexts(path: string): string[] {
@@ -106,7 +108,13 @@ function writtenTexts(path: string): string[] {
     else if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) shown(node.expression);
     else if (ts.isJsxAttribute(node) && SPOKEN.test(node.name.getText()) && node.initializer) {
       shown(ts.isJsxExpression(node.initializer) && node.initializer.expression ? node.initializer.expression : node.initializer);
-    } else if (ts.isPropertyAssignment(node) && /^(message|title|description|hint|label)$/.test(node.name.getText())) shown(node.initializer);
+    } else if (
+      ts.isPropertyAssignment(node) &&
+      /^(message|title|description|hint|label|header|singular|itemLabel|noun|createLabel|submitLabel|confirmLabel|searchPlaceholder|deniedReason|savedNote)$/.test(
+        node.name.getText(),
+      )
+    )
+      shown(node.initializer);
     ts.forEachChild(node, visit);
   };
   visit(file);

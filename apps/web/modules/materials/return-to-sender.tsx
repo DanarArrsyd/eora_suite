@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
-import { ConfirmDialog, DomainStatusBadge, EnterprisePage, STATUS_CATALOGUE } from '@eora/features/patterns';
+import { ConfirmDialog, DomainStatusBadge, EnterprisePage, statusEntry } from '@eora/features/patterns';
 import {
   Button,
   Card,
@@ -21,16 +21,20 @@ import {
   PermissionDeniedState,
   Select,
   Textarea,
+  text,
+  useText,
 } from '@eora/ui';
-import { REASONS } from '@/modules/delivery/customer-returns';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { formatDay, formatQty } from '@/components/format';
+import { labelOf, optionsOf } from '@/components/text/fields';
 import { unitPrecisionError } from './resources';
 import { useSelfApproval } from '@/modules/admin/self-approval';
+import { recordText } from '@/modules/master/text';
+import { materialsText, type MaterialsTexts } from './text';
 
 /*
  * A10 PR-4 (doc 45 §3.5, D-152 R-6): Materials → Return to Sender on the live API. The materials PIC asks to send defective
@@ -87,21 +91,19 @@ const BASE = '/materials/return-to-sender';
 const VIEW = 'materials.return_to_sender.view';
 const CREATE = 'materials.return_to_sender.create';
 const APPROVE = 'materials.return_to_sender.approve';
-const reasonLabel = (code: string) => REASONS.find((r) => r.value === code)?.label ?? code;
-const statusLabel = (s: StockStatus) => STATUS_CATALOGUE.stock[s]?.label ?? s;
 
-export const RETURNS_TO_SENDER: MasterResource<ReturnRow> = {
+export const returnsToSender = (tx: MaterialsTexts): MasterResource<ReturnRow> => ({
   id: 'return-to-sender',
   resource: 'materials.returns_to_sender',
-  permission: { view: VIEW, create: CREATE, label: 'returns to sender', alsoView: [APPROVE] },
-  title: 'Return to Sender',
-  itemLabel: 'returns',
-  singular: 'return',
-  createLabel: 'New return',
+  permission: { view: VIEW, create: CREATE, label: tx.toSenderNoun, alsoView: [APPROVE] },
+  title: tx.returnToSender,
+  itemLabel: tx.senderReturns,
+  singular: tx.senderReturn,
+  createLabel: tx.newReturn,
   createHref: `${BASE}?new=1`,
   openHref: (r) => `${BASE}?request=${r.id}`,
-  searchPlaceholder: 'Search return or item…',
-  rowLabel: (r) => `${r.code ?? 'return request'} ${r.itemCode} ${r.lotNo ?? 'no lot'}`,
+  searchPlaceholder: tx.searchSenderReturn,
+  rowLabel: (r) => `${r.code ?? tx.returnRequestWord} ${r.itemCode} ${r.lotNo ?? tx.noLot}`,
   defaultSort: [{ id: 'submittedAt', desc: true }],
   filters: [
     PLANT_FILTER,
@@ -109,43 +111,43 @@ export const RETURNS_TO_SENDER: MasterResource<ReturnRow> = {
       key: 'status',
       type: 'multiselect',
       source: 'static',
-      label: 'Status',
+      label: tx.status,
       options: [
-        { value: 'SUBMITTED', label: 'Submitted (waiting for approval)' },
-        { value: 'POSTED', label: 'Posted' },
-        { value: 'REJECTED', label: 'Rejected' },
-        { value: 'REVERSED', label: 'Reversed' },
+        { value: 'SUBMITTED', label: tx.submittedWaiting },
+        { value: 'POSTED', label: tx.posted },
+        { value: 'REJECTED', label: tx.rejected },
+        { value: 'REVERSED', label: tx.reversed },
       ],
     },
-    { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: REASONS },
+    { key: 'reasonCode', type: 'multiselect', source: 'static', label: tx.reason, options: optionsOf(tx.returnReasons) },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'submittedAt', header: 'Requested', lead: true, sortable: true, cell: (r) => when(r.submittedAt) },
-    { id: 'code', header: 'Return', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
-    { id: 'senderCode', header: 'Returned to', cell: (r) => r.senderCode, title: (r) => r.senderName },
-    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'lotNo', header: 'Lot', cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot') },
-    { id: 'receiptCode', header: 'Receipt', cell: (r) => (r.receiptCode ? <span className="font-mono">{r.receiptCode}</span> : '—') },
-    { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => formatQty(r.qty, r.uomCode) },
-    { id: 'reasonCode', header: 'Reason', cell: (r) => reasonLabel(r.reasonCode), title: (r) => r.note ?? undefined },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'submittedAt', header: tx.requested, lead: true, sortable: true, cell: (r) => when(r.submittedAt) },
+    { id: 'code', header: tx.senderReturnCard, cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'senderCode', header: tx.returnedTo, cell: (r) => r.senderCode, title: (r) => r.senderName },
+    { id: 'itemName', header: tx.itemName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: tx.lot, cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot) },
+    { id: 'receiptCode', header: tx.senderReceipt, cell: (r) => (r.receiptCode ? <span className="font-mono">{r.receiptCode}</span> : '—') },
+    { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => formatQty(r.qty, r.uomCode) },
+    { id: 'reasonCode', header: tx.reason, cell: (r) => labelOf(tx.returnReasons, r.reasonCode), title: (r) => r.note ?? undefined },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Returns are requested on their own page.')),
-  update: () => Promise.reject(new Error('A request is never edited: reject it and request again.')),
-  readOnly: () => 'A request is never edited: reject it and request again.',
-};
+  update: () => Promise.reject(new Error(tx.neverEdited)),
+  readOnly: () => tx.neverEdited,
+});
 
 /** Materials → Return to Sender: the list, one request with `?request=<id>`, or the form with `?new=1`. */
 export function ReturnToSenderScreen() {
   const params = useSearchParams();
   const id = params?.get('request');
   if (id) return <RequestPage key={id} id={id} />;
-  return params?.get('new') ? <NewReturn /> : <MasterScreen config={RETURNS_TO_SENDER} />;
+  return params?.get('new') ? <NewReturn /> : <TextScreen texts={materialsText} config={returnsToSender} />;
 }
 
 function refusal(e: unknown, fallback: string): string {
@@ -164,27 +166,27 @@ const scaled = (qty: string): bigint => {
 };
 
 function BackButton() {
+  const tx = useText(materialsText);
   const router = useRouter();
   return (
     <Button onClick={() => router.push(BASE)}>
       <ArrowLeft aria-hidden="true" className="size-4" />
-      All returns
+      {tx.allSenderReturns}
     </Button>
   );
 }
 
 function Denied() {
+  const tx = useText(materialsText);
   return (
     <div className="p-6 max-md:p-4">
-      <PermissionDeniedState
-        title="Returns to sender are not available for your roles"
-        description="Ask a tenant administrator for a materials or inventory control role."
-      />
+      <PermissionDeniedState title={tx.toSenderDenied} description={tx.toSenderDeniedNote} />
     </div>
   );
 }
 
 function NewReturn() {
+  const tx = useText(materialsText);
   const me = useMe();
   const canCreate = (me.data?.permissions ?? []).includes(CREATE);
   const router = useRouter();
@@ -224,7 +226,7 @@ function NewReturn() {
     enabled: askSupplier,
   });
 
-  if (me.isPending) return <LoadingState title="Loading" />;
+  if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canCreate) return <Denied />;
 
   const line = (stock.data ?? []).find((l) => l.id === lineId);
@@ -232,23 +234,23 @@ function NewReturn() {
   // what the form needs and could not read, with the way to read it again
   const refused = origin.error instanceof ApiError && origin.error.status === 422;
   const failed = stock.isError
-    ? { title: 'Stock could not be loaded', query: stock }
+    ? { title: tx.senderStockNotLoaded, query: stock }
     : origin.isError
-      ? { title: refused ? 'This stock cannot be returned' : 'The sender could not be read', query: origin }
+      ? { title: refused ? tx.cannotReturn : tx.senderNotRead, query: origin }
       : askSupplier && suppliers.isError
-        ? { title: 'Suppliers could not be loaded', query: suppliers }
+        ? { title: tx.suppliersNotLoaded, query: suppliers }
         : null;
   const check = (): string | null => {
-    if (!line) return 'Choose the stock line.';
-    if (origin.isError) return refusal(origin.error, 'The sender of this stock could not be read. Try again.');
-    if (!origin.data) return 'Wait until the sender of this stock is shown.';
-    if (!to) return 'Choose the supplier it goes back to.';
-    if (!/^\d+(\.\d+)?$/.test(qty) || scaled(qty) <= 0n) return 'Enter a quantity above zero.';
+    if (!line) return tx.chooseStockLine;
+    if (origin.isError) return refusal(origin.error, tx.senderNotReadRetry);
+    if (!origin.data) return tx.waitForSender;
+    if (!to) return tx.chooseSupplierBack;
+    if (!/^\d+(\.\d+)?$/.test(qty) || scaled(qty) <= 0n) return tx.aboveZero;
     const precision = unitPrecisionError(qty, line.uomCode, line.uomDecimals);
     if (precision) return precision;
-    if (scaled(qty) > scaled(line.qty)) return `Only ${formatQty(line.qty, line.uomCode)} is on hand there.`;
-    if (!reason) return 'Choose the reason.';
-    if (reason === 'OTHER' && note.trim().length < 3) return 'Explain it when the reason is Other.';
+    if (scaled(qty) > scaled(line.qty)) return tx.onlyOnHand(formatQty(line.qty, line.uomCode));
+    if (!reason) return tx.chooseReason;
+    if (reason === 'OTHER' && note.trim().length < 3) return tx.explainOther;
     return null;
   };
   const send = async () => {
@@ -264,9 +266,9 @@ function NewReturn() {
   };
 
   return (
-    <EnterprisePage title="New return to sender" actions={<BackButton />}>
+    <EnterprisePage title={tx.newReturnToSender} actions={<BackButton />}>
       {problem ? (
-        <InlineAlert tone="danger" title="Not requested" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notRequested} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
@@ -284,21 +286,21 @@ function NewReturn() {
                   void failed.query.refetch();
                 }}
               >
-                Try again
+                {tx.tryAgain}
               </Button>
             )
           }
         >
-          {refusal(failed.query.error, 'It could not be read.')}
+          {refusal(failed.query.error, tx.couldNotRead)}
         </InlineAlert>
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Return</CardTitle>
+          <CardTitle>{tx.senderReturnCard}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-            <Field label="Stock line" required className="col-span-2 max-md:col-span-1">
+            <Field label={tx.stockLine} required className="col-span-2 max-md:col-span-1">
               {(control) => (
                 <Select
                   {...control}
@@ -309,17 +311,11 @@ function NewReturn() {
                     setProblem(null);
                   }}
                   placeholder={
-                    stock.isPending
-                      ? 'Loading…'
-                      : stock.isError
-                        ? 'Stock could not be loaded'
-                        : stock.data.length === 0
-                          ? 'No raw material to return'
-                          : 'Choose the material'
+                    stock.isPending ? tx.loadingDots : stock.isError ? tx.senderStockNotLoaded : stock.data.length === 0 ? tx.noRawMaterial : tx.chooseMaterial
                   }
                   options={(stock.data ?? []).map((l) => ({
                     value: l.id,
-                    label: `${l.itemCode} · ${l.lotNo ?? 'no lot'} · ${l.plantCode} / ${l.locationCode} · ${statusLabel(l.stockStatus)} · ${formatQty(l.qty, l.uomCode)}`,
+                    label: `${l.itemCode} · ${l.lotNo ?? tx.noLot} · ${l.plantCode} / ${l.locationCode} · ${statusEntry('stock', l.stockStatus).label} · ${formatQty(l.qty, l.uomCode)}`,
                   }))}
                 />
               )}
@@ -328,18 +324,18 @@ function NewReturn() {
               <div role="status" className="col-span-2 text-[13.5px] max-md:col-span-1">
                 <dl className="m-0 flex flex-wrap gap-x-8 gap-y-1">
                   <div className="flex gap-2">
-                    <dt className="text-ink-2">Returned to</dt>
-                    <dd className="m-0 font-medium text-ink">{to ? `${to.code} · ${to.name}` : 'Loading…'}</dd>
+                    <dt className="text-ink-2">{tx.returnedTo}</dt>
+                    <dd className="m-0 font-medium text-ink">{to ? `${to.code} · ${to.name}` : tx.loadingDots}</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="text-ink-2">Receipt</dt>
+                    <dt className="text-ink-2">{tx.senderReceipt}</dt>
                     <dd className="m-0 font-mono text-ink">{origin.data?.receiptDocNo ?? '—'}</dd>
                   </div>
                 </dl>
               </div>
             ) : null}
             {askSupplier ? (
-              <Field label="Returned to" required hint="EORA has no receipt of this stock." className="col-span-2 max-md:col-span-1">
+              <Field label={tx.returnedTo} required hint={tx.noReceipt} className="col-span-2 max-md:col-span-1">
                 {(control) => (
                   <Select
                     {...control}
@@ -347,25 +343,27 @@ function NewReturn() {
                     onValueChange={setSupplierId}
                     placeholder={
                       suppliers.isPending
-                        ? 'Loading…'
+                        ? tx.loadingDots
                         : suppliers.isError
-                          ? 'Suppliers could not be loaded'
+                          ? tx.suppliersNotLoaded
                           : suppliers.data.length === 0
-                            ? 'No active supplier'
-                            : 'Choose the supplier'
+                            ? tx.noActiveSupplier
+                            : tx.chooseSupplier
                     }
                     options={(suppliers.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
                   />
                 )}
               </Field>
             ) : null}
-            <Field label={line ? `Quantity (${line.uomCode})` : 'Quantity'} required>
+            <Field label={line ? tx.senderQuantityIn(line.uomCode) : tx.quantity} required>
               {(control) => <Input {...control} inputMode="decimal" className="tabular-nums" value={qty} onChange={(e) => setQty(e.target.value.trim())} />}
             </Field>
-            <Field label="Reason" required>
-              {(control) => <Select {...control} value={reason} onValueChange={setReason} placeholder="Choose the reason" options={REASONS} />}
+            <Field label={tx.reason} required>
+              {(control) => (
+                <Select {...control} value={reason} onValueChange={setReason} placeholder={tx.chooseTheReason} options={optionsOf(tx.returnReasons)} />
+              )}
             </Field>
-            <Field label="Note" required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
+            <Field label={tx.note} required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
               {(control) => <Textarea {...control} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </div>
@@ -378,7 +376,7 @@ function NewReturn() {
                 if (!p) setConfirming(true);
               }}
             >
-              Request return
+              {tx.requestReturn}
             </Button>
           </div>
         </CardContent>
@@ -386,14 +384,14 @@ function NewReturn() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={line && to ? `Return ${formatQty(qty || '0', line.uomCode)} of ${line.itemCode} to ${to.code}?` : 'Request this return?'}
-        description="Stock changes only after inventory control approves it."
-        confirmLabel="Request return"
+        title={line && to ? tx.askReturnTo(formatQty(qty || '0', line.uomCode), line.itemCode, to.code) : tx.askThisReturn}
+        description={tx.afterApproval}
+        confirmLabel={tx.requestReturn}
         onConfirm={async () => {
           try {
             await send();
           } catch (e) {
-            setProblem(refusal(e, 'The return could not be requested. Try again.'));
+            setProblem(refusal(e, tx.couldNotRequest));
           }
         }}
       />
@@ -402,6 +400,7 @@ function NewReturn() {
 }
 
 function RequestPage({ id }: { id: string }) {
+  const tx = useText(materialsText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode decides their own request too
   const selfOk = useSelfApproval();
@@ -421,7 +420,7 @@ function RequestPage({ id }: { id: string }) {
     enabled: canView,
   });
 
-  if (me.isPending || (canView && row.isPending)) return <LoadingState title="Loading return" />;
+  if (me.isPending || (canView && row.isPending)) return <LoadingState title={tx.loadingSenderReturn} />;
   if (!canView) return <Denied />;
   const r = row.data;
   if (row.isError || !r) {
@@ -429,20 +428,20 @@ function RequestPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {row.isError ? (
           <ErrorState
-            title="The return could not be loaded"
-            description="Check your connection and try again."
+            title={tx.senderReturnNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void row.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Return not found in your plants"
+            title={tx.senderReturnNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to returns
+                {tx.backToSenderReturns}
               </Button>
             }
           />
@@ -453,22 +452,22 @@ function RequestPage({ id }: { id: string }) {
 
   const mine = me.data?.user.id === r.requestedById;
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: r.senderKind === 'customer' ? 'Returned to (owner)' : 'Returned to (supplier)', value: `${r.senderCode} · ${r.senderName}` },
-    { label: 'Receipt', value: r.receiptCode ?? '—' },
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : 'No lot' },
-    { label: 'Location', value: `${r.plantCode} / ${r.locationCode}` },
-    { label: 'Stock status', value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { label: 'Quantity', value: <span className="font-semibold tabular-nums">{formatQty(r.qty, r.uomCode)}</span> },
-    { label: 'Reason', value: reasonLabel(r.reasonCode) },
-    { label: 'Note', value: r.note ?? '—' },
-    { label: 'Day', value: formatDay(r.effectiveDate) },
-    ...(r.status === 'REJECTED' ? [{ label: 'Rejected because', value: r.rejectReason ?? '—' }] : []),
+    { label: r.senderKind === 'customer' ? tx.returnedToOwner : tx.returnedToSupplier, value: `${r.senderCode} · ${r.senderName}` },
+    { label: tx.senderReceipt, value: r.receiptCode ?? '—' },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : tx.withoutLot },
+    { label: tx.location, value: `${r.plantCode} / ${r.locationCode}` },
+    { label: tx.stockStatus, value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { label: tx.quantity, value: <span className="font-semibold tabular-nums">{formatQty(r.qty, r.uomCode)}</span> },
+    { label: tx.reason, value: labelOf(tx.returnReasons, r.reasonCode) },
+    { label: tx.note, value: r.note ?? '—' },
+    { label: tx.day, value: formatDay(r.effectiveDate) },
+    ...(r.status === 'REJECTED' ? [{ label: tx.rejectedBecause, value: r.rejectReason ?? '—' }] : []),
   ];
 
   return (
     <EnterprisePage
-      title={r.code ?? `${r.itemCode} return request`}
+      title={r.code ?? tx.senderReturnRequest(r.itemCode)}
       description={`${formatQty(r.qty, r.uomCode)} ${r.itemCode} · ${r.senderCode}`}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={<BackButton />}
@@ -480,20 +479,20 @@ function RequestPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {r.status === 'SUBMITTED' && mine && !selfOk ? (
-        <InlineAlert tone="info" title="You requested this return" className="mb-4">
-          Another person approves or rejects it.
+        <InlineAlert tone="info" title={tx.youRequested} className="mb-4">
+          {tx.anotherDecides}
         </InlineAlert>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 max-lg:grid-cols-1">
         <Card>
           <CardHeader>
-            <CardTitle>Return</CardTitle>
+            <CardTitle>{tx.senderReturnCard}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-1">
@@ -507,7 +506,7 @@ function RequestPage({ id }: { id: string }) {
           </CardContent>
         </Card>
         <ApprovalPanel
-          label="Return"
+          label={tx.senderReturnCard}
           approval={{ kind: 'return_to_sender', id: r.id }}
           record={{
             status: r.status === 'POSTED' || r.status === 'REVERSED' ? 'APPROVED' : r.status,
@@ -516,8 +515,8 @@ function RequestPage({ id }: { id: string }) {
             approvedAt: r.decidedAt,
           }}
           can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
-          approvedNote={`Posted as ${r.code ?? 'a return'}. A posted return is corrected by its reversal.`}
-          rejectNote="Nothing changes in stock. The requester sees the reason and can request again."
+          approvedNote={tx.postedAs(r.code ?? tx.aReturn)}
+          rejectNote={tx.rejectNote}
           act={async () => {
             const posted = (await call(() =>
               api.POST('/inventory/returns-to-sender/{return}/approve', {
@@ -529,7 +528,7 @@ function RequestPage({ id }: { id: string }) {
           }}
           reject={(why) => call(() => api.POST('/inventory/returns-to-sender/{return}/reject', { params: { path: { return: id } }, body: { reason: why } }))}
           onDone={(message) => {
-            setNotice(message.replace(/approved$/, 'approved and posted'));
+            setNotice(message === text(recordText).words.approve.did(tx.senderReturnCard) ? tx.approvedAndPosted : message);
             void client.invalidateQueries({ queryKey: ['master'] });
           }}
         />

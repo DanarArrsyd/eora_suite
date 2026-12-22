@@ -19,13 +19,16 @@ import {
   InlineAlert,
   LoadingState,
   PermissionDeniedState,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
-import { cycleCount, isoWeek } from './mps';
+import { isoWeek } from './mps';
+import { labelOf } from '@/components/text/fields';
 import { formatDay, formatQty } from '@/components/format';
+import { planningText, type PlanningTexts } from './text';
 
 /*
  * M5 step 4 (doc 34 §1.4, D-124, D-059, BR-PLN-06): PPIC → MRP Results on the live API. A run is a read-only snapshot
@@ -92,58 +95,58 @@ type RunItem = {
 };
 type Run = RunRow & { items: RunItem[]; releasable: boolean };
 
-const WARNING: Record<string, string> = {
-  LATE_START: 'Start date passed',
-  LEAD_TIME_NOT_CONFIGURED: 'Lead time not configured',
-  NO_BOM: 'No approved BOM',
-  UOM_CONVERSION_MISSING: 'Unit conversion missing',
-};
-const TYPE: Record<string, string> = { FINISHED: 'Finished good', SEMI_FINISHED: 'Semi-Finished Material', RAW: 'Raw material', CONSUMABLE: 'Consumable' };
+const warnings = (tx: PlanningTexts): Record<string, string> => ({
+  LATE_START: tx.lateStart,
+  LEAD_TIME_NOT_CONFIGURED: tx.leadTimeMissing,
+  NO_BOM: tx.noBom,
+  UOM_CONVERSION_MISSING: tx.conversionMissing,
+});
 const BASE = '/ppic/mrp';
 
-export const MRP_RUNS: MasterResource<RunRow> = {
+export const mrpRuns = (tx: PlanningTexts): MasterResource<RunRow> => ({
   id: 'mrp',
   resource: 'planning.mrp_runs',
-  permission: { view: 'planning.mrp.view', create: 'planning.mrp.create', label: 'MRP runs' },
+  permission: { view: 'planning.mrp.view', create: 'planning.mrp.create', label: tx.runsNoun },
   noCreate: true,
-  title: 'MRP Results',
-  itemLabel: 'runs',
-  singular: 'run',
-  searchPlaceholder: 'Search MRP run…',
+  title: tx.mrpResults,
+  itemLabel: tx.runs,
+  singular: tx.runOne,
+  searchPlaceholder: tx.searchRun,
   rowLabel: (r) => r.code,
   openHref: (r) => `${BASE}?run=${r.id}`,
   defaultSort: [{ id: 'createdAt', desc: true }],
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'MRP run', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'code', header: tx.mrpRun, lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
     {
       id: 'mpsNo',
-      header: 'From MPS',
+      header: tx.fromMps,
       cell: (r) => <span className="font-mono">{r.mpsNo}</span>,
       sub: (r) => `${formatDay(r.horizonStart)} – ${formatDay(r.horizonEnd)}`,
     },
-    { id: 'plannedOrderCount', header: 'Planned work orders', numeric: true, cell: (r) => String(r.plannedOrderCount) },
-    { id: 'shortItemCount', header: 'Materials short', numeric: true, cell: (r) => String(r.shortItemCount), sub: (r) => `${r.shortageCount} lines` },
-    { id: 'createdAt', header: 'Run', sortable: true, cell: (r) => when(r.createdAt) },
-    { id: 'createdByName', header: 'Run by', cell: (r) => r.createdByName ?? '—' },
+    { id: 'plannedOrderCount', header: tx.plannedWorkOrders, numeric: true, cell: (r) => String(r.plannedOrderCount) },
+    { id: 'shortItemCount', header: tx.materialsShort, numeric: true, cell: (r) => String(r.shortItemCount), sub: (r) => tx.linesCount(r.shortageCount) },
+    { id: 'createdAt', header: tx.run, sortable: true, cell: (r) => when(r.createdAt) },
+    { id: 'createdByName', header: tx.runBy, cell: (r) => r.createdByName ?? '—' },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('MRP is run from an approved MPS.')),
   update: () => Promise.reject(new Error('An MRP run is a snapshot.')),
-  readOnly: () => 'An MRP run is a snapshot; run MRP again from the approved MPS.',
-};
+  readOnly: () => tx.snapshot,
+});
 
 /** PPIC → MRP Results: the runs, or one run's page with `?run=<id>`. */
 export function MrpScreen() {
   const run = useSearchParams()?.get('run');
-  return run ? <RunPage id={run} /> : <MasterScreen config={MRP_RUNS} />;
+  return run ? <RunPage id={run} /> : <TextScreen texts={planningText} config={mrpRuns} />;
 }
 
 function RunPage({ id }: { id: string }) {
+  const tx = useText(planningText);
   const me = useMe();
   const canView = (me.data?.permissions ?? []).includes('planning.mrp.view');
   const canRelease = (me.data?.permissions ?? []).includes('planning.planned_order_release.post');
@@ -160,11 +163,11 @@ function RunPage({ id }: { id: string }) {
   });
   const r = query.data?.data;
 
-  if (me.isPending || (canView && query.isPending)) return <LoadingState title="Loading MRP run" />;
+  if (me.isPending || (canView && query.isPending)) return <LoadingState title={tx.loadingRun} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="MRP results are not available for your roles" description="Ask a tenant administrator for a planner or materials role." />
+        <PermissionDeniedState title={tx.mrpDenied} description={tx.mrpDeniedNote} />
       </div>
     );
   }
@@ -173,20 +176,20 @@ function RunPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {query.error instanceof ApiError && [403, 404].includes(query.error.status) ? (
           <EmptyState
-            title="MRP run not found in your plants"
+            title={tx.runNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to MRP runs
+                {tx.backToRuns}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The MRP run could not be loaded"
-            description="Check your connection and try again."
+            title={tx.runNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void query.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -207,31 +210,40 @@ function RunPage({ id }: { id: string }) {
       )) as unknown as { data: Run };
       const codes = result.data.items.flatMap((i) => i.orders.filter((o) => picked.includes(o.id) && o.workOrder).map((o) => o.workOrder!.code));
       setPicked([]);
-      setNotice(`${codes.length === 1 ? 'Work order' : 'Work orders'} ${codes.join(', ')} drafted; ask for their release on Work Orders.`);
+      setNotice(tx.workOrdersDrafted(codes.length, codes.join(', ')));
       void client.invalidateQueries({ queryKey: ['master'] });
     } catch (e) {
-      throw new Error(failureMessage(e, 'The planned orders could not be released.'));
+      throw new Error(failureMessage(e, tx.notReleased));
     }
   };
   const requirementById = new Map(r.items.flatMap((i) => i.requirements.map((q) => [q.id, q] as const)));
   const covers = (o: Order) =>
     o.pegs.map((p) => {
       const q = p.requirementId ? requirementById.get(p.requirementId) : undefined;
-      return q ? `${q.parentItemCode} · ${formatDay(q.dueDate)} · ${p.qty}` : `Safety stock · ${p.qty}`;
+      return q ? `${q.parentItemCode} · ${formatDay(q.dueDate)} · ${p.qty}` : tx.safetyStockPeg(p.qty);
     });
 
   return (
     <EnterprisePage
       title={r.code}
-      description={`Plant ${r.plantCode} · from ${r.mpsNo} · ${formatDay(r.horizonStart)} – ${formatDay(r.horizonEnd)} · run ${when(r.createdAt)}${r.createdByName ? ` by ${r.createdByName}` : ''}`}
-      meta={r.mpsStatus === 'APPROVED' ? <Badge tone="success">From the approved MPS</Badge> : <Badge tone="neutral">MPS {r.mpsStatus.toLowerCase()}</Badge>}
+      description={tx.runSummary(
+        r.plantCode,
+        r.mpsNo,
+        formatDay(r.horizonStart),
+        formatDay(r.horizonEnd),
+        when(r.createdAt),
+        r.createdByName ? tx.byName(r.createdByName) : '',
+      )}
+      meta={
+        r.mpsStatus === 'APPROVED' ? <Badge tone="success">{tx.fromApprovedMps}</Badge> : <Badge tone="neutral">{labelOf(tx.mpsStatuses, r.mpsStatus)}</Badge>
+      }
       actions={
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push(BASE)}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All runs
+            {tx.allRuns}
           </Button>
-          <Button onClick={() => router.push(`/ppic/mps?version=${r.mpsVersionId}`)}>Open the MPS</Button>
+          <Button onClick={() => router.push(`/ppic/mps?version=${r.mpsVersionId}`)}>{tx.openMps}</Button>
         </div>
       }
     >
@@ -242,36 +254,36 @@ function RunPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {!r.releasable ? (
-        <InlineAlert tone="info" title="Not the current plan" className="mb-4">
-          Planned work orders are released from the latest MRP run of the approved MPS.
+        <InlineAlert tone="info" title={tx.notCurrentPlan} className="mb-4">
+          {tx.notCurrentNote}
         </InlineAlert>
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Material shortages ({buy.length})</CardTitle>
+          <CardTitle>{tx.shortagesTitle(buy.length)}</CardTitle>
         </CardHeader>
         <CardContent>
           {buy.length === 0 ? (
-            <p className="m-0 text-ink-2">Stock, released work orders and inbound cover every material need in the horizon.</p>
+            <p className="m-0 text-ink-2">{tx.allCovered}</p>
           ) : (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Material shortages table">
-              <table className="w-full border-collapse text-[13.5px]" aria-label="Material shortages">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={tx.shortagesTable}>
+              <table className="w-full border-collapse text-[13.5px]" aria-label={tx.shortages}>
                 <thead>
                   <tr className="border-b border-line text-left text-ink-2">
-                    <th className="px-2 py-2 font-medium">Material</th>
-                    <th className="px-2 py-2 font-medium">Action</th>
-                    <th className="px-2 py-2 font-medium">Customer</th>
-                    <th className="px-2 py-2 text-right font-medium">Short</th>
-                    <th className="px-2 py-2 font-medium">Needed on</th>
-                    <th className="px-2 py-2 font-medium">Order by</th>
-                    <th className="px-2 py-2 font-medium">For</th>
-                    <th className="px-2 py-2 font-medium">Notes</th>
+                    <th className="px-2 py-2 font-medium">{tx.material}</th>
+                    <th className="px-2 py-2 font-medium">{tx.action}</th>
+                    <th className="px-2 py-2 font-medium">{tx.customer}</th>
+                    <th className="px-2 py-2 text-right font-medium">{tx.short}</th>
+                    <th className="px-2 py-2 font-medium">{tx.neededOn}</th>
+                    <th className="px-2 py-2 font-medium">{tx.orderBy}</th>
+                    <th className="px-2 py-2 font-medium">{tx.forWhat}</th>
+                    <th className="px-2 py-2 font-medium">{tx.notes}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -281,7 +293,7 @@ function RunPage({ id }: { id: string }) {
                         <span className="font-mono">{item.itemCode}</span> <span className="text-ink-2">· {item.itemName}</span>
                       </td>
                       <td className="px-2 py-2">
-                        {order.customerCode ? <Badge tone="warning">Customer to supply</Badge> : <Badge tone="info">Company to buy</Badge>}
+                        {order.customerCode ? <Badge tone="warning">{tx.customerToSupply}</Badge> : <Badge tone="info">{tx.companyToBuy}</Badge>}
                       </td>
                       <td className="px-2 py-2 font-mono" title={order.customerName ?? undefined}>
                         {order.customerCode ?? '—'}
@@ -289,7 +301,7 @@ function RunPage({ id }: { id: string }) {
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatQty(order.qty, item.uomCode)}</td>
                       <td className="px-2 py-2 tabular-nums">{formatDay(order.dueDate)}</td>
                       <td className="px-2 py-2 tabular-nums">
-                        {item.leadTimeDays === null ? <Badge tone="neutral">Not configured</Badge> : formatDay(order.startDate)}
+                        {item.leadTimeDays === null ? <Badge tone="neutral">{tx.notConfigured}</Badge> : formatDay(order.startDate)}
                       </td>
                       <td className="px-2 py-2 text-[12.5px]">
                         {covers(order).map((c, i) => (
@@ -304,7 +316,7 @@ function RunPage({ id }: { id: string }) {
                             .filter((w) => w !== 'LEAD_TIME_NOT_CONFIGURED')
                             .map((w) => (
                               <Badge key={w} tone={w === 'LATE_START' ? 'danger' : 'warning'}>
-                                {w === 'LATE_START' ? 'Order date passed' : (WARNING[w] ?? w)}
+                                {w === 'LATE_START' ? tx.orderDatePassed : labelOf(warnings(tx), w)}
                               </Badge>
                             ))}
                         </div>
@@ -315,33 +327,32 @@ function RunPage({ id }: { id: string }) {
               </table>
             </div>
           )}
-          <p className="mt-3 mb-0 text-[13px] text-ink-2">
-            Short = need − (stock − what released work orders still need + inbound before the need date), per owner. No purchase order is created.
-          </p>
+          <p className="mt-3 mb-0 text-[13px] text-ink-2">{tx.shortFormula}</p>
         </CardContent>
       </Card>
 
       <Card className="mt-4">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle>Planned work orders ({make.length})</CardTitle>
+          <CardTitle>{tx.plannedTitle(make.length)}</CardTitle>
           {releasing ? (
             <Button variant="primary" size="sm" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
-              Release to WO{picked.length > 0 ? ` (${picked.length})` : ''}
+              {tx.releaseToWo}
+              {picked.length > 0 ? ` (${picked.length})` : ''}
             </Button>
           ) : null}
         </CardHeader>
         <CardContent>
           {make.length === 0 ? (
-            <p className="m-0 text-ink-2">The approved MPS plans no work order in the horizon.</p>
+            <p className="m-0 text-ink-2">{tx.noPlanned}</p>
           ) : (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Planned work orders table">
-              <table className="w-full border-collapse text-[13.5px]" aria-label="Planned work orders">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={tx.plannedTable}>
+              <table className="w-full border-collapse text-[13.5px]" aria-label={tx.plannedWorkOrders}>
                 <thead>
                   <tr className="border-b border-line text-left text-ink-2">
                     {releasing ? (
                       <th className="w-8 px-2 py-2">
                         <Checkbox
-                          aria-label="Select all planned work orders without a work order"
+                          aria-label={tx.selectAllPlanned}
                           checked={open.length > 0 && picked.length === open.length}
                           indeterminate={picked.length > 0 && picked.length < open.length}
                           disabled={open.length === 0}
@@ -349,14 +360,14 @@ function RunPage({ id }: { id: string }) {
                         />
                       </th>
                     ) : null}
-                    <th className="px-2 py-2 font-medium">Item</th>
-                    <th className="px-2 py-2 font-medium">Customer</th>
-                    <th className="px-2 py-2 text-right font-medium">Quantity</th>
-                    <th className="px-2 py-2 font-medium">Due</th>
-                    <th className="px-2 py-2 font-medium">Start</th>
-                    <th className="px-2 py-2 font-medium">From</th>
-                    <th className="px-2 py-2 font-medium">Work order</th>
-                    <th className="px-2 py-2 font-medium">Notes</th>
+                    <th className="px-2 py-2 font-medium">{tx.item}</th>
+                    <th className="px-2 py-2 font-medium">{tx.customer}</th>
+                    <th className="px-2 py-2 text-right font-medium">{tx.quantity}</th>
+                    <th className="px-2 py-2 font-medium">{tx.due}</th>
+                    <th className="px-2 py-2 font-medium">{tx.start}</th>
+                    <th className="px-2 py-2 font-medium">{tx.from}</th>
+                    <th className="px-2 py-2 font-medium">{tx.workOrder}</th>
+                    <th className="px-2 py-2 font-medium">{tx.notes}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -365,7 +376,7 @@ function RunPage({ id }: { id: string }) {
                       {releasing ? (
                         <td className="px-2 py-2">
                           <Checkbox
-                            aria-label={`Select ${item.itemCode} ${order.qty} due ${formatDay(order.dueDate)}`}
+                            aria-label={tx.selectPlanned(item.itemCode, order.qty, formatDay(order.dueDate))}
                             checked={picked.includes(order.id)}
                             disabled={order.workOrder !== null}
                             onChange={() => toggle(order.id)}
@@ -373,17 +384,21 @@ function RunPage({ id }: { id: string }) {
                         </td>
                       ) : null}
                       <td className="px-2 py-2">
-                        <span className="font-mono">{item.itemCode}</span> <span className="text-ink-2">· {TYPE[item.itemType] ?? item.itemType}</span>
+                        <span className="font-mono">{item.itemCode}</span> <span className="text-ink-2">· {labelOf(tx.itemTypes, item.itemType)}</span>
                       </td>
                       <td className="px-2 py-2 font-mono" title={order.customerName ?? undefined}>
-                        {order.customerCode ?? 'Company'}
+                        {order.customerCode ?? tx.company}
                       </td>
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">
                         {formatQty(order.qty, item.uomCode)}
                         {order.pairedWorkload ? (
                           <span className="block text-ink-2">
-                            Same target for {order.pairedWorkload.pairedItemCode} · {cycleCount(order.pairedWorkload)} · {order.pairedWorkload.runHours} h
-                            running + {order.pairedWorkload.setupMinutes} min setup
+                            {tx.pairedWith(
+                              order.pairedWorkload.pairedItemCode,
+                              tx.cycles(order.pairedWorkload.sheets, order.pairedWorkload.cycleUnit === 'STROKE'),
+                              order.pairedWorkload.runHours,
+                              order.pairedWorkload.setupMinutes,
+                            )}
                           </span>
                         ) : null}
                       </td>
@@ -414,7 +429,7 @@ function RunPage({ id }: { id: string }) {
                         <div className="flex flex-wrap gap-1">
                           {order.warnings.map((w) => (
                             <Badge key={w} tone={w === 'LATE_START' || w === 'NO_BOM' ? 'danger' : 'warning'}>
-                              {WARNING[w] ?? w}
+                              {labelOf(warnings(tx), w)}
                             </Badge>
                           ))}
                         </div>
@@ -425,40 +440,38 @@ function RunPage({ id }: { id: string }) {
               </table>
             </div>
           )}
-          <p className="mt-3 mb-0 text-[13px] text-ink-2">
-            Released, a planned order becomes a work order Draft with its quantity, due date and customer; a second person releases the work order as usual.
-          </p>
+          <p className="mt-3 mb-0 text-[13px] text-ink-2">{tx.plannedNote}</p>
         </CardContent>
       </Card>
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle>Per item</CardTitle>
+          <CardTitle>{tx.perItem}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Items of the run table">
-            <table className="w-full border-collapse text-[13.5px]" aria-label="Items of the run">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={tx.itemsTable}>
+            <table className="w-full border-collapse text-[13.5px]" aria-label={tx.itemsOfRun}>
               <thead>
                 <tr className="border-b border-line text-left text-ink-2">
-                  <th className="px-2 py-2 font-medium">Item</th>
-                  <th className="px-2 py-2 text-right font-medium">Level</th>
-                  <th className="px-2 py-2 text-right font-medium">Needed</th>
-                  <th className="px-2 py-2 text-right font-medium">On hand</th>
-                  <th className="px-2 py-2 text-right font-medium">For released WOs</th>
-                  <th className="px-2 py-2 text-right font-medium">For WOs from the plan</th>
-                  <th className="px-2 py-2 text-right font-medium">Incoming</th>
-                  <th className="px-2 py-2 text-right font-medium">Safety stock</th>
-                  <th className="px-2 py-2 text-right font-medium">Lead time</th>
+                  <th className="px-2 py-2 font-medium">{tx.item}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.level}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.needed}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.onHand}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.forReleased}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.forPlanWos}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.incoming}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.safetyStock}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.leadTime}</th>
                 </tr>
               </thead>
               <tbody>
                 {r.items.map((i) => (
                   <tr key={i.id} className="border-b border-line">
                     <td className="px-2 py-2">
-                      <span className="font-mono">{i.itemCode}</span> <span className="text-ink-2">· {TYPE[i.itemType] ?? i.itemType}</span>
+                      <span className="font-mono">{i.itemCode}</span> <span className="text-ink-2">· {labelOf(tx.itemTypes, i.itemType)}</span>
                       {i.warnings.map((w) => (
                         <Badge key={w} tone="warning" className="ml-1">
-                          {w === 'UOM_CONVERSION_MISSING' ? 'Released work order not netted: unit conversion missing' : (WARNING[w] ?? w)}
+                          {w === 'UOM_CONVERSION_MISSING' ? tx.notNetted : labelOf(warnings(tx), w)}
                         </Badge>
                       ))}
                     </td>
@@ -470,9 +483,9 @@ function RunPage({ id }: { id: string }) {
                     <td className="px-2 py-2 text-right tabular-nums">{i.committed}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{Number(i.plannedWorkOrderNeed) === 0 ? '—' : i.plannedWorkOrderNeed}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{sum(i.supplies.map((s) => s.qty)) || '—'}</td>
-                    <td className="px-2 py-2 text-right tabular-nums">{i.safetyStock ?? <Badge tone="neutral">Not configured</Badge>}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{i.safetyStock ?? <Badge tone="neutral">{tx.notConfigured}</Badge>}</td>
                     <td className="px-2 py-2 text-right tabular-nums">
-                      {i.leadTimeDays === null ? <Badge tone="neutral">Not configured</Badge> : `${i.leadTimeDays} working days`}
+                      {i.leadTimeDays === null ? <Badge tone="neutral">{tx.notConfigured}</Badge> : tx.workingDays(i.leadTimeDays)}
                     </td>
                   </tr>
                 ))}
@@ -484,9 +497,9 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Release ${picked.length} planned ${picked.length === 1 ? 'order' : 'orders'} to work orders?`}
-        description="Each becomes a Draft work order that counts as supply in the MPS and MRP."
-        confirmLabel="Release to WO"
+        title={tx.askReleasePlanned(picked.length)}
+        description={tx.countsAsSupply}
+        confirmLabel={tx.releaseToWo}
         onConfirm={release}
       />
     </EnterprisePage>
