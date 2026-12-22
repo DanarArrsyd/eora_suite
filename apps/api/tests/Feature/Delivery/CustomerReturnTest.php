@@ -200,6 +200,9 @@ it('D-165 W-6: goods back from the customer are repaired on their own and releas
     $second = crReturn($this, $f, ['lines' => [['lotId' => $a, 'qty' => '3']]], 'cr-return-0002')->assertCreated()->json('data.documentId');
 
     rtSwitch($this, $this->t, 'PRL');
+    // the 4 returned pieces are ordered; what is left to order is production's
+    spa($this)->getJson("/api/v1/quality/stock-lines/{$rework}/origins")->assertOk()->assertJsonPath('data.customerReturnQty', '0')
+        ->assertJsonPath('data.productionQty', fn ($q) => (float) $q > 0);
     spa($this)->postJson("/api/v1/production/rework-orders/{$order}/postings", ['goodQty' => '4'], ['Idempotency-Key' => 'cr-rw-0003'])->assertCreated();
 
     // the return keeps its mark through the repair: an inspector asks, a quality supervisor decides
@@ -208,6 +211,8 @@ it('D-165 W-6: goods back from the customer are repaired on their own and releas
     qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '4']], 'cr-rw-0004')->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
     $asked = spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $pending, 'qty' => '4', 'reason' => 'Repaired and checked again'],
         ['Idempotency-Key' => 'cr-rw-0005'])->assertCreated()->json('data.documentId');
+    // asked for, so nothing of them is left to decide
+    spa($this)->getJson("/api/v1/quality/stock-lines/{$pending}/origins")->assertOk()->assertJsonPath('data.customerReturnQty', '0');
     // the waiting request does not turn them into production goods: no direct release, no second request, no move
     qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '4']], 'cr-rw-0007')->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
     spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $pending, 'qty' => '1', 'reason' => 'Asked once more'],

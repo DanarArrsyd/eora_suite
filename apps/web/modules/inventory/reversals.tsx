@@ -220,9 +220,11 @@ function ReversalPage({ id }: { id: string }) {
   const selfOk = useSelfApproval();
   const permissions = me.data?.permissions ?? [];
   const canView = READ.some((p) => permissions.includes(p));
-  // D-113: a quality supervisor decides the reversal of a QC disposition, the inventory approver everything else
+  // D-113, doc 54 W-11: a quality supervisor decides the reversal of a QC disposition or an FG recall, the inventory approver everything else
   const approves = (type: string | undefined) =>
-    permissions.includes(type === 'QC_DISPOSITION' ? 'quality.disposition_release.approve' : 'inventory.reversal.approve');
+    permissions.includes(
+      type === 'QC_DISPOSITION' ? 'quality.disposition_release.approve' : type === 'FG_RECALL' ? 'quality.fg_recall.approve' : 'inventory.reversal.approve',
+    );
   const router = useRouter();
   const client = useQueryClient();
   const [notice, setNotice] = React.useState<string | null>(null);

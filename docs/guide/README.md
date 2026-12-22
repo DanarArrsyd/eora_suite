@@ -9,7 +9,7 @@ Panduan singkat per role: menu yang terlihat, untuk apa, langkah kerja harian, d
 3. **Rilis WO** — PPC meminta rilis; orang kedua (CSA) merilis. Saat rilis, BOM dan routing yang berlaku disalin ke WO.
 4. **Bahan** — MAT menerima bahan dari supplier, QC melepas bahan yang perlu inspeksi, MAT mengeluarkan bahan ke work center.
 5. **Produksi** — PRL membuka **Production Run**, mencatat hasil (good / NG / scrap) dan konsumsi bahan, lalu menutup run.
-6. **Kualitas** — QC memutuskan hasil produksi (release / hold / rework / reject).
+6. **Kualitas** — QC memutuskan hasil produksi (release / hold / rework / reject). Barang rework diperbaiki tim repair lewat **Rework Order**, lalu diperiksa QC lagi.
 7. **Gudang FG** — FGW menerima barang jadi yang sudah di-release QC ke rak FG.
 8. **Pengiriman** — DLV mengalokasikan FG ke jadwal kirim, FGW mengambil (pick) ke staging, DLV mengirim (shipment).
 9. **Kontrol stok** — INV mengurus koreksi stok, reversal, dan tutup buku bulanan.
@@ -63,12 +63,13 @@ EORA tetap butuh koneksi. Saat terputus, halaman yang sedang terbuka menampilkan
 | MPS | PPC | CSA |
 | Work Order | PPC | CSA |
 | Koreksi stok (adjustment) | INV | CSA |
-| Reversal dokumen | pemilik dokumen (MAT, PRL, QC, FGW, DLV, PPC, INV) | INV atau CSA (bukan peminta) |
+| Reversal dokumen | pemilik dokumen (MAT, PRL, QC, FGW, DLV, PPC, INV) | INV atau CSA (bukan peminta); keputusan QC dan penarikan FG: QCS |
 | Tutup buku bulanan | INV | CSA |
 | Master data (item, customer, supplier, …) dan import Excel | SUP | — (langsung berlaku) |
 | Routing dan BOM | SUP | CSA (bukan pembuatnya) |
 | Conversion data (berat, coil/sheet) | SUP | CSA atau QCS |
-| Release QC di luar kebijakan | QCI / QCS | QCS (bukan pemintanya) |
+| Release QC di luar kebijakan, termasuk barang retur yang sudah direpair | QCI / QCS | QCS (bukan pemintanya) |
+| Tarik FG ke repair | QCI / QCS | QCS (bukan pemintanya) |
 | WO close exception | PPC | CSA / INV |
 | Retur bahan ke pengirim | MAT | INV |
 | Batal kewajiban ganti retur customer | DLV / PPC | CSA |
@@ -89,6 +90,7 @@ Setelah Anda mengajukan sesuatu, layar dokumen menampilkan **siapa yang harus me
 | Production Operator | [OPR.md](OPR.md) |
 | Quality Inspector | [QCI.md](QCI.md) |
 | Quality Supervisor | [QCS.md](QCS.md) |
+| Repair | [RPR.md](RPR.md) |
 | FG Warehouse | [FGW.md](FGW.md) |
 | Delivery | [DLV.md](DLV.md) |
 | Inventory Controller | [INV.md](INV.md) |

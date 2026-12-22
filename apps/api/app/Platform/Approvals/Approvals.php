@@ -71,10 +71,10 @@ final class Approvals
                     '/quality/fg-recalls?request=' || d.id as link, array[d.requested_by] as excluded
                from inventory_documents d where d.id = ? and d.doc_type = 'FG_RECALL'", ],
         'reversal' => ['inventory.reversals', 'inventory.reversal.approve', 'reversal',
-            // a QC disposition is reversed by a quality approver (ReversalController::approver, migration 003000)
+            // a QC disposition or an FG recall is reversed by a quality approver (ReversalController::approver, migrations 003000, 008100)
             "select d.id, coalesce(d.doc_no, 'Reversal request') as label, d.plant_id, d.requested_by as requester, d.submitted_at as requested_at,
                     '/inventory/reversals?request=' || d.id as link, array[d.requested_by] as excluded,
-                    case when o.doc_type = 'QC_DISPOSITION' then 'quality.disposition_release.approve' else 'inventory.reversal.approve' end as decide_permission
+                    case o.doc_type when 'QC_DISPOSITION' then 'quality.disposition_release.approve' when 'FG_RECALL' then 'quality.fg_recall.approve' else 'inventory.reversal.approve' end as decide_permission
                from inventory_documents d left join inventory_documents o on o.id = d.reverses_document_id where d.id = ? and d.doc_type = 'REVERSAL'", ],
         'quality_release' => ['quality.dispositions', 'quality.disposition_release.approve', 'QC release',
             // SoD-01: who reported the lot's output (its split-lot origin, or the lotless item at the plant) never releases it

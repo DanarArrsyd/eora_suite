@@ -434,7 +434,17 @@ export const NAV_MODULES: readonly NavModule[] = [
             permission: 'production.posting.view',
             phase: 4,
           },
-          { id: 'rework-orders', label: 'Rework Orders', icon: RefreshCcw, release: 'R2', phase: 'later' },
+          {
+            // A17 (D-165, doc 54): repair before the final QC
+            id: 'rework-orders',
+            live: true,
+            menu: ['production.rework.create', 'production.rework.post'],
+            label: 'Rework Orders',
+            icon: RefreshCcw,
+            release: 'R1',
+            permission: 'production.rework.view',
+            phase: 'later',
+          },
         ],
       },
       {
@@ -476,6 +486,17 @@ export const NAV_MODULES: readonly NavModule[] = [
             release: 'R1',
             permission: ['quality.inspection.view', 'quality.disposition_release.approve'],
             phase: 4,
+          },
+          {
+            // A17 (D-165, doc 54 W-11): finished goods found damaged in the warehouse
+            id: 'fg-recalls',
+            live: true,
+            menu: ['quality.fg_recall.create', 'quality.fg_recall.approve'],
+            label: 'FG Back to Repair',
+            icon: Undo2,
+            release: 'R1',
+            permission: ['quality.fg_recall.view', 'quality.fg_recall.approve'],
+            phase: 'later',
           },
           { id: 'hold-lots', label: 'Hold Lots', icon: CirclePause, release: 'R2', phase: 'later' },
         ],

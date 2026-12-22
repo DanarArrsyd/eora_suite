@@ -30,6 +30,7 @@ import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-location-field';
+import { NgPlaceField } from '@/modules/quality/repair-parts';
 import { Quantity } from '@/components/quantity';
 import { formatQty, formatDay } from '@/components/format';
 
@@ -404,6 +405,9 @@ function RunPage({ id }: { id: string }) {
   const [semiFinishedLocationId, setSemiFinishedLocationId] = React.useState('');
   const [ngRework, setNgRework] = React.useState('');
   const [ngReject, setNgReject] = React.useState('');
+  // doc 54 W-2: empty while the plant's usual repair and NG area apply
+  const [reworkLocationId, setReworkLocationId] = React.useState('');
+  const [ngLocationId, setNgLocationId] = React.useState('');
   const [pairedGood, setPairedGood] = React.useState('');
   const [pairedNgRework, setPairedNgRework] = React.useState('');
   const [pairedNgReject, setPairedNgReject] = React.useState('');
@@ -489,6 +493,8 @@ function RunPage({ id }: { id: string }) {
   const reversed = (postings.data ?? []).filter((p) => p.status === 'REVERSED');
   const scrapItem = (itemId: string) => scrapItems.data?.find((i) => i.id === itemId);
 
+  const reworks = Number(ngRework) > 0 || Number(pairedNgRework) > 0;
+  const rejects = Number(ngReject) > 0 || Number(pairedNgReject) > 0;
   const needsDestination =
     r.itemType === 'SEMI_FINISHED' &&
     ((!r.inspectionRequired && Number(good) > 0) || (Boolean(r.pairedOutput) && !r.pairedOutput?.inspectionRequired && Number(pairedGood) > 0));
@@ -562,6 +568,8 @@ function RunPage({ id }: { id: string }) {
             : {}),
           ngReworkQty: ngRework || null,
           ngRejectQty: ngReject || null,
+          ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
+          ...(rejects && ngLocationId ? { ngLocationId } : {}),
           scrap: scrap.map((s) => ({ itemId: s.itemId, qty: s.qty, reasonCode: s.reasonCode as 'SKELETON', note: s.note.trim() || null })),
           correctsPostingId: corrects || null,
           note: note.trim() || null,
@@ -575,6 +583,8 @@ function RunPage({ id }: { id: string }) {
     setGood('');
     setNgRework('');
     setNgReject('');
+    setReworkLocationId('');
+    setNgLocationId('');
     setPairedGood('');
     setPairedNgRework('');
     setPairedNgReject('');
@@ -827,6 +837,20 @@ function RunPage({ id }: { id: string }) {
                       {qtyField('Second output NG reject', pairedNgReject, setPairedNgReject)}
                     </div>
                   </fieldset>
+                ) : null}
+                {reworks || rejects ? (
+                  <div className="mt-3 grid grid-cols-2 gap-3 empty:hidden max-md:grid-cols-1">
+                    {reworks ? (
+                      <NgPlaceField
+                        kind="rework"
+                        rejectId={rejects ? ngLocationId : ''}
+                        plantId={r.plantId}
+                        value={reworkLocationId}
+                        onValueChange={setReworkLocationId}
+                      />
+                    ) : null}
+                    {rejects ? <NgPlaceField kind="reject" plantId={r.plantId} value={ngLocationId} onValueChange={setNgLocationId} /> : null}
+                  </div>
                 ) : null}
                 {needsDestination ? (
                   <div className="mt-3">

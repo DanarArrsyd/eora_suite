@@ -343,6 +343,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.unplanned.review' => self::SCOPED_403 + self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-113: quality disposition (inspector, never the output reporter) and releases out of policy (second person)
         'v1.quality.dispositions.store' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION']] + self::POSTING,
+        'v1.quality.stock-lines.origins' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND']],
         // A17 PR-2 (doc 54 W-11): FG back to repair, asked by an inspector, decided by a second person
         'v1.quality.fg-recalls.store' => self::TENANT_WRITE + self::MASTER_403 + [
             400 => ['IDEMPOTENCY_KEY_REQUIRED'], 409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS'], 422 => ['VALIDATION_FAILED', 'INVALID_LEGS'],

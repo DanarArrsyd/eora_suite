@@ -33,6 +33,11 @@ const line = (status: string, qty: string, location = 'QC-IN', type = 'QC_AREA')
   updatedAt: '2026-11-13T07:37:00Z',
 });
 
+const ORIGINS = (customerReturnQty = '0', repairedQty = '0', productionQty = '0') => ({
+  status: 200,
+  json: { data: { customerReturnQty, repairedQty, productionQty } },
+});
+
 async function axe(page: Page) {
   await page.waitForTimeout(250);
   const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
@@ -43,6 +48,7 @@ test('pending QC: the inspector releases, holds and rejects parts of a lot; the 
   const writes: { body: unknown; key: string | undefined }[] = [];
   await mockApi(page, '/auth/me', ME(QCI));
   await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '950')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, ORIGINS());
   await page.route('**/api/v1/quality/dispositions', (route) => {
     writes.push({ body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key'] });
     return route.fulfill({
@@ -97,10 +103,11 @@ test('pending QC: the inspector releases, holds and rejects parts of a lot; the 
   });
 });
 
-test('a held quantity: only reject in policy; its release is asked of a second person', async ({ page }) => {
+test('a held quantity: rework or reject in policy; its release is asked of a second person', async ({ page }) => {
   const asked: unknown[] = [];
   await mockApi(page, '/auth/me', ME(QCI));
   await mockApi(page, '/query/inventory.stock?*', page1([line('HOLD', '20')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, ORIGINS());
   await page.route('**/api/v1/quality/release-requests', (route) => {
     asked.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ data: { documentId: ID(60), status: 'SUBMITTED' } }) });
@@ -111,6 +118,7 @@ test('a held quantity: only reject in policy; its release is asked of a second p
   await expect(page.getByRole('heading', { level: 1, name: 'BRK-A100 · L2611-0001' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Release (PCS)' })).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: 'Reject (PCS)' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Rework (PCS)' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Hold (PCS)' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Release (PCS)' }).fill('20');
   await page.getByRole('button', { name: 'Ask release' }).click();
@@ -126,10 +134,98 @@ test('a held quantity: only reject in policy; its release is asked of a second p
   expect(asked).toEqual([{ stockLineId: ID(1), qty: '20', reason: 'Customer accepted the deviation', qcLocationId: null }]);
 });
 
+test('goods back from the customer after repair: their release is asked; rework and reject choose their area', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', ME([...QCI, 'master.org.view']));
+  await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '20')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, {
+    status: 200,
+    json: { data: { customerReturnQty: '4', repairedQty: '5', productionQty: '11' } },
+  });
+  await mockApi(
+    page,
+    '/query/core.locations?*',
+    page1([
+      { id: ID(31), code: 'NG-01', name: 'NG area' },
+      { id: ID(32), code: 'REPAIR-01', name: 'Repair area' },
+      { id: ID(33), code: 'REPAIR-02', name: 'Second repair area' },
+    ]),
+  );
+  await page.route('**/api/v1/quality/dispositions', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { docNo: 'QCD-P1-2026-0002', replayed: false } } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await expect(page.getByText('4 PCS came back from the customer, 5 PCS came back from repair, 11 PCS from production.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Ask the release of returned goods')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Release (PCS)' }).first().fill('4');
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('These goods came back from the customer: ask for their release below.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Release (PCS)' }).first().fill('');
+  await page.getByRole('textbox', { name: 'Rework (PCS)' }).fill('3');
+  await choose(page, page.getByRole('combobox', { name: 'Rework reason' }), 'Burr');
+  await expect(page.getByRole('combobox', { name: 'Rework goes to' })).toContainText('REPAIR-01');
+  await choose(page, page.getByRole('combobox', { name: 'Rework goes to' }), 'REPAIR-02 · Second repair area');
+  await page.getByRole('textbox', { name: 'Reject (PCS)' }).fill('1');
+  await choose(page, page.getByRole('combobox', { name: 'Reject reason' }), 'Crack');
+  await expect(page.getByRole('combobox', { name: 'Rejected goes to' })).toContainText('NG-01');
+  await axe(page);
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('QCD-P1-2026-0002 posted')).toBeVisible();
+  expect(writes).toEqual([expect.objectContaining({ reworkLocationId: ID(33), ngLocationId: null })]);
+});
+
+test('a plant without a repair area: rework follows the area of the rejected goods, and a cleared outcome sends no area', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', ME([...QCI, 'master.org.view']));
+  await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '20')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, ORIGINS('0', '0', '20'));
+  await mockApi(
+    page,
+    '/query/core.locations?*',
+    page1([
+      { id: ID(31), code: 'NG-01', name: 'NG area' },
+      { id: ID(34), code: 'NG-02', name: 'Second NG area' },
+    ]),
+  );
+  await page.route('**/api/v1/quality/dispositions', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { docNo: `QCD-P1-2026-000${writes.length}`, replayed: false } } });
+  });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await page.getByRole('textbox', { name: 'Rework (PCS)' }).fill('8');
+  await choose(page, page.getByRole('combobox', { name: 'Rework reason' }), 'Burr');
+  await expect(page.getByRole('combobox', { name: 'Rework goes to' })).toContainText('NG-01');
+  await page.getByRole('textbox', { name: 'Reject (PCS)' }).fill('2');
+  await choose(page, page.getByRole('combobox', { name: 'Reject reason' }), 'Crack');
+  await choose(page, page.getByRole('combobox', { name: 'Rejected goes to' }), 'NG-02 · Second NG area');
+  await expect(page.getByRole('combobox', { name: 'Rework goes to' })).toContainText('NG-02');
+  await choose(page, page.getByRole('combobox', { name: 'Rework goes to' }), 'NG-01 · NG area');
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('QCD-P1-2026-0001 posted')).toBeVisible();
+  expect(writes[0]).toEqual(expect.objectContaining({ reworkLocationId: ID(31), ngLocationId: ID(34) }));
+
+  await page.getByRole('textbox', { name: 'Rework (PCS)' }).fill('1');
+  await choose(page, page.getByRole('combobox', { name: 'Rework reason' }), 'Burr');
+  await page.getByRole('textbox', { name: 'Reject (PCS)' }).fill('1');
+  await choose(page, page.getByRole('combobox', { name: 'Rejected goes to' }), 'NG-02 · Second NG area');
+  await page.getByRole('textbox', { name: 'Reject (PCS)' }).fill('');
+  await expect(page.getByRole('combobox', { name: 'Rework goes to' })).toContainText('NG-01');
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('QCD-P1-2026-0002 posted')).toBeVisible();
+  expect(writes[1]).toEqual(expect.objectContaining({ ngLocationId: null }));
+  expect(writes[1]).not.toHaveProperty('reworkLocationId');
+});
+
 test('QC releases a semi-finished lot to the selected materials location', async ({ page }) => {
   const writes: unknown[] = [];
   await mockApi(page, '/auth/me', ME([...QCI, 'master.org.view']));
   await mockApi(page, '/query/inventory.stock?*', page1([{ ...line('PENDING_QC', '650'), itemType: 'SEMI_FINISHED' }]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, ORIGINS());
   await mockApi(page, '/query/core.locations?*', page1([{ id: ID(52), code: 'SF-01', name: 'Blank shelf' }]));
   await page.route('**/api/v1/quality/dispositions', (route) => {
     writes.push(route.request().postDataJSON());

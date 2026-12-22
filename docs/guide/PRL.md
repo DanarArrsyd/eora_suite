@@ -18,6 +18,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 - **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin (hanya lihat).
 - **Production Runs** — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Rework Orders** — Order repair barang NG rework: buat, posting hasil Good / Rejected, batalkan sisanya.
 
 **Inventory**
 
@@ -31,6 +32,8 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 2. Production → Production Runs → **Open run** untuk WO di work center (bahan harus sudah di-issue).
 3. Di run: **Post** hasil per tanggal produksi dan shift — good, NG rework, NG reject, scrap, dan sisa bahan (ditimbang / dihitung). Kalau bahan benar-benar tidak bisa ditimbang/dihitung, pilih **Not measured: all of it** dan tulis alasannya: semua sisa lot itu di work center dianggap terpakai, posting jadi *Provisional* dan otomatis membuka case rekonsiliasi `RC-…` yang nanti dijelaskan dan diselesaikan (langkah 9). Pakai hanya kalau terpaksa. Kalau memang tidak ada scrap, centang **No scrap from this run**. Kalau pcs yang dilaporkan melebihi hasil teoritis bahan yang terpakai (T), sistem meminta **alasan**; posting tetap masuk, ditandai *Over-reported* dan membuka case. Di daftar posting terlihat **Theoretical**, **GYV** (selisih pcs) dan **UMV** (selisih kg) — masih *provisional* sampai WO close; *Not calculable* menyebut data yang belum ada (conversion profile, berat bersih, scrap).
    - WO yang membuat dua part (RH/LH): isi hasil part pertama, lalu hasil part kedua di bagian **Second output**. Bahan diisi sekali. Tiap part mendapat lot sendiri.
+   - **NG rework** masuk area repair, **NG reject** masuk NG area. Kalau plant punya lebih dari satu area, pilihannya muncul di bawah qty.
+   - NG rework diperbaiki lewat **Rework Orders** oleh tim repair (atau Anda); caranya di [panduan Repair](RPR.md). Hasil Good kembali ke antrean QC dan tidak mengubah hasil WO.
 4. Materials → Material Return → minta pengembalian sisa bahan ke gudang.
 5. Tutup run setelah selesai.
 

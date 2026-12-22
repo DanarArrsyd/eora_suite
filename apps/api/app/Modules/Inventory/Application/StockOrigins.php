@@ -8,6 +8,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use Closure;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use stdClass;
 
 /**
  * The origin of stock in quality (pending QC, hold, rework, rejected): production, repaired (doc 54 W-4) or back from the
@@ -39,23 +40,7 @@ final class StockOrigins
     public static function of(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $status, string $qty, string $uom, string $field, string $verb): ?string
     {
         self::lock($db, $item, $lot);
-        $left = $db->selectOne(
-            // what a release request waiting for approval asks is no longer left (its first leg leaves the line: negative)
-            "select trim_scale(p.balance - p.returned - p.repaired)::text as production, trim_scale(p.balance)::text as balance,
-                    trim_scale(p.returned + coalesce(sum(q.qty) filter (where q.returned), 0))::text as returned,
-                    trim_scale(p.repaired + coalesce(sum(q.qty) filter (where not q.returned), 0))::text as repaired
-               from eora_stock_pools(?, ?, ?, ?) p
-               left join lateral (
-                 select (d.request -> 'legs' -> 0 ->> 'qty')::numeric as qty, r.document_id is not null as returned
-                   from inventory_documents d
-                   left join customer_return_dispositions r on r.document_id = d.id
-                   left join repaired_stock_documents x on x.document_id = d.id
-                  where d.status = 'SUBMITTED' and d.doc_type = 'QC_DISPOSITION' and coalesce(r.document_id, x.document_id) is not null
-                    and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
-                    and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?) q on true
-              group by p.balance, p.returned, p.repaired",
-            [$location, $item, $lot, $status, $location, $item, $lot, $status],
-        );
+        $left = self::left($db, $location, $item, $lot, $status);
         foreach ([self::RETURNED => [self::num($left->returned), 'returned by the customer'], self::REPAIRED => [self::num($left->repaired), 'that came back from repair']] as $origin => [$pool, $what]) {
             if (bccomp($pool, '0', 6) <= 0) {
                 continue;
@@ -80,6 +65,30 @@ final class StockOrigins
         }
 
         return null;
+    }
+
+    /**
+     * What a stock line holds of each origin and no release request asks for yet; production goods as they lie there.
+     */
+    public static function left(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $status): stdClass
+    {
+        return $db->selectOne(
+            // what a release request waiting for approval asks is no longer left (its first leg leaves the line: negative)
+            "select trim_scale(p.balance - p.returned - p.repaired)::text as production, trim_scale(p.balance)::text as balance,
+                    trim_scale(p.returned + coalesce(sum(q.qty) filter (where q.returned), 0))::text as returned,
+                    trim_scale(p.repaired + coalesce(sum(q.qty) filter (where not q.returned), 0))::text as repaired
+               from eora_stock_pools(?, ?, ?, ?) p
+               left join lateral (
+                 select (d.request -> 'legs' -> 0 ->> 'qty')::numeric as qty, r.document_id is not null as returned
+                   from inventory_documents d
+                   left join customer_return_dispositions r on r.document_id = d.id
+                   left join repaired_stock_documents x on x.document_id = d.id
+                  where d.status = 'SUBMITTED' and d.doc_type = 'QC_DISPOSITION' and coalesce(r.document_id, x.document_id) is not null
+                    and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
+                    and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?) q on true
+              group by p.balance, p.returned, p.repaired",
+            [$location, $item, $lot, $status, $location, $item, $lot, $status],
+        ) ?? throw new LogicException('The pools of a stock line are one row.');
     }
 
     /**
