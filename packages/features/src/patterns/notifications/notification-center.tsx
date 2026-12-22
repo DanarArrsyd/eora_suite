@@ -4,11 +4,12 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellRing, ClipboardCheck, Lock, Scale, Stamp, SquareCheckBig } from 'lucide-react';
-import { Badge, Button, EmptyState, ErrorState, LoadingState, MockDataLabel, cn } from '@eora/ui';
+import { Badge, Button, EmptyState, ErrorState, LoadingState, MockDataLabel, cn, useText } from '@eora/ui';
 import { useShellSession } from '../../shell/session';
 import { liveNotificationSource } from './live';
 import { mockNotificationSource } from './notifications.mock';
 import type { InboxNotification, NotificationCategory, NotificationSource } from './types';
+import { patternsText } from '../text';
 
 const ICON: Record<NotificationCategory, typeof Stamp> = { approval: Stamp, qc: ClipboardCheck, variance: Scale, task: SquareCheckBig, system: BellRing };
 type Filter = 'all' | 'action' | 'unread';
@@ -49,6 +50,7 @@ export function NotificationCenter({
   source?: NotificationSource;
   onNavigate?: () => void;
 }) {
+  const tx = useText(patternsText);
   const { role, source: nav } = useShellSession();
   const { q, mark, source } = useInbox(override);
   const [filter, setFilter] = React.useState<Filter>(variant === 'panel' ? 'action' : 'all');
@@ -61,14 +63,14 @@ export function NotificationCenter({
   const counts = { all: items.length, action: q.data?.actionRequired ?? 0, unread: q.data?.unread ?? 0 };
   const shown = items.filter((n) => (filter === 'action' ? n.actionable : filter === 'unread' ? !n.read : true)).slice(0, variant === 'panel' ? 5 : undefined);
 
-  const labels: Record<Filter, string> = { all: 'All', action: 'Needs action', unread: 'Unread' };
+  const labels: Record<Filter, string> = { all: tx.all, action: tx.needsAction, unread: tx.unread };
 
   return (
     <div className="flex min-h-0 flex-col">
       <div
         className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-line', variant === 'panel' ? 'px-4 py-3' : 'px-5 py-3 max-md:px-4')}
       >
-        <div role="group" aria-label="Show notifications" className="flex gap-1">
+        <div role="group" aria-label={tx.showNotifications} className="flex gap-1">
           {(Object.keys(labels) as Filter[]).map((f) => (
             <button
               key={f}
@@ -89,35 +91,31 @@ export function NotificationCenter({
           {source.isMock ? <MockDataLabel /> : null}
           {q.isSuccess ? (
             <Button size="sm" variant="ghost" className="text-link" disabled={!counts.unread || mark.isPending} onClick={() => mark.mutate('all')}>
-              Mark all as read
+              {tx.markAllRead}
             </Button>
           ) : null}
         </div>
       </div>
-      {q.isLoading ? <LoadingState title="Loading notifications" /> : null}
+      {q.isLoading ? <LoadingState title={tx.loadingNotifications} /> : null}
       {q.isError ? (
         <ErrorState
-          title="Notifications could not be loaded"
-          description="Your inbox is kept on the server; nothing was lost."
+          title={tx.notificationsNotLoaded}
+          description={tx.inboxKept}
           action={
             <Button size="sm" variant="primary" onClick={() => q.refetch()}>
-              Try again
+              {tx.tryAgain}
             </Button>
           }
         />
       ) : null}
       {q.isSuccess && shown.length === 0 ? (
         <EmptyState
-          title={filter === 'action' ? 'Nothing needs your action' : filter === 'unread' ? 'No unread notifications' : 'No notifications yet'}
-          description={
-            source.isMock
-              ? 'New approvals, QC results and variance cases appear here.'
-              : 'Security notices and, as modules go live, approvals and QC results appear here.'
-          }
+          title={filter === 'action' ? tx.nothingToDo : filter === 'unread' ? tx.noUnread : tx.noNotifications}
+          description={source.isMock ? tx.newItemsMock : tx.newItems}
         />
       ) : null}
       {shown.length ? (
-        <ul aria-label="Notifications" className={cn('m-0 list-none p-0', variant === 'panel' && 'max-h-[60vh] overflow-y-auto')}>
+        <ul aria-label={tx.notifications} className={cn('m-0 list-none p-0', variant === 'panel' && 'max-h-[60vh] overflow-y-auto')}>
           {shown.map((n) => {
             const Icon = ICON[n.category];
             const open = canOpen(n);
@@ -137,12 +135,12 @@ export function NotificationCenter({
                   <p className="m-0 flex flex-wrap items-center gap-2 text-[13.5px] font-semibold">
                     {!n.read ? <span aria-hidden="true" className="size-2 rounded-full bg-accent" /> : null}
                     <span>{n.title}</span>
-                    {!n.read ? <span className="sr-only">(unread)</span> : null}
-                    {n.actionable ? <Badge tone="warning">Needs action</Badge> : null}
+                    {!n.read ? <span className="sr-only">{tx.unreadMark}</span> : null}
+                    {n.actionable ? <Badge tone="warning">{tx.needsAction}</Badge> : null}
                     {n.severity === 'CRITICAL' ? (
-                      <Badge tone="danger">Critical</Badge>
+                      <Badge tone="danger">{tx.critical}</Badge>
                     ) : n.severity === 'WARNING' ? (
-                      <Badge tone="warning">Warning</Badge>
+                      <Badge tone="warning">{tx.warning}</Badge>
                     ) : null}
                   </p>
                   <p className="m-0 mt-0.5 text-[13px] text-ink-2">{n.body}</p>
@@ -157,11 +155,12 @@ export function NotificationCenter({
                         }}
                         className="font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
-                        Open<span className="sr-only">: {n.title}</span>
+                        {tx.open}
+                        <span className="sr-only">: {n.title}</span>
                       </Link>
                     ) : n.href ? (
                       <span className="inline-flex items-center gap-1">
-                        <Lock aria-hidden="true" className="size-3" /> No access to {n.module} — ask your administrator
+                        <Lock aria-hidden="true" className="size-3" /> {tx.noAccessTo(n.module ?? '')}
                       </span>
                     ) : null}
                     {!n.read ? (
@@ -170,7 +169,8 @@ export function NotificationCenter({
                         onClick={() => mark.mutate([n.id])}
                         className="font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
-                        Mark as read<span className="sr-only">: {n.title}</span>
+                        {tx.markRead}
+                        <span className="sr-only">: {n.title}</span>
                       </button>
                     ) : null}
                   </div>
@@ -187,7 +187,7 @@ export function NotificationCenter({
             onClick={onNavigate}
             className="text-[13px] font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
-            View all notifications
+            {tx.viewAll}
           </Link>
         </div>
       ) : null}

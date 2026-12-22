@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { TooltipProvider } from '@eora/ui';
+import { TooltipProvider, useText, type Locale } from '@eora/ui';
 import { mockNavigationSource, type NavigationSource, type RoleKey } from '../navigation';
+import { shellText } from './text';
 
 /**
  * Shell session. `identity` is the signed-in user from Laravel (`GET /auth/me`, ADR-0006) — tenant, plants, permission
@@ -18,6 +19,7 @@ export type ShellIdentity = {
   permissions: readonly string[];
   selectTenant: (tenantId: string) => Promise<unknown>;
   selectPlant: (plantId: string) => Promise<unknown>;
+  selectLocale: (locale: Locale) => Promise<unknown>;
   signOut: () => Promise<unknown>;
 };
 
@@ -67,6 +69,7 @@ export function ShellSessionProvider({
   source?: NavigationSource;
   identity?: ShellIdentity;
 }) {
+  const tx = useText(shellText);
   const role = React.useSyncExternalStore(subscribeRole, readRole, () => DEFAULT_ROLE);
 
   const setRole = React.useCallback((next: RoleKey) => {
@@ -95,9 +98,9 @@ export function ShellSessionProvider({
       source,
       identity,
       user: { name: identity.user.name, initials: initialsOf(identity.user.name), email: identity.user.email },
-      workspace: { company: identity.tenant.name, plant: plant ? `${plant.code} · ${plant.name}` : 'No plant selected' },
+      workspace: { company: identity.tenant.name, plant: plant ? `${plant.code} · ${plant.name}` : tx.noPlant },
     };
-  }, [role, setRole, source, identity]);
+  }, [role, setRole, source, identity, tx]);
   // TooltipProvider lives here (not in AppShell): Radix providers create a new context value on every render, and any
   // context change above the page's Suspense boundary during hydration makes React client-render the streamed segment.
   return (

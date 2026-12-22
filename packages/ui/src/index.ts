@@ -14,3 +14,4 @@ export { Card, CardHeader, CardTitle, CardDescription, CardContent } from './com
 export * from './components/overlays';
 export { EmptyState, ErrorState, LoadingState, PermissionDeniedState, InlineAlert, Skeleton, Kbd, MockDataLabel } from './components/states';
 export { Checkbox } from './components/checkbox';
+export * from './i18n';

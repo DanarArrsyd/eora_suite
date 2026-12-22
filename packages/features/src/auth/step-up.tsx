@@ -1,10 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { Modal, ModalBody, ModalContent } from '@eora/ui';
+import { Modal, ModalBody, ModalContent, useText } from '@eora/ui';
 import { ApiError, setCodePrompt } from './api';
 import { CodeForm } from './code-form';
 import { useSessionActions } from './session';
+import { authText } from './text';
 
 /**
  * Asks for a fresh code when an action wants one at most 15 minutes old (D-151, D-158). `call()` opens it on
@@ -12,6 +13,7 @@ import { useSessionActions } from './session';
  * Cancelling gives the screen the original refusal. Requests refused together share one question.
  */
 export function StepUpPrompt() {
+  const tx = useText(authText);
   const { verifyCode } = useSessionActions();
   const [answer, setAnswer] = React.useState<((ok: boolean) => void) | null>(null);
 
@@ -39,10 +41,10 @@ export function StepUpPrompt() {
   };
   return (
     <Modal open={answer !== null} onOpenChange={(o) => (o ? undefined : close(false))}>
-      <ModalContent title="Enter a code to continue" className="max-w-sm">
+      <ModalContent title={tx.enterCode} className="max-w-sm">
         <ModalBody>
           <CodeForm
-            submitLabel="Continue"
+            submitLabel={tx.continue}
             onCancel={() => close(false)}
             onCode={async (code) => {
               try {

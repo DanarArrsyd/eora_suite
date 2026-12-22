@@ -1,10 +1,12 @@
 'use client';
 
+import { useText } from '../i18n';
 import * as React from 'react';
 import { Select as S } from 'radix-ui';
 import { Check, ChevronDown, Lock } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { Combobox } from './combobox';
+import { uiText } from '../text';
 
 export type SelectOption = {
   value: string;
@@ -83,6 +85,7 @@ export function Select(props: SelectProps) {
 }
 
 function SearchSelect({ options, variant = 'field', active, className, contentClassName: _content, locked: _locked, ...props }: SelectProps) {
+  const tx = useText(uiText);
   const [query, setQuery] = React.useState('');
   const shown = React.useMemo(() => filterOptions(options, query), [options, query]);
   return (
@@ -92,7 +95,7 @@ function SearchSelect({ options, variant = 'field', active, className, contentCl
       onQueryChange={setQuery}
       options={shown}
       selectedLabel={options.find((o) => o.value === props.value)?.label}
-      searchPlaceholder="Type to search…"
+      searchPlaceholder={tx.typeToSearch}
       className={cn(variant !== 'field' && variants[variant], active && 'font-semibold text-accent', className)}
     />
   );
@@ -102,7 +105,7 @@ function ShortSelect({
   value,
   onValueChange,
   options,
-  placeholder = 'Select…',
+  placeholder,
   emptyLabel,
   disabled,
   locked,
@@ -116,6 +119,7 @@ function ShortSelect({
   ref,
   ...aria
 }: SelectProps) {
+  const tx = useText(uiText);
   return (
     <S.Root
       value={value}
@@ -131,7 +135,7 @@ function ShortSelect({
         className={cn(triggerBase, variants[variant], active && 'font-semibold text-accent', className)}
         {...aria}
       >
-        <S.Value placeholder={placeholder} />
+        <S.Value placeholder={placeholder ?? tx.select} />
         <S.Icon asChild>
           {locked ? (
             <Lock aria-hidden="true" className="size-3.5 shrink-0 text-ink-2" />

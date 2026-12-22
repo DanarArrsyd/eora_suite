@@ -2,11 +2,21 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { paths } from '@eora/api-client';
+import { setLocale, type Locale } from '@eora/ui';
 import { api, ApiError, call } from './api';
 
 export type Me = paths['/auth/me']['get']['responses'][200]['content']['application/json'];
 
 export const ME_KEY = ['auth', 'me'] as const;
+
+/**
+ * The account's language (its own choice, else the default of the open workspace; D-170) is in use from here on, set before
+ * anything renders with the answer. Without either, before a workspace is open, the device's language stays.
+ */
+function withLanguage(me: Me): Me {
+  if (me.user.locale) setLocale(me.user.locale);
+  return me;
+}
 
 /** The signed-in user, tenants, active tenant/plant and permission hints; `null` when not signed in (401). */
 export function useMe() {
@@ -14,7 +24,7 @@ export function useMe() {
     queryKey: ME_KEY,
     queryFn: async (): Promise<Me | null> => {
       try {
-        return await call(() => api.GET('/auth/me'));
+        return withLanguage(await call(() => api.GET('/auth/me')));
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null;
         throw e;
@@ -39,7 +49,7 @@ export function useSessionActions() {
   const client = useQueryClient();
   const replace = (me: Me | null) => {
     client.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
-    client.setQueryData(ME_KEY, me);
+    client.setQueryData(ME_KEY, me && withLanguage(me));
   };
 
   const login = useMutation({
@@ -50,7 +60,7 @@ export function useSessionActions() {
   /** The second step of a sign-in, or a fresh code during a session: the tenant's data stays (only `me` is renewed). */
   const verifyCode = useMutation({
     mutationFn: (code: string) => call(() => api.POST('/auth/mfa/verify', { body: { code } })),
-    onSuccess: (me) => client.setQueryData(ME_KEY, me),
+    onSuccess: (me) => client.setQueryData(ME_KEY, withLanguage(me)),
   });
   const selectTenant = useMutation({
     mutationFn: (tenantId: string) => call(() => api.POST('/auth/tenant', { body: { tenantId } })),
@@ -59,6 +69,11 @@ export function useSessionActions() {
   const selectPlant = useMutation({
     mutationFn: (plantId: string) => call(() => api.POST('/auth/plant', { body: { plantId } })),
     onSuccess: replace,
+  });
+  /** The user's own language, stored with the account: the tenant's data stays (only `me` is renewed). */
+  const selectLocale = useMutation({
+    mutationFn: (locale: Locale) => call(() => api.POST('/auth/locale', { body: { locale } })),
+    onSuccess: (me) => client.setQueryData(ME_KEY, withLanguage(me)),
   });
   const logout = useMutation({
     mutationFn: () => call(() => api.POST('/auth/logout')),
@@ -69,7 +84,7 @@ export function useSessionActions() {
     },
   });
 
-  return { login, verifyCode, selectTenant, selectPlant, logout };
+  return { login, verifyCode, selectTenant, selectPlant, selectLocale, logout };
 }
 
 /**

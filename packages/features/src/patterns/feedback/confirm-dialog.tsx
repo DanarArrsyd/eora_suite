@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { AlertDialog as A } from 'radix-ui';
-import { Button, Field, InlineAlert, Textarea, useReturnFocus } from '@eora/ui';
+import { Button, Field, InlineAlert, Textarea, useReturnFocus, useText } from '@eora/ui';
+import { patternsText } from '../text';
 
 type Props = {
   open: boolean;
@@ -22,12 +23,13 @@ type Props = {
  * Focus starts on Cancel; Esc cancels; the confirm button is guarded while the request runs; failures stay in the dialog.
  */
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, tone = 'primary', reason, onConfirm }: Props) {
+  const tx = useText(patternsText);
   const [text, setText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string>();
   const [touched, setTouched] = React.useState(false);
   const focus = useReturnFocus();
-  const reasonError = reason && touched && text.trim().length < reason.minLength ? `Enter at least ${reason.minLength} characters` : undefined;
+  const reasonError = reason && touched && text.trim().length < reason.minLength ? tx.atLeast(reason.minLength) : undefined;
 
   const change = (v: boolean) => {
     if (busy) return;
@@ -51,7 +53,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
       change(false);
     } catch (err) {
       setBusy(false);
-      setError(err instanceof Error ? err.message : 'The request failed. Nothing was changed.');
+      setError(err instanceof Error ? err.message : tx.requestFailed);
     }
   };
 
@@ -77,11 +79,11 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
           </div>
           <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
             <A.Cancel asChild>
-              <Button disabled={busy}>Cancel</Button>
+              <Button disabled={busy}>{tx.cancel}</Button>
             </A.Cancel>
             <A.Action asChild>
               <Button variant={tone === 'danger' ? 'destructive' : 'primary'} onClick={confirm} disabled={busy}>
-                {busy ? 'Working…' : confirmLabel}
+                {busy ? tx.working : confirmLabel}
               </Button>
             </A.Action>
           </div>

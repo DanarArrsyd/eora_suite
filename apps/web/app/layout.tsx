@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { DocumentLanguage } from '@eora/ui';
 import { ServiceWorker } from '@/components/service-worker';
 import './globals.css';
 
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={inter.variable}>
       <body>
         {children}
+        <DocumentLanguage />
         <ServiceWorker />
       </body>
     </html>

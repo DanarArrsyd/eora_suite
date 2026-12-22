@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CornerDownLeft } from 'lucide-react';
-import { IconButton, Select, cn } from '@eora/ui';
+import { IconButton, Select, cn, useText } from '@eora/ui';
 import { PAGE_SIZES } from '../../data';
+import { patternsText } from '../text';
 
 type Props = {
   page: number;
@@ -33,6 +34,7 @@ const navBtn =
 
 /** EoraPagination — identical in every module (EORA-COMPONENT-STANDARDS §6). */
 export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange, itemLabel }: Props) {
+  const tx = useText(patternsText);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(page, pages);
   const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
@@ -45,19 +47,19 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
 
   return (
     <nav
-      aria-label={`Pagination, ${itemLabel}`}
+      aria-label={tx.pagination(itemLabel)}
       className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-line px-5 py-3 text-[13px] text-ink-2 max-md:px-4"
     >
       <div className="flex flex-wrap items-center gap-5">
         <p className="m-0" aria-live="polite">
-          Showing{' '}
+          {tx.showing}{' '}
           <b className="font-semibold text-ink tabular-nums">
             {fmt(from)}–{fmt(to)}
           </b>{' '}
-          of <b className="font-semibold text-ink tabular-nums">{fmt(total)}</b> {itemLabel}
+          {tx.of} <b className="font-semibold text-ink tabular-nums">{fmt(total)}</b> {itemLabel}
         </p>
         <div className="flex items-center gap-2 max-md:hidden">
-          <label htmlFor={sizeId}>Items per page</label>
+          <label htmlFor={sizeId}>{tx.itemsPerPage}</label>
           <Select
             id={sizeId}
             variant="compact"
@@ -76,7 +78,7 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
             setGoto('');
           }}
         >
-          <label htmlFor={gotoId}>Go to page</label>
+          <label htmlFor={gotoId}>{tx.goToPage}</label>
           <input
             id={gotoId}
             inputMode="numeric"
@@ -85,7 +87,7 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
             onChange={(e) => setGoto(e.target.value.replace(/\D/g, ''))}
             className="h-8 w-16 rounded-md border border-line-control bg-surface px-2 text-[13px] text-ink tabular-nums focus:outline-2 focus:outline-ring"
           />
-          <IconButton type="submit" size="icon-sm" variant="secondary" aria-label="Go to page">
+          <IconButton type="submit" size="icon-sm" variant="secondary" aria-label={tx.goToPage}>
             <CornerDownLeft aria-hidden="true" />
           </IconButton>
         </form>
@@ -93,11 +95,11 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
       <div className="flex items-center gap-0.5">
         <button type="button" className={cn(navBtn, 'max-md:hidden')} disabled={current <= 1} onClick={() => go(1)}>
           <ChevronsLeft aria-hidden="true" className="size-4" />
-          First
+          {tx.first}
         </button>
         <button type="button" className={navBtn} disabled={current <= 1} onClick={() => go(current - 1)}>
           <ChevronLeft aria-hidden="true" className="size-4" />
-          Prev
+          {tx.prev}
         </button>
         {pageWindow(current, pages).map((p, i) =>
           p === 'gap' ? (
@@ -108,7 +110,7 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
             <button
               key={p}
               type="button"
-              aria-label={`Page ${p}`}
+              aria-label={tx.page(p)}
               aria-current={p === current ? 'page' : undefined}
               onClick={() => go(p)}
               className={cn(
@@ -121,11 +123,11 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
           ),
         )}
         <button type="button" className={navBtn} disabled={current >= pages} onClick={() => go(current + 1)}>
-          Next
+          {tx.next}
           <ChevronRight aria-hidden="true" className="size-4" />
         </button>
         <button type="button" className={cn(navBtn, 'max-md:hidden')} disabled={current >= pages} onClick={() => go(pages)}>
-          Last
+          {tx.last}
           <ChevronsRight aria-hidden="true" className="size-4" />
         </button>
       </div>

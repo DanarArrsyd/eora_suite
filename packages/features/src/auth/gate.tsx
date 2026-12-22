@@ -2,11 +2,12 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, ErrorState, LoadingState } from '@eora/ui';
+import { Button, ErrorState, LoadingState, useText } from '@eora/ui';
 import { ShellSessionProvider, type ShellIdentity } from '../shell/session';
 import { failureMessage } from './api';
 import { useMe, useSessionActions } from './session';
 import { StepUpPrompt } from './step-up';
+import { authText } from './text';
 
 function currentPath(): string {
   return typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search;
@@ -19,6 +20,7 @@ function currentPath(): string {
  * gate only decides which screen to show.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
+  const tx = useText(authText);
   const router = useRouter();
   const me = useMe();
   const actions = useSessionActions();
@@ -29,7 +31,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     if (target) router.replace(`/${target}?next=${encodeURIComponent(currentPath())}`);
   }, [target, router]);
 
-  const { selectTenant, selectPlant, logout } = actions;
+  const { selectTenant, selectPlant, selectLocale, logout } = actions;
   const identity = React.useMemo<ShellIdentity | null>(() => {
     const data = me.data;
     const tenant = data?.tenants.find((t) => t.id === data.activeTenantId);
@@ -43,22 +45,23 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       permissions: data.permissions,
       selectTenant: (id) => selectTenant.mutateAsync(id),
       selectPlant: (id) => selectPlant.mutateAsync(id),
+      selectLocale: (locale) => selectLocale.mutateAsync(locale),
       signOut: async () => {
         await logout.mutateAsync().catch(() => undefined); // signed out locally either way
         router.replace('/login');
       },
     };
-  }, [me.data, selectTenant, selectPlant, logout, router]);
+  }, [me.data, selectTenant, selectPlant, selectLocale, logout, router]);
 
   if (me.isError) {
     return (
       <main className="grid min-h-dvh place-items-center bg-workspace">
         <ErrorState
-          title="Your session could not be checked"
+          title={tx.sessionNotChecked}
           description={failureMessage(me.error)}
           action={
             <Button variant="primary" onClick={() => void me.refetch()}>
-              Try again
+              {tx.tryAgain}
             </Button>
           }
         />
@@ -68,7 +71,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!identity || target) {
     return (
       <main className="grid min-h-dvh place-items-center bg-workspace">
-        <LoadingState title={target === 'mfa' ? 'Opening two-step sign-in…' : target ? 'Redirecting to sign-in…' : 'Checking your session…'} />
+        <LoadingState title={target === 'mfa' ? tx.openingTwoStep : target ? tx.redirecting : tx.checkingSession} />
       </main>
     );
   }

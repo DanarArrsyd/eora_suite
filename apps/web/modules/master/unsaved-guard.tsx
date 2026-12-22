@@ -1,7 +1,9 @@
+import { useText } from '@eora/ui';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { setNavigationGuard } from '@eora/features/navigation';
 import { ConfirmDialog } from '@eora/features/patterns';
+import { recordText } from '@/modules/master/text';
 
 /**
  * The unsaved-changes guard of every form page (D-140, EORA-PAGE-TEMPLATES §6): while the form differs from what was
@@ -12,6 +14,7 @@ import { ConfirmDialog } from '@eora/features/patterns';
  * document); `onClose` leaves the form when nothing is unsaved or the user discards.
  */
 export function useUnsavedGuard({ active, backHref, onClose }: { active: boolean; backHref: string; onClose: () => void }) {
+  const tx = useText(recordText);
   const router = useRouter();
   const [dirty, setDirty] = React.useState(false);
   const [leaveTo, setLeaveTo] = React.useState<string | null>(null);
@@ -108,9 +111,9 @@ export function useUnsavedGuard({ active, backHref, onClose }: { active: boolean
     <ConfirmDialog
       open={leaveTo !== null}
       onOpenChange={(open) => (open ? undefined : setLeaveTo(null))}
-      title="Leave without saving?"
-      description="Your changes are discarded."
-      confirmLabel="Discard changes"
+      title={tx.leaveAsk}
+      description={tx.leaveNote}
+      confirmLabel={tx.discard}
       tone="danger"
       onConfirm={async () => discard()}
     />

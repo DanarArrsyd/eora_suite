@@ -1,0 +1,32 @@
+import type { SameKeys } from '@eora/ui';
+import type { en } from './en';
+
+export const id: SameKeys<typeof en> = {
+  notFound: 'Halaman tidak ditemukan',
+  notFoundNote: 'Alamat ini tidak ada di EORA, atau Anda tidak punya akses.',
+  goToPlanning: 'Buka PPIC / Perencanaan',
+  notDisplayed: 'Halaman ini tidak bisa ditampilkan',
+  renderFailed: (ref: string | number) => `Ada kesalahan saat menampilkan halaman. Referensi ${ref} — berikan ke bantuan bila masalah berlanjut.`,
+  tryAgain: 'Coba lagi',
+  loadingPage: 'Memuat halaman…',
+  loadingScreen: (name: string | number) => `Memuat ${name}`,
+  notifications: 'Notifikasi',
+  notificationsNote: 'Yang perlu ditindak tetap di sini sampai pekerjaannya selesai.',
+  inbox: 'Kotak masuk',
+  noMenu: 'Belum ada menu untuk role Anda',
+  askForRole: 'Minta administrator tenant memberi role ke akun Anda.',
+  chooseWork: 'Pilih yang ingin Anda kerjakan.',
+  release: (name: string | number) => `Rilis ${name}`,
+  notBuilt: 'Halaman ini belum dibuat',
+  notBuiltNote: (name: string | number) => `${name} hadir di rilis berikutnya. Tidak ada data yang ditampilkan di sini.`,
+  backTo: (name: string | number) => `Kembali ke ${name}`,
+  zero: 'nol',
+  waitingFor: (roles: string | number) => `Menunggu persetujuan ${roles}`,
+  anApprover: 'penyetuju',
+  or: 'atau',
+  and: 'dan',
+  approvers: (names: string | number) => `Penyetuju: ${names}. Mereka sudah diberi tahu lewat notifikasi.`,
+  noApprover: 'Belum ada yang bisa menyetujui ini',
+  askRole: (roles: string | number) => `Minta administrator tenant memberi role ${roles} ke seseorang. Anda tidak bisa menyetujui permintaan sendiri.`,
+  askApprover: 'Minta administrator tenant memberi role penyetuju ke seseorang. Anda tidak bisa menyetujui permintaan sendiri.',
+};

@@ -1,8 +1,10 @@
 'use client';
 
+import { text } from '@eora/ui';
 import { api, ApiError, call, failureMessage } from '@eora/features/auth';
 import type { ListQuery, ListResult, ListSource, Option } from '@eora/features/data';
 import type { ExportSource } from '@eora/features/patterns';
+import { recordText } from '@/modules/master/text';
 
 /*
  * Live list source for the query resources (ADR-0008, doc 24 §3, §5.2): ListQuery → GET /api/v1/query/{resource}.
@@ -109,7 +111,7 @@ export const exportSource: ExportSource = {
       return { jobId: result.data.id };
     } catch (e) {
       const refused = e instanceof ApiError ? Object.values(e.fieldErrors)[0] : undefined;
-      throw new Error(refused ?? failureMessage(e, 'The export could not be queued.'));
+      throw new Error(refused ?? failureMessage(e, text(recordText).exportNotQueued));
     }
   },
 };

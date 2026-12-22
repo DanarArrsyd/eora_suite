@@ -17,8 +17,10 @@ import {
   ModalClose,
   ModalContent,
   ModalFooter,
+  useText,
 } from '@eora/ui';
 import type { SavedView } from './types';
+import { patternsText } from '../text';
 
 type Props = {
   views: SavedView[];
@@ -31,6 +33,7 @@ type Props = {
 
 /** Saved views: my views, shared views, "Save current view…" and delete (EORA-COMPONENT-STANDARDS §4). */
 export function SavedViewsMenu({ views, onApply, onSave, onDelete }: Props) {
+  const tx = useText(patternsText);
   const [saveOpen, setSaveOpen] = React.useState(false);
   const mine = views.filter((v) => v.scope === 'mine');
   const shared = views.filter((v) => v.scope === 'shared');
@@ -38,14 +41,14 @@ export function SavedViewsMenu({ views, onApply, onSave, onDelete }: Props) {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button aria-label="Saved views">
+          <Button aria-label={tx.savedViews}>
             <Bookmark aria-hidden="true" />
-            <span className="max-md:hidden">Views</span>
+            <span className="max-md:hidden">{tx.views}</span>
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuLabel>My views</DropdownMenuLabel>
+          <DropdownMenuLabel>{tx.myViews}</DropdownMenuLabel>
           {mine.length ? (
             mine.map((v) => (
               <DropdownMenuItem key={v.id} onSelect={() => onApply(v)}>
@@ -54,11 +57,11 @@ export function SavedViewsMenu({ views, onApply, onSave, onDelete }: Props) {
               </DropdownMenuItem>
             ))
           ) : (
-            <p className="m-0 px-3 py-1.5 text-[13px] text-ink-2">No saved views yet</p>
+            <p className="m-0 px-3 py-1.5 text-[13px] text-ink-2">{tx.noViews}</p>
           )}
           {shared.length ? (
             <>
-              <DropdownMenuLabel>Shared</DropdownMenuLabel>
+              <DropdownMenuLabel>{tx.shared}</DropdownMenuLabel>
               {shared.map((v) => (
                 <DropdownMenuItem key={v.id} onSelect={() => onApply(v)}>
                   <Users aria-hidden="true" />
@@ -71,16 +74,16 @@ export function SavedViewsMenu({ views, onApply, onSave, onDelete }: Props) {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
             <Plus aria-hidden="true" />
-            Save current view…
+            {tx.saveViewMenu}
           </DropdownMenuItem>
           {onDelete && mine.length ? (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>Delete a view</DropdownMenuLabel>
+              <DropdownMenuLabel>{tx.deleteAView}</DropdownMenuLabel>
               {mine.map((v) => (
                 <DropdownMenuItem key={`delete-${v.id}`} onSelect={() => onDelete(v)}>
                   <Trash2 aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">Delete {v.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{tx.deleteView(v.name)}</span>
                 </DropdownMenuItem>
               ))}
             </>
@@ -93,13 +96,14 @@ export function SavedViewsMenu({ views, onApply, onSave, onDelete }: Props) {
 }
 
 function SaveViewDialog({ open, onOpenChange, onSave }: { open: boolean; onOpenChange: (v: boolean) => void; onSave: Props['onSave'] }) {
+  const tx = useText(patternsText);
   const [name, setName] = React.useState('');
   const [error, setError] = React.useState<string>();
   const [busy, setBusy] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Enter a name for this view');
+      setError(tx.nameView);
       return;
     }
     setBusy(true);
@@ -109,29 +113,27 @@ function SaveViewDialog({ open, onOpenChange, onSave }: { open: boolean; onOpenC
       setError(undefined);
       onOpenChange(false);
     } catch {
-      setError('The view could not be saved. Try again.');
+      setError(tx.viewNotSaved);
     } finally {
       setBusy(false);
     }
   };
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
-      <ModalContent title="Save current view" closeLabel="Close">
+      <ModalContent title={tx.saveCurrentView} closeLabel={tx.close}>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <ModalBody className="flex flex-col gap-4">
-            <p className="m-0 text-[13.5px] text-ink-2">
-              The view keeps the search, filters, sort and visible columns. Only you see your views; saving a name again replaces it.
-            </p>
-            <Field label="View name" required error={error}>
+            <p className="m-0 text-[13.5px] text-ink-2">{tx.viewKeeps}</p>
+            <Field label={tx.viewName} required error={error}>
               {(c) => <Input {...c} value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} />}
             </Field>
           </ModalBody>
           <ModalFooter>
             <ModalClose asChild>
-              <Button>Cancel</Button>
+              <Button>{tx.cancel}</Button>
             </ModalClose>
             <Button type="submit" variant="primary" disabled={busy}>
-              Save view
+              {tx.saveView}
             </Button>
           </ModalFooter>
         </form>

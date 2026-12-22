@@ -1,10 +1,12 @@
 'use client';
 
+import { useText } from '../i18n';
 import * as React from 'react';
 import { Popover as P } from 'radix-ui';
 import { Check, ChevronDown, LoaderCircle, Search } from 'lucide-react';
 import { cn } from '../lib/cn';
 import type { SelectOption } from './select';
+import { uiText } from '../text';
 
 export type ComboboxProps = {
   value: string;
@@ -58,8 +60,8 @@ export function Combobox({
   onOpen,
   error,
   more,
-  placeholder = 'Select…',
-  searchPlaceholder = 'Type to search…',
+  placeholder,
+  searchPlaceholder,
   emptyLabel,
   disabled,
   id,
@@ -72,6 +74,7 @@ export function Combobox({
   'aria-invalid': invalid,
   'aria-required': _required, // a button cannot be "required"; the field label carries the marker
 }: ComboboxProps) {
+  const tx = useText(uiText);
   const [open, setOpen] = React.useState(false);
   const [active, setActive] = React.useState(0);
   const listId = React.useId();
@@ -139,7 +142,7 @@ export function Combobox({
           className,
         )}
       >
-        <span className={cn('truncate', !text && 'text-ink-2')}>{text || placeholder}</span>
+        <span className={cn('truncate', !text && 'text-ink-2')}>{text || (placeholder ?? tx.select)}</span>
         <ChevronDown
           aria-hidden="true"
           className="size-4 shrink-0 text-ink-2 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
@@ -160,11 +163,11 @@ export function Combobox({
               aria-controls={listId}
               aria-autocomplete="list"
               aria-activedescendant={items.length ? optionId(active) : undefined}
-              aria-label={ariaLabel ? `Search ${ariaLabel}` : 'Search'}
+              aria-label={ariaLabel ? tx.searchIn(ariaLabel) : tx.search}
               autoComplete="off"
               spellCheck={false}
               value={query}
-              placeholder={searchPlaceholder}
+              placeholder={searchPlaceholder ?? tx.typeToSearch}
               onChange={(e) => onQueryChange(e.target.value)}
               onKeyDown={onKeyDown}
               className="h-10 min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-hidden placeholder:text-ink-2 max-md:h-11 max-md:text-base"
@@ -209,9 +212,9 @@ export function Combobox({
               {error}
             </p>
           ) : !loading && options.length === 0 ? (
-            <p className="m-0 px-3 py-2 text-[13px] text-ink-2">{query.trim() ? `Nothing matches "${query.trim()}".` : 'Nothing to choose from.'}</p>
+            <p className="m-0 px-3 py-2 text-[13px] text-ink-2">{query.trim() ? tx.nothingMatches(query.trim()) : tx.nothingToChoose}</p>
           ) : more ? (
-            <p className="m-0 border-t border-line px-3 py-2 text-[13px] text-ink-2">More match. Type more of the code or name to narrow the list.</p>
+            <p className="m-0 border-t border-line px-3 py-2 text-[13px] text-ink-2">{tx.moreMatch}</p>
           ) : null}
         </P.Content>
       </P.Portal>

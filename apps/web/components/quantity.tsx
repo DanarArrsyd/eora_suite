@@ -1,12 +1,17 @@
+'use client';
+
+import { useText } from '@eora/ui';
 import { formatNumber } from './format';
+import { commonText } from '@/components/text';
 
 /** QuantityWithUom (business component, EORA-COMPONENT-STANDARDS §5): value + UOM together; kg 3 decimals, pcs/sheet 0; zero as "–". */
 export function QuantityWithUom({ value, uom }: { value: number; uom: string }) {
+  const tx = useText(commonText);
   if (!value) {
     return (
       <span className="text-ink-2">
         <span aria-hidden="true">–</span>
-        <span className="sr-only">zero</span>
+        <span className="sr-only">{tx.zero}</span>
       </span>
     );
   }
@@ -26,12 +31,15 @@ export function QuantityWithUom({ value, uom }: { value: number; uom: string }) 
  * (formatNumber), zero as "–" with screen-reader text. The unit follows a real space so copied text reads "1,000 PCS".
  */
 export function Quantity({ value, uom, decimals }: { value: string | number | null | undefined; uom: string; decimals?: number }) {
+  const tx = useText(commonText);
   if (value === null || value === undefined || value === '') return <span className="text-ink-2">—</span>;
   if (Number(value) === 0) {
     return (
       <span className="text-ink-2">
         <span aria-hidden="true">–</span>
-        <span className="sr-only">zero {uom}</span>
+        <span className="sr-only">
+          {tx.zero} {uom}
+        </span>
       </span>
     );
   }

@@ -1,0 +1,30 @@
+import type { SameKeys } from '@eora/ui';
+import type { en } from './en';
+
+export const id: SameKeys<typeof en> = {
+  reference: (ref: string | number) => `Referensi ${ref}.`,
+  checkConnection: 'Periksa koneksi Anda, lalu coba lagi.',
+  requestFailed: 'Permintaan tidak bisa diselesaikan.',
+  requestFailedStatus: (status: string | number) => `Permintaan gagal (${status})`,
+  invalidValue: 'Isian tidak valid.',
+  tooManyWrong: 'Terlalu banyak kode salah. Tunggu 15 menit, lalu coba lagi.',
+  tooMany: 'Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi.',
+  codeWrong: 'Kode ini salah atau sudah dipakai. Masukkan kode berikutnya.',
+  codeNotChecked: 'Kode tidak bisa diperiksa.',
+  enterRecovery: 'Masukkan kode cadangan: sepuluh huruf dan angka.',
+  enterSix: 'Masukkan 6 angka dari aplikasi authenticator Anda.',
+  recoveryCode: 'Kode cadangan',
+  sixDigits: 'Kode 6 angka',
+  useApp: 'Pakai aplikasi authenticator',
+  useRecovery: 'Pakai kode cadangan',
+  cancel: 'Batal',
+  checking: 'Memeriksa…',
+  tryAgain: 'Coba lagi',
+  sessionNotChecked: 'Sesi Anda tidak bisa diperiksa',
+  openingTwoStep: 'Membuka login dua langkah…',
+  redirecting: 'Membuka halaman login…',
+  checkingSession: 'Memeriksa sesi Anda…',
+  enterCode: 'Masukkan kode untuk melanjutkan',
+  continue: 'Lanjutkan',
+  language: 'Bahasa',
+};

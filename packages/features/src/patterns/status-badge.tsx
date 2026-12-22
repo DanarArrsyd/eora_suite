@@ -1,5 +1,8 @@
+'use client';
+
 import * as React from 'react';
-import { StatusBadge } from '@eora/ui';
+import { getLocale, StatusBadge, useLocale, type Locale } from '@eora/ui';
+import { STATUS_ID } from './status-text.id';
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 type Entry = { label: string; tone: Tone };
@@ -120,13 +123,19 @@ export const STATUS_CATALOGUE = {
 export type StatusDomain = keyof typeof STATUS_CATALOGUE;
 export type StatusOf<D extends StatusDomain> = keyof (typeof STATUS_CATALOGUE)[D];
 
-export function statusEntry<D extends StatusDomain>(domain: D, status: StatusOf<D>): Entry {
-  return (STATUS_CATALOGUE[domain] as Record<string, Entry>)[status as string] ?? { label: String(status), tone: 'neutral' };
+/**
+ * Label and tone of a status in the language in use. For columns, options and messages made outside a render; a badge on
+ * screen is `DomainStatusBadge`, which follows a change of language by itself.
+ */
+export function statusEntry<D extends StatusDomain>(domain: D, status: StatusOf<D>, locale: Locale = getLocale()): Entry {
+  const entry = (STATUS_CATALOGUE[domain] as Record<string, Entry>)[status as string];
+  if (!entry) return { label: String(status), tone: 'neutral' };
+  return locale === 'id' ? { ...entry, label: (STATUS_ID[domain] as Record<string, string>)[status as string] ?? entry.label } : entry;
 }
 
 /** Text is always rendered; colour is supplementary (WCAG 1.4.1). */
 export function DomainStatusBadge<D extends StatusDomain>({ domain, status, className }: { domain: D; status: StatusOf<D>; className?: string }) {
-  const e = statusEntry(domain, status);
+  const e = statusEntry(domain, status, useLocale());
   return (
     <StatusBadge tone={e.tone} className={className} data-status={String(status)}>
       {e.label}

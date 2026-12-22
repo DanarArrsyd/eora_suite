@@ -14,8 +14,9 @@ import {
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Button, Checkbox, Combobox, DatePicker, Field, InlineAlert, Input, Select, Textarea, cn, type IsoDate, type SelectOption } from '@eora/ui';
+import { Button, Checkbox, Combobox, DatePicker, Field, InlineAlert, Input, Select, Textarea, cn, type IsoDate, type SelectOption, useText } from '@eora/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { patternsText } from '../text';
 
 export type SubmitContext = {
   /** Stable for this form instance until a submission succeeds — the server deduplicates retries (CLAUDE.md: idempotent writes). */
@@ -65,6 +66,7 @@ export function EoraForm<S extends z.ZodType<FieldValues, FieldValues>>({
   actionsLayout = 'end',
   onDirtyChange,
 }: EoraFormProps<S>) {
+  const tx = useText(patternsText);
   const form = useForm<z.input<S>, unknown, z.output<S>>({
     resolver: zodResolver(schema as never) as unknown as Resolver<z.input<S>, unknown, z.output<S>>,
     defaultValues,
@@ -110,10 +112,7 @@ export function EoraForm<S extends z.ZodType<FieldValues, FieldValues>>({
       <form aria-label={label} noValidate onSubmit={(e) => void form.handleSubmit(onValid, focusSummary)(e)} className={cn('flex flex-col gap-4', className)}>
         {showSummary ? (
           <div ref={summaryRef} tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-ring">
-            <InlineAlert
-              tone="danger"
-              title={result && !result.ok ? result.message : `Fix ${errorList.length} field${errorList.length === 1 ? '' : 's'} before submitting`}
-            >
+            <InlineAlert tone="danger" title={result && !result.ok ? result.message : tx.fixFields(errorList.length)}>
               {errorList.length ? (
                 <ul className="m-0 list-disc pl-5">
                   {errorList.map((e) => (
@@ -125,11 +124,11 @@ export function EoraForm<S extends z.ZodType<FieldValues, FieldValues>>({
                   ))}
                 </ul>
               ) : null}
-              <p className="m-0 mt-1 text-xs">Nothing was saved.</p>
+              <p className="m-0 mt-1 text-xs">{tx.nothingSaved}</p>
             </InlineAlert>
           </div>
         ) : null}
-        {result?.ok ? <InlineAlert tone="success" title={result.message ?? 'Saved'} /> : null}
+        {result?.ok ? <InlineAlert tone="success" title={result.message ?? tx.saved} /> : null}
         {children}
         <div
           className={cn(
@@ -146,7 +145,7 @@ export function EoraForm<S extends z.ZodType<FieldValues, FieldValues>>({
             disabled={form.formState.isSubmitting}
             aria-disabled={form.formState.isSubmitting || undefined}
           >
-            {form.formState.isSubmitting ? 'Submitting…' : submitLabel}
+            {form.formState.isSubmitting ? tx.submitting : submitLabel}
           </Button>
         </div>
       </form>
@@ -196,6 +195,7 @@ export function FormSelectField({
   options,
   placeholder,
 }: BaseFieldProps & { options: { value: string; label: string; description?: string }[]; placeholder?: string }) {
+  const tx = useText(patternsText);
   const { field } = useController({ name });
   const error = useFieldError(name);
   return (
@@ -209,8 +209,8 @@ export function FormSelectField({
           onValueChange={field.onChange}
           onBlur={field.onBlur}
           options={options}
-          placeholder={placeholder ?? 'Select…'}
-          emptyLabel={required ? undefined : (placeholder ?? 'None')}
+          placeholder={placeholder ?? tx.select}
+          emptyLabel={required ? undefined : (placeholder ?? tx.none)}
         />
       )}
     </Field>
@@ -242,6 +242,7 @@ export function FormSearchField({
   search: (query: string, signal: AbortSignal) => Promise<SearchPage>;
   labelOf: (value: string, signal: AbortSignal) => Promise<string | undefined>;
 }) {
+  const tx = useText(patternsText);
   const { field } = useController({ name });
   const error = useFieldError(name);
   const [query, setQuery] = React.useState('');
@@ -288,10 +289,10 @@ export function FormSearchField({
           options={results.data?.options ?? []}
           loading={results.isFetching || query.trim() !== debounced}
           more={results.data?.more}
-          error={results.isError ? 'The list could not be loaded. Close and open it again to retry.' : undefined}
-          placeholder={placeholder ?? 'Select…'}
-          searchPlaceholder="Type a code or name…"
-          emptyLabel={required ? undefined : 'None'}
+          error={results.isError ? tx.listNotLoaded : undefined}
+          placeholder={placeholder ?? tx.select}
+          searchPlaceholder={tx.typeCode}
+          emptyLabel={required ? undefined : tx.none}
         />
       )}
     </Field>
@@ -335,10 +336,11 @@ export function FormDateField({
 
 /** Quantity + UOM in one control (QuantityWithUom rule): decimals per UOM, numeric keypad on phones. */
 export function FormQuantityField({ name, label, hint, required, className, uom, decimals }: BaseFieldProps & { uom: string; decimals: number }) {
+  const tx = useText(patternsText);
   const { register } = useFormContext();
   const error = useFieldError(name);
   return (
-    <Field label={label} hint={hint ?? `${uom}, up to ${decimals} decimal${decimals === 1 ? '' : 's'}`} error={error} required={required} className={className}>
+    <Field label={label} hint={hint ?? tx.uomDecimals(uom, decimals)} error={error} required={required} className={className}>
       {(c) => (
         <div className="relative">
           <Input {...c} inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" className="pr-14 text-right tabular-nums" {...register(name)} />

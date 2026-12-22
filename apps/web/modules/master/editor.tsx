@@ -12,16 +12,20 @@ import {
   FormSearchField,
   FormSelectField,
   FormTextField,
-  STATUS_CATALOGUE,
+  statusEntry,
+  type StatusOf,
 } from '@eora/features/patterns';
 import type { Option } from '@eora/features/data';
-import { Button, Drawer, DrawerContent, InlineAlert, Modal, ModalBody, ModalContent, type IsoDate } from '@eora/ui';
+import { Button, Drawer, DrawerContent, InlineAlert, Modal, ModalBody, ModalContent, type IsoDate, type SameKeys, useText, text } from '@eora/ui';
 import { formFailure } from '@/modules/admin/errors';
 import { PHYSICAL_LOCATION_TYPES } from './resources';
 import { queryOptions, searchOptions } from './source';
 import { PartialSave, type Confirmation, type FieldSpec, type FormValues, type MasterResource, type MasterRow, type OptionSource } from './types';
 import { formatDay, formatQty } from '@/components/format';
+import { ownerLabel } from '@/modules/inventory/owner';
 import { useUnsavedGuard } from './unsaved-guard';
+import type { en } from './text/en';
+import { recordText } from '@/modules/master/text';
 
 const PICKERS: Record<
   OptionSource,
@@ -97,7 +101,7 @@ const PICKERS: Record<
   stockLines: {
     resource: 'inventory.stock',
     label: (r) =>
-      `${String(r.itemCode)} · ${r.lotNo ? String(r.lotNo) : 'no lot'} · ${String(r.plantCode)} / ${String(r.locationCode)} · ${STATUS_CATALOGUE.stock[r.stockStatus as keyof typeof STATUS_CATALOGUE.stock]?.label ?? String(r.stockStatus)} · ${formatQty(String(r.qty), String(r.uomCode))}`,
+      `${String(r.itemCode)} · ${r.lotNo ? String(r.lotNo) : text(recordText).noLot} · ${String(r.plantCode)} / ${String(r.locationCode)} · ${statusEntry('stock', r.stockStatus as StatusOf<'stock'>).label} · ${formatQty(String(r.qty), String(r.uomCode))}`,
     sortBy: 'itemCode',
   },
   // work orders material at a work center can belong to (M4-D3): released or in production
@@ -110,7 +114,7 @@ const PICKERS: Record<
   inboundLines: {
     resource: 'materials.inbound_schedule',
     label: (r) =>
-      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${r.ownerCode ? `${String(r.ownerCode)} (customer)` : 'Company'} · ${formatDay(String(r.expectedDate))} · ${formatQty(String(r.outstandingQty), String(r.uomCode))} outstanding`,
+      `${String(r.code)} · ${String(r.supplierCode)} · ${String(r.itemCode)} · ${ownerLabel({ ownership: r.ownerCode ? 'CUSTOMER' : 'OWN', ownerCode: r.ownerCode as string | null })} · ${formatDay(String(r.expectedDate))} · ${text(recordText).outstanding(formatQty(String(r.outstandingQty), String(r.uomCode)))}`,
     filters: { status: ['OPEN', 'PARTIALLY_RECEIVED'] },
     sortBy: 'expectedDate',
   },
@@ -118,7 +122,7 @@ const PICKERS: Record<
   materialAtProduction: {
     resource: 'inventory.material_at_production',
     label: (r) =>
-      `${String(r.workOrderCode)} · ${String(r.workCenterCode)} · ${String(r.itemCode)} · ${r.lotNo ? String(r.lotNo) : 'no lot'} · ${formatQty(String(r.qty), String(r.uomCode))}`,
+      `${String(r.workOrderCode)} · ${String(r.workCenterCode)} · ${String(r.itemCode)} · ${r.lotNo ? String(r.lotNo) : text(recordText).noLot} · ${formatQty(String(r.qty), String(r.uomCode))}`,
     sortBy: 'workOrderCode',
   },
 };
@@ -135,27 +139,24 @@ function usePicker(source: OptionSource | undefined, extra: Record<string, strin
 }
 
 /** Zod schema from the field specs: trimmed strings; codes and numbers checked like the server does. */
-function schemaFor(fields: FieldSpec[]) {
+function schemaFor(fields: FieldSpec[], tx: SameKeys<typeof en>) {
   const shape: Record<string, z.ZodType<string>> = {};
   for (const f of fields) {
     let s = f.code ? z.string().trim().toUpperCase() : z.string().trim();
-    if (f.maxLength) s = s.max(f.maxLength, `Use at most ${f.maxLength} characters.`);
-    if (f.required) s = s.min(1, `Enter ${f.label.toLowerCase()}.`);
+    if (f.maxLength) s = s.max(f.maxLength, tx.atMost(f.maxLength));
+    if (f.required) s = s.min(1, tx.enterField(f.label.toLowerCase()));
     let field: z.ZodType<string> = s;
     if (f.code) {
-      const rule = f.codePattern ?? { pattern: /^[A-Z0-9][A-Z0-9_-]*$/, message: 'Use A-Z, 0-9, "_" or "-", starting with a letter or digit.' };
+      const rule = f.codePattern ?? { pattern: /^[A-Z0-9][A-Z0-9_-]*$/, message: tx.codeRule };
       field = s.refine((v) => v === '' || rule.pattern.test(v), rule.message);
     }
     if (f.kind === 'number') {
       const decimals = f.decimals ?? 0;
       const pattern = decimals === 0 ? /^$|^\d+$/ : new RegExp(`^$|^\\d+(\\.\\d{1,${decimals}})?$`);
       field = s
-        .regex(pattern, decimals === 0 ? 'Enter a whole number.' : `Enter a number with at most ${decimals} decimals.`)
-        .refine(
-          (v) => v === '' || ((f.min === undefined || Number(v) >= f.min) && (f.max === undefined || Number(v) <= f.max)),
-          `Enter a value${f.min !== undefined ? ` from ${f.min}` : ''}${f.max !== undefined ? ` up to ${f.max}` : ''}.`,
-        )
-        .refine((v) => v === '' || !f.positive || Number(v) > 0, 'Enter a quantity above zero.');
+        .regex(pattern, decimals === 0 ? tx.wholeNumber : tx.decimals(decimals))
+        .refine((v) => v === '' || ((f.min === undefined || Number(v) >= f.min) && (f.max === undefined || Number(v) <= f.max)), tx.valueRange(f.min, f.max))
+        .refine((v) => v === '' || !f.positive || Number(v) > 0, tx.aboveZero);
     }
     shape[f.key] = field;
   }
@@ -171,6 +172,7 @@ function FieldCell({ field, today, row }: { field: FieldSpec; today: string; row
 }
 
 function FieldControl({ field, today, row }: { field: FieldSpec; today: string; row: unknown }) {
+  const tx = useText(recordText);
   const extra = row && field.optionFilter ? field.optionFilter(row) : undefined;
   // a typeahead picker looks rows up as the user types: it never loads the whole list
   const picker = usePicker(typeof field.options === 'string' && !field.search ? field.options : undefined, extra);
@@ -203,7 +205,7 @@ function FieldControl({ field, today, row }: { field: FieldSpec; today: string; 
   }
   if (field.kind === 'select') {
     const options: Option[] = Array.isArray(field.options) ? field.options : [...(field.leadOptions ?? []), ...(picker.data ?? [])];
-    const hint = picker.isError ? 'The list could not be loaded. Go back and open the form again to retry.' : field.hint;
+    const hint = picker.isError ? tx.listNotLoaded : field.hint;
     return (
       <FormSelectField
         name={field.key}
@@ -211,7 +213,7 @@ function FieldControl({ field, today, row }: { field: FieldSpec; today: string; 
         hint={hint}
         required={field.required}
         options={options}
-        placeholder={picker.isPending && !Array.isArray(field.options) ? 'Loading…' : undefined}
+        placeholder={picker.isPending && !Array.isArray(field.options) ? tx.loading : undefined}
       />
     );
   }
@@ -262,19 +264,16 @@ export function MasterEditor<T extends MasterRow>({
   /** Called after a save; `partial` names what was saved when a later write failed; `created` is the create response. */
   onSaved: (message: string, partial?: boolean, created?: unknown) => void;
 }) {
+  const tx = useText(recordText);
   const editing = row !== null;
   // codes and parents are fixed once created: the title names the record, its facts show the parents
   const fields = editing ? config.fields.filter((f) => !f.createOnly) : config.fields.filter((f) => !f.editOnly);
   const lockedReason = row
     ? (config.appendOnly ??
       config.readOnly?.(row) ??
-      (canEdit
-        ? undefined
-        : (deniedReason ??
-          config.rowAction?.deniedReason ??
-          `Your roles allow viewing ${config.permission?.label ?? 'organisation master data'}, not changing it.`)))
+      (canEdit ? undefined : (deniedReason ?? config.rowAction?.deniedReason ?? tx.viewOnly(config.permission?.label ?? tx.orgData))))
     : undefined;
-  const schema = React.useMemo(() => schemaFor(fields), [fields]);
+  const schema = React.useMemo(() => schemaFor(fields, tx), [fields, tx]);
   const me = useMe();
   // a new plant starts in the workspace time zone (D-044), changeable before it is created
   const tenantZone = me.data?.tenants.find((t) => t.id === me.data?.activeTenantId)?.timezone ?? 'Asia/Jakarta';
@@ -282,7 +281,7 @@ export function MasterEditor<T extends MasterRow>({
     () => (row ? config.toForm(row) : 'timezone' in config.blank && !config.blank.timezone ? { ...config.blank, timezone: tenantZone } : config.blank),
     [row, config, tenantZone],
   );
-  const title = editing ? (config.drawerTitle?.(row) ?? `${row.code}`) : (config.createLabel ?? `New ${config.singular}`);
+  const title = editing ? (config.drawerTitle?.(row) ?? `${row.code}`) : (config.createLabel ?? tx.newRecord(config.singular));
   // a posting asks first; the form waits for the answer and keeps its idempotency key when declined
   const [asking, setAsking] = React.useState<{ question: Confirmation; answer: (yes: boolean) => void } | null>(null);
   const ask = (question: Confirmation) =>
@@ -304,7 +303,7 @@ export function MasterEditor<T extends MasterRow>({
   const { setDirty, leave } = guard;
 
   const form = lockedReason ? (
-    <InlineAlert tone="info" title="This record cannot be changed">
+    <InlineAlert tone="info" title={tx.cannotChange}>
       {lockedReason}
     </InlineAlert>
   ) : (
@@ -318,24 +317,24 @@ export function MasterEditor<T extends MasterRow>({
         onDirtyChange={setDirty}
         submitLabel={
           editing
-            ? (config.rowAction?.label ?? 'Save changes')
+            ? (config.rowAction?.label ?? tx.saveChanges)
             : config.confirm
               ? config.confirm(config.blank, null).confirmLabel
-              : (config.submitLabel ?? `Create ${config.singular}`)
+              : (config.submitLabel ?? tx.create(config.singular))
         }
         secondary={
           <Button type="button" onClick={leave}>
-            Cancel
+            {tx.cancel}
           </Button>
         }
         onSubmit={async (values: FormValues, ctx) => {
           const clean = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as FormValues;
           const problems = config.check ? await config.check(clean, row).catch(() => ({})) : {};
           if (Object.keys(problems).length) {
-            return { ok: false, message: 'Fix the highlighted field before posting.', fieldErrors: problems };
+            return { ok: false, message: tx.fixBeforePosting, fieldErrors: problems };
           }
           if (config.confirm && !(await ask(config.confirm(clean, row)))) {
-            return { ok: false, message: 'Nothing was posted. Check the values and post again when they are right.' };
+            return { ok: false, message: tx.nothingPosted };
           }
           try {
             const created = row ? await config.update(row, clean, ctx) : await config.create(clean, ctx);
@@ -344,12 +343,12 @@ export function MasterEditor<T extends MasterRow>({
               config.savedMessage
                 ? config.savedMessage(created)
                 : editing
-                  ? `${row.code} saved`
-                  : `${config.singular[0]?.toUpperCase()}${config.singular.slice(1)} ${clean.code ?? ''} created`.trim(),
+                  ? tx.recordSaved(row.code)
+                  : tx.recordCreated(`${config.singular[0]?.toUpperCase()}${config.singular.slice(1)} ${clean.code ?? ''}`.trim()),
               false,
               row ? undefined : created,
             );
-            return { ok: true, message: editing ? 'Saved' : 'Created' };
+            return { ok: true, message: editing ? tx.saved : tx.created };
           } catch (e) {
             if (e instanceof PartialSave) {
               setDirty(false);
@@ -377,7 +376,7 @@ export function MasterEditor<T extends MasterRow>({
         }}
         title={asking?.question.title ?? ''}
         description={asking?.question.description ?? ''}
-        confirmLabel={asking?.question.confirmLabel ?? 'Confirm'}
+        confirmLabel={asking?.question.confirmLabel ?? tx.confirm}
         onConfirm={async () => asking?.answer(true)}
       />
     </>
@@ -388,7 +387,7 @@ export function MasterEditor<T extends MasterRow>({
     // a record that is only read keeps the detail drawer (D-140): facts and why it cannot be changed, no form
     return (
       <Drawer open={open} onOpenChange={(o) => (o ? undefined : onClose())}>
-        <DrawerContent title={title} closeLabel="Close">
+        <DrawerContent title={title} closeLabel={tx.close}>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
             {facts ? (
               <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[13px]">
@@ -401,7 +400,7 @@ export function MasterEditor<T extends MasterRow>({
               </dl>
             ) : null}
             {lockedReason ? (
-              <InlineAlert tone="info" title="This record cannot be changed">
+              <InlineAlert tone="info" title={tx.cannotChange}>
                 {lockedReason}
               </InlineAlert>
             ) : null}
@@ -413,7 +412,7 @@ export function MasterEditor<T extends MasterRow>({
   if (mode === 'dialog') {
     return (
       <Modal open={open} onOpenChange={(o) => (o ? undefined : onClose())}>
-        <ModalContent title={title} closeLabel="Close">
+        <ModalContent title={title} closeLabel={tx.close}>
           <ModalBody className="flex flex-col gap-4">
             {facts ? (
               <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[13px]">
@@ -457,10 +456,10 @@ function conflictAware(error: unknown) {
   if (status === 412) {
     return {
       ok: false as const,
-      message: 'Someone changed this record after you opened it. Go back to the list, open the record again and apply your change.',
+      message: text(recordText).changedByOtherList,
     };
   }
-  return formFailure(error, 'Nothing was saved.');
+  return formFailure(error, text(recordText).nothingSaved);
 }
 
 /** Today's date (YYYY-MM-DD) in the workspace time zone (D-044). */

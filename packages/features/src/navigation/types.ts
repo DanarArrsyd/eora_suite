@@ -9,6 +9,8 @@ export type BadgeSource = 'approvals' | 'qc' | 'variance' | 'tasks';
 export type NavItem = {
   id: string;
   label: string;
+  /** The English label, when `label` is in another language: the search finds a page by either. */
+  english?: string;
   icon: LucideIcon;
   release: Release;
   /** Permission key checked server-side (any of them, when several); UI filtering is convenience only. */
@@ -36,6 +38,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 export type NavModule = {
   id: string;
   label: string;
+  english?: string;
   icon: LucideIcon;
   permission: string;
   pinBottom?: boolean;

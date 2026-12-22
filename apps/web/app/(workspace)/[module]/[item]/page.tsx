@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { allRouteParams, matchRoute, NAV_MODULES } from '@eora/features/navigation';
 import { Suspense } from 'react';
-import { LoadingState } from '@eora/ui';
 import { PlannedPage } from '@/components/planned-page';
+import { ScreenLoading } from '@/components/screen-loading';
 import { ADMIN_IMPLEMENTED } from '@/modules/admin/implemented';
 import { AdminScreen } from '@/modules/admin/registry';
 import { DEMAND_IMPLEMENTED } from '@/modules/demand/implemented';
@@ -47,7 +47,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'ppic' && ([...PPIC_IMPLEMENTED, ...PPIC_LIVE] as readonly string[]).includes(item)) {
     // Phase 3 Control Tower screens (client; URL-synced list state needs a Suspense boundary).
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <PpicScreen item={item} />
       </Suspense>
     );
@@ -55,7 +55,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'admin' && (ADMIN_IMPLEMENTED as readonly string[]).includes(item)) {
     // M1 Administration on the live API (URL-synced search/view needs a Suspense boundary).
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <AdminScreen item={item} />
       </Suspense>
     );
@@ -66,7 +66,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   ) {
     // M2 step 2c part and partner master on the live API (D-074); Demand's master items open the same screens
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <MasterDataScreen item={item} />
       </Suspense>
     );
@@ -74,7 +74,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'demand' && (DEMAND_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 1 Sales Orders on the live API (doc 33 §1.1)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <DemandScreen item={item} />
       </Suspense>
     );
@@ -82,7 +82,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'materials' && (MATERIALS_IMPLEMENTED as readonly string[]).includes(item)) {
     // M3 step 3 receiving on the live API (doc 32 §1.3)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <MaterialsScreen item={item} />
       </Suspense>
     );
@@ -90,7 +90,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'inventory' && (INVENTORY_IMPLEMENTED as readonly string[]).includes(item)) {
     // M3 step 4 stock on the live API (doc 32 §1.4)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <InventoryScreen item={item} />
       </Suspense>
     );
@@ -98,7 +98,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'production' && (PRODUCTION_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 4 production runs and postings on the live API (doc 33 §1.4)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <ProductionScreen item={item} />
       </Suspense>
     );
@@ -106,7 +106,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'quality' && (QUALITY_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 5 QC disposition on the live API (doc 33 §1.5)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <QualityScreen item={item} />
       </Suspense>
     );
@@ -114,7 +114,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'warehouse' && (WAREHOUSE_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 6 FG receipt on the live API (doc 33 §1.6)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <WarehouseScreen item={item} />
       </Suspense>
     );
@@ -122,7 +122,7 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'delivery' && (DELIVERY_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 7 allocation and pick on the live API (doc 33 §1.7)
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <DeliveryScreen item={item} />
       </Suspense>
     );
@@ -130,10 +130,10 @@ export default async function ItemPage({ params }: { params: Promise<Params> }) 
   if (module === 'traceability' && (TRACEABILITY_IMPLEMENTED as readonly string[]).includes(item)) {
     // M4 step 9 lot trace on the live API (doc 33 §1.9); the search lives in the URL
     return (
-      <Suspense fallback={<LoadingState title={`Loading ${match.item.label}`} />}>
+      <Suspense fallback={<ScreenLoading module={module} item={item} />}>
         <TraceabilityScreen item={item} />
       </Suspense>
     );
   }
-  return <PlannedPage module={match.module} item={match.item} group={match.group} />;
+  return <PlannedPage moduleId={module} itemId={item} />;
 }

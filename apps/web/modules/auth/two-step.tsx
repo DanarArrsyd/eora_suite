@@ -6,8 +6,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Download } from 'lucide-react';
 import { api, ApiError, call, CodeForm, failureMessage, ME_KEY, safeNext, useMe, useSessionActions } from '@eora/features/auth';
 import { ConfirmDialog } from '@eora/features/patterns';
-import { Button, ErrorState, InlineAlert, LoadingState } from '@eora/ui';
+import { Button, ErrorState, InlineAlert, LoadingState, useText } from '@eora/ui';
 import { AuthCard } from './auth-card';
+import { signInText } from './text';
 
 /*
  * Two-step sign-in of the signed-in user (A4, D-158): set up an authenticator app, keep the ten recovery codes, change the
@@ -19,6 +20,7 @@ const KEY = ['auth', 'mfa'] as const;
 type Enrollment = { secret: string; qrSvg: string };
 
 export function TwoStepSignIn() {
+  const tx = useText(signInText);
   const router = useRouter();
   const next = safeNext(useSearchParams().get('next'));
   const client = useQueryClient();
@@ -36,13 +38,13 @@ export function TwoStepSignIn() {
   const signOut = () => logout.mutate(undefined, { onSettled: () => router.replace(`/login?next=${encodeURIComponent(next)}`) });
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ME_KEY }), client.invalidateQueries({ queryKey: KEY, exact: true })]);
 
-  if (me.isPending || !me.data || (state.isPending && !state.isError)) return <LoadingState title="Checking your session…" />;
+  if (me.isPending || !me.data || (state.isPending && !state.isError)) return <LoadingState title={tx.checkingSession} />;
   if (state.isError) {
     return (
       <ErrorState
-        title="Two-step sign-in could not be loaded"
+        title={tx.twoStepNotLoaded}
         description={failureMessage(state.error)}
-        action={<Button onClick={() => void state.refetch()}>Try again</Button>}
+        action={<Button onClick={() => void state.refetch()}>{tx.tryAgain}</Button>}
       />
     );
   }
@@ -97,6 +99,7 @@ function SetUp({
   onLeave: () => void;
   onSignOut: () => void;
 }) {
+  const tx = useText(signInText);
   const [manual, setManual] = React.useState(false);
   const enrollment = useQuery({
     queryKey: [...KEY, 'enrollment'],
@@ -109,20 +112,18 @@ function SetUp({
   });
   const leave = (
     <Button variant="link" onClick={onLeave}>
-      {change ? 'Keep the current phone' : required ? 'Sign out' : 'Not now'}
+      {change ? tx.keepPhone : required ? tx.signOut : tx.notNow}
     </Button>
   );
-  if (enrollment.isPending) return <LoadingState title="Preparing your code…" />;
+  if (enrollment.isPending) return <LoadingState title={tx.preparing} />;
   if (enrollment.isError) {
     const again = enrollment.error instanceof ApiError && enrollment.error.code === 'SIGN_IN_AGAIN';
     return (
-      <AuthCard title={again ? 'Sign in again first' : 'Two-step sign-in could not be prepared'} footer={again ? undefined : leave}>
+      <AuthCard title={again ? tx.signInFirst : tx.notPrepared} footer={again ? undefined : leave}>
         <div className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-ink">
-            {again ? 'You signed in a while ago. Sign in again, then set up your phone.' : failureMessage(enrollment.error)}
-          </p>
+          <p className="m-0 text-sm text-ink">{again ? tx.signedInLongAgo : failureMessage(enrollment.error)}</p>
           <Button variant="primary" onClick={() => (again ? onSignOut() : void enrollment.refetch())}>
-            {again ? 'Sign in again' : 'Try again'}
+            {again ? tx.signInAgain : tx.tryAgain}
           </Button>
         </div>
       </AuthCard>
@@ -130,38 +131,34 @@ function SetUp({
   }
   const { secret, qrSvg } = enrollment.data;
   return (
-    <AuthCard
-      title={change ? 'Set up the new phone' : 'Set up two-step sign-in'}
-      description={required && !change ? 'Your roles need a code from your phone at every sign-in.' : undefined}
-      footer={leave}
-    >
+    <AuthCard title={change ? tx.setUpNewPhone : tx.setUpTwoStep} description={required && !change ? tx.rolesNeedCode : undefined} footer={leave}>
       <ol className="m-0 flex list-decimal flex-col gap-5 pl-5 text-sm text-ink marker:font-semibold">
-        <li className="pl-1">Install Google Authenticator or Microsoft Authenticator on your phone.</li>
+        <li className="pl-1">{tx.install}</li>
         <li className="pl-1">
-          <p className="m-0">In the app, add an account and scan this code.</p>
+          <p className="m-0">{tx.scan}</p>
           {/* the picture comes from the EORA server; the secret never leaves this page */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
-            alt="QR code for your authenticator app"
+            alt={tx.qrCode}
             width={200}
             height={200}
             className="mt-3 rounded-md border border-line bg-surface"
           />
           {manual ? (
             <p className="mt-3 mb-0 text-[13px] text-ink-2">
-              Key: <span className="font-mono text-ink select-all">{secret.match(/.{1,4}/g)!.join(' ')}</span>
+              {tx.key} <span className="font-mono text-ink select-all">{secret.match(/.{1,4}/g)!.join(' ')}</span>
             </p>
           ) : (
             <Button variant="link" className="mt-1" onClick={() => setManual(true)}>
-              Cannot scan? Show the key
+              {tx.showKey}
             </Button>
           )}
         </li>
         <li className="pl-1">
-          <p className="mt-0 mb-3">Enter the code the app shows.</p>
+          <p className="mt-0 mb-3">{tx.enterShown}</p>
           <CodeForm
-            submitLabel={change ? 'Use this phone' : 'Turn on two-step sign-in'}
+            submitLabel={change ? tx.useThisPhone : tx.turnOnTwoStep}
             recovery={false}
             onCode={async (code) => onCodes((await call(() => api.POST('/auth/mfa/enrollment/confirm', { body: { code } }))).data.recoveryCodes)}
           />
@@ -172,11 +169,12 @@ function SetUp({
 }
 
 function RecoveryCodes({ codes, account, onDone }: { codes: string[]; account: string; onDone: () => Promise<void> }) {
+  const tx = useText(signInText);
   const [copied, setCopied] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const text = `EORA recovery codes for ${account}\nEach code works once.\n\n${codes.join('\n')}\n`;
+  const file = `${tx.codesFor(account)}\n${tx.eachOnce}\n\n${codes.join('\n')}\n`;
   const download = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const url = URL.createObjectURL(new Blob([file], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'eora-recovery-codes.txt';
@@ -184,9 +182,9 @@ function RecoveryCodes({ codes, account, onDone }: { codes: string[]; account: s
     URL.revokeObjectURL(url);
   };
   return (
-    <AuthCard title="Keep your recovery codes" description="Without your phone, one of these signs you in. Each works once, and they are shown only now.">
+    <AuthCard title={tx.keepCodes} description={tx.keepCodesNote}>
       <div className="flex flex-col gap-5">
-        <ul aria-label="Recovery codes" className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 p-0 font-mono text-[15px] text-ink">
+        <ul aria-label={tx.recoveryCodes} className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 p-0 font-mono text-[15px] text-ink">
           {codes.map((c) => (
             <li key={c}>{c}</li>
           ))}
@@ -195,21 +193,21 @@ function RecoveryCodes({ codes, account, onDone }: { codes: string[]; account: s
           <Button
             onClick={() =>
               // no clipboard outside https and localhost
-              void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))).then(
+              void (navigator.clipboard?.writeText(file) ?? Promise.reject(new Error('no clipboard'))).then(
                 () => setCopied(true),
                 () => setCopied(false),
               )
             }
           >
             {copied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-            {copied ? 'Copied' : 'Copy codes'}
+            {copied ? tx.copied : tx.copyCodes}
           </Button>
           <Button onClick={download}>
             <Download aria-hidden="true" className="size-4" />
-            Download codes
+            {tx.downloadCodes}
           </Button>
         </div>
-        {copied === false ? <InlineAlert tone="danger" title="The codes could not be copied. Download them or write them down." /> : null}
+        {copied === false ? <InlineAlert tone="danger" title={tx.notCopied} /> : null}
         <Button
           variant="primary"
           className="w-full"
@@ -219,7 +217,7 @@ function RecoveryCodes({ codes, account, onDone }: { codes: string[]; account: s
             void onDone();
           }}
         >
-          I saved the codes
+          {tx.savedCodes}
         </Button>
       </div>
     </AuthCard>
@@ -241,29 +239,30 @@ function Manage({
   onOff: () => Promise<unknown>;
   onLeave: () => void;
 }) {
+  const tx = useText(signInText);
   const [ask, setAsk] = React.useState<'codes' | 'off' | null>(null);
   const fail = (e: unknown, fallback: string) => new Error(failureMessage(e, fallback));
   return (
     <AuthCard
-      title="Two-step sign-in is on"
+      title={tx.twoStepOn}
       footer={
         <Button variant="link" onClick={onLeave}>
-          Back to EORA
+          {tx.backToEora}
         </Button>
       }
     >
       <div className="flex flex-col gap-5">
         <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 text-sm">
-          <dt className="text-ink-2">Recovery codes left</dt>
-          <dd className="m-0 font-medium text-ink tabular-nums">{left} of 10</dd>
+          <dt className="text-ink-2">{tx.codesLeft}</dt>
+          <dd className="m-0 font-medium text-ink tabular-nums">{tx.ofTen(left)}</dd>
         </dl>
-        {left <= 2 ? <InlineAlert tone="warning" title="Few recovery codes are left. Get new ones." /> : null}
+        {left <= 2 ? <InlineAlert tone="warning" title={tx.fewLeft} /> : null}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setAsk('codes')}>New recovery codes</Button>
-          <Button onClick={onChange}>Change phone</Button>
+          <Button onClick={() => setAsk('codes')}>{tx.newCodes}</Button>
+          <Button onClick={onChange}>{tx.changePhone}</Button>
           {required ? null : (
             <Button variant="danger-outline" onClick={() => setAsk('off')}>
-              Turn off
+              {tx.turnOff}
             </Button>
           )}
         </div>
@@ -271,29 +270,29 @@ function Manage({
       <ConfirmDialog
         open={ask === 'codes'}
         onOpenChange={(o) => (o ? undefined : setAsk(null))}
-        title="Get new recovery codes?"
-        description="The old codes stop working."
-        confirmLabel="Get new codes"
+        title={tx.newCodesAsk}
+        description={tx.oldStop}
+        confirmLabel={tx.getCodes}
         onConfirm={async () => {
           try {
             onCodes((await call(() => api.POST('/auth/mfa/recovery-codes'))).data.recoveryCodes);
           } catch (e) {
-            throw fail(e, 'New codes could not be made. The old ones still work.');
+            throw fail(e, tx.codesNotMade);
           }
         }}
       />
       <ConfirmDialog
         open={ask === 'off'}
         onOpenChange={(o) => (o ? undefined : setAsk(null))}
-        title="Turn off two-step sign-in?"
-        description="Your password alone will sign you in."
-        confirmLabel="Turn off"
+        title={tx.turnOffAsk}
+        description={tx.passwordAlone}
+        confirmLabel={tx.turnOff}
         tone="danger"
         onConfirm={async () => {
           try {
             await call(() => api.DELETE('/auth/mfa'));
           } catch (e) {
-            throw fail(e, 'It could not be turned off.');
+            throw fail(e, tx.notTurnedOff);
           }
           await onOff();
           onLeave();

@@ -1,9 +1,11 @@
 'use client';
 
+import { useText } from '../i18n';
 import * as React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { addDays, addMonths, clampDate, formatDateLong, formatMonth, isoWeek, isoWeekday, monthGrid, startOfMonth, todayIn, type IsoDate } from '../lib/dates';
+import { uiText } from '../text';
 
 export type DateRange = { from: IsoDate | ''; to: IsoDate | '' };
 
@@ -25,15 +27,8 @@ type Common = {
 export type CalendarProps = Common &
   ({ mode: 'single'; value: IsoDate | ''; onChange: (value: IsoDate) => void } | { mode: 'range'; value: DateRange; onChange: (value: DateRange) => void });
 
-const WEEKDAYS = [
-  ['Mo', 'Monday'],
-  ['Tu', 'Tuesday'],
-  ['We', 'Wednesday'],
-  ['Th', 'Thursday'],
-  ['Fr', 'Friday'],
-  ['Sa', 'Saturday'],
-  ['Su', 'Sunday'],
-] as const;
+/** Monday first (ISO weeks, D-044). */
+const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 function initialFocus(p: CalendarProps): IsoDate {
   const chosen = p.mode === 'single' ? p.value : p.value.from || p.value.to;
@@ -46,6 +41,7 @@ function initialFocus(p: CalendarProps): IsoDate {
  * (+Shift: year), Enter/Space chooses. Range mode: first choice starts, second ends (swapped when earlier).
  */
 export function Calendar(props: CalendarProps) {
+  const tx = useText(uiText);
   const { min, max, today, label, autoFocus, touch, className } = props;
   const [focused, setFocused] = React.useState<IsoDate>(() => initialFocus(props));
   const [month, setMonth] = React.useState<IsoDate>(() => startOfMonth(initialFocus(props)));
@@ -115,6 +111,7 @@ export function Calendar(props: CalendarProps) {
   const inSpan = (d: IsoDate) => !!span && d > span[0]! && d < span[1]!;
   const weeks = monthGrid(month);
   const cell = touch ? 'size-11' : 'size-9';
+  const dayName = (d: IsoDate) => `${tx.weekday[WEEKDAY_KEYS[isoWeekday(d) - 1]!]}, ${formatDateLong(d)}`;
 
   return (
     <div className={cn('flex w-max flex-col gap-2 select-none', className)}>
@@ -123,7 +120,7 @@ export function Calendar(props: CalendarProps) {
           type="button"
           onClick={() => showMonth(-1)}
           disabled={!!min && addMonths(month, -1).slice(0, 7) < min.slice(0, 7)}
-          aria-label="Previous month"
+          aria-label={tx.previousMonth}
           className={cn(
             'inline-grid place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent',
             cell,
@@ -138,7 +135,7 @@ export function Calendar(props: CalendarProps) {
           type="button"
           onClick={() => showMonth(1)}
           disabled={!!max && addMonths(month, 1).slice(0, 7) > max.slice(0, 7)}
-          aria-label="Next month"
+          aria-label={tx.nextMonth}
           className={cn(
             'inline-grid place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent',
             cell,
@@ -151,11 +148,11 @@ export function Calendar(props: CalendarProps) {
         <thead>
           <tr>
             <th scope="col" className="pb-1 text-[11px] font-medium text-ink-2">
-              <abbr title="ISO week" className="no-underline">
-                Wk
+              <abbr title={tx.isoWeek} className="no-underline">
+                {tx.weekShort}
               </abbr>
             </th>
-            {WEEKDAYS.map(([short, long]) => (
+            {WEEKDAY_KEYS.map((day) => [tx.weekdayShort[day], tx.weekday[day]] as const).map(([short, long]) => (
               <th key={short} scope="col" className="pb-1 text-xs font-medium text-ink-2">
                 <abbr title={long} className="no-underline">
                   {short}
@@ -168,7 +165,7 @@ export function Calendar(props: CalendarProps) {
           {weeks.map((week) => (
             <tr key={week[0]}>
               <th scope="row" className="pr-1 text-center text-[11px] font-normal text-ink-2 tabular-nums">
-                <span className="sr-only">Week </span>
+                <span className="sr-only">{tx.week} </span>
                 {isoWeek(week[0]!)}
               </th>
               {week.map((d) => {
@@ -183,7 +180,7 @@ export function Calendar(props: CalendarProps) {
                       type="button"
                       tabIndex={d === focused ? 0 : -1}
                       disabled={off}
-                      aria-label={`${formatDateLong(d)}${isToday ? ', today' : ''}`}
+                      aria-label={isToday ? tx.todayIs(dayName(d)) : dayName(d)}
                       aria-current={isToday ? 'date' : undefined}
                       onClick={() => choose(d)}
                       onKeyDown={onKeyDown}

@@ -68,6 +68,20 @@
       <button type="button" id="retry">Try again</button>
     </main>
     <script>
+      // The language used on this device last, else the browser's (as in the app, packages/ui/src/i18n/locale.ts).
+      let language;
+      try {
+        language = localStorage.getItem('eora.locale');
+      } catch {
+        // storage blocked: the browser decides
+      }
+      if (language === 'id' || (!language && /^(id|in)\b/i.test(navigator.language))) {
+        document.documentElement.lang = 'id';
+        document.title = 'Tidak ada koneksi · EORA Suite';
+        document.querySelector('h1').textContent = 'Tidak ada koneksi';
+        document.querySelector('p').textContent = 'Periksa jaringan, lalu coba lagi.';
+        document.getElementById('retry').textContent = 'Coba lagi';
+      }
       // This page is shown at the address the user asked for: loading it again opens that page. The browser says "online"
       // before the server can be reached, and only once, so the server itself is asked, then and every five seconds.
       const again = () => {

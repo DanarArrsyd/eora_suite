@@ -6,16 +6,17 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { z } from 'zod';
 import { ApiError, CodeForm, failureMessage, safeNext, useMe, useSessionActions, type Me } from '@eora/features/auth';
 import { EoraForm, FormTextField, type SubmitResult } from '@eora/features/patterns';
-import { Button, InlineAlert, LoadingState } from '@eora/ui';
+import { Button, InlineAlert, LoadingState, useText } from '@eora/ui';
 import { AuthCard } from './auth-card';
-
-const schema = z.object({
-  email: z.string().trim().min(1, 'Enter your e-mail address.').max(254),
-  password: z.string().min(1, 'Enter your password.').max(1024),
-});
+import { signInText } from './text';
 
 export function LoginForm() {
+  const tx = useText(signInText);
   const router = useRouter();
+  const schema = React.useMemo(
+    () => z.object({ email: z.string().trim().min(1, tx.enterEmail).max(254), password: z.string().min(1, tx.enterPassword).max(1024) }),
+    [tx],
+  );
   const next = safeNext(useSearchParams().get('next'));
   const me = useMe();
   const { login, verifyCode, selectTenant } = useSessionActions();
@@ -42,35 +43,35 @@ export function LoginForm() {
     router.replace(session.activeTenantId ? next : `/select-tenant?next=${encodeURIComponent(next)}`);
   };
 
-  const onSubmit = async (values: z.output<typeof schema>): Promise<SubmitResult> => {
+  const onSubmit = async (values: { email: string; password: string }): Promise<SubmitResult> => {
     submitting.current = true;
     try {
       const result = await login.mutateAsync(values);
       if (!('user' in result)) {
         setExpired(false);
         setCodeStep(true);
-        return { ok: true, message: 'Password accepted' };
+        return { ok: true, message: tx.passwordAccepted };
       }
       await enter(result);
-      return { ok: true, message: 'Signed in' };
+      return { ok: true, message: tx.signedIn };
     } catch (e) {
       submitting.current = false;
       if (e instanceof ApiError && e.status === 401) {
-        return { ok: false, message: 'The e-mail or password is not correct, or the account is temporarily locked. Try again or reset your password.' };
+        return { ok: false, message: tx.wrongLogin };
       }
-      if (e instanceof ApiError && e.status === 429) return { ok: false, message: 'Too many sign-in attempts. Wait one minute, then try again.' };
-      if (e instanceof ApiError && e.status === 422) return { ok: false, message: 'Check the highlighted fields.', fieldErrors: e.fieldErrors };
-      return { ok: false, message: failureMessage(e, 'Sign-in failed.') };
+      if (e instanceof ApiError && e.status === 429) return { ok: false, message: tx.tooManySignIns };
+      if (e instanceof ApiError && e.status === 422) return { ok: false, message: tx.checkFields, fieldErrors: e.fieldErrors };
+      return { ok: false, message: failureMessage(e, tx.signInFailed) };
     }
   };
 
-  if (me.isPending || (signedIn && !codeStep)) return <LoadingState title={signedIn ? 'Opening your workspace…' : 'Checking your session…'} />;
+  if (me.isPending || (signedIn && !codeStep)) return <LoadingState title={signedIn ? tx.opening : tx.checkingSession} />;
 
   if (codeStep) {
     return (
       <AuthCard
-        title="Enter your code"
-        description="Open your authenticator app and enter the code it shows for EORA."
+        title={tx.enterCode}
+        description={tx.enterCodeNote}
         footer={
           <Button
             variant="link"
@@ -79,12 +80,12 @@ export function LoginForm() {
               setCodeStep(false);
             }}
           >
-            Back to sign-in
+            {tx.backToSignInStep}
           </Button>
         }
       >
         <CodeForm
-          submitLabel="Sign in"
+          submitLabel={tx.signIn}
           onCode={async (code) => {
             try {
               await enter(await verifyCode.mutateAsync(code));
@@ -105,17 +106,13 @@ export function LoginForm() {
   }
 
   return (
-    <AuthCard
-      title="Sign in"
-      description="Use the e-mail address your administrator invited."
-      footer={<>New to EORA? Ask your administrator for an invitation. It contains the link to set your password.</>}
-    >
-      {expired ? <InlineAlert tone="warning" title="This sign-in took too long. Enter your password again." className="mb-4" /> : null}
-      <EoraForm schema={schema} defaultValues={{ email: '', password: '' }} onSubmit={onSubmit} label="Sign in" submitLabel="Sign in" actionsLayout="stack">
-        <FormTextField name="email" label="E-mail" type="email" autoComplete="username" inputMode="email" />
-        <FormTextField name="password" label="Password" type="password" autoComplete="current-password" />
+    <AuthCard title={tx.signIn} description={tx.useInvited} footer={tx.newHere}>
+      {expired ? <InlineAlert tone="warning" title={tx.tookTooLong} className="mb-4" /> : null}
+      <EoraForm schema={schema} defaultValues={{ email: '', password: '' }} onSubmit={onSubmit} label={tx.signIn} submitLabel={tx.signIn} actionsLayout="stack">
+        <FormTextField name="email" label={tx.email} type="email" autoComplete="username" inputMode="email" />
+        <FormTextField name="password" label={tx.password} type="password" autoComplete="current-password" />
         <Link href="/password/forgot" className="-mt-1 self-start text-[13px] text-link underline-offset-2 hover:underline">
-          Forgot your password?
+          {tx.forgot}
         </Link>
       </EoraForm>
     </AuthCard>

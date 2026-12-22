@@ -1,6 +1,10 @@
+'use client';
+
+import { useText } from '../i18n';
 import * as React from 'react';
 import { CircleAlert, CircleCheck, Inbox, Info, Loader2, ShieldX, TriangleAlert } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { uiText } from '../text';
 
 type StateProps = { title: string; description?: React.ReactNode; action?: React.ReactNode; icon?: React.ReactNode; className?: string };
 
@@ -61,24 +65,18 @@ export function Kbd({ children, className }: { children: React.ReactNode; classN
 }
 /** Visible label for screens backed by mock adapters (doc 22 §2). */
 export function MockDataLabel({ className }: { className?: string }) {
+  const tx = useText(uiText);
   return (
     <span className={cn('inline-flex h-[22px] items-center rounded-sm bg-stat-warn-bg px-2 text-xs font-semibold text-stat-warn-fg', className)}>
-      Mock data
+      {tx.mockData}
     </span>
   );
 }
 
 /** EoraPermissionDeniedState — names the missing permission and who can grant it; never reveals the data. */
-export function PermissionDeniedState({ title = 'You do not have access to this view', description, action, className }: Partial<StateProps>) {
-  return (
-    <StateFrame
-      icon={<ShieldX />}
-      title={title}
-      description={description ?? 'Ask your company administrator for the required role. No data from this view was loaded.'}
-      action={action}
-      className={className}
-    />
-  );
+export function PermissionDeniedState({ title, description, action, className }: Partial<StateProps>) {
+  const tx = useText(uiText);
+  return <StateFrame icon={<ShieldX />} title={title ?? tx.noAccess} description={description ?? tx.askForRole} action={action} className={className} />;
 }
 
 type AlertTone = 'info' | 'success' | 'warning' | 'danger';

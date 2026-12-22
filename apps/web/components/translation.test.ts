@@ -1,0 +1,111 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * A14 (doc 56 T-6, D-161): the two languages have the same texts, and a translated screen writes none of its own. Types
+ * already refuse a missing key; this also reads what a type cannot see. A new translated file joins `TRANSLATED`.
+ */
+const ROOT = join(__dirname, '../../..');
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name.startsWith('.next')) continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, out);
+    else out.push(path);
+  }
+  return out;
+}
+
+const sources = ['packages/ui/src', 'packages/features/src', 'apps/web/app', 'apps/web/components', 'apps/web/modules'].flatMap((d) => walk(join(ROOT, d)));
+const dictionaries = sources.filter((p) => p.endsWith('/text/en.ts')).map((p) => p.slice(0, -'en.ts'.length));
+
+type Texts = { [key: string]: string | ((...args: unknown[]) => string) | Texts };
+
+/** Every key with its text; a function is called with its parameter names, so a value left out of the sentence shows. */
+function flatten(texts: Texts, prefix = ''): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [key, value] of Object.entries(texts)) {
+    if (typeof value === 'string') out.set(prefix + key, value);
+    else if (typeof value === 'function') out.set(prefix + key, value(...Array.from({ length: value.length }, (_, i) => `<${i}>`)));
+    else for (const [k, v] of flatten(value, `${prefix}${key}.`)) out.set(k, v);
+  }
+  return out;
+}
+const values = (s: string) => [...new Set(s.match(/<\d>/g) ?? [])].sort();
+
+describe('dictionaries', () => {
+  it('are found', () => expect(dictionaries.length).toBeGreaterThanOrEqual(7));
+
+  it.each(dictionaries.map((d) => [relative(ROOT, d), d]))('%s: the same keys and values in both languages, none empty', async (_name, dir) => {
+    const en = flatten(((await import(/* @vite-ignore */ `${dir}en.ts`)) as { en: Texts }).en);
+    const id = flatten(((await import(/* @vite-ignore */ `${dir}id.ts`)) as { id: Texts }).id);
+    expect([...id.keys()].sort()).toEqual([...en.keys()].sort());
+    for (const [key, english] of en) {
+      const indonesian = id.get(key)!;
+      expect(indonesian.trim(), key).not.toBe('');
+      expect(values(indonesian), key).toEqual(values(english));
+      // the glossary's prohibitions (doc 56 §3.1): no WIP, and a variance is never called a loss
+      expect(`${english} ${indonesian}`, key).not.toMatch(/\bWIP\b/);
+    }
+  });
+});
+
+/** Files whose every visible text comes from a dictionary. */
+const TRANSLATED = [
+  /^packages\/ui\/src\/components\//,
+  /^packages\/features\/src\/(auth|shell)\//,
+  /^packages\/features\/src\/patterns\/(?!import-export\/import-wizard)/,
+  // pages of the app folder hold no visible text but the browser tab's name, which stays English (static metadata)
+  /^apps\/web\/app\/(\(auth\)\/layout|not-found|\(workspace\)\/(error|loading|layout))\.tsx$/,
+  /^apps\/web\/components\/(planned-page|screen-loading|notifications-page|module-overview|approval-notice|quantity)\.tsx$/,
+  /^apps\/web\/modules\/auth\//,
+  /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer)\.tsx$/,
+];
+/** Names, keys on a keyboard, and the prototype shown without a session. */
+const SAME_IN_BOTH =
+  /^(EORA( Suite)?|English|Indonesia|WIB|Ctrl K|Esc|PDF|Excel( \(\.xlsx\))?|EORA Suite · Prototype review\.|No session: modules, .*|Prototype: mock modules .*|Profile & devices \(later\)|Sign out \(no session\)|Company|Plant|Only companies and plants assigned to you .*|Plant [AB] · .*|PT Sample .*)$/;
+const SPOKEN = /^(aria-label|title|label|placeholder|description|hint|alt|closeLabel|confirmLabel|submitLabel|searchPlaceholder|emptyLabel|footer)$/;
+
+function writtenTexts(path: string): string[] {
+  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const report = (node: ts.Node, value: string) => {
+    const words = value.replace(/&\w+;/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/[A-Za-z]{2}/.test(words) && !SAME_IN_BOTH.test(words)) {
+      found.push(`${relative(ROOT, path)}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}  ${words}`);
+    }
+  };
+  /** The texts an expression may show: itself, or either side of a condition or fallback. */
+  const shown = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node)) report(node, node.text);
+    else if (ts.isTemplateExpression(node)) report(node, [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join(' '));
+    else if (ts.isConditionalExpression(node)) [node.whenTrue, node.whenFalse].forEach(shown);
+    else if (ts.isBinaryExpression(node))
+      [node.left, node.right].forEach((side) => (ts.isBinaryExpression(node) && /^(===|!==)$/.test(node.operatorToken.getText()) ? undefined : shown(side)));
+    else if (ts.isParenthesizedExpression(node)) shown(node.expression);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxText(node)) report(node, node.text);
+    else if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) shown(node.expression);
+    else if (ts.isJsxAttribute(node) && SPOKEN.test(node.name.getText()) && node.initializer) {
+      shown(ts.isJsxExpression(node.initializer) && node.initializer.expression ? node.initializer.expression : node.initializer);
+    } else if (ts.isPropertyAssignment(node) && /^(message|title|description|hint)$/.test(node.name.getText())) shown(node.initializer);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+describe('translated screens', () => {
+  const files = sources.filter((p) => p.endsWith('.tsx') && !/\.test\.|\/examples\/|\.mock\./.test(p) && TRANSLATED.some((r) => r.test(relative(ROOT, p))));
+
+  it('exist', () => {
+    expect(files.length).toBeGreaterThan(40);
+    expect(existsSync(join(ROOT, 'docs/56-TWO-LANGUAGES-SCOPE.md'))).toBe(true);
+  });
+
+  it('write no text of their own', () => expect(files.flatMap(writtenTexts)).toEqual([]));
+});
