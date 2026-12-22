@@ -78,16 +78,21 @@ final class ReversalController
 
     /**
      * Who decides a reversal: a quality supervisor for a QC disposition (D-113: a disposition reversed puts quality
-     * stock back, so quality decides it; the database refuses anyone else too), otherwise the inventory approver.
+     * stock back, so quality decides it) or an FG recall (doc 54 W-11: goods judged damaged become deliverable again) —
+     * the database refuses anyone else too —, otherwise the inventory approver.
      */
     private function approver(EoraPostgresConnection $db, string $reversal): string
     {
-        $qc = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', strtolower($reversal)) === 1 && $db->selectOne(
-            "select 1 as ok from inventory_documents r join inventory_documents o on o.id = r.reverses_document_id where r.id = ? and o.doc_type = 'QC_DISPOSITION'",
+        $type = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', strtolower($reversal)) === 1 ? $db->selectOne(
+            'select o.doc_type from inventory_documents r join inventory_documents o on o.id = r.reverses_document_id where r.id = ?',
             [strtolower($reversal)],
-        ) !== null;
+        )?->doc_type : null;
 
-        return $qc ? 'quality.disposition_release.approve' : 'inventory.reversal.approve';
+        return match ($type) {
+            'QC_DISPOSITION' => 'quality.disposition_release.approve',
+            'FG_RECALL' => 'quality.fg_recall.approve',
+            default => 'inventory.reversal.approve',
+        };
     }
 
     /** The document, when the actor holds $permission in its plant (404 for anything else). */

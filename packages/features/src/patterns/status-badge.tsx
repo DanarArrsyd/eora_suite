@@ -49,6 +49,12 @@ export const STATUS_CATALOGUE = {
     VALIDATED: { label: 'Validated', tone: 'success' },
     RETIRED: { label: 'Retired', tone: 'neutral' },
   },
+  /** Rework order (doc 54 W-3): open until its whole quantity is repaired, or the rest is given up. */
+  rework: {
+    OPEN: { label: 'Open', tone: 'info' },
+    COMPLETED: { label: 'Completed', tone: 'success' },
+    CANCELLED: { label: 'Cancelled', tone: 'neutral' },
+  },
   /** Monthly inventory period per plant (M3-D8, D-102): closing takes no postings, closed is corrected in the open period. */
   period: {
     OPEN: { label: 'Open', tone: 'info' },

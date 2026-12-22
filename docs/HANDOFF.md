@@ -9,19 +9,18 @@ M7 Siap Pilot (doc 44): Phase A order now A19 → A18 → A20 → A16 → A17 �
 - A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
 - SPK print and page with RH and LH as rows of their own: merged #170 (main `76e9b772`).
 - A17 PR-1 (rework orders, role RPR, repair posting, HOLD to Rework) merged #171 (main `225795dd`), with `league/commonmark` 2.11.1.
+- A17 PR-2 (`FG_RECALL`, "in repair" in planning) merged #172 (main `5bfaa8eb`).
 ## In progress
-- A17 PR-2 on `feat/a17-fg-recall` (migration `008000`): `FG_RECALL` (request by QCI, decision by QCS) and REWORK shown as "in repair" in Daily Recovery and FG availability. Independent review: no P1/P2 left. Full backend suite green (708) before the last review fixes, the affected tests after them. Committed, not pushed.
+- A17 PR-3 on `feat/a17-screens` (migration `008100`): screens Rework Orders and FG Back to Repair, rework and reject area in QC and production, Rework from HOLD, release request for repaired customer returns, recall reversal decided by QCS (D-169), guides (new `docs/guide/RPR.md`), UAT M7 §A17. Independent review clean after two rounds; backend 709 green on the final code; browser suite 319 green before the last review fixes, the related specs after them. Committed, not pushed.
 ## Next step
-1. Owner "Push + PR" for A17 PR-2, then "cek ci dan merge".
-2. A17 PR-3: screens (Rework Orders, FG back to repair at `/quality/fg-recalls`, separate rework and reject place in QC and production, Rework allowed from HOLD), role guides, UAT. Until then the approval notice of a recall links to a page that does not exist.
-3. Then A15 PR-2 → A8. Each on the owner's go.
-4. Owner: UAT M7 §A16; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
+1. Owner "Push + PR" for A17 PR-3, then "cek ci dan merge". A17 is complete after it.
+2. A15 PR-2 → A8. Each on the owner's go.
+3. Owner: UAT M7 §A16 and §A17; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`. After A17 is deployed: `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR.
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
 ## Open issues / risks
-- Question for the owner: should the reversal of an FG recall be decided by QCS (as a QC disposition) instead of INV/CSA? Today it is INV/CSA.
 - After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
 - Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1; import on/before 2026-12-21 or regenerate; update office PC (at `a3f9544`).
 - `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.

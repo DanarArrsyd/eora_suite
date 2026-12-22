@@ -352,6 +352,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('release-requests', [QualityController::class, 'requestRelease'])->name('release-requests.store');
         Route::post('release-requests/{release}/approve', [QualityController::class, 'approve'])->name('release-requests.approve');
         Route::post('release-requests/{release}/reject', [QualityController::class, 'reject'])->name('release-requests.reject');
+        // A17 PR-3: what a stock line in quality is made of (doc 54 W-4)
+        Route::get('stock-lines/{line}/origins', [QualityController::class, 'origins'])->name('stock-lines.origins');
         // A17 PR-2: FG back to repair (doc 54 W-11, D-165)
         Route::post('fg-recalls', [FgRecallController::class, 'store'])->name('fg-recalls.store');
         Route::post('fg-recalls/{recall}/approve', [FgRecallController::class, 'approve'])->name('fg-recalls.approve');

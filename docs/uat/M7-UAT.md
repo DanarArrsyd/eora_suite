@@ -217,3 +217,40 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 98 | `prl`: **Start run** dari SPK → post `NUT-RH` good 150; `NUT-LH` good 160, NG reject 11; bahan sisa 0. Bila diminta alasan atau scrap, isi. | Dua lot, satu per part; bahan terpakai sekali. | |
 | 99 | `ppc`: buka SPK lagi. | Made `NUT-RH` 150 (Good 150) dan `NUT-LH` 171 (Good 160, NG 11), Remaining **Done**. | |
 | 100 | `ppc`: Daily Recovery tanggal kirim → buka `NUT-LH`. | "Made together with NUT-RH"; hasil dan sisa WO part itu sendiri terhitung. | |
+
+## A17. Rework Order dan tarik FG ke repair (D-165, doc 54)
+
+**Persiapan:** jalankan `eora:tenants:sync`. `sup`: Master Data → Plants & Warehouses → buat lokasi **REPAIR-01** bertipe **NG area** di P1. Administration → Users: undang satu akun baru dengan role **Repair** (di bawah disebut `rpr`). Pakai juga `prl`, `qci`, `qcs`, `inv`, `fgw`, `dlv`. Siapkan satu lot BRK-A100 yang menunggu QC (posting produksi good 100, NG rework 5) dan satu lot di gudang FG.
+
+### A. Repair dari produksi dan QC
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 101 | `prl`: post produksi dengan **NG rework** 5. | 5 pcs berstatus Rework di **REPAIR-01**, bukan di NG area. | |
+| 102 | `qci`: Pending QC Queue → lot itu → Release 90, **Rework** 8 (Burr), **Reject** 2 (Crack) → **Post decision**. | 8 pcs masuk REPAIR-01, 2 pcs masuk NG area. | |
+| 103 | `rpr`: Production → **Rework Orders** → **New rework order** → pilih lot itu, qty 13 → **Create rework order**. | `RWO-P1-…-0001` **Open**, Left to repair 13. | |
+| 104 | `rpr`: buat order lagi untuk lot yang sama, qty 1. | Ditolak: semua pcs di sana sudah punya rework order. | |
+| 105 | `rpr`: buka order → Good 9, Rejected 2 tanpa alasan → **Post result**; lalu pilih alasan Crack. | Tanpa alasan ditolak; dengan alasan `RWK-…` terposting. Left to repair 2. Good masuk Pending QC, Rejected masuk NG area. | |
+| 106 | `rpr`: post Good 2. | Order **Completed**; tidak ada form hasil lagi. | |
+| 107 | Beri `rpr` role Quality Inspector juga, login ulang → Pending QC Queue → lot itu → Release 1. | Ditolak: yang merepair lot tidak me-release-nya. Cabut lagi role itu. | |
+| 108 | `qci`: buka lot itu di Pending QC Queue. | Bila ada sisa barang produksi, muncul *Goods of different origin lie here*. Release 11 diterima. | |
+| 109 | `inv` meminta reversal posting `RWK-…` terakhir. | Ditolak karena QC sudah memutus barangnya. | |
+
+### B. Barang retur customer
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 110 | `dlv` / `fgw`: catat retur customer 5 pcs. `qci`: buka baris **Hold** → **Rework** 5 dengan alasan. | 5 pcs masuk REPAIR-01 (dulu ditolak). | |
+| 111 | `rpr`: buat order 5 → lihat **Origin** → post Good 5. | Origin **Customer return**. Barang kembali ke Pending QC. | |
+| 112 | `qci`: buka barang itu → Release 5. | Ditolak: *These goods came back from the customer: ask for their release below.* | |
+| 113 | `qci`: isi *Ask the release of returned goods* → **Ask release**. `qcs`: Dispositions → **Approve**. | Released. Hasil rekonsiliasi WO asalnya tidak berubah. | |
+
+### C. Tarik FG ke repair
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 114 | `dlv`: alokasikan sebagian lot FG. `qci`: Quality → **FG Back to Repair** → **New request**. | Daftar stok menampilkan qty yang bebas saja (di luar alokasi). | |
+| 115 | Isi qty di atas yang bebas; lalu qty 20, alasan Visual → **Request repair**. | Yang pertama ditolak; yang kedua **Submitted**, stok FG belum berubah. | |
+| 116 | `qci` membuka permintaannya. | Tidak ada tombol Approve; tertulis siapa yang menyetujui. `qcs` menerima notifikasi. | |
+| 117 | `qcs`: buka dari lonceng → **Approve**. | `FRC-…` **Posted**; 20 pcs di REPAIR-01 berstatus Rework. | |
+| 118 | `inv` meminta reversal `FRC-…`; `csa` mencoba menyetujuinya, lalu `qcs`. | `csa` tidak bisa; `qcs` bisa, dan barang kembali ke gudang FG. | |
+| 119 | Ulangi penarikan, lalu `rpr` buat order dan post hasilnya. `inv` minta reversal `FRC-…`. | Ditolak: barangnya sudah direpair. | |
+| 120 | `ppc`: Daily Recovery dan Control Tower → FG Available / Reserved, selagi ada barang di REPAIR-01. | Kolom **In repair** terisi dan tidak ikut dihitung sebagai FG atau supply. | |
+| 121 | Ulangi langkah membuat order dan posting hasil di HP. | Form dan daftar muat di layar. | |

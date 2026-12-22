@@ -80,8 +80,10 @@ PR-2 (migration `008000`), rincian:
 - Izin baru `quality.fg_recall.view/create/approve`. QCI dan QCS boleh mengajukan; QCS memutus, tidak pernah yang mengajukan.
 - Alasan memakai daftar alasan QC (DIMENSION, VISUAL, BURR, CRACK, MATERIAL, OTHER dengan catatan).
 - Reversal ditolak begitu ada posting repair, transfer atau split yang mengambil barang dari baris stok itu setelah penarikan, walaupun baris itu terisi lagi oleh barang lain; dokumen itu di-reversal dulu. Barang retur customer dihitung terpisah.
-- Reversal penarikan disetujui seperti reversal stok lain (INV atau CSA). **Terbuka untuk owner:** apakah harus disetujui QCS, seperti reversal keputusan QC (D-113 (5)).
+- Reversal penarikan disetujui **QCS** (`quality.fg_recall.approve`), bukan INV atau CSA (owner, 2026-12-23; migration `008100`), seperti reversal keputusan QC (D-113 (5)).
 - Kolom "In repair" tampil di Daily Recovery dan di FG Available / Reserved (Control Tower). Layar Stock & Availability (doc 52, B3) belum dibangun; saat dibangun, kolom "dalam repair" ikut di sana.
+
+PR-3, layar: Production → **Rework Orders**, Quality → **FG Back to Repair**, pilihan area Rework dan Reject di form QC dan produksi (muncul bila plant punya lebih dari satu pilihan), Rework dari HOLD, permintaan release barang retur setelah repair, dan catatan asal barang di baris stok QC (`GET /quality/stock-lines/{id}/origins`).
 
 ## 6. Tidak termasuk
 

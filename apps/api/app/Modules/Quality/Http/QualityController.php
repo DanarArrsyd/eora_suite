@@ -152,6 +152,34 @@ final class QualityController
     }
 
     /**
+     * What of a stock line in quality is still to handle, by origin (doc 54 W-4, W-6): goods back from the customer, repaired
+     * goods and production goods, each handled on its own, in that order. What a release request asks for, or an open rework
+     * order (REWORK stock), is no longer to handle.
+     */
+    public function origins(string $line): JsonResponse
+    {
+        $db = $this->db();
+        $this->authorizer->requireAnywhere($db, 'quality.inspection.view');
+        $row = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', strtolower($line)) === 1 ? $db->selectOne(
+            "select b.plant_id, pl.company_id, b.location_id, b.item_id, b.lot_id, b.stock_status
+               from stock_balances b join locations l on l.id = b.location_id and l.location_type in ('QC_AREA', 'NG_AREA') join plants pl on pl.id = b.plant_id
+              where b.id = ? and b.qty > 0 and b.stock_status in ('PENDING_QC', 'HOLD', 'REWORK', 'REJECTED')",
+            [strtolower($line)],
+        ) : null;
+        if ($row === null) {
+            throw new DomainProblem(404, 'NOT_FOUND', 'Not found');
+        }
+        $this->authorizer->authorize($db, 'quality.inspection.view', Scope::plant((string) $row->plant_id, (string) $row->company_id));
+        $left = $row->stock_status === 'REWORK'
+            ? $db->selectOne("select trim_scale(eora_rework_free(s.l, s.i, s.b, true))::text as returned, '0' as repaired, trim_scale(eora_rework_free(s.l, s.i, s.b, false))::text as production
+                                from (select ?::uuid as l, ?::uuid as i, ?::uuid as b) s", [$row->location_id, $row->item_id, $row->lot_id])
+            : StockOrigins::left($db, (string) $row->location_id, (string) $row->item_id, $row->lot_id, (string) $row->stock_status);
+        $qty = static fn (mixed $q): string => bccomp(StockOrigins::num($q), '0', 6) > 0 ? StockOrigins::num($q) : '0';
+
+        return response()->json(['data' => ['customerReturnQty' => $qty($left->returned), 'repairedQty' => $qty($left->repaired), 'productionQty' => $qty($left->production)]]);
+    }
+
+    /**
      * Ask for a release out of policy (Idempotency-Key header required): a HOLD quantity at the QC area, or a REJECTED one
      * at the NG area, back to QC_RELEASED at the QC area; also goods back from the customer, pending QC after their repair. Nothing moves until a second person approves it.
      */

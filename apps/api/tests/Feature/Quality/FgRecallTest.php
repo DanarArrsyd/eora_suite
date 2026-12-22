@@ -117,7 +117,18 @@ it('is undone by an approved reversal, after its rework order', function () {
     viFreshLogins();
     rtSwitch($this, $this->t, 'INV');
     $rv = rvRequest($this, $id, 'fr-rv-0002')->assertCreated()->json('data.documentId');
-    rtSwitch($this, $this->t, 'CSA');
+    // owner 2026-12-23: quality decides it, not the inventory approver — also in the database
+    $csa = rtSwitch($this, $this->t, 'CSA');
+    rvApprove($this, $rv, 'fr-rv-0004')->assertForbidden();
+    try {
+        asApp($this->t, (string) $csa['id'], fn (EoraPostgresConnection $db) => $db->update(
+            "update inventory_documents set status = 'REJECTED', decided_by = c.actor, decided_at = now(), reject_reason = 'No' from ctx_api.context() c where id = ?", [$rv]));
+        $this->fail('decided the reversal of a recall without the quality permission');
+    } catch (QueryException $e) {
+        expect($e->getCode())->toBe('42501')->and($e->getMessage())->toContain('decided by a quality approver');
+    }
+    rtSwitch($this, $this->t, 'QCS');
+    spa($this)->getJson("/api/v1/approvals/reversal/{$rv}")->assertOk()->assertJsonPath('data.waiting', true)->assertJsonPath('data.roles.0.code', 'QCS');
     rvApprove($this, $rv, 'fr-rv-0003')->assertCreated();
     expect(fgStock($this->t, $f['item']['id']))->toMatchArray(['FG-01 / UNRESTRICTED' => '90', 'NG-01 / REWORK' => '10']);
 })->group('integration', 'quality');
@@ -148,10 +159,10 @@ it('is not undone once its goods were repaired, also when other goods of the lot
     spa($this)->postJson('/api/v1/inventory/transfers', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'lotId' => $f['lots'][0], 'stockStatus' => 'REWORK',
         'fromLocationId' => $f['ng'], 'toLocationId' => $ng2, 'qty' => '5'], ['Idempotency-Key' => 'fr-move-0001'])->assertCreated();
     viFreshLogins();
-    $csa = rtSwitch($this, $this->t, 'CSA');
+    $approver = rtSwitch($this, $this->t, 'QCS');
     rvApprove($this, $rv, 'fr-rv-0003')->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
     try {
-        asApp($this->t, (string) $csa['id'], fn (EoraPostgresConnection $db) => $db->update(
+        asApp($this->t, (string) $approver['id'], fn (EoraPostgresConnection $db) => $db->update(
             "update inventory_documents set status = 'POSTED', decided_by = c.actor, decided_at = now(), posted_by = c.actor, posted_at = now(), doc_no = 'REV-P1-2026-9999',
                     production_date = effective_date from ctx_api.context() c where id = ?", [$rv]));
         $this->fail('reversed a recall whose goods moved on');

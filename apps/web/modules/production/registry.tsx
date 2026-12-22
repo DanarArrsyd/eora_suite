@@ -1,6 +1,7 @@
 'use client';
 
 import { MasterScreen } from '@/modules/master/master-screen';
+import { ReworkOrdersScreen } from './rework-orders';
 import { PRODUCTION_POSTINGS, ProductionRunsScreen } from './runs';
 import { SpkLineScreen } from './spk';
 
@@ -9,5 +10,6 @@ export function ProductionScreen({ item }: { item: string }) {
   if (item === 'spk-line') return <SpkLineScreen mode="production" />;
   if (item === 'runs') return <ProductionRunsScreen />;
   if (item === 'postings') return <MasterScreen config={PRODUCTION_POSTINGS} />;
+  if (item === 'rework-orders') return <ReworkOrdersScreen />;
   return null;
 }

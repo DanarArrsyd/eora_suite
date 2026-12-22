@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
+import { api, call, useMe } from '@eora/features/auth';
 import { ConfirmDialog, DomainStatusBadge, EnterprisePage, STATUS_CATALOGUE } from '@eora/features/patterns';
 import {
   Button,
@@ -31,6 +31,7 @@ import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-loc
 import { Quantity } from '@/components/quantity';
 import { formatQty } from '@/components/format';
 import { useSelfApproval } from '@/modules/admin/self-approval';
+import { NgPlaceField, OriginNote, REASONS, refusal, scaled, useOrigins } from './repair-parts';
 
 /*
  * M4 step 5 (doc 33 §1.5, D-113, doc 04 row 9, BR-QC-01..03): Quality → Pending QC Queue and Dispositions on the live API.
@@ -93,26 +94,12 @@ type DispositionRow = {
   at: string;
 };
 
-/** D-113 reasons for hold, rework and reject (tenant configuration later). */
-const REASONS = [
-  { value: 'DIMENSION', label: 'Dimension out of tolerance' },
-  { value: 'VISUAL', label: 'Visual (scratch, dent)' },
-  { value: 'BURR', label: 'Burr' },
-  { value: 'CRACK', label: 'Crack' },
-  { value: 'MATERIAL', label: 'Material' },
-  { value: 'OTHER', label: 'Other (explain)' },
-];
 const OUTCOMES: { value: Outcome; label: string; place: string }[] = [
   { value: 'RELEASE', label: 'Release', place: 'stays at the QC area, released' },
   { value: 'HOLD', label: 'Hold', place: 'stays at the QC area, on hold' },
-  { value: 'REWORK', label: 'Rework', place: 'goes to the NG area for rework' },
+  { value: 'REWORK', label: 'Rework', place: 'goes to the repair area' },
   { value: 'REJECT', label: 'Reject', place: 'goes to the NG area, rejected' },
 ];
-/** A quantity as an integer at the ledger's scale (numeric 20,6): sums and comparisons without float drift. */
-const scaled = (qty: string): bigint => {
-  const [whole = '0', fraction = ''] = qty.split('.');
-  return BigInt(whole + fraction.padEnd(6, '0').slice(0, 6));
-};
 const stockLabel = (s: string) => STATUS_CATALOGUE.stock[s as keyof typeof STATUS_CATALOGUE.stock]?.label ?? s;
 
 export const PENDING_QC: MasterResource<QcLineRow> = {
@@ -215,15 +202,6 @@ export function DispositionsScreen() {
   return request ? <DispositionPage key={request} id={request} /> : <MasterScreen config={DISPOSITIONS} />;
 }
 
-function refusal(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) {
-    const errors = (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors;
-    const first = errors ? Object.values(errors)[0]?.[0] : undefined;
-    if (first) return first;
-  }
-  return failureMessage(e, fallback);
-}
-
 type Decision = { qty: string; reasonCode: string; note: string };
 const BLANK_DECISION: Decision = { qty: '', reasonCode: '', note: '' };
 
@@ -241,6 +219,9 @@ function LotPage({ id }: { id: string }) {
     REWORK: BLANK_DECISION,
     REJECT: BLANK_DECISION,
   });
+  // W-2: empty while the plant's usual repair and NG area apply
+  const [reworkLocationId, setReworkLocationId] = React.useState('');
+  const [ngLocationId, setNgLocationId] = React.useState('');
   const [askQty, setAskQty] = React.useState('');
   const [askReason, setAskReason] = React.useState('');
   const [semiFinishedLocationId, setSemiFinishedLocationId] = React.useState('');
@@ -256,6 +237,7 @@ function LotPage({ id }: { id: string }) {
     enabled: canView,
   });
   const r = line.data;
+  const origins = useOrigins(id, canView);
 
   if (me.isPending || (canView && line.isPending)) return <LoadingState title="Loading lot" />;
   if (!canView) {
@@ -292,7 +274,10 @@ function LotPage({ id }: { id: string }) {
     );
   }
 
-  const allowed: Outcome[] = r.stockStatus === 'PENDING_QC' ? ['RELEASE', 'HOLD', 'REWORK', 'REJECT'] : r.stockStatus === 'HOLD' ? ['REJECT'] : [];
+  const allowed: Outcome[] = r.stockStatus === 'PENDING_QC' ? ['RELEASE', 'HOLD', 'REWORK', 'REJECT'] : r.stockStatus === 'HOLD' ? ['REWORK', 'REJECT'] : [];
+  // W-6: goods back from the customer are released only by a second person, also after their repair
+  const returned = r.stockStatus === 'PENDING_QC' && Number(origins.data?.customerReturnQty ?? 0) > 0;
+  const rejectPlace = decisions.REJECT.qty ? ngLocationId : '';
   const semiFinished = r.itemType === 'SEMI_FINISHED';
   const asked = (Object.entries(decisions) as [Outcome, Decision][]).filter(([o, d]) => allowed.includes(o) && d.qty !== '');
   const set = (o: Outcome, patch: Partial<Decision>) => setDecisions((all) => ({ ...all, [o]: { ...all[o], ...patch } }));
@@ -304,6 +289,7 @@ function LotPage({ id }: { id: string }) {
       if (!/^\d+(\.\d+)?$/.test(d.qty) || Number(d.qty) <= 0) return `${label}: enter a quantity above zero.`;
       const precision = unitPrecisionError(d.qty, r.uomCode, r.uomDecimals);
       if (precision) return `${label}: ${precision}`;
+      if (o === 'RELEASE' && returned) return 'These goods came back from the customer: ask for their release below.';
       if (o === 'RELEASE' && semiFinished && !semiFinishedLocationId) return 'Choose the destination for the released semi-finished lot.';
       if (o !== 'RELEASE' && !d.reasonCode) return `${label}: choose the reason.`;
       if (d.reasonCode === 'OTHER' && d.note.trim().length < 3) return `${label}: explain it when the reason is Other.`;
@@ -320,7 +306,9 @@ function LotPage({ id }: { id: string }) {
         body: {
           stockLineId: r.id,
           note: null,
-          ngLocationId: null,
+          // only the place of an outcome that is entered: what the form shows is what is sent
+          ngLocationId: rejectPlace || null,
+          ...(decisions.REWORK.qty && reworkLocationId ? { reworkLocationId } : {}),
           ...(semiFinished && decisions.RELEASE.qty ? { semiFinishedLocationId } : {}),
           lines: asked.map(([o, d]) => ({
             outcome: o,
@@ -333,6 +321,8 @@ function LotPage({ id }: { id: string }) {
     )) as { data: { docNo: string; replayed: boolean } };
     key.current = `qcd-${crypto.randomUUID()}`;
     setDecisions({ RELEASE: BLANK_DECISION, HOLD: BLANK_DECISION, REWORK: BLANK_DECISION, REJECT: BLANK_DECISION });
+    setReworkLocationId('');
+    setNgLocationId('');
     setNotice(posted.data.replayed ? `${posted.data.docNo} was already posted; nothing new was posted` : `${posted.data.docNo} posted`);
     setProblem(null);
     void client.invalidateQueries({ queryKey: ['master'] });
@@ -381,6 +371,21 @@ function LotPage({ id }: { id: string }) {
           {problem}
         </InlineAlert>
       ) : null}
+      {origins.isError ? (
+        <InlineAlert
+          tone="warning"
+          title="Where these goods came from could not be read"
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => void origins.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          Goods back from the customer are released only by a request.
+        </InlineAlert>
+      ) : null}
+      <OriginNote origins={origins.data} uom={r.uomCode} verb="Decide" />
       {allowed.length > 0 && canDecide ? (
         <Card className="mb-4">
           <CardHeader>
@@ -388,7 +393,8 @@ function LotPage({ id }: { id: string }) {
           </CardHeader>
           <CardContent>
             <p className="m-0 mb-3 text-[13px] text-ink-2">
-              Enter what you decided; the rest keeps waiting. {r.stockStatus === 'HOLD' ? 'A held quantity is rejected here; its release is asked below.' : ''}
+              Enter what you decided; the rest keeps waiting.{' '}
+              {r.stockStatus === 'HOLD' ? 'A held quantity is sent to rework or rejected here; its release is asked below.' : ''}
             </p>
             <div className="flex flex-col divide-y divide-line">
               {OUTCOMES.filter((o) => allowed.includes(o.value)).map((o) => (
@@ -430,6 +436,25 @@ function LotPage({ id }: { id: string }) {
                       <Input {...control} maxLength={500} value={decisions[o.value].note} onChange={(e) => set(o.value, { note: e.target.value })} />
                     )}
                   </Field>
+                  {o.value === 'REWORK' && decisions.REWORK.qty ? (
+                    <NgPlaceField
+                      className="col-span-2 max-md:col-span-1"
+                      kind="rework"
+                      rejectId={rejectPlace}
+                      plantId={r.plantId}
+                      value={reworkLocationId}
+                      onValueChange={setReworkLocationId}
+                    />
+                  ) : null}
+                  {o.value === 'REJECT' && decisions.REJECT.qty ? (
+                    <NgPlaceField
+                      className="col-span-2 max-md:col-span-1"
+                      kind="reject"
+                      plantId={r.plantId}
+                      value={ngLocationId}
+                      onValueChange={setNgLocationId}
+                    />
+                  ) : null}
                   {o.value === 'RELEASE' && semiFinished && decisions.RELEASE.qty ? (
                     <SemiFinishedLocationField plantId={r.plantId} value={semiFinishedLocationId} onValueChange={setSemiFinishedLocationId} />
                   ) : null}
@@ -451,15 +476,15 @@ function LotPage({ id }: { id: string }) {
           </CardContent>
         </Card>
       ) : null}
-      {r.stockStatus !== 'PENDING_QC' && canAsk ? (
+      {(r.stockStatus !== 'PENDING_QC' || returned) && canAsk ? (
         <Card>
           <CardHeader>
-            <CardTitle>Ask a release out of policy</CardTitle>
+            <CardTitle>{returned ? 'Ask the release of returned goods' : 'Ask a release out of policy'}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="m-0 mb-3 text-[13px] text-ink-2">
-              Releasing a {r.stockStatus === 'HOLD' ? 'held' : 'rejected'} quantity needs a second person (quality supervisor). Nothing moves until it is
-              approved.
+              Releasing {returned ? 'goods back from the customer' : `a ${r.stockStatus === 'HOLD' ? 'held' : 'rejected'} quantity`} needs a second person
+              (quality supervisor). Nothing moves until it is approved.
             </p>
             <div className="grid grid-cols-[minmax(0,160px)_minmax(0,1fr)] gap-3 max-md:grid-cols-1">
               <Field label={`Release (${r.uomCode})`}>
