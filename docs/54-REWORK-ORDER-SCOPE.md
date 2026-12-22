@@ -75,6 +75,14 @@ PR-1 (migration `007900`), rincian yang tidak tertulis di W-1..W-8:
 - Rework Order yang seluruh qty-nya terposting menjadi COMPLETED; reversal posting membukanya lagi. Order OPEN bisa dibatalkan dengan alasan, sisa qty bebas untuk order lain.
 - Reversal dokumen ditolak bila barang yang ditaruhnya di QC/NG area sudah diputus, direpair atau dipindah, walaupun baris stok yang sama masih berisi barang lain dari lot itu.
 
+PR-2 (migration `008000`), rincian:
+
+- Izin baru `quality.fg_recall.view/create/approve`. QCI dan QCS boleh mengajukan; QCS memutus, tidak pernah yang mengajukan.
+- Alasan memakai daftar alasan QC (DIMENSION, VISUAL, BURR, CRACK, MATERIAL, OTHER dengan catatan).
+- Reversal ditolak begitu ada posting repair, transfer atau split yang mengambil barang dari baris stok itu setelah penarikan, walaupun baris itu terisi lagi oleh barang lain; dokumen itu di-reversal dulu. Barang retur customer dihitung terpisah.
+- Reversal penarikan disetujui seperti reversal stok lain (INV atau CSA). **Terbuka untuk owner:** apakah harus disetujui QCS, seperti reversal keputusan QC (D-113 (5)).
+- Kolom "In repair" tampil di Daily Recovery dan di FG Available / Reserved (Control Tower). Layar Stock & Availability (doc 52, B3) belum dibangun; saat dibangun, kolom "dalam repair" ikut di sana.
+
 ## 6. Tidak termasuk
 
 - Jam kerja repair, material tambahan, laporan harian repair (dibahas nanti).

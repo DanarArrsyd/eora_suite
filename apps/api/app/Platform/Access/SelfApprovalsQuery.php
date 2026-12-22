@@ -48,6 +48,7 @@ final class SelfApprovalsQuery extends QueryDefinition
                                           when 'OPENING_BALANCE' then '/inventory/opening-balances?request=' || d.id
                                           when 'REVERSAL' then '/inventory/reversals?request=' || d.id
                                           when 'RETURN_TO_SENDER' then '/materials/return-to-sender?request=' || d.id
+                                          when 'FG_RECALL' then '/quality/fg-recalls?request=' || d.id
                                           when 'QC_DISPOSITION' then '/quality/inspection-lots?request=' || d.id
                                           when 'WO_CLOSE_EXCEPTION' then '/ppic/wo-close-exceptions'
                                           when 'MAT_RETURN' then '/materials/material-return?request=' || d.id end as link, d.plant_id

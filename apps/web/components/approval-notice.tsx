@@ -16,6 +16,7 @@ export type ApprovalKind =
   | 'stock_adjustment'
   | 'opening_balance'
   | 'return_to_sender'
+  | 'fg_recall'
   | 'reversal'
   | 'quality_release'
   | 'wo_close_exception'

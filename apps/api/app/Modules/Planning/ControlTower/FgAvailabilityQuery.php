@@ -13,13 +13,14 @@ use stdClass;
  * `ct.fg_availability` — CT-7 FG Available / Reserved (doc 19 §3, D-043, D-146): one row per part × FG warehouse or
  * staging location × lot. On hand = UNRESTRICTED (class A); allocated = active allocations to delivery lines on it, and all of a staging location (picked for a line);
  * available = on hand − allocated; blocked = HOLD / BLOCKED there. Incoming from QC = the part's QC released stock in the
- * plant (class B, not yet received, never available) — a part with only that has one row without a location; at-risk
+ * plant (class B, not yet received, never available); in repair = its REWORK stock in the plant (doc 54 W-9, never
+ * supply) — a part with only those has one row without a location; at-risk
  * demand = the part has CT-8 lines at risk.
  * Read with `planning.control_tower.view`.
  */
 final class FgAvailabilityQuery extends QueryDefinition
 {
-    public const array NUMBERS = ['onHand', 'allocated', 'available', 'blocked', 'incomingFromQc'];
+    public const array NUMBERS = ['onHand', 'allocated', 'available', 'blocked', 'incomingFromQc', 'inRepair'];
 
     public function resource(): string
     {
@@ -51,11 +52,12 @@ final class FgAvailabilityQuery extends QueryDefinition
                                         where a.tenant_id = b.tenant_id and a.balance_id = b.id and a.status = 'ACTIVE') al
                   where b.qty > 0
                   group by b.tenant_id, b.plant_id, b.item_id, b.location_id, b.lot_id
-                 -- a part with QC released stock but nothing in FG yet: one row of its own, nothing available (Codex on #111)
+                 -- a part with QC released stock or finished goods in repair but nothing in FG yet: one row of its own, nothing available (Codex on #111)
                  union all
                  select q.tenant_id, q.plant_id, q.item_id, null, null, 0, 0, 0, md5(concat_ws('|', q.plant_id, q.item_id, 'incoming'))::uuid
                    from stock_balances q
-                  where q.stock_status = 'QC_RELEASED' and q.qty > 0
+                  where q.stock_status in ('QC_RELEASED', 'REWORK') and q.qty > 0
+                    and (q.stock_status = 'QC_RELEASED' or exists (select 1 from items fi where fi.tenant_id = q.tenant_id and fi.id = q.item_id and fi.item_type = 'FINISHED'))
                     and not exists (select 1 from stock_balances b2 join locations l2 on l2.tenant_id = b2.tenant_id and l2.id = b2.location_id
                                      where b2.tenant_id = q.tenant_id and b2.plant_id = q.plant_id and b2.item_id = q.item_id and b2.qty > 0
                                        and l2.location_type in ('FG_WAREHOUSE', 'STAGING'))
@@ -64,9 +66,10 @@ final class FgAvailabilityQuery extends QueryDefinition
                  join items i on i.tenant_id = f.tenant_id and i.id = f.item_id
                  left join locations l on l.tenant_id = f.tenant_id and l.id = f.location_id
                  left join lots lt on lt.tenant_id = f.tenant_id and lt.id = f.lot_id
-                 cross join lateral (select coalesce(sum(q.qty), 0) as qty from stock_balances q
+                 cross join lateral (select coalesce(sum(q.qty) filter (where q.stock_status = 'QC_RELEASED'), 0) as qty,
+                                            coalesce(sum(q.qty) filter (where q.stock_status = 'REWORK'), 0) as repair from stock_balances q
                                       where q.tenant_id = f.tenant_id and q.plant_id = f.plant_id and q.item_id = f.item_id
-                                        and q.stock_status = 'QC_RELEASED' and q.qty > 0) qc";
+                                        and q.stock_status in ('QC_RELEASED', 'REWORK') and q.qty > 0) qc";
     }
 
     public function idColumn(): string
@@ -100,6 +103,7 @@ final class FgAvailabilityQuery extends QueryDefinition
             new Field('available', 'trim_scale(f.on_hand - f.allocated)', sortable: true),
             new Field('blocked', 'trim_scale(f.blocked)'),
             new Field('incomingFromQc', 'trim_scale(qc.qty)'),
+            new Field('inRepair', 'trim_scale(qc.repair)'),
             new Field('hasAvailable', '(f.on_hand - f.allocated > 0)', Field::BOOLEAN, filterable: true),
             new Field('hasAllocated', '(f.allocated > 0)', Field::BOOLEAN, filterable: true),
             new Field('hasBlocked', '(f.blocked > 0)', Field::BOOLEAN, filterable: true),
@@ -130,6 +134,7 @@ final class FgAvailabilityQuery extends QueryDefinition
             new ExportColumn('Available', 'available', ExportColumn::DECIMAL),
             new ExportColumn('Blocked', 'blocked', ExportColumn::DECIMAL),
             new ExportColumn('Incoming from QC (part)', 'incomingFromQc', ExportColumn::DECIMAL),
+            new ExportColumn('In repair (part)', 'inRepair', ExportColumn::DECIMAL),
             new ExportColumn('Demand at risk', 'atRiskDemand', ExportColumn::BOOLEAN),
         ];
     }
