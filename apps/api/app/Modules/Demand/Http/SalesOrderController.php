@@ -13,6 +13,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
@@ -66,11 +67,11 @@ final class SalesOrderController
         $db = $this->db();
         $this->authorizer->requireAnywhere($db, self::CREATE);
         $plant = $db->selectOne('select id, code, company_id from plants where id = ?', [strtolower($data['plantId'])])
-            ?? throw ValidationException::withMessages(['plantId' => 'Unknown plant.']);
+            ?? throw ValidationException::withMessages(['plantId' => Message::of('plant.unknown')]);
         $this->authorizer->authorize($db, self::CREATE, Scope::plant((string) $plant->id, (string) $plant->company_id));
         $customer = $db->selectOne('select id, status from customers where id = ?', [strtolower($data['customerId'])]);
         if ($customer === null || $customer->status !== 'ACTIVE') {
-            throw ValidationException::withMessages(['customerId' => 'Choose an active customer.']);
+            throw ValidationException::withMessages(['customerId' => Message::of('customer.active')]);
         }
 
         $year = (int) substr($this->today($db, (string) $plant->id), 0, 4);
@@ -137,7 +138,7 @@ final class SalesOrderController
             $lines[] = $this->checkedLine($db, $so, $line, "lines.{$i}", $today, true);
             $pair = mb_strtoupper(trim($line['customerPoNo'])).'|'.mb_strtoupper(trim($line['customerPoLine']));
             if (isset($seen[$pair])) {
-                throw ValidationException::withMessages(["lines.{$i}.customerPoLine" => 'This customer PO line is already on this order.']);
+                throw ValidationException::withMessages(["lines.{$i}.customerPoLine" => Message::of('order.poLineTwice')]);
             }
             $seen[$pair] = true;
         }
@@ -161,7 +162,7 @@ final class SalesOrderController
         $so = $this->writable($db, $order, ['DRAFT']);
         $this->authorizer->authorize($db, self::POST, $this->plantScope($db, (string) $so->plant_id));
         if ($db->selectOne('select 1 as ok from sales_order_lines where sales_order_id = ?', [$so->id]) === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Order has no lines', 'Add at least one line with its delivery schedule before confirming.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('order.noLines'));
         }
         $today = $this->today($db, (string) $so->plant_id);
         $late = $db->selectOne(
@@ -169,7 +170,7 @@ final class SalesOrderController
             [$so->id, $today],
         )->d;
         if ($late !== null) {
-            throw new DomainProblem(409, 'REQUIREMENT_DATE_PAST', 'Delivery date has passed', "A delivery date ({$late}) is before today ({$today}). Change it in the draft first.");
+            throw DomainProblem::because(409, 'REQUIREMENT_DATE_PAST', Message::of('order.datePast', ['date' => $late, 'today' => $today]));
         }
         $stale = $db->selectOne(
             "select l.line_no from sales_order_lines l join customer_items ci on ci.id = l.customer_item_id join items i on i.id = ci.item_id
@@ -178,7 +179,7 @@ final class SalesOrderController
             [$so->id, $today, $today],
         );
         if ($stale !== null) {
-            throw new DomainProblem(409, 'CUSTOMER_PART_INACTIVE', 'Customer part no longer valid', "The customer part mapping of line {$stale->line_no} is no longer active or no longer a finished item. Replace the line in the draft.");
+            throw DomainProblem::because(409, 'CUSTOMER_PART_INACTIVE', Message::of('order.partInactive', ['line' => $stale->line_no]));
         }
         $before = $this->state($db, 'sales_order_headers', (string) $so->id);
         $actor = $this->actor($db);
@@ -256,9 +257,9 @@ final class SalesOrderController
         $line = $db->selectOne(
             'select l.id, l.line_no, l.status, l.uom_id, u.code as uom, u.decimals from sales_order_lines l join uoms u on u.id = l.uom_id where l.id = ? and l.sales_order_id = ? for update of l',
             [strtolower($data['lineId']), $so->id],
-        ) ?? throw ValidationException::withMessages(['lineId' => 'Unknown line of this order.']);
+        ) ?? throw ValidationException::withMessages(['lineId' => Message::of('order.unknownLine')]);
         if ($line->status !== 'ACTIVE') {
-            throw ValidationException::withMessages(['lineId' => 'This line is cancelled.']);
+            throw ValidationException::withMessages(['lineId' => Message::of('order.lineCancelled')]);
         }
         $schedule = $this->checkedSchedule($data, $line, $this->today($db, (string) $so->plant_id), '');
         $this->bump($db, $so, $expected);
@@ -287,11 +288,11 @@ final class SalesOrderController
             [strtolower($schedule), $so->id],
         ) ?? throw new NotFoundHttpException;
         if ($row->status !== 'FIRM') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Schedule line not cancellable', 'Only a firm schedule line without deliveries can be cancelled.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('order.notCancellable'));
         }
         // D-115: allocated or picked (staged) goods hold the line until they are released or put back
         if ((float) $db->selectOne('select eora_schedule_line_committed((select c.tenant from ctx_api.context() c), ?) as q', [$row->id])->q > 0) {
-            throw new DomainProblem(409, 'SCHEDULE_LINE_ALLOCATED', 'Finished goods allocated', 'Release the finished goods allocated to this schedule line, and put back what was picked for it, first.');
+            throw DomainProblem::because(409, 'SCHEDULE_LINE_ALLOCATED', Message::of('order.allocated'));
         }
         $this->bump($db, $so, $expected);
         $before = $this->state($db, 'delivery_schedule_lines', (string) $row->id);
@@ -337,12 +338,12 @@ final class SalesOrderController
             [strtolower($schedule), $so->id],
         ) ?? throw new NotFoundHttpException;
         if (! in_array($row->status, ['FIRM', 'PARTIALLY_FULFILLED'], true)) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Schedule line not revisable', 'Only a firm schedule line still to deliver can be revised.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('order.notRevisable'));
         }
         // D-115: allocated or picked (staged) goods hold the line until they are released or put back
         if (bccomp(self::decimal((string) $db->selectOne('select eora_schedule_line_committed((select c.tenant from ctx_api.context() c), ?) as q', [$row->id])->q),
             self::decimal((string) $row->delivered), 6) > 0) {
-            throw new DomainProblem(409, 'SCHEDULE_LINE_ALLOCATED', 'Finished goods allocated', 'Release the finished goods allocated to this schedule line, and put back what was picked for it, first.');
+            throw DomainProblem::because(409, 'SCHEDULE_LINE_ALLOCATED', Message::of('order.allocated'));
         }
         $today = $this->today($db, (string) $so->plant_id);
         $new = [];
@@ -400,21 +401,21 @@ final class SalesOrderController
             [strtolower((string) $line['customerItemId'])],
         );
         if ($mapping === null || (string) $mapping->customer_id !== (string) $so->customer_id) {
-            throw ValidationException::withMessages([$at('customerItemId') => 'Choose a customer part of this order\'s customer.']);
+            throw ValidationException::withMessages([$at('customerItemId') => Message::of('order.customerPart')]);
         }
         if ($mapping->status !== 'ACTIVE' || $mapping->effective_from > $today || ($mapping->effective_to !== null && $mapping->effective_to < $today)) {
-            throw ValidationException::withMessages([$at('customerItemId') => 'This customer part mapping is not active today.']);
+            throw ValidationException::withMessages([$at('customerItemId') => Message::of('order.mappingInactive')]);
         }
         if ($mapping->item_type !== 'FINISHED' || $mapping->item_status !== 'ACTIVE') {
-            throw ValidationException::withMessages([$at('customerItemId') => 'Sales orders take active finished items only.']);
+            throw ValidationException::withMessages([$at('customerItemId') => Message::of('order.finishedOnly')]);
         }
         $poNo = trim((string) $line['customerPoNo']);
         $poLine = trim((string) $line['customerPoLine']);
         if ($poNo === '') {
-            throw ValidationException::withMessages([$at('customerPoNo') => 'Enter the customer PO number.']);
+            throw ValidationException::withMessages([$at('customerPoNo') => Message::of('order.poNo')]);
         }
         if ($poLine === '') {
-            throw ValidationException::withMessages([$at('customerPoLine') => 'Enter the customer PO line.']);
+            throw ValidationException::withMessages([$at('customerPoLine') => Message::of('order.poLine')]);
         }
         // BR-DEM-05 holds across the tenant, without case; the other order is named only to a reader of its plant. A draft's
         // own lines are being replaced, so they do not count; a line added to a confirmed order meets its siblings too.
@@ -425,13 +426,13 @@ final class SalesOrderController
             [$so->customer_id, $poNo, $poLine, $replacing, $so->id],
         );
         if ($taken !== null && (string) $taken->id === (string) $so->id) {
-            throw ValidationException::withMessages([$at('customerPoLine') => 'This customer PO line is already on this order.']);
+            throw ValidationException::withMessages([$at('customerPoLine') => Message::of('order.poLineTwice')]);
         }
         if ($taken !== null) {
             $readable = array_filter($this->authorizer->scopes($db, self::VIEW), static fn (Scope $s) => $s->covers(Scope::plant((string) $taken->plant_id, (string) $taken->company_id)));
             throw ValidationException::withMessages([$at('customerPoLine') => $readable !== []
-                ? "Customer PO {$poNo} line {$poLine} is already on {$taken->so_no}."
-                : "Customer PO {$poNo} line {$poLine} is already on another order."]);
+                ? Message::of('order.poLineOn', ['po' => $poNo, 'line' => $poLine, 'order' => $taken->so_no])
+                : Message::of('order.poLineElsewhere', ['po' => $poNo, 'line' => $poLine])]);
         }
         $unit = (object) ['uom' => $mapping->uom, 'decimals' => $mapping->decimals];
         $schedules = [];
@@ -451,18 +452,18 @@ final class SalesOrderController
         $at = static fn (string $field) => $path === '' ? $field : "{$path}.{$field}";
         $date = (string) $schedule['requirementDate'];
         if ($date < $today) {
-            throw ValidationException::withMessages([$at('requirementDate') => "Choose today ({$today}) or a later day."]);
+            throw ValidationException::withMessages([$at('requirementDate') => Message::of('order.dateFrom', ['today' => $today])]);
         }
         $qty = (string) $schedule['qty'];
         if (! is_numeric($qty) || bccomp($qty, '0', 6) <= 0) {
-            throw ValidationException::withMessages([$at('qty') => 'Enter a quantity above zero.']);
+            throw ValidationException::withMessages([$at('qty') => Message::of('qty.aboveZero')]);
         }
         $dot = strpos($qty, '.');
         $decimals = $dot === false ? 0 : strlen(rtrim(substr($qty, $dot + 1), '0'));
         if ($decimals > (int) $unit->decimals) {
             throw ValidationException::withMessages([$at('qty') => (int) $unit->decimals === 0
-                ? "Enter a whole number of {$unit->uom}."
-                : "Enter {$unit->uom} with at most {$unit->decimals} decimals."]);
+                ? Message::of('unit.whole', ['unit' => $unit->uom])
+                : Message::of('unit.decimals', ['unit' => $unit->uom, 'decimals' => $unit->decimals])]);
         }
 
         return ['date' => $date, 'qty' => $qty];
@@ -479,7 +480,7 @@ final class SalesOrderController
             )->id;
         } catch (QueryException $e) {
             if ($e->getCode() === '23505') {
-                throw ValidationException::withMessages(['customerPoLine' => "Customer PO {$line['poNo']} line {$line['poLine']} is already on another order."]);
+                throw ValidationException::withMessages(['customerPoLine' => Message::of('order.poLineElsewhere', ['po' => $line['poNo'], 'line' => $line['poLine']])]);
             }
             throw $e;
         }
@@ -532,8 +533,7 @@ final class SalesOrderController
     {
         $so = $this->visible($db, $order, true);
         if (! in_array($so->status, $statuses, true)) {
-            $what = ['DRAFT' => 'a draft', 'CONFIRMED' => 'a confirmed order'];
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Order status does not allow this', 'This is possible on '.implode(' or ', array_map(static fn ($s) => $what[$s], $statuses)).' only.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of(count($statuses) > 1 ? 'order.draftOrConfirmed' : ($statuses === ['DRAFT'] ? 'order.onlyDraft' : 'order.onlyConfirmed')));
         }
 
         return $so;

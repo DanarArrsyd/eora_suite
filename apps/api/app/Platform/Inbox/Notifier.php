@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Inbox;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 
 /**
  * Persisted inbox (doc 07, doc 17 §J) for notifications produced inside Core: rows are written in the command's own
@@ -45,16 +46,15 @@ final class Notifier
     public function mfaReset(EoraPostgresConnection $db, string $auditEventId, string $membership, string $name): int
     {
         return $db->affectingStatement(
-            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body)
-             select m.tenant_id, m.id, m.user_id, ?::uuid, 'access.mfa_reset', 'WARNING', ?, ?
+            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body, message_key, params)
+             select m.tenant_id, m.id, m.user_id, ?::uuid, 'access.mfa_reset', 'WARNING', ?, ?, ?, ?::jsonb
                from memberships m
               where m.status = 'ACTIVE' and m.user_id <> (select c.actor from ctx_api.context() c)
                 and (m.id = ? or exists (select 1 from role_assignments ra
                                            join role_permissions rp on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id and rp.permission_code = 'core.users_roles.post'
                                           where ra.tenant_id = m.tenant_id and ra.membership_id = m.id and ra.revoked_at is null
                                             and ra.valid_from <= now() and (ra.valid_until is null or ra.valid_until > now())))",
-            [$auditEventId, 'Two-step sign-in reset',
-                mb_substr("The authenticator of {$name} was reset. The next sign-in sets up a new one. If this was not expected, suspend the member in Administration → Users.", 0, 1000), $membership],
+            [$auditEventId, ...Message::of('inbox.mfaReset', ['person' => $name])->inbox(), $membership],
         );
     }
 

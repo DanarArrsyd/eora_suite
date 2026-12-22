@@ -19,6 +19,7 @@ use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
@@ -74,13 +75,13 @@ final class ReworkOrderController
                from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id
                join plants p on p.id = b.plant_id where b.id = ?',
             [strtolower($data['stockLineId'])],
-        ) ?? throw ValidationException::withMessages(['stockLineId' => 'Unknown stock line.']);
+        ) ?? throw ValidationException::withMessages(['stockLineId' => Message::of('stock.unknownLine')]);
         $this->authorizer->authorize($db, self::CREATE, Scope::plant((string) $line->plant_id, (string) $line->company_id));
         $hash = hash('sha256', json_encode(['REWORK_ORDER', $data], JSON_THROW_ON_ERROR));
 
         $made = $this->postings->once($db, $key, 'production.rework_order', $hash, function () use ($db, $data, $line): array {
             if ($line->location_type !== 'NG_AREA' || $line->stock_status !== 'REWORK') {
-                throw ValidationException::withMessages(['stockLineId' => 'Choose goods waiting for repair (rework status in an NG area).']);
+                throw ValidationException::withMessages(['stockLineId' => Message::of('rework.goods')]);
             }
             self::requireUnitPrecision($data['qty'], $line, 'qty');
             // orders and decisions on this item and lot are counted one after the other
@@ -95,9 +96,9 @@ final class ReworkOrderController
             $left = self::num((string) ($returned ? $free->returned : $free->production));
             if (bccomp(self::num($data['qty']), $left, 6) > 0) {
                 throw ValidationException::withMessages(['qty' => match (true) {
-                    $returned => "Order the {$left} {$line->uom} returned by the customer on their own first.",
-                    bccomp($left, '0', 6) <= 0 => 'Every piece there already has a rework order.',
-                    default => "Only {$left} {$line->uom} there has no rework order yet.",
+                    $returned => Message::of('rework.returnedFirst', ['qty' => $left, 'unit' => $line->uom]),
+                    bccomp($left, '0', 6) <= 0 => Message::of('rework.allOrdered'),
+                    default => Message::of('rework.onlyFree', ['qty' => $left, 'unit' => $line->uom]),
                 }]);
             }
             $plant = (string) $line->plant_id;
@@ -162,26 +163,26 @@ final class ReworkOrderController
         self::requireUnitPrecision($reject, $o, 'rejectQty');
         $total = bcadd($good, $reject, 6);
         if (bccomp($total, '0', 6) <= 0) {
-            throw ValidationException::withMessages(['goodQty' => 'Enter what was repaired: good, rejected or both.']);
+            throw ValidationException::withMessages(['goodQty' => Message::of('rework.nothing')]);
         }
         $reason = $data['rejectReasonCode'] ?? null;
         $rejectNote = self::optionalText($data['rejectNote'] ?? null);
         if (bccomp($reject, '0', 6) > 0) {
             if ($reason === null) {
-                throw ValidationException::withMessages(['rejectReasonCode' => 'Choose the reason.']);
+                throw ValidationException::withMessages(['rejectReasonCode' => Message::of('reason.choose')]);
             }
             if ($reason === 'OTHER' && mb_strlen((string) $rejectNote) < 3) {
-                throw ValidationException::withMessages(['rejectNote' => 'Explain it when the reason is Other.']);
+                throw ValidationException::withMessages(['rejectNote' => Message::of('reason.explainOther')]);
             }
         } elseif ($reason !== null || $rejectNote !== null) {
-            throw ValidationException::withMessages(['rejectQty' => 'Enter the rejected quantity, or leave its reason empty.']);
+            throw ValidationException::withMessages(['rejectQty' => Message::of('rework.rejectQty')]);
         }
 
         // one after the other per item and lot, then per order, until the posting commits
         StockOrigins::lock($db, (string) $o->item_id, $o->lot_id);
         $status = (string) $db->selectOne('select status from rework_orders where id = ? for update', [$o->id])->status;
         if ($status !== 'OPEN') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Rework order not open', "{$o->rwo_no} is ".strtolower($status).': it takes no more results.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('rework.closed', ['order' => $o->rwo_no, 'status' => $status]));
         }
         $now = $db->selectOne(
             "select trim_scale(o.qty - eora_rework_posted(o.id))::text as remaining,
@@ -190,10 +191,10 @@ final class ReworkOrderController
             [$o->id],
         );
         if (bccomp($total, self::num((string) $now->remaining), 6) > 0) {
-            throw ValidationException::withMessages(['goodQty' => "Good and rejected together are at most the {$now->remaining} {$o->uom} left of {$o->rwo_no}."]);
+            throw ValidationException::withMessages(['goodQty' => Message::of('rework.atMost', ['qty' => $now->remaining, 'unit' => $o->uom, 'order' => $o->rwo_no])]);
         }
         if (bccomp($total, self::num((string) $now->there), 6) > 0) {
-            throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Insufficient stock', "Only {$now->there} {$o->uom} of this order is still in the repair area.");
+            throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('rework.stillThere', ['qty' => $now->there, 'unit' => $o->uom]));
         }
 
         $plant = (string) $o->plant_id;
@@ -234,7 +235,7 @@ final class ReworkOrderController
             throw Concurrency::conflict();
         }
         if ($before['status'] !== 'OPEN') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Rework order not open', 'Only an open rework order is cancelled.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('rework.cancelOpen'));
         }
         $db->update("update rework_orders set status = 'CANCELLED', cancel_reason = ?, cancelled_by = (select c.actor from ctx_api.context() c), cancelled_at = now() where id = ?",
             [trim($data['reason']), $o->id]);
@@ -268,7 +269,7 @@ final class ReworkOrderController
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = 'QC_AREA' and status = 'ACTIVE' for share", [strtolower($id), $plant])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = 'QC_AREA' and status = 'ACTIVE' order by code limit 1 for share", [$plant]);
 
-        return (string) ($row ?? throw ValidationException::withMessages(['qcLocationId' => 'Choose an active QC_AREA location of this plant.']))->id;
+        return (string) ($row ?? throw ValidationException::withMessages(['qcLocationId' => Message::of('location.qcArea')]))->id;
     }
 
     /** @return array<string, mixed> */

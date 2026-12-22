@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Production\Application;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxConsumer;
 use DateTimeImmutable;
 use stdClass;
@@ -35,12 +36,12 @@ final class SpkReleasedNotifier implements OutboxConsumer
         if ($spk === null || $spk->spk_no === null) {
             return;
         }
-        $title = mb_substr("SPK released: {$spk->spk_no} · {$spk->line_code} · ".(new DateTimeImmutable((string) $spk->production_date))->format('d M Y'), 0, 200);
-        $body = (int) $spk->revision > 1 ? "Revision {$spk->revision} replaces the earlier SPK. Check the changed lines before you start." : 'The planner released the plan for this line and day.';
+        $facts = ['spk' => (string) $spk->spk_no, 'line' => (string) $spk->line_code, 'day' => (new DateTimeImmutable((string) $spk->production_date))->format('d M Y')];
+        $message = (int) $spk->revision > 1 ? Message::of('inbox.spkRevised', $facts + ['revision' => (int) $spk->revision]) : Message::of('inbox.spkReleased', $facts);
         // recipients hold both opening runs and reading SPKs in a scope covering the plant: the deep link must open for them
         $db->affectingStatement(
-            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, action_required, title, body, deep_link)
-             select m.tenant_id, m.id, m.user_id, ?::uuid, 'production.spk_released', 'INFO', false, ?, ?, ?
+            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, action_required, title, body, message_key, params, deep_link)
+             select m.tenant_id, m.id, m.user_id, ?::uuid, 'production.spk_released', 'INFO', false, ?, ?, ?, ?::jsonb, ?
                from memberships m
                join role_assignments ra on ra.membership_id = m.id and ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_until is null or ra.valid_until > now())
                join role_permissions rp on rp.role_id = ra.role_id and rp.permission_code in ('production.run.create', 'production.spk.view')
@@ -49,7 +50,7 @@ final class SpkReleasedNotifier implements OutboxConsumer
                      or (ra.scope_type = 'COMPANY' and ra.company_id = (select p.company_id from plants p where p.id = ?::uuid)))
               group by m.tenant_id, m.id, m.user_id
              having count(distinct rp.permission_code) = 2",
-            [(string) $event->id, $title, $body, '/production/spk-line?spk='.$spk->id, $spk->released_by, $spk->plant_id, $spk->plant_id],
+            [(string) $event->id, ...$message->inbox(), '/production/spk-line?spk='.$spk->id, $spk->released_by, $spk->plant_id, $spk->plant_id],
         );
     }
 }

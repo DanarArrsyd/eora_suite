@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Exceptions;
 
 use App\Platform\Auth\SessionExpiredException;
+use App\Platform\Messages\Message;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\QueryException;
@@ -34,16 +35,13 @@ final class ProblemDetails
     private const array RETRYABLE_SQLSTATES = ['40001', '40P01', '55P03'];
 
     /**
-     * @return array{status: int, code: string, title: string, detail: string|null, errors?: array<string, array<int, string>>}
+     * @return array{status: int, code: string, title: string, detail: string|null, message?: Message|null, errors?: array<string, array<int, string>>, errorMessages?: array<string, list<array{key: string, params: object}|null>>}
      */
     public static function describe(Throwable $e, bool $debug): array
     {
         return match (true) {
-            $e instanceof ValidationException => [
-                'status' => 422, 'code' => 'VALIDATION_FAILED', 'title' => 'Validation failed',
-                'detail' => 'One or more fields are invalid.', 'errors' => $e->errors(),
-            ],
-            $e instanceof DomainProblem => ['status' => $e->status, 'code' => $e->errorCode, 'title' => $e->title, 'detail' => $e->detail],
+            $e instanceof ValidationException => self::told(422, 'VALIDATION_FAILED', Message::of('problem.validation')) + FieldMessages::of($e),
+            $e instanceof DomainProblem => ['status' => $e->status, 'code' => $e->errorCode, 'title' => $e->title, 'detail' => $e->detail, 'message' => $e->told],
             $e instanceof SessionExpiredException => ['status' => 401, 'code' => 'SESSION_EXPIRED', 'title' => 'Session expired', 'detail' => null],
             $e instanceof AuthenticationException => ['status' => 401, 'code' => 'UNAUTHENTICATED', 'title' => 'Authentication required', 'detail' => null],
             // ADR-0006 / D-B1-08: a stale or missing XSRF token on a stateful request
@@ -53,10 +51,7 @@ final class ProblemDetails
             $e instanceof AuthorizationException, $e instanceof AccessDeniedHttpException => self::FORBIDDEN,
             $e instanceof ThrottleRequestsException => ['status' => 429, 'code' => 'RATE_LIMITED', 'title' => 'Too many requests', 'detail' => null],
             $e instanceof NotFoundHttpException => ['status' => 404, 'code' => 'NOT_FOUND', 'title' => 'Not found', 'detail' => null],
-            self::retryable($e) => [
-                'status' => 503, 'code' => 'RETRYABLE_CONFLICT', 'title' => 'Conflicting change in progress',
-                'detail' => 'Another change to the same records was in progress. Nothing was changed; please retry.',
-            ],
+            self::retryable($e) => self::told(503, 'RETRYABLE_CONFLICT', Message::of('problem.retry')),
             $e instanceof MethodNotAllowedHttpException => ['status' => 405, 'code' => 'METHOD_NOT_ALLOWED', 'title' => 'Method not allowed', 'detail' => null],
             $e instanceof HttpExceptionInterface && $e->getStatusCode() < 500 => match ($e->getStatusCode()) {
                 401 => ['status' => 401, 'code' => 'UNAUTHENTICATED', 'title' => 'Authentication required', 'detail' => null],
@@ -65,13 +60,18 @@ final class ProblemDetails
                 404 => ['status' => 404, 'code' => 'NOT_FOUND', 'title' => 'Not found', 'detail' => null],
                 default => ['status' => $e->getStatusCode(), 'code' => 'MALFORMED_REQUEST', 'title' => 'Request rejected', 'detail' => null],
             },
-            default => [
+            $debug => [
                 'status' => $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500,
-                'code' => 'INTERNAL_ERROR',
-                'title' => 'Internal error',
-                'detail' => $debug ? $e->getMessage() : 'The request could not be completed. Nothing was changed.',
+                'code' => 'INTERNAL_ERROR', 'title' => 'Internal error', 'detail' => $e->getMessage(),
             ],
+            default => self::told($e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500, 'INTERNAL_ERROR', Message::of('problem.internal')),
         };
+    }
+
+    /** @return array{status: int, code: string, title: string, detail: string, message: Message} */
+    private static function told(int $status, string $code, Message $message): array
+    {
+        return ['status' => $status, 'code' => $code, 'title' => $message->title(), 'detail' => $message->text(), 'message' => $message];
     }
 
     public static function render(Throwable $e, bool $debug): JsonResponse
@@ -85,9 +85,11 @@ final class ProblemDetails
             'status' => $p['status'],
             'code' => $p['code'],
             'detail' => $p['detail'],
+            'message' => ($p['message'] ?? null)?->toArray(),
             'correlationId' => $correlationId !== '' ? $correlationId : null,
             'reference' => self::reference($correlationId),
             'errors' => $p['errors'] ?? null,
+            'errorMessages' => $p['errorMessages'] ?? null,
         ], static fn ($v) => $v !== null);
 
         $headers = $e instanceof HttpExceptionInterface ? $e->getHeaders() : (self::retryable($e) ? ['Retry-After' => '1'] : []);

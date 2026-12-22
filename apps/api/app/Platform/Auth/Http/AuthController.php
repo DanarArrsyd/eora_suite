@@ -13,6 +13,7 @@ use App\Platform\Auth\PasswordPolicy;
 use App\Platform\Auth\SessionExpiredException;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Security\SecurityEvent;
 use App\Platform\Security\SecurityEventRecorder;
 use App\Platform\Security\SecurityHasher;
@@ -260,7 +261,7 @@ final class AuthController
     {
         $user = $this->requireSession();
         $plant = strtolower((string) $request->validate(['plantId' => ['required', 'uuid']])['plantId']);
-        $tenant = $this->auth->tenantId() ?? throw ValidationException::withMessages(['plantId' => 'Select a tenant first.']);
+        $tenant = $this->auth->tenantId() ?? throw ValidationException::withMessages(['plantId' => Message::of('auth.selectTenant')]);
 
         $context = new TenantContext($tenant, $user);
         $allowed = $this->transaction->run($context, function (EoraPostgresConnection $db) use ($context, $plant, $request): bool {
@@ -308,7 +309,7 @@ final class AuthController
         );
 
         if ($accepted === null || $accepted->user_id === null) {
-            throw ValidationException::withMessages(['token' => 'This invitation link is invalid or has expired.']);
+            throw ValidationException::withMessages(['token' => Message::of('auth.invitationInvalid')]);
         }
 
         // The invitation is consumed (and the first password set) in the auth transaction; activation runs as the user in
@@ -339,7 +340,7 @@ final class AuthController
             Log::error('invitation_activation_failed_unrecorded', ['membership_id' => $accepted->membership_id, 'tenant_id' => $accepted->tenant_id, 'error' => class_basename($e)]);
         }
 
-        throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Membership not activated', 'Your invitation was accepted but the membership could not be activated. Please contact your administrator.');
+        throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('auth.notActivated'));
     }
 
     /**
@@ -390,7 +391,7 @@ final class AuthController
         $ok = (bool) DB::connection('pgsql_auth')->selectOne('select auth_api.consume_password_reset(?, ?) as ok', [$data['token'], $this->passwords->hash($data['password'])])->ok;
 
         if (! $ok) {
-            throw ValidationException::withMessages(['token' => 'This reset link is invalid or has expired.']);
+            throw ValidationException::withMessages(['token' => Message::of('auth.resetInvalid')]);
         }
         if ($this->auth->userId() !== null) {
             $this->auth->end();

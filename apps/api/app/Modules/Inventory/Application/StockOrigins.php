@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use Closure;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -35,18 +36,18 @@ final class StockOrigins
      * of an origin at once is refused, so a document never mixes them.
      *
      * @param  numeric-string  $qty
-     * @param  string  $verb  what the document does, for the refusal (e.g. "Decide")
+     * @param  string  $verb  what the document does, for the refusal (a key of the `verb` terms, e.g. "Decide")
      */
     public static function of(EoraPostgresConnection $db, string $location, string $item, ?string $lot, string $status, string $qty, string $uom, string $field, string $verb): ?string
     {
         self::lock($db, $item, $lot);
         $left = self::left($db, $location, $item, $lot, $status);
-        foreach ([self::RETURNED => [self::num($left->returned), 'returned by the customer'], self::REPAIRED => [self::num($left->repaired), 'that came back from repair']] as $origin => [$pool, $what]) {
+        foreach ([self::RETURNED => [self::num($left->returned), 'origin.returnedFirst'], self::REPAIRED => [self::num($left->repaired), 'origin.repairedFirst']] as $origin => [$pool, $refusal]) {
             if (bccomp($pool, '0', 6) <= 0) {
                 continue;
             }
             if (bccomp($qty, $pool, 6) > 0) {
-                throw ValidationException::withMessages([$field => "{$verb} the {$pool} {$uom} {$what} on their own first."]);
+                throw ValidationException::withMessages([$field => Message::of($refusal, ['verb' => $verb, 'qty' => $pool, 'unit' => $uom])]);
             }
 
             if ($status === 'REWORK') {
@@ -58,7 +59,7 @@ final class StockOrigins
         // goods asked for in a release request are still there: they are not production goods because of it
         $production = self::num($left->production);
         if (bccomp($qty, $production, 6) > 0 && bccomp($production, self::num($left->balance), 6) < 0) {
-            throw ValidationException::withMessages([$field => "Only {$production} {$uom} there is production goods; the rest was returned or repaired and waits for its release request."]);
+            throw ValidationException::withMessages([$field => Message::of('origin.onlyProduction', ['qty' => $production, 'unit' => $uom])]);
         }
         if ($status === 'REWORK') {
             self::requireNoReworkOrder($db, $location, $item, $lot, $qty, $field, false);
@@ -100,7 +101,7 @@ final class StockOrigins
     {
         $orders = self::reworkOrdersShort($db, $location, $item, $lot, $qty, $returned);
         if ($orders !== null) {
-            throw ValidationException::withMessages([$field => "These goods are ordered for repair on {$orders}. Post or cancel it first."]);
+            throw ValidationException::withMessages([$field => Message::of('origin.onRework', ['orders' => $orders])]);
         }
     }
 

@@ -12,6 +12,9 @@ export function createApiClient(baseUrl = '/api/v1') {
   return createClient<paths>({ baseUrl, credentials: 'include', headers: { Accept: 'application/json' } });
 }
 
+/** A message by its key and values (A14): what the web app needs to show it in another language than English. */
+export type ToldMessage = { key: string; params: Record<string, string> };
+
 /** RFC 9457 problem+json body returned by every /api error (doc 24 §5). */
 export type ProblemDetails = {
   type: string;
@@ -19,9 +22,12 @@ export type ProblemDetails = {
   status: number;
   code: string;
   detail?: string;
+  message?: ToldMessage;
   correlationId?: string;
   reference?: string;
   errors?: Record<string, string[]>;
+  /** Beside each text of `errors`; null where it has no key. */
+  errorMessages?: Record<string, (ToldMessage | null)[]>;
 };
 
 export function isProblemDetails(value: unknown): value is ProblemDetails {

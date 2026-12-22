@@ -8,6 +8,7 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Query\BuiltQuery;
 use App\Platform\Query\QueryDefinition;
 use App\Platform\Query\QueryRunner;
@@ -217,9 +218,8 @@ final class ExportProcessor
             [$count, json_encode(Exports::written($plan['query']->scopes, $plan['query']->alsoScopes), JSON_THROW_ON_ERROR), $key, $plan['name'], $size, Exports::fileHours(), $jobId],
         );
         $event = $this->audit->record($db, 'export_job.completed', 'export_job', $jobId, null, null, ['resource' => $plan['job']->resource, 'rows' => $count]);
-        $this->notify($db, $event, $plan['job'], 'exchange.export_ready', 'INFO', 'Export ready', sprintf(
-            '%s: %s rows. Download it from Exports within %d hours.', $plan['title'], number_format($count), Exports::fileHours(),
-        ));
+        $this->notify($db, $event, $plan['job'], 'exchange.export_ready', 'INFO',
+            ...Message::of('inbox.exportReady', ['list' => (string) $plan['title'], 'rows' => number_format($count), 'hours' => Exports::fileHours()])->inbox());
     }
 
     /**
@@ -271,12 +271,12 @@ final class ExportProcessor
         return $parts === [] ? 'None' : implode('; ', $parts);
     }
 
-    private function notify(EoraPostgresConnection $db, string $event, \stdClass $job, string $kind, string $severity, string $title, string $body): void
+    private function notify(EoraPostgresConnection $db, string $event, \stdClass $job, string $kind, string $severity, string $title, string $body, ?string $messageKey = null, ?string $params = null): void
     {
         $db->insert(
-            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body, deep_link)
-             select m.tenant_id, m.id, m.user_id, ?::uuid, ?, ?, ?, ?, ? from memberships m where m.user_id = ? and m.status = 'ACTIVE'",
-            [$event, $kind, $severity, $title, mb_substr($body, 0, 1000), '/system/exports?job='.$job->id, $job->requested_by_user],
+            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body, message_key, params, deep_link)
+             select m.tenant_id, m.id, m.user_id, ?::uuid, ?, ?, ?, ?, ?, ?::jsonb, ? from memberships m where m.user_id = ? and m.status = 'ACTIVE'",
+            [$event, $kind, $severity, $title, mb_substr($body, 0, 1000), $messageKey, $params, '/system/exports?job='.$job->id, $job->requested_by_user],
         );
     }
 }

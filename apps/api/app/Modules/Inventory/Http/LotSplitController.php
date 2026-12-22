@@ -13,6 +13,7 @@ use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Queries\StockQuery;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -79,9 +80,9 @@ final class LotSplitController
             return $this->split($db, $previous);
         }
         $unit = $db->selectOne('select i.lot_controlled, i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         if (! (bool) $unit->lot_controlled) {
-            throw ValidationException::withMessages(['itemId' => 'This item is not tracked by lot, so it has no lot to split.']);
+            throw ValidationException::withMessages(['itemId' => Message::of('split.noLotTracking')]);
         }
         $total = '0';
         foreach ($children as $i => $child) {
@@ -91,14 +92,14 @@ final class LotSplitController
         // children are numbered one after another per parent: concurrent splits of one lot take turns
         $db->selectOne("select pg_advisory_xact_lock(hashtextextended('lot-split:' || ?, 0))", [$parent]);
         $lot = $db->selectOne('select lot_no, supplier_lot_no, properties::text as properties, (select count(*) from lots c where c.parent_lot_id = l.id) as children from lots l where l.id = ? and l.item_id = ?', [$parent, $item])
-            ?? throw ValidationException::withMessages(['lotId' => 'Unknown lot of this item.']);
+            ?? throw ValidationException::withMessages(['lotId' => Message::of('split.unknownLot')]);
         $place = $db->selectOne("select location_type from locations where id = ? and plant_id = ? and location_type not like 'V\\_%'", [$location, $plant])
-            ?? throw ValidationException::withMessages(['locationId' => 'Choose a location of this plant that holds stock.']);
+            ?? throw ValidationException::withMessages(['locationId' => Message::of('location.holdsStock')]);
         if ($place->location_type === 'MAT_AT_PROD' && $wo === null) {
-            throw ValidationException::withMessages(['workOrderId' => 'Material at a work center belongs to a work order: choose whose material is split.']);
+            throw ValidationException::withMessages(['workOrderId' => Message::of('split.whoseMaterial')]);
         }
         if ($place->location_type !== 'MAT_AT_PROD' && $wo !== null) {
-            throw ValidationException::withMessages(['workOrderId' => 'Only material at a work center belongs to a work order. Leave it empty.']);
+            throw ValidationException::withMessages(['workOrderId' => Message::of('split.noWorkOrder')]);
         }
 
         $legs = [new PostingLeg('LOT_SPLIT_OUT', $location, $item, $parent, $data['stockStatus'], '-'.$total, woId: $wo)];
@@ -106,7 +107,7 @@ final class LotSplitController
         foreach ($children as $i => $child) {
             $lotNo = sprintf('%s-%02d', $lot->lot_no, (int) $lot->children + $i + 1);
             if (strlen($lotNo) > 40) {
-                throw ValidationException::withMessages(['lotId' => 'This lot has been split too many times to number another child. Split its parent instead.']);
+                throw ValidationException::withMessages(['lotId' => Message::of('split.tooMany')]);
             }
             $properties = array_merge((array) json_decode((string) $lot->properties, true, flags: JSON_THROW_ON_ERROR), array_map('floatval', array_diff_key($child, ['qty' => true])));
             $id = (string) $db->selectOne(

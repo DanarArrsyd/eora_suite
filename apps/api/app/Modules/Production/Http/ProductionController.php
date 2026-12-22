@@ -25,6 +25,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
@@ -99,28 +100,27 @@ final class ProductionController
                 'select l.id, l.work_order_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
                   where l.id = ? for share of h',
                 [strtolower($data['spkLineId'])],
-            ) ?? throw ValidationException::withMessages(['spkLineId' => 'Unknown SPK line.']);
+            ) ?? throw ValidationException::withMessages(['spkLineId' => Message::of('run.unknownSpkLine')]);
             $data['workOrderId'] = (string) $spkLine->work_order_id;
             $data['workCenterId'] = (string) $spkLine->work_center_id;
             $data['machineId'] = (string) $spkLine->machine_id;
         }
         $wo = $db->selectOne('select w.id, w.plant_id, w.wo_no, w.status, w.version, w.routing_version_id, p.code as plant_code, p.company_id
                                 from work_orders w join plants p on p.id = w.plant_id where w.id = ? for update of w', [strtolower($data['workOrderId'])])
-            ?? throw ValidationException::withMessages(['workOrderId' => 'Unknown work order.']);
+            ?? throw ValidationException::withMessages(['workOrderId' => Message::of('workOrder.unknown')]);
         $this->authorizer->authorize($db, self::RUN, Scope::plant((string) $wo->plant_id, (string) $wo->company_id));
         if ($spkLine !== null && $spkLine->status !== 'RELEASED') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'SPK not released',
-                'A run starts from a line of the released SPK; '.($spkLine->spk_no ?? 'this SPK').' is '.strtolower((string) $spkLine->status).'. Open the SPK in force for the day.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.spkNotReleased', ['spk' => $spkLine->spk_no ?? 'SPK', 'status' => (string) $spkLine->status]));
         }
         if (! in_array($wo->status, ['RELEASED', 'IN_PROGRESS'], true)) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not released', "A run is opened for a released work order; {$wo->wo_no} is ".strtolower((string) $wo->status).'.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.notReleased', ['workOrder' => $wo->wo_no, 'status' => (string) $wo->status]));
         }
         $wc = strtolower($data['workCenterId']);
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc])
-            ?? throw ValidationException::withMessages(['workCenterId' => "Choose a work center of {$wo->wo_no}'s routing."]);
+            ?? throw ValidationException::withMessages(['workCenterId' => Message::of('workOrder.workCenter', ['workOrder' => $wo->wo_no])]);
         $machine = isset($data['machineId']) ? strtolower($data['machineId']) : null;
         if ($machine !== null && $db->selectOne("select 1 as ok from machines where id = ? and work_center_id = ? and status = 'ACTIVE'", [$machine, $wc]) === null) {
-            throw ValidationException::withMessages(['machineId' => 'Choose an active machine of this work center.']);
+            throw ValidationException::withMessages(['machineId' => Message::of('machine.active')]);
         }
 
         $id = $this->startRun($db, $wo, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine);
@@ -174,7 +174,7 @@ final class ProductionController
         $db = $this->db();
         $r = $this->openRun($db, $run);
         if ($db->selectOne("select 1 as ok from inventory_documents where doc_type = 'PRODUCTION_POSTING' and source_id = ? and status = 'POSTED'", [$r->id]) === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing posted', 'A run is closed once it has a production posting. Cancel it instead.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.nothingPosted'));
         }
         $this->transition($db, $r, $expected, "status = 'CLOSED', closed_by = (select c.actor from ctx_api.context() c), closed_at = now()", [], 'production_run.closed');
         $this->outbox->publish($db, 'production.run_closed', 'production_run', (string) $r->id, ['plantId' => $r->plant_id]);
@@ -191,7 +191,7 @@ final class ProductionController
         $r = $this->openRun($db, $run);
         // a run whose postings were all reversed is cancelled too (it made nothing that stands)
         if ($db->selectOne("select 1 as ok from inventory_documents where doc_type = 'PRODUCTION_POSTING' and source_id = ? and status = 'POSTED'", [$r->id]) !== null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Run has postings', 'A run with production postings is closed, not cancelled.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.hasPostings'));
         }
         $this->transition($db, $r, $expected, "status = 'CANCELLED', cancelled_by = (select c.actor from ctx_api.context() c), cancelled_at = now(), cancel_reason = ?",
             [trim($data['reason'])], 'production_run.cancelled');
@@ -261,7 +261,7 @@ final class ProductionController
                from production_runs r join work_orders w on w.id = r.work_order_id join routing_versions v on v.id = w.routing_version_id
                join items i on i.id = w.item_id join uoms u on u.id = i.base_uom_id join plants p on p.id = r.plant_id where r.id = ?",
             [$runId],
-        ) ?? throw ValidationException::withMessages(['runId' => 'Unknown run.']);
+        ) ?? throw ValidationException::withMessages(['runId' => Message::of('run.unknown')]);
     }
 
     /**
@@ -286,14 +286,13 @@ final class ProductionController
         $corrects = isset($data['correctsPostingId']) ? strtolower($data['correctsPostingId']) : null;
         $runStatus = (string) $db->selectOne('select status from production_runs where id = ? for share', [$r->id])->status;
         if (! ($runStatus === 'OPEN' || ($runStatus === 'CLOSED' && $corrects !== null))) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Run not open',
-                $runStatus === 'CLOSED' ? 'A closed run takes only the correction of a reversed posting.' : 'Production is posted to an open run.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of($runStatus === 'CLOSED' ? 'run.closedCorrection' : 'run.openOnly'));
         }
         if ($corrects !== null && $db->selectOne("select 1 as ok from inventory_documents where id = ? and doc_type = 'PRODUCTION_POSTING' and source_id = ? and status = 'REVERSED'", [$corrects, $r->id]) === null) {
-            throw ValidationException::withMessages(['correctsPostingId' => 'A correction replaces a reversed posting of this run.']);
+            throw ValidationException::withMessages(['correctsPostingId' => Message::of('run.corrects')]);
         }
         $virtual = fn (string $type) => (string) ($db->selectOne('select id from locations where plant_id = ? and location_type = ?', [$plant, $type])
-            ?? throw new DomainProblem(409, 'NO_VIRTUAL_LOCATION', 'Plant not set up', "This plant has no {$type} location."))->id;
+            ?? throw DomainProblem::because(409, 'NO_VIRTUAL_LOCATION', Message::of('plant.noLocation', ['type' => $type])))->id;
         $consumed = $virtual('V_CONSUMED');
         $produced = $virtual('V_PRODUCED');
 
@@ -302,7 +301,7 @@ final class ProductionController
                 ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = ? and status = 'ACTIVE' for share", [strtolower($id), $plant, $type])
                 : $db->selectOne("select id from locations where plant_id = ? and location_type = ? and status = 'ACTIVE' order by code limit 1 for share", [$plant, $type]);
 
-            return (string) ($row ?? throw ValidationException::withMessages([$field => "Choose an active {$type} location of this plant."]))->id;
+            return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofType', ['type' => $type])]))->id;
         };
         $items = ['' => $r];
         if ($r->paired_item_id !== null) {
@@ -312,12 +311,12 @@ final class ProductionController
                 [$r->paired_item_id],
             );
         } elseif (isset($data['pairedGoodQty']) || isset($data['pairedNgReworkQty']) || isset($data['pairedNgRejectQty'])) {
-            throw ValidationException::withMessages(['pairedGoodQty' => 'This work order has only one output item.']);
+            throw ValidationException::withMessages(['pairedGoodQty' => Message::of('output.onlyOne')]);
         }
         $scrap = array_values($data['scrap'] ?? []);
         $noScrap = (bool) ($data['noScrap'] ?? false);
         if ($noScrap && $scrap !== []) {
-            throw ValidationException::withMessages(['noScrap' => 'Remove the scrap lines, or leave "No scrap" unticked.']);
+            throw ValidationException::withMessages(['noScrap' => Message::of('output.noScrap')]);
         }
         $scrapYard = $scrap !== [] ? $place($data['scrapLocationId'] ?? null, 'SCRAP_YARD', 'scrapLocationId') : null;
         $legs = [];
@@ -342,7 +341,7 @@ final class ProductionController
             }
             $semiFinished = $item->item_type === 'SEMI_FINISHED';
             if (($semiFinished || $owner['customer'] !== null) && ! (bool) $item->lot_controlled) {
-                throw ValidationException::withMessages(['runId' => 'Semi-finished output requires a lot-controlled item.']);
+                throw ValidationException::withMessages(['runId' => Message::of('output.lotControlled')]);
             }
             $outputLot = null;
             if ((bool) $item->lot_controlled) {
@@ -363,7 +362,7 @@ final class ProductionController
                     $pendingQc = $pendingQc || $inspect;
                     if ($semiFinished && ! $inspect) {
                         $destination = $data['semiFinishedLocationId'] ?? throw ValidationException::withMessages([
-                            'semiFinishedLocationId' => 'Choose where the semi-finished lot is received.',
+                            'semiFinishedLocationId' => Message::of('output.whereReceived'),
                         ]);
                         $status = 'UNRESTRICTED';
                         $to = $place($destination, 'RM_WAREHOUSE', 'semiFinishedLocationId');
@@ -383,7 +382,7 @@ final class ProductionController
             }
         }
         if ($legs === [] && $scrap === []) {
-            throw ValidationException::withMessages(['goodQty' => 'Post what was made: good, NG or scrap.']);
+            throw ValidationException::withMessages(['goodQty' => Message::of('output.nothing')]);
         }
 
         // ADR-0003: consumption per input lot of the WO's material at the run's work center, measured
@@ -393,7 +392,7 @@ final class ProductionController
             $lot = isset($c['lotId']) ? strtolower($c['lotId']) : null;
             $k = "{$item}|{$lot}";
             if (isset($lines[$k])) {
-                throw ValidationException::withMessages(["consumptions.{$i}.lotId" => 'Enter each lot once.']);
+                throw ValidationException::withMessages(["consumptions.{$i}.lotId" => Message::of('consume.lotOnce')]);
             }
             $lines[$k] = ['i' => $i, 'item' => $item, 'lot' => $lot] + $c;
         }
@@ -404,12 +403,12 @@ final class ProductionController
         foreach ($lines as $line) {
             $i = $line['i'];
             $mu = $db->selectOne('select i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']])
-                ?? throw ValidationException::withMessages(["consumptions.{$i}.itemId" => 'Unknown material.']);
+                ?? throw ValidationException::withMessages(["consumptions.{$i}.itemId" => Message::of('consume.unknown')]);
             $byDifference = $line['method'] === self::BY_DIFFERENCE;
             if (! $byDifference) {
                 $this->precision((string) $line['qty'], $mu, "consumptions.{$i}.qty");
             } elseif (mb_strlen(trim((string) $line['evidence'])) < 3) {
-                throw ValidationException::withMessages(["consumptions.{$i}.evidence" => 'Say why the consumption was not measured.']);
+                throw ValidationException::withMessages(["consumptions.{$i}.evidence" => Message::of('consume.whyUnmeasured')]);
             }
             // held until the posting commits, so what the WO has there cannot change in between (BR-INV-05 order: by key)
             $db->select("select id from stock_balances where location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED' for update",
@@ -426,14 +425,15 @@ final class ProductionController
                 default => bcsub($there, $measured, 6),
             };
             if (bccomp($used, '0', 6) <= 0) {
-                throw ValidationException::withMessages(["consumptions.{$i}.qty" => bccomp($there, '0', 6) <= 0
-                    ? "{$r->wo_no} has none of this lot at the work center."
-                    : ($line['method'] === 'WEIGHED_CONSUMED' ? 'Enter the consumed quantity.' : "What is left must be less than the {$this->plain($there)} {$mu->uom} {$r->wo_no} has here.")]);
+                throw ValidationException::withMessages(["consumptions.{$i}.qty" => match (true) {
+                    bccomp($there, '0', 6) <= 0 => Message::of('consume.noneThere', ['workOrder' => $r->wo_no]),
+                    $line['method'] === 'WEIGHED_CONSUMED' => Message::of('consume.enterQty'),
+                    default => Message::of('consume.leftLess', ['qty' => $this->plain($there), 'unit' => $mu->uom, 'workOrder' => $r->wo_no]),
+                }]);
             }
             if (bccomp($used, $there, 6) > 0) {
                 // BR-CON-03, doc 14 #26: never more than the work order has of that lot at the work center
-                throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Not at the work center',
-                    "{$r->wo_no} has only {$this->plain($there)} {$mu->uom} of this lot at the work center; the posting consumes {$this->plain($used)}.");
+                throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('consume.onlyHas', ['workOrder' => $r->wo_no, 'there' => $this->plain($there), 'unit' => $mu->uom, 'used' => $this->plain($used)]));
             }
             $evidence = trim((string) $line['evidence']);
             $legs[] = new PostingLeg('CONSUME', (string) $r->map_id, $line['item'], $line['lot'], 'UNRESTRICTED', '-'.$this->plain($used), woId: (string) $r->work_order_id,
@@ -449,14 +449,14 @@ final class ProductionController
         }
         foreach ($scrap as $i => $s) {
             $item = $db->selectOne("select i.id, i.lot_controlled, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ? and i.item_type = 'SCRAP'", [strtolower($s['itemId'])])
-                ?? throw ValidationException::withMessages(["scrap.{$i}.itemId" => 'Choose a scrap item.']);
+                ?? throw ValidationException::withMessages(["scrap.{$i}.itemId" => Message::of('scrap.item')]);
             $this->precision($s['qty'], $item, "scrap.{$i}.qty");
             $note = self::optionalText($s['note'] ?? null);
             if ($s['reasonCode'] === 'OTHER' && mb_strlen((string) $note) < 3) {
-                throw ValidationException::withMessages(["scrap.{$i}.note" => 'Explain the scrap when the reason is Other.']);
+                throw ValidationException::withMessages(["scrap.{$i}.note" => Message::of('scrap.explain')]);
             }
             if ($owner['customer'] !== null && ! (bool) $item->lot_controlled) {
-                throw ValidationException::withMessages(["scrap.{$i}.itemId" => 'Customer scrap needs a lot-tracked scrap item. Choose another scrap item.']);
+                throw ValidationException::withMessages(["scrap.{$i}.itemId" => Message::of('scrap.customerLot')]);
             }
             $scrapLot = null;
             if ((bool) $item->lot_controlled) {
@@ -483,7 +483,7 @@ final class ProductionController
         if ($t !== null && VarianceFormulas::overReported($t, $reported)) {
             $overReason = self::optionalText($data['overReportReason'] ?? null);
             if ($overReason === null || mb_strlen($overReason) < 3) {
-                throw ValidationException::withMessages(['overReportReason' => "{$this->plain($reported)} pcs reported, but the consumed material allows {$t} pcs. Say why, or correct the quantities."]);
+                throw ValidationException::withMessages(['overReportReason' => Message::of('output.overReported', ['reported' => $this->plain($reported), 'allowed' => $t])]);
             }
         }
 
@@ -546,7 +546,7 @@ final class ProductionController
         $r = $this->run($db, $id, true);
         $this->authorizer->authorize($db, self::RUN, Scope::plant((string) $r->plant_id, (string) $r->company_id));
         if ($r->status !== 'OPEN') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Run not open', 'This run is already '.strtolower((string) $r->status).'.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.already', ['status' => (string) $r->status]));
         }
 
         return $r;
@@ -594,7 +594,9 @@ final class ProductionController
         $dot = strpos($qty, '.');
         $decimals = $dot === false ? 0 : strlen(rtrim(substr($qty, $dot + 1), '0'));
         if ($decimals > (int) $unit->decimals) {
-            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0 ? "Enter a whole number of {$unit->uom}." : "Enter {$unit->uom} with at most {$unit->decimals} decimals."]);
+            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0
+                ? Message::of('unit.whole', ['unit' => $unit->uom])
+                : Message::of('unit.decimals', ['unit' => $unit->uom, 'decimals' => $unit->decimals])]);
         }
     }
 

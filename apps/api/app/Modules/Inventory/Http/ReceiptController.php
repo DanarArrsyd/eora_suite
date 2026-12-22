@@ -12,6 +12,7 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -76,30 +77,30 @@ final class ReceiptController
             return $this->answer($db, $previous);
         }
         $item = $db->selectOne('select i.id, i.status, i.item_type, i.lot_controlled, i.incoming_release_required, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$itemId])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         if ($item->status !== 'ACTIVE') {
-            throw ValidationException::withMessages(['itemId' => 'Only active items are received.']);
+            throw ValidationException::withMessages(['itemId' => Message::of('item.onlyActive')]);
         }
         if (! in_array($item->item_type, self::RECEIVED_TYPES, true)) {
-            throw ValidationException::withMessages(['itemId' => 'A supplier receipt takes raw material or consumables.']);
+            throw ValidationException::withMessages(['itemId' => Message::of('receipt.itemType')]);
         }
         self::requireUnitPrecision($data['qty'], $item, 'qty');
         // a supplier lot is kept on the lot; an item without lots has nowhere to keep it, so it is refused, never dropped
         if (! (bool) $item->lot_controlled && $supplierLot !== null) {
-            throw ValidationException::withMessages(['supplierLotNo' => 'This item is not tracked by lot. Leave the supplier lot or heat number empty.']);
+            throw ValidationException::withMessages(['supplierLotNo' => Message::of('receipt.noLotTracking')]);
         }
         $supplier = $db->selectOne("select id from suppliers where id = ? and status = 'ACTIVE'", [$supplierId])
-            ?? throw ValidationException::withMessages(['supplierId' => 'Unknown or inactive supplier.']);
+            ?? throw ValidationException::withMessages(['supplierId' => Message::of('receipt.supplier')]);
         $location = $this->rmLocation($db, $plant, $locationId, 'locationId');
         // held until commit: a cancel in flight finishes first, then this reads the line as committed (D-121)
         $line = $inbound === null ? null : $db->selectOne('select l.cancelled_at is null and l.plant_id = ? and l.supplier_id = ? and l.item_id = ? as ok, l.owner_customer_id from supplier_inbound_lines l where l.id = ? for share',
             [$plant, $supplier->id, $item->id, $inbound]);
         if ($inbound !== null && $line?->ok !== true) {
-            throw ValidationException::withMessages(['inboundLineId' => 'Choose an open inbound line of this supplier and item at this plant.']);
+            throw ValidationException::withMessages(['inboundLineId' => Message::of('receipt.inboundLine')]);
         }
         // the owner announced on the line is the owner received (D-4)
         if ($line !== null && ($line->owner_customer_id === null ? null : (string) $line->owner_customer_id) !== $owner) {
-            throw ValidationException::withMessages(['ownerCustomerId' => 'Choose the material owner of the inbound line.']);
+            throw ValidationException::withMessages(['ownerCustomerId' => Message::of('receipt.inboundOwner')]);
         }
         // the day the receipt belongs to, resolved once: its lot number and its posting use the same day
         $day = $data['effectiveDate'] ?? $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
@@ -107,10 +108,10 @@ final class ReceiptController
         $ownerCode = (string) $company->code;
         if ($owner !== null) {
             if (! (bool) $item->lot_controlled) {
-                throw ValidationException::withMessages(['ownerCustomerId' => 'Customer material needs a lot-tracked item. Choose Company or another item.']);
+                throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.needsLot')]);
             }
             $customer = $db->selectOne("select code from customers where id=? and status='ACTIVE'", [$owner])
-                ?? throw ValidationException::withMessages(['ownerCustomerId' => 'Choose an active customer as material owner.']);
+                ?? throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.activeCustomer')]);
             $ownerCode = (string) $customer->code;
         }
         $lot = null;
@@ -122,7 +123,7 @@ final class ReceiptController
         }
         $status = (bool) $item->incoming_release_required ? 'BLOCKED' : 'UNRESTRICTED';
         $from = (string) ($db->selectOne("select id from locations where plant_id = ? and location_type = 'V_SUPPLIER'", [$plant])
-            ?? throw new DomainProblem(409, 'NO_SUPPLIER_LOCATION', 'No supplier location', 'This plant has no supplier location.'))->id;
+            ?? throw DomainProblem::because(409, 'NO_SUPPLIER_LOCATION', Message::of('plant.noSupplierLocation')))->id;
 
         return $this->answer($db, $this->postings->post($db, new PostingCommand('RM_RECEIPT', $plant, $key, [
             new PostingLeg('RCPT_SUPPLIER', $from, (string) $item->id, $lot, $status, '-'.$data['qty']),
@@ -165,7 +166,7 @@ final class ReceiptController
             return $this->answer($db, $previous);
         }
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         foreach ($data['lines'] as $i => $line) {
             $this->rmLocation($db, $plant, $line['locationId'], "lines.{$i}.locationId");
             self::requireUnitPrecision($line['qty'], $unit, "lines.{$i}.qty");
@@ -177,7 +178,7 @@ final class ReceiptController
     private function rmLocation(EoraPostgresConnection $db, string $plant, string $id, string $field): string
     {
         $row = $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE'", [strtolower($id), $plant])
-            ?? throw ValidationException::withMessages([$field => 'Choose an active raw-material location of this plant.']);
+            ?? throw ValidationException::withMessages([$field => Message::of('location.rawMaterial')]);
 
         return (string) $row->id;
     }

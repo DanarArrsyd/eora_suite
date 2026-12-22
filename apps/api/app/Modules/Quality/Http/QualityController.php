@@ -16,6 +16,7 @@ use App\Platform\Access\Scope;
 use App\Platform\Access\SelfApproval;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -84,7 +85,7 @@ final class QualityController
         }
 
         if ($line->location_type !== 'QC_AREA' || ! in_array($line->stock_status, ['PENDING_QC', 'HOLD'], true)) {
-            throw ValidationException::withMessages(['stockLineId' => 'Choose a lot waiting at the QC area (pending QC or on hold).']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('qc.lot')]);
         }
         $release = in_array('RELEASE', array_column($data['lines'], 'outcome'), true);
         $own = $this->requireNotReporter($db, $line, $release);
@@ -93,24 +94,24 @@ final class QualityController
         foreach (array_values($data['lines']) as $i => $l) {
             $outcome = (string) $l['outcome'];
             if (isset($seen[$outcome])) {
-                throw ValidationException::withMessages(["lines.{$i}.outcome" => 'Enter each outcome once.']);
+                throw ValidationException::withMessages(["lines.{$i}.outcome" => Message::of('qc.outcomeOnce')]);
             }
             $seen[$outcome] = true;
             // BR-QC-02, D-165 W-6: from HOLD reject or rework in policy; its release is asked of a second person
             if ($line->stock_status === 'HOLD' && ! in_array($outcome, ['REJECT', 'REWORK'], true)) {
-                throw ValidationException::withMessages(["lines.{$i}.outcome" => 'A quantity on hold is rejected or sent to rework here; its release is asked of a second person.']);
+                throw ValidationException::withMessages(["lines.{$i}.outcome" => Message::of('qc.onHold')]);
             }
             $this->precision($l['qty'], $line, "lines.{$i}.qty");
             $reason = $l['reasonCode'] ?? null;
             $note = self::text($l['note'] ?? null);
             if ($outcome === 'RELEASE' && $reason !== null) {
-                throw ValidationException::withMessages(["lines.{$i}.reasonCode" => 'A release gives no reason code.']);
+                throw ValidationException::withMessages(["lines.{$i}.reasonCode" => Message::of('qc.releaseNoReason')]);
             }
             if ($outcome !== 'RELEASE' && $reason === null) {
-                throw ValidationException::withMessages(["lines.{$i}.reasonCode" => 'Choose the reason.']);
+                throw ValidationException::withMessages(["lines.{$i}.reasonCode" => Message::of('reason.choose')]);
             }
             if ($reason === 'OTHER' && mb_strlen((string) $note) < 3) {
-                throw ValidationException::withMessages(["lines.{$i}.note" => 'Explain it when the reason is Other.']);
+                throw ValidationException::withMessages(["lines.{$i}.note" => Message::of('reason.explainOther')]);
             }
             $to = (string) $line->location_id;
             $status = self::STATUS[$outcome];
@@ -130,7 +131,7 @@ final class QualityController
 
         $origin = $this->origin($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
         if ($release && $origin === StockOrigins::RETURNED) {
-            throw ValidationException::withMessages(['stockLineId' => 'These goods came back from the customer: ask for their release, a second person approves it.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('qc.returnedGoods')]);
         }
 
         $result = $this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
@@ -204,12 +205,12 @@ final class QualityController
         $repairedReturn = $line->location_type === 'QC_AREA' && $line->stock_status === 'PENDING_QC';
         $outOfPolicy = $repairedReturn || ($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED');
         if (! $outOfPolicy) {
-            throw ValidationException::withMessages(['stockLineId' => 'Choose a quantity on hold at the QC area or rejected at the NG area.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('qc.holdOrRejected')]);
         }
         $this->requireNotReporter($db, $line, true);
         $this->precision($data['qty'], $line, 'qty');
         if (bccomp(self::num((string) $line->qty), self::num($data['qty']), 6) < 0) {
-            throw ValidationException::withMessages(['qty' => 'Only '.$this->plain((string) $line->qty)." {$line->uom} is there."]);
+            throw ValidationException::withMessages(['qty' => Message::of('qc.onlyThere', ['qty' => $this->plain((string) $line->qty), 'unit' => $line->uom])]);
         }
         $semiFinished = $line->item_type === 'SEMI_FINISHED';
         $to = $semiFinished
@@ -217,7 +218,7 @@ final class QualityController
             : ($line->location_type === 'QC_AREA' ? (string) $line->location_id : $this->area($db, (string) $line->plant_id, 'QC_AREA', $data['qcLocationId'] ?? null, 'qcLocationId'));
         $origin = $this->origin($db, $line, self::num($data['qty']));
         if ($repairedReturn && $origin !== StockOrigins::RETURNED) {
-            throw ValidationException::withMessages(['stockLineId' => 'This quantity waits for its inspection: release it there, no second person is needed.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('qc.waitsInspection')]);
         }
         $result = $this->postings->submit($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, [
             new PostingLeg('QC_RELEASE', (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, '-'.$data['qty']),
@@ -284,7 +285,7 @@ final class QualityController
                from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id
                join plants p on p.id = b.plant_id where b.id = ?',
             [strtolower($id)],
-        ) ?? throw ValidationException::withMessages(['stockLineId' => 'Unknown stock line.']);
+        ) ?? throw ValidationException::withMessages(['stockLineId' => Message::of('stock.unknownLine')]);
         $this->authorizer->authorize($db, $permission, Scope::plant((string) $line->plant_id, (string) $line->company_id));
 
         return $line;
@@ -318,9 +319,7 @@ final class QualityController
             return false;
         }
         if (! $this->selfApproval->allowed($db)) {
-            throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', $reporter !== null
-                ? 'You reported this lot’s output; another person decides its quality.'
-                : 'You repaired goods of this lot; another person releases it.');
+            throw DomainProblem::because(403, 'SOD_VIOLATION', Message::of($reporter !== null ? 'qc.ownOutput' : 'qc.ownRepair'));
         }
 
         return true;
@@ -337,7 +336,7 @@ final class QualityController
     private function semiFinishedDestination(EoraPostgresConnection $db, string $plant, ?string $id): string
     {
         if ($id === null) {
-            throw ValidationException::withMessages(['semiFinishedLocationId' => 'Choose where the released semi-finished lot is received.']);
+            throw ValidationException::withMessages(['semiFinishedLocationId' => Message::of('qc.whereReceived')]);
         }
 
         return $this->area($db, $plant, 'RM_WAREHOUSE', $id, 'semiFinishedLocationId');
@@ -349,7 +348,7 @@ final class QualityController
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = ? and status = 'ACTIVE' for share", [strtolower($id), $plant, $type])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = ? and status = 'ACTIVE' order by code limit 1 for share", [$plant, $type]);
 
-        return (string) ($row ?? throw ValidationException::withMessages([$field => "Choose an active {$type} location of this plant."]))->id;
+        return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofType', ['type' => $type])]))->id;
     }
 
     /** The release request, when the actor approves releases in its plant (404 for anything else). */
@@ -378,7 +377,9 @@ final class QualityController
         $dot = strpos($qty, '.');
         $decimals = $dot === false ? 0 : strlen(rtrim(substr($qty, $dot + 1), '0'));
         if ($decimals > (int) $unit->decimals) {
-            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0 ? "Enter a whole number of {$unit->uom}." : "Enter {$unit->uom} with at most {$unit->decimals} decimals."]);
+            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0
+                ? Message::of('unit.whole', ['unit' => $unit->uom])
+                : Message::of('unit.decimals', ['unit' => $unit->uom, 'decimals' => $unit->decimals])]);
         }
     }
 

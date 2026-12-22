@@ -17,6 +17,7 @@ use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
+use App\Platform\Messages\Message;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,7 +110,7 @@ final class CustomerReturnController
         $item = strtolower($data['itemId']);
         $reasonNote = self::optionalText($data['reasonNote'] ?? null);
         if ($data['reasonCode'] === 'OTHER' && $reasonNote === null) {
-            throw ValidationException::withMessages(['reasonNote' => 'Explain it when the reason is Other.']);
+            throw ValidationException::withMessages(['reasonNote' => Message::of('reason.explainOther')]);
         }
         $available = [];
         $unit = null;
@@ -120,22 +121,21 @@ final class CustomerReturnController
             }
         }
         if ($unit === null) {
-            throw ValidationException::withMessages(['itemId' => 'Choose an item this shipment delivered.']);
+            throw ValidationException::withMessages(['itemId' => Message::of('customerReturn.item')]);
         }
         $from = (string) ($db->selectOne("select id from locations where plant_id = ? and location_type = 'V_CUSTOMER'", [$plant])
-            ?? throw new DomainProblem(409, 'NO_VIRTUAL_LOCATION', 'Plant not set up', 'This plant has no V_CUSTOMER location.'))->id;
+            ?? throw DomainProblem::because(409, 'NO_VIRTUAL_LOCATION', Message::of('plant.noLocation', ['type' => 'V_CUSTOMER'])))->id;
         $to = $this->qcArea($db, $plant, $data['qcLocationId'] ?? null);
         $legs = [];
         $total = '0';
         foreach (array_values($data['lines']) as $i => $l) {
             $lot = isset($l['lotId']) ? strtolower((string) $l['lotId']) : '';
-            $line = $available[$lot] ?? throw ValidationException::withMessages(["lines.{$i}.lotId" => $lot === ''
-                ? 'Choose the lot this shipment delivered.' : 'Choose a lot of this item that this shipment delivered.']);
+            $line = $available[$lot] ?? throw ValidationException::withMessages(["lines.{$i}.lotId" => Message::of($lot === '' ? 'customerReturn.chooseLot' : 'customerReturn.lotOfItem')]);
             unset($available[$lot]); // each lot once
             self::requireUnitPrecision($l['qty'], $line, "lines.{$i}.qty");
             $qty = self::num($l['qty']);
             if (bccomp($qty, '0', 6) <= 0 || bccomp($qty, self::num((string) $line->returnable), 6) > 0) {
-                throw ValidationException::withMessages(["lines.{$i}.qty" => "Return above zero and at most the {$line->returnable} {$line->uom} still returnable from this shipment."]);
+                throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('customerReturn.qty', ['qty' => $line->returnable, 'unit' => $line->uom])]);
             }
             $total = bcadd($total, $qty, 6);
             $lotId = $lot === '' ? null : $lot;
@@ -213,10 +213,10 @@ final class CustomerReturnController
         $o = $this->obligation($db, $obligation, self::CHANGE);
         $this->requireOpen($o);
         if ($o->cancel_requested_by !== null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already asked', 'A cancellation of this obligation is waiting for its decision.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('obligation.asked'));
         }
         if ((bool) $db->selectOne('select eora_replacement_committed(?, ?) > 0 as busy', [$o->tenant_id, $o->id])->busy) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Replacement under way', 'Goods are allocated or staged for this replacement. Release them or put them back first.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('obligation.underWay'));
         }
         $this->change($db, $o, $expected, 'cancel_reason = ?, cancel_requested_by = (select c.actor from ctx_api.context() c), cancel_requested_at = now()',
             [trim($data['reason'])], 'replacement_obligation.cancel_requested');
@@ -282,7 +282,7 @@ final class CustomerReturnController
         }
         $this->authorizer->authorize($db, $permission, Scope::plant((string) $s->plant_id, (string) $s->company_id));
         if ($s->status !== 'POSTED') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Shipment reversed', "{$s->doc_no} was reversed; nothing comes back from it.");
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('customerReturn.shipmentReversed', ['shipment' => $s->doc_no]));
         }
 
         return $s;
@@ -294,7 +294,7 @@ final class CustomerReturnController
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = 'QC_AREA' and status = 'ACTIVE' for share", [strtolower($id), $plant])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = 'QC_AREA' and status = 'ACTIVE' order by code limit 1 for share", [$plant]);
 
-        return (string) ($row ?? throw ValidationException::withMessages(['qcLocationId' => 'Choose an active QC area of this plant.']))->id;
+        return (string) ($row ?? throw ValidationException::withMessages(['qcLocationId' => Message::of('location.qcActive')]))->id;
     }
 
     /** The obligation, locked, when the actor holds $permission in its plant (404 otherwise). */
@@ -316,11 +316,11 @@ final class CustomerReturnController
         $o = $this->obligation($db, $id, self::APPROVE);
         $this->requireOpen($o);
         if ($o->cancel_requested_by === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Nothing to decide', 'No cancellation of this obligation is waiting.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('obligation.nothingAsked'));
         }
         // D-167: the Supervisor in single-operator mode decides their own request
         if ((string) $o->cancel_requested_by === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor && ! app(SelfApproval::class)->allowed($db)) {
-            throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'Who asked to cancel an obligation does not decide it.');
+            throw DomainProblem::because(403, 'SOD_VIOLATION', Message::of('obligation.secondPerson'));
         }
 
         return $o;
@@ -329,7 +329,7 @@ final class CustomerReturnController
     private function requireOpen(stdClass $o): void
     {
         if ($o->status !== 'OPEN') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not open', 'Only an open obligation, with nothing replaced yet, changes.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('obligation.notOpen'));
         }
     }
 

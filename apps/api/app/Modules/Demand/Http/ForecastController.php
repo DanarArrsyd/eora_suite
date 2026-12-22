@@ -13,6 +13,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
@@ -59,10 +60,10 @@ final class ForecastController
         $plant = $this->existing($db, 'plants', $data['plantId']);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, $plant));
         $customer = $db->selectOne("select id from customers where id = ? and status = 'ACTIVE'", [strtolower($data['customerId'])])
-            ?? throw ValidationException::withMessages(['customerId' => 'Choose an active customer.']);
+            ?? throw ValidationException::withMessages(['customerId' => Message::of('customer.active')]);
         // one draft at a time per customer and plant
         if ($db->selectOne("select 1 as ok from forecast_versions where plant_id = ? and customer_id = ? and status = 'DRAFT'", [$plant, $customer->id]) !== null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Draft exists', 'This customer has a draft forecast at this plant; finish it first.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('forecast.draftExists'));
         }
         $year = (int) substr($this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate, 0, 4);
         $number = (int) $db->selectOne(
@@ -79,7 +80,7 @@ final class ForecastController
         } catch (QueryException $e) {
             // another planner drafted one at the same moment (forecast_versions_draft_uq)
             if ($e->getCode() === '23505') {
-                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Draft exists', 'This customer has a draft forecast at this plant; finish it first.');
+                throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('forecast.draftExists'));
             }
             throw $e;
         }
@@ -132,14 +133,16 @@ final class ForecastController
                 "select ci.id, ci.item_id, u.code as uom, u.decimals from customer_items ci join items i on i.id = ci.item_id join uoms u on u.id = i.base_uom_id
                   where ci.id = ? and ci.customer_id = ? and ci.status = 'ACTIVE' and i.item_type in ('FINISHED', 'SEMI_FINISHED')",
                 [$part, $f->customer_id],
-            ) ?? throw ValidationException::withMessages(["lines.{$n}.customerItemId" => 'Choose an active part of this customer.']);
+            ) ?? throw ValidationException::withMessages(["lines.{$n}.customerItemId" => Message::of('forecast.part')]);
             $p = $parts[$part];
             if (strlen(explode('.', $line['qty'].'.')[1]) > (int) $p->decimals) {
-                throw ValidationException::withMessages(["lines.{$n}.qty" => "{$p->uom} takes ".((int) $p->decimals === 0 ? 'whole numbers' : "at most {$p->decimals} decimals").'.']);
+                throw ValidationException::withMessages(["lines.{$n}.qty" => (int) $p->decimals === 0
+                ? Message::of('unit.takesWhole', ['unit' => $p->uom])
+                : Message::of('unit.takesDecimals', ['unit' => $p->uom, 'decimals' => $p->decimals])]);
             }
             $monday = (new DateTimeImmutable($line['weekStart']))->modify('monday this week')->format('Y-m-d');
             if (isset($seen["{$part}|{$monday}"])) {
-                throw ValidationException::withMessages(["lines.{$n}.weekStart" => "This part has the week of {$monday} twice."]);
+                throw ValidationException::withMessages(["lines.{$n}.weekStart" => Message::of('forecast.weekTwice', ['week' => $monday])]);
             }
             $seen["{$part}|{$monday}"] = [$p, $monday, $line['qty']];
         }
@@ -167,7 +170,7 @@ final class ForecastController
         $db = $this->db();
         $f = $this->draft($db, $version, self::POST);
         if ($db->selectOne('select 1 as ok from forecast_lines where forecast_version_id = ? limit 1', [$f->id]) === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'No lines', 'Add at least one forecast line before activating.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('forecast.noLines'));
         }
         $active = $db->selectOne("select id from forecast_versions where plant_id = ? and customer_id = ? and status = 'ACTIVE' for update", [$f->plant_id, $f->customer_id]);
         if ($active !== null) {
@@ -193,7 +196,7 @@ final class ForecastController
         $f = $db->selectOne('select id, plant_id, customer_id, status, forecast_no from forecast_versions where id = ? for update', [$id]);
         $this->authorizer->authorize($db, $permission, $this->plantScope($db, (string) $f->plant_id));
         if ($f->status !== 'DRAFT') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not a draft', "{$f->forecast_no} is ".strtolower((string) $f->status).'; start a new version to change it.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('forecast.notDraft', ['forecast' => $f->forecast_no, 'status' => (string) $f->status]));
         }
 
         return $f;

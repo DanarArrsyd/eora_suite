@@ -13,6 +13,7 @@ use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use Closure;
 use DateTimeImmutable;
@@ -46,13 +47,13 @@ final class InventoryPostingService
 
     /** Material-owner guards of the ledger (D-135) in the user's words (D-136); the database keeps its own wording. */
     private const array OWNER_REFUSALS = [
-        'customer-owned material only serves its owner customer work order' => 'This lot belongs to another customer. Use company material or material of this work order\'s customer.',
-        'customer-owned goods only serve their owner customer delivery' => 'These goods belong to another customer. Ship company stock or stock of this delivery\'s customer.',
-        'customer-owned goods only allocate to their owner customer' => 'These goods belong to another customer. Allocate company stock or stock of this delivery\'s customer.',
-        'one production posting and all its outputs have one material owner' => 'Use material of one owner per production posting. Report each owner in a separate run.',
-        'customer-owned output requires traceable customer material consumption' => 'Customer output needs the customer material it was made from. Enter the consumed lot.',
-        'company-owned material stays in its owning company' => 'This company\'s material cannot move to a plant of another company.',
-        'a lot keeps its material owner' => 'A lot keeps its material owner. Reverse the receipt and receive it again with the right owner.',
+        'customer-owned material only serves its owner customer work order' => 'ownerRefusal.workOrder',
+        'customer-owned goods only serve their owner customer delivery' => 'ownerRefusal.delivery',
+        'customer-owned goods only allocate to their owner customer' => 'ownerRefusal.allocation',
+        'one production posting and all its outputs have one material owner' => 'ownerRefusal.oneOwner',
+        'customer-owned output requires traceable customer material consumption' => 'ownerRefusal.customerOutput',
+        'company-owned material stays in its owning company' => 'ownerRefusal.company',
+        'a lot keeps its material owner' => 'ownerRefusal.lotOwner',
     ];
 
     /**
@@ -130,7 +131,7 @@ final class InventoryPostingService
             throw new DomainProblem(422, 'UNKNOWN_DOCUMENT_TYPE', 'Unknown document type', "There is no inventory document type {$command->docType}.");
         }
         if (in_array($command->docType, self::REQUESTED, true)) {
-            throw new DomainProblem(409, 'APPROVAL_REQUIRED', 'Approval required', 'Adjustments and reversals are requested and posted by a second person.');
+            throw DomainProblem::because(409, 'APPROVAL_REQUIRED', Message::of('posting.approval'));
         }
 
         if (! isset(self::DIRECT[$command->docType])) {
@@ -148,7 +149,7 @@ final class InventoryPostingService
         if ($command->docType === 'LOT_SPLIT') {
             $parents = array_unique(array_map(static fn (PostingLeg $l) => $l->lotId, array_filter($command->legs, static fn (PostingLeg $l) => $l->movementCode === 'LOT_SPLIT_OUT')));
             if (count($parents) !== 1) {
-                throw new DomainProblem(422, 'LOT_SPLIT_ONE_PARENT', 'One parent lot per split', 'A lot split takes one parent lot; split another lot in its own document.');
+                throw DomainProblem::because(422, 'LOT_SPLIT_ONE_PARENT', Message::of('split.oneParent'));
             }
         }
 
@@ -359,7 +360,7 @@ final class InventoryPostingService
         // an opening balance names its cut-over day (D-143, checked again when posted); anything else is asked for today
         $day = $command->effectiveDate ?? $today;
         if ($day > $today) {
-            throw ValidationException::withMessages(['effectiveDate' => "Choose {$today} (today's production day at this plant) or an earlier day."]);
+            throw ValidationException::withMessages(['effectiveDate' => Message::of('posting.day', ['today' => $today])]);
         }
         $request = ['hash' => $command->hash(), 'legs' => array_map(static fn (PostingLeg $l) => [
             'movementCode' => $l->movementCode, 'locationId' => $l->locationId, 'itemId' => $l->itemId, 'lotId' => $l->lotId,
@@ -396,11 +397,10 @@ final class InventoryPostingService
         $original = $db->selectOne('select id, plant_id, doc_type, status, doc_no, effective_date::text as effective_date from inventory_documents where id = ? for share', [$documentId])
             ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found');
         if ($original->doc_type === 'REVERSAL' || $original->status !== 'POSTED') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not reversible',
-                $original->doc_type === 'REVERSAL' ? 'A reversal is not reversed. Post the corrected document instead.' : 'Only a posted document is reversed, once.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of($original->doc_type === 'REVERSAL' ? 'reversal.ofReversal' : 'reversal.onlyPosted'));
         }
         if ($db->selectOne("select 1 as pending from inventory_documents where reverses_document_id = ? and status <> 'REJECTED'", [$documentId]) !== null) {
-            throw new DomainProblem(409, 'REVERSAL_PENDING', 'Reversal already requested', "A reversal of {$original->doc_no} is already waiting for approval.");
+            throw DomainProblem::because(409, 'REVERSAL_PENDING', Message::of('reversal.pending', ['document' => $original->doc_no]));
         }
         self::requireReturnsReversible($db, $original);
         self::requireQualityStockThere($db, $original);
@@ -419,7 +419,7 @@ final class InventoryPostingService
         $closed = $db->selectOne("select status from inventory_periods where plant_id = ? and period = date_trunc('month', ?::date)::date for share",
             [$plant, $original->effective_date])?->status === 'CLOSED';
         if ($closed && ($evidence === null || trim($evidence) === '')) {
-            throw ValidationException::withMessages(['evidence' => "{$original->doc_no} is in a closed month: give the evidence for this correction (e.g. the report number)."]);
+            throw ValidationException::withMessages(['evidence' => Message::of('reversal.evidence', ['document' => $original->doc_no])]);
         }
         $request = ['hash' => $hash, 'legs' => $legs] + ($closed ? ['evidence' => trim((string) $evidence)] : []);
         try {
@@ -434,7 +434,7 @@ final class InventoryPostingService
         } catch (QueryException $e) {
             // the database's one-reversal-per-document index: another request won the race
             throw $e->getCode() === '23505' && str_contains($e->getMessage(), 'reversal_uq')
-                ? new DomainProblem(409, 'REVERSAL_PENDING', 'Reversal already requested', "A reversal of {$original->doc_no} is already waiting for approval.")
+                ? DomainProblem::because(409, 'REVERSAL_PENDING', Message::of('reversal.pending', ['document' => $original->doc_no]))
                 : $e;
         }
         $this->audit->record($db, 'inventory_document.submitted', 'inventory_document', $id, null,
@@ -503,14 +503,13 @@ final class InventoryPostingService
             // the reversed document is held until the reversal commits; it must still be posted (not reversed meanwhile)
             $original = $db->selectOne('select status, plant_id, doc_no, effective_date::text as effective_date from inventory_documents where id = ? for update', [$reversed]);
             if ($original?->status !== 'POSTED') {
-                throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already reversed', 'The document is no longer posted, so it cannot be reversed.');
+                throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('reversal.already'));
             }
             // BR-PER-02, D-102: the document's month closed after the request was made: it is corrected only with evidence
             $closed = $db->selectOne("select 1 as closed from inventory_periods where plant_id = ? and period = date_trunc('month', ?::date)::date and status = 'CLOSED' for share",
                 [$original->plant_id, $original->effective_date]) !== null;
             if ($closed && $doc->correction_of_document_id === null) {
-                throw new DomainProblem(409, 'CORRECTION_REQUIRED', 'Month closed since the request',
-                    "The month of {$original->doc_no} has been closed since this request. Reject it and request the reversal again with its evidence.");
+                throw DomainProblem::because(409, 'CORRECTION_REQUIRED', Message::of('reversal.monthClosed', ['document' => $original->doc_no]));
             }
             $moved = $db->selectOne('select id, doc_type, doc_no from inventory_documents where id = ?', [$reversed]);
             self::requireReturnsReversible($db, $moved);
@@ -537,8 +536,7 @@ final class InventoryPostingService
         } catch (DomainProblem $e) {
             // doc 04 row 13: the stock the document moved has moved on; what came after is reversed first
             if ($reversed !== null && in_array($e->errorCode, ['INSUFFICIENT_STOCK', 'INSUFFICIENT_AVAILABLE'], true)) {
-                throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Stock has moved on',
-                    'The stock this document moved is no longer all there (used, moved or allocated since). Reverse what came after it first.');
+                throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.stockMoved'));
             }
             throw $e;
         }
@@ -561,15 +559,13 @@ final class InventoryPostingService
                 [$original->id],
             )?->docs;
             if ($return !== null) {
-                throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Returned goods first',
-                    "Goods of {$original->doc_no} came back on {$return}. Reverse the customer return first.");
+                throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.returnedFirst', ['document' => $original->doc_no, 'return' => $return]));
             }
         }
         if ($original->doc_type === 'CUSTOMER_RETURN'
             && $db->selectOne("select 1 as ok from replacement_obligations where return_document_id = ? and (status not in ('OPEN', 'CANCELLED') or eora_replacement_committed(tenant_id, id) > 0)",
                 [$original->id]) !== null) {
-            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Replacement under way',
-                "Goods are allocated, staged or shipped to replace {$original->doc_no}. Undo that first (release, put back, reverse the shipment).");
+            throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.replacementUnderWay', ['document' => $original->doc_no]));
         }
         // QC decided (or was asked to decide) returned goods of its lots at its QC area since: their decision comes first
         if ($original->doc_type === 'CUSTOMER_RETURN' && $db->selectOne(
@@ -582,8 +578,7 @@ final class InventoryPostingService
              limit 1",
             [$original->id],
         ) !== null) {
-            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'QC decided it',
-                "QC decided goods of {$original->doc_no} since it was posted. Reverse that decision first.");
+            throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.qcDecided', ['document' => $original->doc_no]));
         }
     }
 
@@ -600,13 +595,12 @@ final class InventoryPostingService
             StockOrigins::lock($db, (string) $line->item_id, $line->lot_id);
         }
         if ((bool) $db->selectOne('select eora_quality_stock_moved_on(?) as gone', [$original->id])->gone) {
-            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Stock has moved on',
-                "Goods of {$original->doc_no} were decided, repaired or moved since. Reverse what came after it first.");
+            throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.qualityMoved', ['document' => $original->doc_no]));
         }
         // goods pulled back from FG and repaired or moved since: other goods of the lot do not stand in for them (doc 54 W-11)
         $repaired = $original->doc_type === 'FG_RECALL' ? $db->selectOne('select eora_recall_moved_on_by(?) as docs', [$original->id])?->docs : null;
         if ($repaired !== null) {
-            throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Repaired or moved since', "Goods of {$original->doc_no} were repaired or moved on {$repaired}. Reverse that first.");
+            throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.repairedSince', ['document' => $original->doc_no, 'repaired' => $repaired]));
         }
         // goods it sent to rework and an open rework order asks for (doc 16: downstream first)
         foreach ($db->select(
@@ -617,7 +611,7 @@ final class InventoryPostingService
               where m.document_id = ? and m.stock_status = 'REWORK' group by m.document_id, 1, 2, 3 having sum(m.qty_signed) > 0", [$original->id]) as $line) {
             $orders = StockOrigins::reworkOrdersShort($db, (string) $line->location_id, (string) $line->item_id, $line->lot_id, StockOrigins::num($line->qty), (bool) $line->returned);
             if ($orders !== null) {
-                throw new DomainProblem(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'Rework order open', "Goods of {$original->doc_no} are ordered for repair on {$orders}. Cancel it first.");
+                throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.reworkOpen', ['document' => $original->doc_no, 'orders' => $orders]));
             }
         }
     }
@@ -669,13 +663,13 @@ final class InventoryPostingService
         ) ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found');
         // D-167: the Supervisor in single-operator mode decides their own request (the database records it)
         if ((string) $doc->requested_by === (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor && ! app(SelfApproval::class)->allowed($db)) {
-            throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'A request is approved or rejected by someone other than its requester.');
+            throw DomainProblem::because(403, 'SOD_VIOLATION', Message::of('approval.secondPerson'));
         }
         if ($rejecting && $doc->status === 'REJECTED') {
             return null;
         }
         if ($doc->status !== 'SUBMITTED') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already decided', 'This request has already been decided.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('approval.decided'));
         }
 
         return $doc;
@@ -783,8 +777,7 @@ final class InventoryPostingService
                 [$location, $wo, $location, $item, $lot === '' ? null : $lot, $status, $items[$item]->base_uom_id],
             );
             if ($there->type === 'MAT_AT_PROD' && bccomp(bcadd(self::num((string) $there->q), $delta, 6), '0', 6) < 0) {
-                throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Not at the work center',
-                    sprintf('This work order has only %s of it at the work center; the posting needs %s.', $this->plain(self::num((string) $there->q)), $this->plain(bcmul($delta, '-1', 6))));
+                throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('stock.workOrderHas', ['there' => $this->plain(self::num((string) $there->q)), 'needed' => $this->plain(bcmul($delta, '-1', 6))]));
             }
         }
     }
@@ -799,7 +792,7 @@ final class InventoryPostingService
             $db->selectOne("select pg_advisory_xact_lock(hashtextextended((select c.tenant from ctx_api.context() c)::text || ':' || ?, 0))", [$key]);
         } catch (QueryException $e) {
             throw $e->getCode() === '55P03'
-                ? new DomainProblem(409, 'IDEMPOTENCY_IN_PROGRESS', 'Posting in progress', 'A posting with this key is being written. Send the request again to get its result.')
+                ? DomainProblem::because(409, 'IDEMPOTENCY_IN_PROGRESS', Message::of('posting.inProgress'))
                 : $e;
         }
     }
@@ -884,7 +877,7 @@ final class InventoryPostingService
         $effective = $command->effectiveDate ?? $time->productionDate;
         $day = DateTimeImmutable::createFromFormat('!Y-m-d', $effective);
         if ($day === false || $day->format('Y-m-d') !== $effective || $effective > $time->productionDate) {
-            throw new DomainProblem(422, 'INVALID_EFFECTIVE_DATE', 'Invalid effective date', 'A posting belongs to today or an earlier day of an open period.');
+            throw DomainProblem::because(422, 'INVALID_EFFECTIVE_DATE', Message::of('posting.effectiveDate'));
         }
         // a backdated posting keeps the day it belongs to; the shift is resolved only for today's postings
         $backdated = $effective !== $time->productionDate;
@@ -985,7 +978,7 @@ final class InventoryPostingService
         // FOR SHARE: a close of this period (an UPDATE) waits for the posting, or the posting sees the close
         $status = $db->selectOne('select status from inventory_periods where plant_id = ? and period = ?::date for share', [$plantId, $month])?->status;
         if ($status !== 'OPEN') {
-            throw new DomainProblem(409, 'PERIOD_CLOSED', 'Period closed', "The inventory period of {$effective} is not open for this plant. Post a correction in the open period instead.");
+            throw DomainProblem::because(409, 'PERIOD_CLOSED', Message::of('posting.periodClosed', ['day' => $effective]));
         }
     }
 
@@ -1068,12 +1061,12 @@ final class InventoryPostingService
             $delta = self::num($delta);
             $qty = bcadd($onHand, $delta, 6);
             if (bccomp($qty, '0', 6) < 0) {
-                throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Insufficient stock', sprintf('Only %s is on hand there; the posting needs %s.', $this->plain($onHand), $this->plain(bcmul($delta, '-1', 6))));
+                throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('stock.insufficient', ['there' => $this->plain($onHand), 'needed' => $this->plain(bcmul($delta, '-1', 6))]));
             }
             if ($status === 'UNRESTRICTED' && bccomp($delta, '0', 6) < 0) {
                 $allocated = self::num((string) $db->selectOne("select coalesce(sum(qty), 0)::text as q from stock_allocations where balance_id = ? and status = 'ACTIVE'", [$row->id])->q);
                 if (bccomp($qty, $allocated, 6) < 0) {
-                    throw new DomainProblem(409, 'INSUFFICIENT_AVAILABLE', 'Stock allocated', 'The quantity left would be less than what is allocated to demand.');
+                    throw DomainProblem::because(409, 'INSUFFICIENT_AVAILABLE', Message::of('stock.allocated'));
                 }
             }
             $out[$key] = ['id' => (string) $row->id, 'qty' => $qty];
@@ -1087,24 +1080,26 @@ final class InventoryPostingService
     {
         $state = (string) $e->getCode();
         if ($state === '23505' && str_contains($e->getMessage(), 'correction_uq')) {
-            return new DomainProblem(409, 'PRODUCTION_ALREADY_POSTED', 'Already corrected', 'This reversed posting already has its correction. Reverse that correction to post another.');
+            return DomainProblem::because(409, 'PRODUCTION_ALREADY_POSTED', Message::of('posting.corrected'));
         }
         if ($state === '23505' && str_contains($e->getMessage(), 'regular_production_uq')) {
-            return new DomainProblem(409, 'PRODUCTION_ALREADY_POSTED', 'Already posted for this shift',
-                'This run already has its regular posting for this production date and shift. Reverse it and post a correction instead.');
+            return DomainProblem::because(409, 'PRODUCTION_ALREADY_POSTED', Message::of('posting.shiftPosted'));
         }
         if ($state === '23505' && str_contains($e->getMessage(), 'idempotency_key')) {
-            return new DomainProblem(409, 'IDEMPOTENCY_IN_PROGRESS', 'Posting in progress', 'A posting with this key is being written. Send the request again to get its result.');
+            return DomainProblem::because(409, 'IDEMPOTENCY_IN_PROGRESS', Message::of('posting.inProgress'));
         }
         if ($state === '55P03') {
-            return new DomainProblem(409, 'STOCK_BUSY', 'Stock busy', 'Another posting holds this stock. Try again.');
+            return DomainProblem::because(409, 'STOCK_BUSY', Message::of('stock.busy'));
         }
         if (in_array($state, ['23514', '42501', '23503'], true)) {
             $message = $e->getPrevious()?->getMessage() ?? $e->getMessage();
             preg_match('/ERROR:\s+(.+?)(\n|\(Connection|$)/', $message, $m);
             $reason = trim($m[1] ?? '');
 
-            return new DomainProblem(422, 'POSTING_REFUSED', 'Posting refused', self::OWNER_REFUSALS[$reason] ?? ($reason !== '' ? $reason : 'The ledger refused this posting.'));
+            $known = self::OWNER_REFUSALS[$reason] ?? ($reason === '' ? 'posting.refused' : null);
+
+            // a refusal without a sentence of its own is shown as the database words it, in English only
+            return $known !== null ? DomainProblem::because(422, 'POSTING_REFUSED', Message::of($known)) : new DomainProblem(422, 'POSTING_REFUSED', 'Posting refused', $reason);
         }
 
         return null;

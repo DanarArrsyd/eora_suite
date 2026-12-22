@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use Illuminate\Validation\ValidationException;
 
 /** Immutable lot ownership; supplier identity and production customer are separate (D-135). */
@@ -37,7 +38,7 @@ final class MaterialOwnership
             $owners[($customer === null ? 'OWN:'.$ownerCompany : 'CUSTOMER:'.$customer)] = ['customer' => $customer, 'company' => $ownerCompany];
         }
         if (count($owners) > 1) {
-            throw ValidationException::withMessages(['consumptions' => 'Use one material owner per production posting. Report each owner in a separate run.']);
+            throw ValidationException::withMessages(['consumptions' => Message::of('owner.onePerPosting')]);
         }
 
         return array_values($owners)[0] ?? ['customer' => null, 'company' => $company];

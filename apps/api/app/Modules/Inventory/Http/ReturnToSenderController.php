@@ -10,6 +10,7 @@ use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -69,7 +70,7 @@ final class ReturnToSenderController
         $line = $this->line($db, $data['stockLineId']);
         $note = self::optionalText($data['note'] ?? null);
         if ($data['reasonCode'] === 'OTHER' && mb_strlen((string) $note) < 3) {
-            throw ValidationException::withMessages(['note' => 'Explain it when the reason is Other.']);
+            throw ValidationException::withMessages(['note' => Message::of('reason.explainOther')]);
         }
         $supplier = isset($data['supplierId']) ? strtolower($data['supplierId']) : null;
         $hash = hash('sha256', json_encode(['RETURN_TO_SENDER', $line->id, $data['qty'], $data['reasonCode'], $note, $supplier], JSON_THROW_ON_ERROR));
@@ -82,20 +83,20 @@ final class ReturnToSenderController
         $sender = $this->sender($db, $line);
         $to = $sender['to'];
         if ($to !== null && $supplier !== null && ($to['kind'] !== 'supplier' || $to['id'] !== $supplier)) {
-            throw ValidationException::withMessages(['supplierId' => "This lot goes back to {$to['code']}."]);
+            throw ValidationException::withMessages(['supplierId' => Message::of('sender.fixed', ['sender' => $to['code']])]);
         }
         if ($to === null) {
             $active = $supplier === null ? null : $db->selectOne("select id from suppliers where id = ? and status = 'ACTIVE'", [$supplier]);
             $to = $active !== null ? ['kind' => 'supplier', 'id' => (string) $active->id]
-                : throw ValidationException::withMessages(['supplierId' => 'EORA has no receipt of this stock: choose the active supplier it goes back to.']);
+                : throw ValidationException::withMessages(['supplierId' => Message::of('sender.choose')]);
         }
         // checked again at approval; asked now so a request for stock that is not there is not left to the approver
         $qty = (string) $data['qty'];
         if (! is_numeric($qty) || ! is_numeric($line->qty) || bccomp((string) $line->qty, $qty, 6) < 0) {
-            throw ValidationException::withMessages(['qty' => "Only {$line->qty} {$line->uom} is on hand there."]);
+            throw ValidationException::withMessages(['qty' => Message::of('stock.onlyOnHand', ['qty' => $line->qty, 'unit' => $line->uom])]);
         }
         $outside = (string) ($db->selectOne("select id from locations where plant_id = ? and location_type = 'V_SUPPLIER'", [$line->plant_id])
-            ?? throw new DomainProblem(409, 'NO_SUPPLIER_LOCATION', 'No supplier location', 'This plant has no supplier location.'))->id;
+            ?? throw DomainProblem::because(409, 'NO_SUPPLIER_LOCATION', Message::of('plant.noSupplierLocation')))->id;
         $lot = $line->lot_id === null ? null : (string) $line->lot_id;
         $result = $this->postings->submit($db, new PostingCommand('RETURN_TO_SENDER', (string) $line->plant_id, $key, [
             new PostingLeg('RETURN_TO_SENDER', (string) $line->location_id, (string) $line->item_id, $lot, (string) $line->stock_status, '-'.$qty),
@@ -135,10 +136,10 @@ final class ReturnToSenderController
             'select b.id, b.plant_id, b.location_id, b.item_id, b.lot_id, b.stock_status, trim_scale(b.qty)::text as qty, l.location_type, i.item_type, u.code as uom, u.decimals
                from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id where b.id = ?',
             [strtolower($id)],
-        ) ?? throw ValidationException::withMessages(['stockLineId' => 'Unknown stock line.']);
+        ) ?? throw ValidationException::withMessages(['stockLineId' => Message::of('stock.unknownLine')]);
         $this->plant($db, (string) $line->plant_id, 'materials.return_to_sender.create');
         if ($line->location_type !== 'RM_WAREHOUSE' || ! in_array($line->stock_status, self::STATUSES, true) || ! in_array($line->item_type, ['RAW', 'CONSUMABLE'], true)) {
-            throw ValidationException::withMessages(['stockLineId' => 'Choose raw material at a raw-material location. Material at production is returned to the warehouse first.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('sender.rawMaterial')]);
         }
 
         return $line;
@@ -164,7 +165,7 @@ final class ReturnToSenderController
             [$line->lot_id, $line->lot_id],
         );
         if ($lot?->origin === 'OUTPUT') {
-            throw ValidationException::withMessages(['stockLineId' => 'This lot was made here: it has no sender.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of('sender.madeHere')]);
         }
         $receipt = $lot?->doc_no === null ? null : (string) $lot->doc_no;
 

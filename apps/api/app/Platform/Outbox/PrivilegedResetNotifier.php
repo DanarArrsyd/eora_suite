@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Outbox;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use stdClass;
 
 /**
@@ -44,7 +45,6 @@ final class PrivilegedResetNotifier implements OutboxConsumer
 
         $name = AuthAlerts::name($db, $user);
         $at = AuthAlerts::at($db, $event);
-        AuthAlerts::send($db, $event, $user, 'access.privileged_password_reset', 'Password reset on a privileged account',
-            "The password of {$name} was reset at {$at}. If this was not expected, suspend the member in Administration → Users and contact support.");
+        AuthAlerts::send($db, $event, $user, 'access.privileged_password_reset', Message::of('inbox.privilegedReset', ['person' => $name, 'at' => $at]));
     }
 }

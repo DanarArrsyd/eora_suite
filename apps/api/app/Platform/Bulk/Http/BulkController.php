@@ -8,6 +8,7 @@ use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Bulk\BulkTargets;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryDefinition;
 use App\Platform\Query\QueryRunner;
 use App\Platform\Security\SecurityEvent;
@@ -283,7 +284,7 @@ final class BulkController
         if ($e instanceof ValidationException) {
             $first = array_values($e->errors())[0][0] ?? null;
 
-            return is_string($first) ? $first : 'Not valid.';
+            return is_string($first) || $first instanceof Message ? (string) $first : 'Not valid.';
         }
         if ($e instanceof HttpExceptionInterface) {
             return $e->getStatusCode() === 404 ? 'Not found.' : 'Not done.';

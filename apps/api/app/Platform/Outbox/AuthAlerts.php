@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Outbox;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use stdClass;
 
 /** What the consumers of events from the auth functions share: which event to trust, and whom to tell (doc 25 §2.3, R-44). */
@@ -41,11 +42,11 @@ final class AuthAlerts
     }
 
     /** The ACTIVE administrators (`core.users_roles.post`) and the ACTIVE account itself, one inbox row each. */
-    public static function send(EoraPostgresConnection $db, stdClass $event, string $user, string $kind, string $title, string $body): void
+    public static function send(EoraPostgresConnection $db, stdClass $event, string $user, string $kind, Message $message): void
     {
         $db->insert(
-            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body)
-             select distinct on (m.id) m.tenant_id, m.id, m.user_id, ?::uuid, ?, 'WARNING', ?, ?
+            "insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, title, body, message_key, params)
+             select distinct on (m.id) m.tenant_id, m.id, m.user_id, ?::uuid, ?, 'WARNING', ?, ?, ?, ?::jsonb
                from memberships m
               where m.status = 'ACTIVE'
                 and (m.user_id = ?
@@ -54,7 +55,7 @@ final class AuthAlerts
                                                            and rp.permission_code = 'core.users_roles.post'
                                  where ra.tenant_id = m.tenant_id and ra.membership_id = m.id and ra.revoked_at is null
                                    and ra.valid_from <= now() and (ra.valid_until is null or ra.valid_until > now())))",
-            [$event->id, $kind, $title, mb_substr($body, 0, 1000), $user],
+            [$event->id, $kind, ...$message->inbox(), $user],
         );
     }
 }

@@ -28,6 +28,12 @@ final class NotificationResource extends JsonResource
             'actionRequired' => (bool) $n->action_required,
             'title' => (string) $n->title,
             'body' => $n->body === null ? null : (string) $n->body,
+            /**
+             * The same message by key and values, to show it in the user's language; null for older messages, English only.
+             *
+             * @var array{key: string, params: array<string, string>}|null
+             */
+            'message' => $n->message_key === null ? null : ['key' => (string) $n->message_key, 'params' => (object) json_decode((string) ($n->params ?? '{}'), true)],
             'deepLink' => $n->deep_link === null ? null : (string) $n->deep_link,
             'createdAt' => (string) $n->created_at,
             'readAt' => $n->read_at === null ? null : (string) $n->read_at,

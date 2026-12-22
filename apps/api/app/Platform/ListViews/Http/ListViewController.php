@@ -6,6 +6,7 @@ namespace App\Platform\ListViews\Http;
 
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,11 +46,11 @@ final class ListViewController
         ]);
         $name = trim((string) $data['name']);
         if ($name === '') {
-            throw new DomainProblem(422, 'VALIDATION_FAILED', 'Name required', 'Enter a name for this view.');
+            throw DomainProblem::because(422, 'VALIDATION_FAILED', Message::of('view.name'));
         }
         $state = json_encode($data['state'], JSON_THROW_ON_ERROR);
         if (strlen($state) > 8000) {
-            throw new DomainProblem(422, 'VALIDATION_FAILED', 'View too large', 'Save fewer filters in one view.');
+            throw DomainProblem::because(422, 'VALIDATION_FAILED', Message::of('view.tooLarge'));
         }
         $row = $this->db()->selectOne(
             'insert into list_views (tenant_id, user_id, list_key, name, state)
