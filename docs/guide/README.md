@@ -36,7 +36,7 @@ Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADM
 
 Menu akun (kanan atas) → **Language / Bahasa** → **English** atau **Indonesia**. Pilihan tersimpan di akun Anda dan berlaku di semua perangkat. Sebelum login, pilih bahasa di kanan atas halaman login.
 
-Menu, login, filter, tabel dan status sudah dalam dua bahasa. Isi layar menyusul bertahap; yang belum diterjemahkan tampil dalam bahasa Inggris. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
+Menu, login, filter, tabel, status, lonceng dan pesan penolakan di layar lapangan sudah dalam dua bahasa. Pesan lonceng yang lama tetap Inggris. Isi layar menyusul bertahap; yang belum diterjemahkan tampil dalam bahasa Inggris. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
 
 ## Pasang EORA sebagai aplikasi
 

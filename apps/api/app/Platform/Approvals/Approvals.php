@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Approvals;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryDefinition;
 use LogicException;
 use stdClass;
@@ -191,11 +192,10 @@ final class Approvals
         }
         $actor = ($db->selectOne('select u.display_name from users u where u.id = (select c.actor from ctx_api.context() c)')->display_name ?? 'Someone');
         $event = (string) $db->selectOne('select uuidv7() as id')->id;
-        $what = self::KINDS[$kind][2];
         $sent = 0;
         foreach ($this->recipients($this->deciders($db, $kind, $doc)) as $membership => $user) {
             $sent += $this->send($db, $membership, $user, $event, 'approval.requested', 'INFO', true,
-                "Approval requested: {$doc->label}", "{$actor} asks you to approve this {$what}.", (string) $doc->link, $kind, $id, $doc->requested_at === null ? null : (string) $doc->requested_at);
+                Message::of('inbox.approvalRequested', ['document' => (string) $doc->label, 'person' => (string) $actor, 'kind' => $kind]), (string) $doc->link, $kind, $id, $doc->requested_at === null ? null : (string) $doc->requested_at);
         }
 
         return $sent;
@@ -215,11 +215,11 @@ final class Approvals
         }
         $by = ($db->selectOne('select display_name from users where id = ?', [$actor])->display_name ?? 'Someone');
         $event = (string) $db->selectOne('select uuidv7() as id')->id;
-        $title = ucfirst($outcome).": {$doc->label}";
-        $body = "{$by} {$outcome} your ".self::KINDS[$kind][2].'.'.($reason !== null && $reason !== '' ? " Reason: {$reason}" : '');
+        $because = $reason !== null && $reason !== '';
+        $message = Message::of('inbox.'.$outcome.($because ? 'Because' : ''), ['document' => (string) $doc->label, 'person' => (string) $by, 'kind' => $kind] + ($because ? ['reason' => $reason] : []));
 
         return $this->send($db, (string) $member->id, (string) $doc->requester, $event, "approval.{$outcome}", $outcome === 'approved' ? 'INFO' : 'WARNING', false,
-            $title, mb_substr($body, 0, 1000), (string) $doc->link, null, null, null);
+            $message, (string) $doc->link, null, null, null);
     }
 
     /** The permission that decides this document: the kind's, unless the document names another (a QC reversal). */
@@ -283,16 +283,16 @@ final class Approvals
     }
 
     private function send(EoraPostgresConnection $db, string $membership, string $user, string $event, string $kind, string $severity, bool $action,
-        string $title, string $body, string $link, ?string $subjectKind, ?string $subjectId, ?string $since): int
+        Message $message, string $link, ?string $subjectKind, ?string $subjectId, ?string $since): int
     {
         if ($subjectKind !== null && in_array($subjectKind, self::DOCUMENT_KINDS, true)) {
             $subjectKind = 'inventory_document';
         }
 
         return $db->affectingStatement(
-            'insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, action_required, title, body, deep_link, subject_kind, subject_id, subject_since)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?::uuid, ?::timestamptz)',
-            [$membership, $user, $event, $kind, $severity, $action, mb_substr($title, 0, 200), $body, $link, $subjectKind, $subjectId, $since],
+            'insert into inbox_notifications (tenant_id, membership_id, user_id, event_id, kind, severity, action_required, title, body, message_key, params, deep_link, subject_kind, subject_id, subject_since)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?::uuid, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::uuid, ?::timestamptz)',
+            [$membership, $user, $event, $kind, $severity, $action, ...$message->inbox(), $link, $subjectKind, $subjectId, $since],
         );
     }
 }

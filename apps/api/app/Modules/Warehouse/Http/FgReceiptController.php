@@ -11,6 +11,7 @@ use App\Modules\Inventory\Http\PostingRequests;
 use App\Modules\Inventory\Http\ReceiptController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -61,7 +62,7 @@ final class FgReceiptController
         $location = isset($data['locationId'])
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = 'FG_WAREHOUSE' and status = 'ACTIVE' for share", [strtolower($data['locationId']), $plant])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = 'FG_WAREHOUSE' and status = 'ACTIVE' order by code limit 1 for share", [$plant]);
-        $to = (string) ($location ?? throw ValidationException::withMessages(['locationId' => 'Choose an active FG warehouse location of this plant.']))->id;
+        $to = (string) ($location ?? throw ValidationException::withMessages(['locationId' => Message::of('location.fgWarehouse')]))->id;
 
         $legs = [];
         foreach (array_values($data['lines']) as $i => $l) {
@@ -70,13 +71,13 @@ final class FgReceiptController
                    from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id
                   where b.id = ? and b.plant_id = ? and l.location_type = 'QC_AREA' and b.stock_status = 'QC_RELEASED' and i.item_type = 'FINISHED'",
                 [strtolower($l['stockLineId']), $plant],
-            ) ?? throw ValidationException::withMessages(["lines.{$i}.stockLineId" => 'Choose QC-released finished goods at the QC area of this plant.']);
+            ) ?? throw ValidationException::withMessages(["lines.{$i}.stockLineId" => Message::of('fgReceipt.goods')]);
             self::requireUnitPrecision($l['qty'], $line, "lines.{$i}.qty");
             if (bccomp(self::num($l['qty']), '0', 6) <= 0) {
-                throw ValidationException::withMessages(["lines.{$i}.qty" => 'Enter the counted quantity, above zero.']);
+                throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('fgReceipt.qty')]);
             }
             if (bccomp(self::num((string) $line->qty), self::num($l['qty']), 6) < 0) {
-                throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Insufficient stock', "Only {$line->qty} {$line->uom} of {$line->item_code} is QC-released there.");
+                throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('fgReceipt.onlyReleased', ['qty' => $line->qty, 'unit' => $line->uom, 'item' => $line->item_code]));
             }
             $legs[] = new PostingLeg('FG_RECEIPT', (string) $line->location_id, (string) $line->item_id, $line->lot_id, 'QC_RELEASED', '-'.$l['qty']);
             $legs[] = new PostingLeg('FG_RECEIPT', $to, (string) $line->item_id, $line->lot_id, 'UNRESTRICTED', $l['qty']);

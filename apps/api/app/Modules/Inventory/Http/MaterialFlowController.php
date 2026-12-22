@@ -11,6 +11,7 @@ use App\Modules\Inventory\Contracts\PostingResult;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -67,7 +68,7 @@ final class MaterialFlowController
             $from = strtolower($line['fromLocationId']);
             $k = "{$item}|{$lot}|{$from}";
             if (isset($seen[$k])) {
-                throw ValidationException::withMessages(["lines.{$i}.lotId" => 'This lot and location are already on another line; enter the quantity once.']);
+                throw ValidationException::withMessages(["lines.{$i}.lotId" => Message::of('issue.lotOnce')]);
             }
             $seen[$k] = true;
             $legs[] = new PostingLeg('ISSUE_TO_PROD', $from, $item, $lot, 'UNRESTRICTED', '-'.$line['qty'], woId: (string) $wo->id);
@@ -83,11 +84,11 @@ final class MaterialFlowController
         // locked until the posting commits: the WO stays released meanwhile (BR-ISS-01, doc 04 row 3)
         $status = (string) $db->selectOne('select status from work_orders where id = ? for share', [$wo->id])->status;
         if (! in_array($status, ['RELEASED', 'IN_PROGRESS'], true)) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Work order not released', "Material is issued to a released work order; {$wo->wo_no} is ".strtolower($status).'.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('issue.notReleased', ['workOrder' => $wo->wo_no, 'status' => $status]));
         }
         // a new issue goes only to an active location, held until the posting commits so it is not deactivated in between
         $db->selectOne("select 1 as ok from locations where id = ? and status = 'ACTIVE' for share", [$production])
-            ?? throw ValidationException::withMessages(['workCenterId' => 'The Material at Production location of this work center is inactive. Choose another work center or reactivate it.']);
+            ?? throw ValidationException::withMessages(['workCenterId' => Message::of('issue.workCenterInactive')]);
         $materials = [];
         foreach ($db->select('select distinct component_item_id from work_order_materials where work_order_id = ?', [$wo->id]) as $row) {
             $materials[(string) $row->component_item_id] = true;
@@ -95,19 +96,19 @@ final class MaterialFlowController
         foreach (array_values($data['lines']) as $i => $line) {
             $item = strtolower($line['itemId']);
             if (! isset($materials[$item])) {
-                throw ValidationException::withMessages(["lines.{$i}.itemId" => "Choose a material of {$wo->wo_no}'s material lines."]);
+                throw ValidationException::withMessages(["lines.{$i}.itemId" => Message::of('issue.material', ['workOrder' => $wo->wo_no])]);
             }
             $unit = $db->selectOne('select i.lot_controlled, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item]);
             self::requireUnitPrecision($line['qty'], $unit, "lines.{$i}.qty");
             $lot = isset($line['lotId']) ? strtolower($line['lotId']) : null;
             if ((bool) $unit->lot_controlled && ($lot === null || $db->selectOne('select 1 as ok from lots where id = ? and item_id = ?', [$lot, $item]) === null)) {
-                throw ValidationException::withMessages(["lines.{$i}.lotId" => 'This material is tracked by lot: choose one of its lots.']);
+                throw ValidationException::withMessages(["lines.{$i}.lotId" => Message::of('material.needsLot')]);
             }
             if (! (bool) $unit->lot_controlled && $lot !== null) {
-                throw ValidationException::withMessages(["lines.{$i}.lotId" => 'This material is not tracked by lot. Leave the lot empty.']);
+                throw ValidationException::withMessages(["lines.{$i}.lotId" => Message::of('material.noLot')]);
             }
             $db->selectOne("select 1 as ok from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE'", [strtolower($line['fromLocationId']), $plant])
-                ?? throw ValidationException::withMessages(["lines.{$i}.fromLocationId" => 'Choose a materials warehouse location of this plant.']);
+                ?? throw ValidationException::withMessages(["lines.{$i}.fromLocationId" => Message::of('location.materials')]);
         }
 
         return $this->issued($db, $this->postings->post($db, $command));
@@ -142,13 +143,13 @@ final class MaterialFlowController
         }
 
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
         // checked again when it is received; asked now so a return of material that is not there is not left to materials
         $there = $this->atProduction($db, (string) $wo->id, $production, $item, $lot);
         $qty = (string) $data['qty'];
         if (! is_numeric($there) || ! is_numeric($qty) || bccomp($there, $qty, 6) < 0) {
-            throw ValidationException::withMessages(['qty' => "{$wo->wo_no} has ".$this->trim($there)." {$unit->uom} of it at this work center."]);
+            throw ValidationException::withMessages(['qty' => Message::of('return.onlyThere', ['workOrder' => $wo->wo_no, 'qty' => $this->trim($there), 'unit' => $unit->uom])]);
         }
         $result = $this->postings->requestReturn($db, $plant, $key, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note);
 
@@ -174,14 +175,14 @@ final class MaterialFlowController
             return $this->answer($db, $previous);
         }
         if ($doc->status !== 'SUBMITTED') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already decided', 'This return has already been received or refused.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('return.decided'));
         }
         $asked = json_decode((string) $doc->request, true, flags: JSON_THROW_ON_ERROR)['asked'];
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$asked['itemId']]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
         // locked until the posting commits, so the location cannot be deactivated in between
         $db->selectOne("select 1 as ok from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE' for share", [$to, $doc->plant_id])
-            ?? throw ValidationException::withMessages(['toLocationId' => 'Choose an active materials warehouse location of this plant.']);
+            ?? throw ValidationException::withMessages(['toLocationId' => Message::of('location.materialsActive')]);
 
         return $this->answer($db, $this->postings->receiveReturn($db, (string) $doc->id, $key, $to, (string) $data['qty']));
     }
@@ -199,7 +200,7 @@ final class MaterialFlowController
     private function workOrder(EoraPostgresConnection $db, string $id): stdClass
     {
         return $db->selectOne('select id, plant_id, wo_no, status, routing_version_id from work_orders where id = ?', [strtolower($id)])
-            ?? throw ValidationException::withMessages(['workOrderId' => 'Unknown work order.']);
+            ?? throw ValidationException::withMessages(['workOrderId' => Message::of('workOrder.unknown')]);
     }
 
     /**
@@ -215,7 +216,7 @@ final class MaterialFlowController
             [$wo->plant_id, strtolower($workCenterId), $wo->routing_version_id],
         );
 
-        return (string) ($row ?? throw ValidationException::withMessages(['workCenterId' => "Choose a work center of {$wo->wo_no}'s routing."]))->id;
+        return (string) ($row ?? throw ValidationException::withMessages(['workCenterId' => Message::of('workOrder.workCenter', ['workOrder' => $wo->wo_no])]))->id;
     }
 
     /** What the WO has of the item and lot at that Material at Production location (BR-ISS-02). */

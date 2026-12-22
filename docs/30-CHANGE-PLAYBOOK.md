@@ -27,6 +27,7 @@ If you are unsure which row applies, treat it as a business rule: record the ope
 | Permissions and role templates | permission migrations (`…_add_master_data_permissions.php` pattern) + doc 18 | `SyncTenants` (`eora:tenants:sync`) applies them to existing tenants |
 | List/search resources | `config/eora.php` `queries` → `QueryDefinition` classes | `/api/v1/query/{resource}/schema` |
 | Error codes per endpoint | `App\Platform\Http\OpenApi\ProblemResponses::ERRORS` | `OpenApiContractTest` |
+| User-facing API messages (problems, field errors, bell) | `apps/api/resources/messages/en.json` + `packages/features/src/messages/id.ts` (A14, D-170) | `MessageTest`, `messages.test.ts` |
 | API contract | generated `packages/api-client/openapi.json` + `schema.d.ts` | CI "OpenAPI drift check" |
 | Database invariants (tenant isolation, immutability, lifecycle) | constraints, triggers, RLS policies in migrations; definers in `database/bootstrap/*.sql` | `SchemaGuardTest`, `SecurityBaseline` allowlist |
 | UI building blocks | `packages/ui`, `packages/features` (EoraDataTable, EoraFilterBar, EoraForm, …) | unit + axe tests |

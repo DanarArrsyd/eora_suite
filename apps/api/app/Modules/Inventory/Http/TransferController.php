@@ -10,6 +10,7 @@ use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Queries\StockQuery;
 use App\Platform\Access\Authorizer;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -63,20 +64,20 @@ final class TransferController
         }
 
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
         // stock may leave a location that no longer takes new stock; it only enters an active one
         $source = $db->selectOne("select location_type from locations where id = ? and plant_id = ? and location_type not like 'V\\_%'", [$from, $plant])
-            ?? throw ValidationException::withMessages(['fromLocationId' => 'Choose a location of this plant that holds stock.']);
+            ?? throw ValidationException::withMessages(['fromLocationId' => Message::of('location.holdsStock')]);
         // locked until the posting commits, so the location cannot be deactivated in between
         $target = $db->selectOne("select location_type from locations where id = ? and plant_id = ? and status = 'ACTIVE' for share", [$to, $plant])
-            ?? throw ValidationException::withMessages(['toLocationId' => 'Choose an active location of this plant.']);
+            ?? throw ValidationException::withMessages(['toLocationId' => Message::of('location.active')]);
         // M4-D3: material at a work center belongs to a work order; it leaves by a return (and a new issue), not a transfer
         if ($source->location_type === 'MAT_AT_PROD') {
-            throw ValidationException::withMessages(['fromLocationId' => 'Material at a work center belongs to a work order: return it, then issue it where it is needed.']);
+            throw ValidationException::withMessages(['fromLocationId' => Message::of('transfer.workCenter')]);
         }
         if ($target->location_type !== $source->location_type) {
-            throw ValidationException::withMessages(['toLocationId' => 'A transfer stays between locations of the same kind. Issue to production, returns, QC and finished-goods receipt have their own documents.']);
+            throw ValidationException::withMessages(['toLocationId' => Message::of('transfer.sameKind')]);
         }
 
         // goods back from the customer or from repair keep their origin where they go (doc 54 W-4)

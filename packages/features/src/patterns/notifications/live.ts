@@ -1,4 +1,4 @@
-import type { paths } from '@eora/api-client';
+import type { paths, ToldMessage } from '@eora/api-client';
 import { api, call } from '../../auth/api';
 import type { InboxNotification, InboxPage, NotificationCategory, NotificationSource } from './types';
 
@@ -22,6 +22,7 @@ export function fromApi(n: ApiNotification): InboxNotification {
     category: categoryOf(n.kind),
     title: n.title,
     body: n.body ?? '',
+    message: n.message as ToldMessage | null,
     createdAt: n.createdAt,
     read: n.readAt !== null,
     actionable: n.actionRequired,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,7 +32,7 @@ final class LotNumbers
     {
         $namespace = $prefix.'-'.$code;
         if (preg_match('/^[A-Z0-9][A-Z0-9._\/-]*$/', $code) !== 1 || strlen($namespace) > 26) {
-            throw ValidationException::withMessages(['ownerCustomerId' => 'The owner/customer master code cannot fit a daily lot number. Use a code of at most 23 characters.']);
+            throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.codeTooLong')]);
         }
         $number = (int) $db->selectOne(
             'insert into daily_lot_counters(tenant_id,namespace,day,last_no) values ((select c.tenant from ctx_api.context() c),?,?,1)
@@ -40,7 +41,7 @@ final class LotNumbers
         )->last_no;
         $lot = sprintf('%s-%s-%04d', $namespace, (new \DateTimeImmutable($day))->format('dmy'), $number);
         if (strlen($lot) > 40) {
-            throw ValidationException::withMessages(['ownerCustomerId' => 'This daily lot series is exhausted for this master code.']);
+            throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.seriesExhausted')]);
         }
 
         return $lot;

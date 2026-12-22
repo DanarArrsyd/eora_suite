@@ -14,6 +14,7 @@ use App\Platform\Access\Scope;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -132,7 +133,7 @@ final class DeliveryController
             } else {
                 $line = $db->selectOne('select status from delivery_schedule_lines where id = ? for update', [$s->id]);
                 if (! in_array($line?->status, ['FIRM', 'PARTIALLY_FULFILLED'], true)) {
-                    throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Schedule line not open', 'Only a firm schedule line still to deliver gets FG allocated.');
+                    throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('allocation.notFirm'));
                 }
             }
             $left = $this->toAllocate($db, $s);
@@ -143,22 +144,22 @@ final class DeliveryController
                       left join lots lt on lt.id=b.lot_id
                       where b.id = ? and b.plant_id = ? and b.item_id = ? and b.stock_status = 'UNRESTRICTED' and l.location_type = 'FG_WAREHOUSE' for update of b",
                     [strtolower($l['stockLineId']), $s->plant_id, $s->item_id],
-                ) ?? throw ValidationException::withMessages(["lines.{$i}.stockLineId" => "Choose unrestricted {$s->item_code} in an FG warehouse location of this plant."]);
+                ) ?? throw ValidationException::withMessages(["lines.{$i}.stockLineId" => Message::of('allocation.goods', ['item' => $s->item_code])]);
                 if ($b->owner_customer_id !== null && $b->owner_customer_id !== $s->customer_id) {
-                    throw ValidationException::withMessages(["lines.{$i}.stockLineId" => 'This lot belongs to another customer. Choose company stock or stock of this delivery\'s customer.']);
+                    throw ValidationException::withMessages(["lines.{$i}.stockLineId" => Message::of('allocation.otherOwner')]);
                 }
                 self::requireUnitPrecision($l['qty'], $s, "lines.{$i}.qty");
                 $qty = self::num($l['qty']);
                 if (bccomp($qty, '0', 6) <= 0) {
-                    throw ValidationException::withMessages(["lines.{$i}.qty" => 'Enter a quantity above zero.']);
+                    throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('qty.aboveZero')]);
                 }
                 $allocated = self::num((string) $db->selectOne("select coalesce(sum(qty), 0)::text as q from stock_allocations where balance_id = ? and status = 'ACTIVE'", [$b->id])->q);
                 $available = bcsub(self::num((string) $b->qty), $allocated, 6);
                 if (bccomp($qty, $available, 6) > 0) {
-                    throw new DomainProblem(409, 'INSUFFICIENT_AVAILABLE', 'Not available', 'Only '.self::plain($available)." {$s->uom} is available there.");
+                    throw DomainProblem::because(409, 'INSUFFICIENT_AVAILABLE', Message::of('allocation.onlyAvailable', ['qty' => self::plain($available), 'unit' => $s->uom]));
                 }
                 if (bccomp($qty, $left, 6) > 0) {
-                    throw new DomainProblem(409, 'OVER_ALLOCATION', 'More than needed', ($s->type === self::REPLACEMENT ? 'The replacement' : 'The schedule line')." needs only {$this->plainOf($left)} {$s->uom} more (allocated, staged and delivered count).");
+                    throw DomainProblem::because(409, 'OVER_ALLOCATION', Message::of($s->type === self::REPLACEMENT ? 'allocation.replacementNeeds' : 'allocation.scheduleNeeds', ['qty' => $this->plainOf($left), 'unit' => $s->uom]));
                 }
                 $left = bcsub($left, $qty, 6);
                 $id = (string) $db->selectOne(
@@ -185,7 +186,7 @@ final class DeliveryController
             return response()->noContent();
         }
         if ($a->status !== 'ACTIVE') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Allocation not active', 'This allocation was already picked.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('allocation.picked'));
         }
         $db->update(
             "update stock_allocations set status = 'RELEASED', release_reason = ?, released_by = (select c.actor from ctx_api.context() c), released_at = now() where id = ?",
@@ -231,12 +232,12 @@ final class DeliveryController
                 [strtolower($l['allocationId']), $plant],
             );
             if ($a === null || $a->status !== 'ACTIVE') {
-                throw ValidationException::withMessages(["lines.{$i}.allocationId" => 'Choose an active allocation of this plant.']);
+                throw ValidationException::withMessages(["lines.{$i}.allocationId" => Message::of('allocation.active')]);
             }
             self::requireUnitPrecision($l['qty'], $a, "lines.{$i}.qty");
             $qty = self::num($l['qty']);
             if (bccomp($qty, '0', 6) <= 0 || bccomp($qty, self::num((string) $a->qty), 6) > 0) {
-                throw ValidationException::withMessages(["lines.{$i}.qty" => "Pick above zero and at most the {$a->qty} {$a->uom} allocated."]);
+                throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('pick.qty', ['qty' => $a->qty, 'unit' => $a->uom])]);
             }
             $consumed[] = [$a, $qty];
             array_push($legs, ...self::legs('PICK', (string) $a->location_id, $staging, $a, $qty, (string) $a->demand_type, (string) $a->demand_id));
@@ -296,14 +297,14 @@ final class DeliveryController
             [$type, $line] = isset($l['replacementObligationId']) ? [self::REPLACEMENT, strtolower($l['replacementObligationId'])] : [self::SCHEDULE_LINE, strtolower($l['scheduleLineId'])];
             $stock = strtolower($l['stockLineId']);
             if (isset($seen["{$line}|{$stock}"])) {
-                throw ValidationException::withMessages(["lines.{$i}.stockLineId" => 'Enter each schedule line and staged lot once.']);
+                throw ValidationException::withMessages(["lines.{$i}.stockLineId" => Message::of('staged.once')]);
             }
             $seen["{$line}|{$stock}"] = true;
             $b = $this->stagedFor($db, $type, $line, $stock, $plant, "lines.{$i}.stockLineId");
             self::requireUnitPrecision($l['qty'], $b, "lines.{$i}.qty");
             $qty = self::num($l['qty']);
             if (bccomp($qty, '0', 6) <= 0 || bccomp($qty, self::num((string) $b->staged), 6) > 0) {
-                throw ValidationException::withMessages(["lines.{$i}.qty" => "Put back above zero and at most the {$b->staged} {$b->uom} staged for it."]);
+                throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('putBack.qty', ['qty' => $b->staged, 'unit' => $b->uom])]);
             }
             array_push($legs, ...self::legs('PICK', (string) $b->location_id, $to, $b, $qty, $type, $line));
         }
@@ -405,9 +406,9 @@ final class DeliveryController
             return $this->answer($db, $previous);
         }
         $customer = strtolower($data['customerId']);
-        $db->selectOne('select 1 as ok from customers where id = ?', [$customer]) ?? throw ValidationException::withMessages(['customerId' => 'Unknown customer.']);
+        $db->selectOne('select 1 as ok from customers where id = ?', [$customer]) ?? throw ValidationException::withMessages(['customerId' => Message::of('customer.unknown')]);
         $to = (string) ($db->selectOne("select id from locations where plant_id = ? and location_type = 'V_CUSTOMER'", [$plant])
-            ?? throw new DomainProblem(409, 'NO_VIRTUAL_LOCATION', 'Plant not set up', 'This plant has no V_CUSTOMER location.'))->id;
+            ?? throw DomainProblem::because(409, 'NO_VIRTUAL_LOCATION', Message::of('plant.noLocation', ['type' => 'V_CUSTOMER'])))->id;
 
         $legs = [];
         $seen = [];
@@ -416,17 +417,17 @@ final class DeliveryController
             [$type, $line] = isset($l['replacementObligationId']) ? [self::REPLACEMENT, strtolower($l['replacementObligationId'])] : [self::SCHEDULE_LINE, strtolower($l['scheduleLineId'])];
             $stock = strtolower($l['stockLineId']);
             if (isset($seen["{$line}|{$stock}"])) {
-                throw ValidationException::withMessages(["lines.{$i}.stockLineId" => 'Enter each schedule line and staged lot once.']);
+                throw ValidationException::withMessages(["lines.{$i}.stockLineId" => Message::of('staged.once')]);
             }
             $seen["{$line}|{$stock}"] = true;
             $kinds[$type] = true;
             if (count($kinds) > 1) {
-                throw ValidationException::withMessages(["lines.{$i}.replacementObligationId" => 'Ship replacements in a shipment of their own.']);
+                throw ValidationException::withMessages(["lines.{$i}.replacementObligationId" => Message::of('ship.replacementsApart')]);
             }
             if ($type === self::REPLACEMENT) {
                 // held until commit: what it still owes is counted one shipment after the other
                 $db->selectOne("select o.id from replacement_obligations o where o.id = ? and o.plant_id = ? and o.customer_id = ? and o.status in ('OPEN', 'PARTIALLY_REPLACED') for update",
-                    [$line, $plant, $customer]) ?? throw ValidationException::withMessages(["lines.{$i}.replacementObligationId" => 'Choose an open replacement of this customer at this plant.']);
+                    [$line, $plant, $customer]) ?? throw ValidationException::withMessages(["lines.{$i}.replacementObligationId" => Message::of('ship.openReplacement')]);
             }
             // held until commit: the schedule line keeps its status while it ships
             $s = $type === self::REPLACEMENT ? null : $db->selectOne(
@@ -435,13 +436,13 @@ final class DeliveryController
                 [$line, $plant],
             );
             if ($type === self::SCHEDULE_LINE && ($s === null || (string) $s->customer_id !== $customer || ! in_array($s->status, ['FIRM', 'PARTIALLY_FULFILLED'], true))) {
-                throw ValidationException::withMessages(["lines.{$i}.scheduleLineId" => 'Choose an open schedule line of this customer at this plant.']);
+                throw ValidationException::withMessages(["lines.{$i}.scheduleLineId" => Message::of('ship.openSchedule')]);
             }
             $b = $this->stagedFor($db, $type, $line, $stock, $plant, "lines.{$i}.stockLineId");
             self::requireUnitPrecision($l['qty'], $b, "lines.{$i}.qty");
             $qty = self::num($l['qty']);
             if (bccomp($qty, '0', 6) <= 0 || bccomp($qty, self::num((string) $b->staged), 6) > 0) {
-                throw ValidationException::withMessages(["lines.{$i}.qty" => "Ship above zero and at most the {$b->staged} {$b->uom} staged for it."]);
+                throw ValidationException::withMessages(["lines.{$i}.qty" => Message::of('ship.qty', ['qty' => $b->staged, 'unit' => $b->uom])]);
             }
             array_push($legs, ...self::legs($type === self::REPLACEMENT ? 'SHIP_REPLACEMENT' : 'SHIP', (string) $b->location_id, $to, $b, $qty, $type, $line));
         }
@@ -500,10 +501,10 @@ final class DeliveryController
     {
         $o = $db->selectOne('select status, cancel_requested_by from replacement_obligations where id = ? for update', [$id]);
         if (! in_array($o?->status, ['OPEN', 'PARTIALLY_REPLACED'], true)) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Replacement not open', 'Only an open replacement gets FG allocated.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('allocation.replacementClosed'));
         }
         if ($o->cancel_requested_by !== null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Cancellation asked', 'A cancellation of this replacement is waiting for its decision.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('allocation.cancellationAsked'));
         }
     }
 
@@ -587,7 +588,7 @@ final class DeliveryController
                from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id
               where b.id = ? and b.plant_id = ? and l.location_type = 'STAGING' and b.stock_status = 'UNRESTRICTED'",
             [$demand, $stock, $plant],
-        ) ?? throw ValidationException::withMessages([$field => 'Choose goods at a staging location of this plant.']);
+        ) ?? throw ValidationException::withMessages([$field => Message::of('staged.goods')]);
     }
 
     /**
@@ -643,7 +644,7 @@ final class DeliveryController
             ? $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = ? and status = 'ACTIVE' for share", [strtolower($id), $plant, $type])
             : $db->selectOne("select id from locations where plant_id = ? and location_type = ? and status = 'ACTIVE' order by code limit 1 for share", [$plant, $type]);
 
-        return (string) ($row ?? throw ValidationException::withMessages([$field => 'Choose an active '.strtolower(str_replace('_', ' ', $type)).' location of this plant.']))->id;
+        return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofKind', ['kind' => $type])]))->id;
     }
 
     /** @return numeric-string */

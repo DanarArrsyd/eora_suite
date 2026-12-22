@@ -9,6 +9,7 @@ use App\Platform\Audit\AuditRecorder;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryRunner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,7 +62,7 @@ final class ExportController
         $db->selectOne("select pg_advisory_xact_lock(hashtextextended('eora-export:' || (select c.actor from ctx_api.context() c)::text, 0)) as l");
         $open = (int) $db->selectOne("select count(*) as n from export_jobs where requested_by_user = (select c.actor from ctx_api.context() c) and status in ('QUEUED', 'RUNNING')")->n;
         if ($open >= Exports::maxOpen()) {
-            throw new DomainProblem(429, 'RATE_LIMITED', 'Too many exports', sprintf('You have %d exports waiting. Wait until one is ready, then export again.', $open));
+            throw DomainProblem::because(429, 'RATE_LIMITED', Message::of('export.tooMany', ['count' => $open]));
         }
 
         $id = (string) $db->selectOne('select uuidv7()::text as id')->id;
@@ -98,9 +99,9 @@ final class ExportController
         $this->stillAllowed($db, $id);
         $row = $db->selectOne('select status, expires_at <= now() as expired from export_jobs where id = ?', [$id]);
         if ($row->status !== 'DONE' || $row->expired) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not possible in this state', $row->status === 'DONE' || $row->status === 'EXPIRED'
-                ? 'This export was deleted 24 hours after it was written. Export the list again.'
-                : sprintf('This export is %s.', strtolower((string) $row->status)));
+            throw $row->status === 'DONE' || $row->status === 'EXPIRED'
+                ? DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('export.deleted'))
+                : new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not possible in this state', sprintf('This export is %s.', strtolower((string) $row->status)));
         }
         $until = now()->addMinutes(Exports::linkMinutes());
         $url = URL::temporarySignedRoute('v1.exchange.exports.file', $until, ['job' => $id], absolute: false);
@@ -131,7 +132,7 @@ final class ExportController
             $covered = $covered && Exports::covered($alsoWritten, $this->authorizer->requireAnyOf($db, [$permission]));
         }
         if (! $covered) {
-            throw new DomainProblem(403, 'FORBIDDEN', 'Forbidden', 'Your roles no longer cover the data in this export.');
+            throw DomainProblem::because(403, 'FORBIDDEN', Message::of('export.forbidden'));
         }
     }
 
@@ -145,7 +146,7 @@ final class ExportController
         $row = $db->selectOne(
             "select file_key, file_name from export_jobs where id = ? and status = 'DONE' and expires_at > now()",
             [$id],
-        ) ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found', 'This export file no longer exists.');
+        ) ?? throw DomainProblem::because(404, 'NOT_FOUND', Message::of('export.fileGone'));
 
         return Storage::disk(Exports::DISK)->download((string) $row->file_key, (string) $row->file_name);
     }

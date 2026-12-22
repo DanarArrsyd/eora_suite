@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Http;
 
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,7 +28,7 @@ final class Concurrency
 
     public static function conflict(): DomainProblem
     {
-        return new DomainProblem(412, 'VERSION_CONFLICT', 'Changed by someone else', 'This record was changed after you opened it. Reload it and apply your change again.');
+        return DomainProblem::because(412, 'VERSION_CONFLICT', Message::of('record.changed'));
     }
 
     public static function withVersion(JsonResponse $response, int $version): JsonResponse

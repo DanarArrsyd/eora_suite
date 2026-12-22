@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Messages\Message;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -33,13 +34,13 @@ final class NgPlaces
         }
         $ng = $db->selectOne("select id from locations where plant_id = ? and location_type = 'NG_AREA' and status = 'ACTIVE' and code not like 'REPAIR%' order by code limit 1 for share", [$plant]);
 
-        return (string) ($ng ?? throw ValidationException::withMessages(['ngLocationId' => 'Choose an active NG_AREA location of this plant.']))->id;
+        return (string) ($ng ?? throw ValidationException::withMessages(['ngLocationId' => Message::of('location.ng')]))->id;
     }
 
     private static function chosen(EoraPostgresConnection $db, string $plant, string $id, string $field): string
     {
         $row = $db->selectOne("select id from locations where id = ? and plant_id = ? and location_type = 'NG_AREA' and status = 'ACTIVE' for share", [strtolower($id), $plant]);
 
-        return (string) ($row ?? throw ValidationException::withMessages([$field => 'Choose an active NG_AREA location of this plant.']))->id;
+        return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ng')]))->id;
     }
 }

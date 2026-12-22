@@ -12,6 +12,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
@@ -57,7 +58,7 @@ final class InboundScheduleController
         $plant = $this->existing($db, 'plants', $data['plantId']);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, $plant));
         $db->selectOne("select id from suppliers where id = ? and status = 'ACTIVE'", [strtolower($data['supplierId'])])
-            ?? throw ValidationException::withMessages(['supplierId' => 'Choose an active supplier.']);
+            ?? throw ValidationException::withMessages(['supplierId' => Message::of('inbound.supplier')]);
         $item = $this->item($db, $data['itemId']);
         $this->precision($item, (string) $data['qty']);
         $owner = $this->owner($db, $item, $data['ownerCustomerId'] ?? null);
@@ -96,7 +97,7 @@ final class InboundScheduleController
             unset($data['ownerCustomerId']);
         }
         if ((isset($data['qty']) || isset($data['expectedDate']) || array_key_exists('ownerCustomerId', $data)) && (int) $row->receipts > 0) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Received against', "Something was received against {$row->inbound_no}: its quantity, date and owner stay. Cancel the rest and add a new line instead.");
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('inbound.receivedAgainst', ['inbound' => $row->inbound_no]));
         }
         $changes = [];
         if (isset($data['qty'])) {
@@ -145,7 +146,7 @@ final class InboundScheduleController
                from supplier_inbound_lines l where l.id = ? for update of l", [$id]);
         $this->authorizer->authorize($db, self::CREATE, $this->plantScope($db, (string) $row->plant_id));
         if ($row->cancelled_at !== null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Cancelled', "{$row->inbound_no} is cancelled.");
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('inbound.cancelled', ['inbound' => $row->inbound_no]));
         }
 
         return $row;
@@ -154,9 +155,9 @@ final class InboundScheduleController
     private function item(EoraPostgresConnection $db, string $id, bool $active = true): stdClass
     {
         $item = $db->selectOne('select i.id, i.item_type, i.status, i.lot_controlled, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [strtolower($id)])
-            ?? throw ValidationException::withMessages(['itemId' => 'Unknown item.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         if ($active && ($item->status !== 'ACTIVE' || ! in_array($item->item_type, ReceiptController::RECEIVED_TYPES, true))) {
-            throw ValidationException::withMessages(['itemId' => 'Choose an active raw material or consumable.']);
+            throw ValidationException::withMessages(['itemId' => Message::of('inbound.itemType')]);
         }
 
         return $item;
@@ -169,17 +170,19 @@ final class InboundScheduleController
             return null;
         }
         if (! (bool) $item->lot_controlled) {
-            throw ValidationException::withMessages(['ownerCustomerId' => 'Customer material needs a lot-tracked item. Choose Company or another item.']);
+            throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.needsLot')]);
         }
 
         return (string) ($db->selectOne("select id from customers where id = ? and status = 'ACTIVE'", [strtolower($customer)])
-            ?? throw ValidationException::withMessages(['ownerCustomerId' => 'Choose an active customer as material owner.']))->id;
+            ?? throw ValidationException::withMessages(['ownerCustomerId' => Message::of('owner.activeCustomer')]))->id;
     }
 
     private function precision(stdClass $item, string $qty): void
     {
         if (strlen(explode('.', $qty.'.')[1]) > (int) $item->decimals) {
-            throw ValidationException::withMessages(['qty' => "{$item->uom} takes ".((int) $item->decimals === 0 ? 'whole numbers' : "at most {$item->decimals} decimals").'.']);
+            throw ValidationException::withMessages(['qty' => (int) $item->decimals === 0
+                ? Message::of('unit.takesWhole', ['unit' => $item->uom])
+                : Message::of('unit.takesDecimals', ['unit' => $item->uom, 'decimals' => $item->decimals])]);
         }
     }
 }

@@ -563,12 +563,23 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             ->addProperty('status', (new T\IntegerType)->enum([$status]))
             ->addProperty('code', (new T\StringType)->enum($codes))
             ->addProperty('detail', (new T\StringType)->setDescription('Safe to show; never names permissions, scopes or other tenants.'))
+            ->addProperty('message', self::message()->setDescription('The same message by key and values, to show it in the user\'s language; absent when it has no key (English only).'))
             ->addProperty('correlationId', new T\StringType)
             ->addProperty('reference', (new T\StringType)->setDescription('Short support reference derived from the correlation id.'));
         if ($status === 422) {
             $type->addProperty('errors', (new T\ObjectType)->additionalProperties((new T\ArrayType)->setItems(new T\StringType)));
+            $type->addProperty('errorMessages', (new T\ObjectType)->additionalProperties((new T\ArrayType)->setItems(self::message()->nullable(true)))
+                ->setDescription('Beside each text of `errors`, its key and values; null where it has none.'));
         }
 
         return $type->setRequired(['type', 'title', 'status', 'code']);
+    }
+
+    private static function message(): T\ObjectType
+    {
+        $type = (new T\ObjectType)->addProperty('key', new T\StringType)
+            ->addProperty('params', (new T\ObjectType)->additionalProperties(new T\StringType));
+
+        return $type->setRequired(['key', 'params']);
     }
 }

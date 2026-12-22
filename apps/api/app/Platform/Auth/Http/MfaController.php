@@ -10,6 +10,7 @@ use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Auth\SessionExpiredException;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
 use Illuminate\Http\JsonResponse;
@@ -56,7 +57,7 @@ final class MfaController
         if ($user->mfa_enrolled_at !== null) {
             $this->mfa->requireRecent();
         } elseif ($this->auth->loggedInAt() + Mfa::RECENT < Date::now()->getTimestamp()) {
-            throw new DomainProblem(403, 'SIGN_IN_AGAIN', 'Sign in again', 'For your safety, sign out and sign in again before setting up two-step sign-in.');
+            throw DomainProblem::because(403, 'SIGN_IN_AGAIN', Message::of('mfa.signInAgain'));
         }
 
         return response()->json(['data' => $this->mfa->begin((string) $user->id, (string) $user->email_display)], 201);
@@ -93,7 +94,7 @@ final class MfaController
     {
         $user = $this->user();
         if ($this->required($user)) {
-            throw new DomainProblem(409, 'MFA_REQUIRED', 'Required for your roles', 'Your roles require two-step sign-in.');
+            throw DomainProblem::because(409, 'MFA_REQUIRED', Message::of('mfa.required'));
         }
         $this->mfa->requireRecent();
         $version = DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_disable(?) as v', [$user->id])->v;

@@ -14,6 +14,7 @@ use App\Modules\Inventory\Http\ReceiptController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -60,7 +61,7 @@ final class FgRecallController
         $line = $this->line($db, $data['stockLineId']);
         $note = self::optionalText($data['note'] ?? null);
         if ($data['reasonCode'] === 'OTHER' && mb_strlen((string) $note) < 3) {
-            throw ValidationException::withMessages(['note' => 'Explain it when the reason is Other.']);
+            throw ValidationException::withMessages(['note' => Message::of('reason.explainOther')]);
         }
         $to = isset($data['reworkLocationId']) ? strtolower($data['reworkLocationId']) : null;
         $hash = hash('sha256', json_encode(['FG_RECALL', $line->id, $data['qty'], $data['reasonCode'], $note, $to], JSON_THROW_ON_ERROR));
@@ -70,21 +71,19 @@ final class FgRecallController
             return response()->json(['data' => ['documentId' => $previous, 'replayed' => true, 'status' => 'SUBMITTED']]);
         }
         if ($line->location_type !== 'FG_WAREHOUSE' || $line->stock_status !== 'UNRESTRICTED' || $line->item_type !== 'FINISHED') {
-            throw ValidationException::withMessages(['stockLineId' => $line->location_type === 'STAGING'
-                ? 'These goods are picked for a delivery: put them back to the FG warehouse first.'
-                : 'Choose unrestricted finished goods in the FG warehouse.']);
+            throw ValidationException::withMessages(['stockLineId' => Message::of($line->location_type === 'STAGING' ? 'recall.picked' : 'recall.goods')]);
         }
         self::requireUnitPrecision($data['qty'], $line, 'qty');
         $qty = (string) $data['qty'];
         if (! is_numeric($qty) || bccomp(StockOrigins::num($line->available), $qty, 6) < 0) {
-            throw ValidationException::withMessages(['qty' => "Only {$line->available} {$line->uom} there is not allocated to a delivery."]);
+            throw ValidationException::withMessages(['qty' => Message::of('recall.onlyFree', ['qty' => $line->available, 'unit' => $line->uom])]);
         }
         $lot = $line->lot_id === null ? null : (string) $line->lot_id;
         try {
             $repair = NgPlaces::rework($db, (string) $line->plant_id, $to, null);
         } catch (ValidationException) {
             // this request has one place field, whichever area is missing
-            throw ValidationException::withMessages(['reworkLocationId' => 'Choose an active NG_AREA location of this plant.']);
+            throw ValidationException::withMessages(['reworkLocationId' => Message::of('location.ng')]);
         }
         $result = $this->postings->submit($db, new PostingCommand('FG_RECALL', (string) $line->plant_id, $key, [
             new PostingLeg('FG_RECALL', (string) $line->location_id, (string) $line->item_id, $lot, 'UNRESTRICTED', '-'.$qty),
@@ -125,7 +124,7 @@ final class FgRecallController
                     trim_scale(b.qty - coalesce((select sum(a.qty) from stock_allocations a where a.balance_id = b.id and a.status = 'ACTIVE'), 0))::text as available
                from stock_balances b join locations l on l.id = b.location_id join items i on i.id = b.item_id join uoms u on u.id = i.base_uom_id where b.id = ?",
             [strtolower($id)],
-        ) ?? throw ValidationException::withMessages(['stockLineId' => 'Unknown stock line.']);
+        ) ?? throw ValidationException::withMessages(['stockLineId' => Message::of('stock.unknownLine')]);
         $this->plant($db, (string) $line->plant_id, self::CREATE);
 
         return $line;

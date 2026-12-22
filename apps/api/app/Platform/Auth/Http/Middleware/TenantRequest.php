@@ -10,6 +10,7 @@ use App\Platform\Auth\Mfa\Mfa;
 use App\Platform\Auth\SessionExpiredException;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Tenancy\TenantContext;
 use App\Platform\Tenancy\TenantTransaction;
 use Closure;
@@ -56,7 +57,7 @@ final class TenantRequest
 
                 // a session without a code belongs to an account without an authenticator: enrolling ends the other sessions
                 if ($this->auth->mfaAt() === null && Mfa::enforced() && $this->authorizer->privileged($db)) {
-                    throw new DomainProblem(403, 'MFA_ENROLLMENT_REQUIRED', 'Two-step sign-in needed', 'Your roles require two-step sign-in. Set it up to continue.');
+                    throw DomainProblem::because(403, 'MFA_ENROLLMENT_REQUIRED', Message::of('mfa.enrollmentRequired'));
                 }
 
                 $response = $next($request);

@@ -1,0 +1,991 @@
+{
+  "messages": {
+    "item.unknown": {
+      "text": "Unknown item."
+    },
+    "item.onlyActive": {
+      "text": "Only active items are received."
+    },
+    "receipt.itemType": {
+      "text": "A supplier receipt takes raw material or consumables."
+    },
+    "receipt.noLotTracking": {
+      "text": "This item is not tracked by lot. Leave the supplier lot or heat number empty."
+    },
+    "receipt.supplier": {
+      "text": "Unknown or inactive supplier."
+    },
+    "receipt.inboundLine": {
+      "text": "Choose an open inbound line of this supplier and item at this plant."
+    },
+    "receipt.inboundOwner": {
+      "text": "Choose the material owner of the inbound line."
+    },
+    "owner.needsLot": {
+      "text": "Customer material needs a lot-tracked item. Choose Company or another item."
+    },
+    "owner.activeCustomer": {
+      "text": "Choose an active customer as material owner."
+    },
+    "plant.noSupplierLocation": {
+      "title": "No supplier location",
+      "text": "This plant has no supplier location."
+    },
+    "location.rawMaterial": {
+      "text": "Choose an active raw-material location of this plant."
+    },
+    "inbound.supplier": {
+      "text": "Choose an active supplier."
+    },
+    "inbound.receivedAgainst": {
+      "title": "Received against",
+      "text": "Something was received against {inbound}: its quantity, date and owner stay. Cancel the rest and add a new line instead."
+    },
+    "inbound.cancelled": {
+      "title": "Cancelled",
+      "text": "{inbound} is cancelled."
+    },
+    "inbound.itemType": {
+      "text": "Choose an active raw material or consumable."
+    },
+    "unit.takesWhole": {
+      "text": "{unit} takes whole numbers."
+    },
+    "unit.takesDecimals": {
+      "text": "{unit} takes at most {decimals} decimals."
+    },
+    "unit.whole": {
+      "text": "Enter a whole number of {unit}."
+    },
+    "unit.decimals": {
+      "text": "Enter {unit} with at most {decimals} decimals."
+    },
+    "split.noLotTracking": {
+      "text": "This item is not tracked by lot, so it has no lot to split."
+    },
+    "split.unknownLot": {
+      "text": "Unknown lot of this item."
+    },
+    "location.holdsStock": {
+      "text": "Choose a location of this plant that holds stock."
+    },
+    "split.whoseMaterial": {
+      "text": "Material at a work center belongs to a work order: choose whose material is split."
+    },
+    "split.noWorkOrder": {
+      "text": "Only material at a work center belongs to a work order. Leave it empty."
+    },
+    "split.tooMany": {
+      "text": "This lot has been split too many times to number another child. Split its parent instead."
+    },
+    "split.oneParent": {
+      "title": "One parent lot per split",
+      "text": "A lot split takes one parent lot; split another lot in its own document."
+    },
+    "issue.lotOnce": {
+      "text": "This lot and location are already on another line; enter the quantity once."
+    },
+    "issue.notReleased": {
+      "title": "Work order not released",
+      "text": "Material is issued to a released work order; {workOrder} is {status|status}."
+    },
+    "issue.workCenterInactive": {
+      "text": "The Material at Production location of this work center is inactive. Choose another work center or reactivate it."
+    },
+    "issue.material": {
+      "text": "Choose a material of {workOrder}'s material lines."
+    },
+    "material.needsLot": {
+      "text": "This material is tracked by lot: choose one of its lots."
+    },
+    "material.noLot": {
+      "text": "This material is not tracked by lot. Leave the lot empty."
+    },
+    "location.materials": {
+      "text": "Choose a materials warehouse location of this plant."
+    },
+    "location.materialsActive": {
+      "text": "Choose an active materials warehouse location of this plant."
+    },
+    "return.onlyThere": {
+      "text": "{workOrder} has {qty} {unit} of it at this work center."
+    },
+    "return.decided": {
+      "title": "Already decided",
+      "text": "This return has already been received or refused."
+    },
+    "workOrder.unknown": {
+      "text": "Unknown work order."
+    },
+    "workOrder.workCenter": {
+      "text": "Choose a work center of {workOrder}'s routing."
+    },
+    "reason.explainOther": {
+      "text": "Explain it when the reason is Other."
+    },
+    "sender.fixed": {
+      "text": "This lot goes back to {sender}."
+    },
+    "sender.choose": {
+      "text": "EORA has no receipt of this stock: choose the active supplier it goes back to."
+    },
+    "stock.onlyOnHand": {
+      "text": "Only {qty} {unit} is on hand there."
+    },
+    "stock.unknownLine": {
+      "text": "Unknown stock line."
+    },
+    "sender.rawMaterial": {
+      "text": "Choose raw material at a raw-material location. Material at production is returned to the warehouse first."
+    },
+    "sender.madeHere": {
+      "text": "This lot was made here: it has no sender."
+    },
+    "location.active": {
+      "text": "Choose an active location of this plant."
+    },
+    "transfer.workCenter": {
+      "text": "Material at a work center belongs to a work order: return it, then issue it where it is needed."
+    },
+    "transfer.sameKind": {
+      "text": "A transfer stays between locations of the same kind. Issue to production, returns, QC and finished-goods receipt have their own documents."
+    },
+    "posting.day": {
+      "text": "Choose {today} (today's production day at this plant) or an earlier day."
+    },
+    "posting.approval": {
+      "title": "Approval required",
+      "text": "Adjustments and reversals are requested and posted by a second person."
+    },
+    "reversal.ofReversal": {
+      "title": "Not reversible",
+      "text": "A reversal is not reversed. Post the corrected document instead."
+    },
+    "reversal.onlyPosted": {
+      "title": "Not reversible",
+      "text": "Only a posted document is reversed, once."
+    },
+    "reversal.pending": {
+      "title": "Reversal already requested",
+      "text": "A reversal of {document} is already waiting for approval."
+    },
+    "reversal.evidence": {
+      "text": "{document} is in a closed month: give the evidence for this correction (e.g. the report number)."
+    },
+    "reversal.already": {
+      "title": "Already reversed",
+      "text": "The document is no longer posted, so it cannot be reversed."
+    },
+    "reversal.monthClosed": {
+      "title": "Month closed since the request",
+      "text": "The month of {document} has been closed since this request. Reject it and request the reversal again with its evidence."
+    },
+    "reversal.stockMoved": {
+      "title": "Stock has moved on",
+      "text": "The stock this document moved is no longer all there (used, moved or allocated since). Reverse what came after it first."
+    },
+    "reversal.returnedFirst": {
+      "title": "Returned goods first",
+      "text": "Goods of {document} came back on {return}. Reverse the customer return first."
+    },
+    "reversal.replacementUnderWay": {
+      "title": "Replacement under way",
+      "text": "Goods are allocated, staged or shipped to replace {document}. Undo that first (release, put back, reverse the shipment)."
+    },
+    "reversal.qcDecided": {
+      "title": "QC decided it",
+      "text": "QC decided goods of {document} since it was posted. Reverse that decision first."
+    },
+    "reversal.qualityMoved": {
+      "title": "Stock has moved on",
+      "text": "Goods of {document} were decided, repaired or moved since. Reverse what came after it first."
+    },
+    "reversal.repairedSince": {
+      "title": "Repaired or moved since",
+      "text": "Goods of {document} were repaired or moved on {repaired}. Reverse that first."
+    },
+    "reversal.reworkOpen": {
+      "title": "Rework order open",
+      "text": "Goods of {document} are ordered for repair on {orders}. Cancel it first."
+    },
+    "approval.secondPerson": {
+      "title": "Second person required",
+      "text": "A request is approved or rejected by someone other than its requester."
+    },
+    "approval.decided": {
+      "title": "Already decided",
+      "text": "This request has already been decided."
+    },
+    "stock.workOrderHas": {
+      "title": "Not at the work center",
+      "text": "This work order has only {there} of it at the work center; the posting needs {needed}."
+    },
+    "posting.inProgress": {
+      "title": "Posting in progress",
+      "text": "A posting with this key is being written. Send the request again to get its result."
+    },
+    "posting.effectiveDate": {
+      "title": "Invalid effective date",
+      "text": "A posting belongs to today or an earlier day of an open period."
+    },
+    "posting.periodClosed": {
+      "title": "Period closed",
+      "text": "The inventory period of {day} is not open for this plant. Post a correction in the open period instead."
+    },
+    "stock.insufficient": {
+      "title": "Insufficient stock",
+      "text": "Only {there} is on hand there; the posting needs {needed}."
+    },
+    "stock.allocated": {
+      "title": "Stock allocated",
+      "text": "The quantity left would be less than what is allocated to demand."
+    },
+    "posting.corrected": {
+      "title": "Already corrected",
+      "text": "This reversed posting already has its correction. Reverse that correction to post another."
+    },
+    "posting.shiftPosted": {
+      "title": "Already posted for this shift",
+      "text": "This run already has its regular posting for this production date and shift. Reverse it and post a correction instead."
+    },
+    "stock.busy": {
+      "title": "Stock busy",
+      "text": "Another posting holds this stock. Try again."
+    },
+    "posting.refused": {
+      "title": "Posting refused",
+      "text": "The ledger refused this posting."
+    },
+    "ownerRefusal.workOrder": {
+      "title": "Posting refused",
+      "text": "This lot belongs to another customer. Use company material or material of this work order's customer."
+    },
+    "ownerRefusal.delivery": {
+      "title": "Posting refused",
+      "text": "These goods belong to another customer. Ship company stock or stock of this delivery's customer."
+    },
+    "ownerRefusal.allocation": {
+      "title": "Posting refused",
+      "text": "These goods belong to another customer. Allocate company stock or stock of this delivery's customer."
+    },
+    "ownerRefusal.oneOwner": {
+      "title": "Posting refused",
+      "text": "Use material of one owner per production posting. Report each owner in a separate run."
+    },
+    "ownerRefusal.customerOutput": {
+      "title": "Posting refused",
+      "text": "Customer output needs the customer material it was made from. Enter the consumed lot."
+    },
+    "ownerRefusal.company": {
+      "title": "Posting refused",
+      "text": "This company's material cannot move to a plant of another company."
+    },
+    "ownerRefusal.lotOwner": {
+      "title": "Posting refused",
+      "text": "A lot keeps its material owner. Reverse the receipt and receive it again with the right owner."
+    },
+    "owner.codeTooLong": {
+      "text": "The owner/customer master code cannot fit a daily lot number. Use a code of at most 23 characters."
+    },
+    "owner.seriesExhausted": {
+      "text": "This daily lot series is exhausted for this master code."
+    },
+    "owner.onePerPosting": {
+      "text": "Use one material owner per production posting. Report each owner in a separate run."
+    },
+    "location.ng": {
+      "text": "Choose an active NG_AREA location of this plant."
+    },
+    "origin.returnedFirst": {
+      "text": "{verb|verb} the {qty} {unit} returned by the customer on their own first."
+    },
+    "origin.repairedFirst": {
+      "text": "{verb|verb} the {qty} {unit} that came back from repair on their own first."
+    },
+    "origin.onlyProduction": {
+      "text": "Only {qty} {unit} there is production goods; the rest was returned or repaired and waits for its release request."
+    },
+    "origin.onRework": {
+      "text": "These goods are ordered for repair on {orders}. Post or cancel it first."
+    },
+    "run.unknownSpkLine": {
+      "text": "Unknown SPK line."
+    },
+    "run.spkNotReleased": {
+      "title": "SPK not released",
+      "text": "A run starts from a line of the released SPK; {spk} is {status|status}. Open the SPK in force for the day."
+    },
+    "run.spkWithoutNumber": {
+      "title": "SPK not released",
+      "text": "A run starts from a line of the released SPK; this SPK is {status|status}. Open the SPK in force for the day."
+    },
+    "run.notReleased": {
+      "title": "Work order not released",
+      "text": "A run is opened for a released work order; {workOrder} is {status|status}."
+    },
+    "machine.active": {
+      "text": "Choose an active machine of this work center."
+    },
+    "run.nothingPosted": {
+      "title": "Nothing posted",
+      "text": "A run is closed once it has a production posting. Cancel it instead."
+    },
+    "run.hasPostings": {
+      "title": "Run has postings",
+      "text": "A run with production postings is closed, not cancelled."
+    },
+    "run.unknown": {
+      "text": "Unknown run."
+    },
+    "run.closedCorrection": {
+      "title": "Run not open",
+      "text": "A closed run takes only the correction of a reversed posting."
+    },
+    "run.openOnly": {
+      "title": "Run not open",
+      "text": "Production is posted to an open run."
+    },
+    "run.corrects": {
+      "text": "A correction replaces a reversed posting of this run."
+    },
+    "plant.noLocation": {
+      "title": "Plant not set up",
+      "text": "This plant has no {type|locationType} location."
+    },
+    "location.ofType": {
+      "text": "Choose an active {type|locationType} location of this plant."
+    },
+    "location.ofKind": {
+      "text": "Choose an active {kind|locationKind} location of this plant."
+    },
+    "output.onlyOne": {
+      "text": "This work order has only one output item."
+    },
+    "output.noScrap": {
+      "text": "Remove the scrap lines, or leave \"No scrap\" unticked."
+    },
+    "output.lotControlled": {
+      "text": "Semi-finished output requires a lot-controlled item."
+    },
+    "output.whereReceived": {
+      "text": "Choose where the semi-finished lot is received."
+    },
+    "output.nothing": {
+      "text": "Post what was made: good, NG or scrap."
+    },
+    "consume.lotOnce": {
+      "text": "Enter each lot once."
+    },
+    "consume.unknown": {
+      "text": "Unknown material."
+    },
+    "consume.whyUnmeasured": {
+      "text": "Say why the consumption was not measured."
+    },
+    "consume.noneThere": {
+      "text": "{workOrder} has none of this lot at the work center."
+    },
+    "consume.noneAt": {
+      "text": "{workOrder} has none of this lot at {workCenter}."
+    },
+    "consume.enterQty": {
+      "text": "Enter the consumed quantity."
+    },
+    "consume.leftLess": {
+      "text": "What is left must be less than the {qty} {unit} {workOrder} has here."
+    },
+    "consume.onlyHas": {
+      "title": "Not at the work center",
+      "text": "{workOrder} has only {there} {unit} of this lot at the work center; the posting consumes {used}."
+    },
+    "consume.onlyHasAt": {
+      "title": "Not at the work center",
+      "text": "{workOrder} has only {there} {unit} of this lot at {workCenter}; the report uses {used}."
+    },
+    "scrap.item": {
+      "text": "Choose a scrap item."
+    },
+    "scrap.explain": {
+      "text": "Explain the scrap when the reason is Other."
+    },
+    "scrap.customerLot": {
+      "text": "Customer scrap needs a lot-tracked scrap item. Choose another scrap item."
+    },
+    "output.overReported": {
+      "text": "{reported} pcs reported, but the consumed material allows {allowed} pcs. Say why, or correct the quantities."
+    },
+    "run.already": {
+      "title": "Run not open",
+      "text": "This run is already {status|status}."
+    },
+    "rework.goods": {
+      "text": "Choose goods waiting for repair (rework status in an NG area)."
+    },
+    "rework.returnedFirst": {
+      "text": "Order the {qty} {unit} returned by the customer on their own first."
+    },
+    "rework.allOrdered": {
+      "text": "Every piece there already has a rework order."
+    },
+    "rework.onlyFree": {
+      "text": "Only {qty} {unit} there has no rework order yet."
+    },
+    "rework.nothing": {
+      "text": "Enter what was repaired: good, rejected or both."
+    },
+    "reason.choose": {
+      "text": "Choose the reason."
+    },
+    "rework.rejectQty": {
+      "text": "Enter the rejected quantity, or leave its reason empty."
+    },
+    "rework.closed": {
+      "title": "Rework order not open",
+      "text": "{order} is {status|status}: it takes no more results."
+    },
+    "rework.atMost": {
+      "text": "Good and rejected together are at most the {qty} {unit} left of {order}."
+    },
+    "rework.stillThere": {
+      "title": "Insufficient stock",
+      "text": "Only {qty} {unit} of this order is still in the repair area."
+    },
+    "rework.cancelOpen": {
+      "title": "Rework order not open",
+      "text": "Only an open rework order is cancelled."
+    },
+    "location.qcArea": {
+      "text": "Choose an active QC_AREA location of this plant."
+    },
+    "workCenter.unknown": {
+      "text": "Unknown work center."
+    },
+    "unplanned.part": {
+      "text": "Choose an active finished part."
+    },
+    "unplanned.explain": {
+      "text": "Explain the reason when it is Other."
+    },
+    "unplanned.pairOther": {
+      "text": "{item} is made together with {pair}: report {pair} with the pieces of both parts."
+    },
+    "unplanned.pairBoth": {
+      "text": "Report the pieces of {pair} too, 0 when there were none: one operation makes both parts."
+    },
+    "unplanned.alone": {
+      "text": "This part is made alone; report only its own pieces."
+    },
+    "unplanned.nothing": {
+      "text": "Report the pieces made: good or NG."
+    },
+    "customer.unknown": {
+      "text": "Unknown customer."
+    },
+    "workCenter.notSetUp": {
+      "title": "Work center not set up",
+      "text": "{workCenter} has no Material at Production location."
+    },
+    "unplanned.noMap": {
+      "title": "Engineering master missing",
+      "text": "The BOM and routing in force have no approved BOM–routing map. Approve it in Master Data first."
+    },
+    "unplanned.notOnRouting": {
+      "text": "{workCenter} is not on the routing of this part."
+    },
+    "unplanned.lotOnce": {
+      "text": "Enter each lot of a work order once."
+    },
+    "unplanned.runningWorkOrder": {
+      "text": "Choose a running work order of this plant that has the material here."
+    },
+    "unplanned.notInBom": {
+      "text": "This material is not in the BOM of the part."
+    },
+    "workCenter.active": {
+      "text": "Choose an active work center of your plants."
+    },
+    "unplanned.whatToCorrect": {
+      "text": "Say what needs correcting."
+    },
+    "unplanned.ownReport": {
+      "title": "Not your own report",
+      "text": "Your own report is reviewed by planning or another production leader."
+    },
+    "unplanned.reviewed": {
+      "title": "Already reviewed",
+      "text": "{report} was reviewed already."
+    },
+    "recall.picked": {
+      "text": "These goods are picked for a delivery: put them back to the FG warehouse first."
+    },
+    "recall.goods": {
+      "text": "Choose unrestricted finished goods in the FG warehouse."
+    },
+    "recall.onlyFree": {
+      "text": "Only {qty} {unit} there is not allocated to a delivery."
+    },
+    "qc.lot": {
+      "text": "Choose a lot waiting at the QC area (pending QC or on hold)."
+    },
+    "qc.outcomeOnce": {
+      "text": "Enter each outcome once."
+    },
+    "qc.onHold": {
+      "text": "A quantity on hold is rejected or sent to rework here; its release is asked of a second person."
+    },
+    "qc.releaseNoReason": {
+      "text": "A release gives no reason code."
+    },
+    "qc.returnedGoods": {
+      "text": "These goods came back from the customer: ask for their release, a second person approves it."
+    },
+    "qc.holdOrRejected": {
+      "text": "Choose a quantity on hold at the QC area or rejected at the NG area."
+    },
+    "qc.onlyThere": {
+      "text": "Only {qty} {unit} is there."
+    },
+    "qc.waitsInspection": {
+      "text": "This quantity waits for its inspection: release it there, no second person is needed."
+    },
+    "qc.ownOutput": {
+      "title": "Second person required",
+      "text": "You reported this lot’s output; another person decides its quality."
+    },
+    "qc.ownRepair": {
+      "title": "Second person required",
+      "text": "You repaired goods of this lot; another person releases it."
+    },
+    "qc.whereReceived": {
+      "text": "Choose where the released semi-finished lot is received."
+    },
+    "location.fgWarehouse": {
+      "text": "Choose an active FG warehouse location of this plant."
+    },
+    "fgReceipt.goods": {
+      "text": "Choose QC-released finished goods at the QC area of this plant."
+    },
+    "fgReceipt.qty": {
+      "text": "Enter the counted quantity, above zero."
+    },
+    "fgReceipt.onlyReleased": {
+      "title": "Insufficient stock",
+      "text": "Only {qty} {unit} of {item} is QC-released there."
+    },
+    "customerReturn.item": {
+      "text": "Choose an item this shipment delivered."
+    },
+    "customerReturn.chooseLot": {
+      "text": "Choose the lot this shipment delivered."
+    },
+    "customerReturn.lotOfItem": {
+      "text": "Choose a lot of this item that this shipment delivered."
+    },
+    "customerReturn.qty": {
+      "text": "Return above zero and at most the {qty} {unit} still returnable from this shipment."
+    },
+    "obligation.asked": {
+      "title": "Already asked",
+      "text": "A cancellation of this obligation is waiting for its decision."
+    },
+    "obligation.underWay": {
+      "title": "Replacement under way",
+      "text": "Goods are allocated or staged for this replacement. Release them or put them back first."
+    },
+    "customerReturn.shipmentReversed": {
+      "title": "Shipment reversed",
+      "text": "{shipment} was reversed; nothing comes back from it."
+    },
+    "location.qcActive": {
+      "text": "Choose an active QC area of this plant."
+    },
+    "obligation.nothingAsked": {
+      "title": "Nothing to decide",
+      "text": "No cancellation of this obligation is waiting."
+    },
+    "obligation.secondPerson": {
+      "title": "Second person required",
+      "text": "Who asked to cancel an obligation does not decide it."
+    },
+    "obligation.notOpen": {
+      "title": "Not open",
+      "text": "Only an open obligation, with nothing replaced yet, changes."
+    },
+    "allocation.notFirm": {
+      "title": "Schedule line not open",
+      "text": "Only a firm schedule line still to deliver gets FG allocated."
+    },
+    "allocation.goods": {
+      "text": "Choose unrestricted {item} in an FG warehouse location of this plant."
+    },
+    "allocation.otherOwner": {
+      "text": "This lot belongs to another customer. Choose company stock or stock of this delivery's customer."
+    },
+    "qty.aboveZero": {
+      "text": "Enter a quantity above zero."
+    },
+    "allocation.onlyAvailable": {
+      "title": "Not available",
+      "text": "Only {qty} {unit} is available there."
+    },
+    "allocation.scheduleNeeds": {
+      "title": "More than needed",
+      "text": "The schedule line needs only {qty} {unit} more (allocated, staged and delivered count)."
+    },
+    "allocation.replacementNeeds": {
+      "title": "More than needed",
+      "text": "The replacement needs only {qty} {unit} more (allocated, staged and delivered count)."
+    },
+    "allocation.picked": {
+      "title": "Allocation not active",
+      "text": "This allocation was already picked."
+    },
+    "allocation.active": {
+      "text": "Choose an active allocation of this plant."
+    },
+    "pick.qty": {
+      "text": "Pick above zero and at most the {qty} {unit} allocated."
+    },
+    "staged.once": {
+      "text": "Enter each schedule line and staged lot once."
+    },
+    "putBack.qty": {
+      "text": "Put back above zero and at most the {qty} {unit} staged for it."
+    },
+    "ship.replacementsApart": {
+      "text": "Ship replacements in a shipment of their own."
+    },
+    "ship.openReplacement": {
+      "text": "Choose an open replacement of this customer at this plant."
+    },
+    "ship.openSchedule": {
+      "text": "Choose an open schedule line of this customer at this plant."
+    },
+    "ship.qty": {
+      "text": "Ship above zero and at most the {qty} {unit} staged for it."
+    },
+    "allocation.replacementClosed": {
+      "title": "Replacement not open",
+      "text": "Only an open replacement gets FG allocated."
+    },
+    "allocation.cancellationAsked": {
+      "title": "Cancellation asked",
+      "text": "A cancellation of this replacement is waiting for its decision."
+    },
+    "staged.goods": {
+      "text": "Choose goods at a staging location of this plant."
+    },
+    "customer.active": {
+      "text": "Choose an active customer."
+    },
+    "forecast.draftExists": {
+      "title": "Draft exists",
+      "text": "This customer has a draft forecast at this plant; finish it first."
+    },
+    "forecast.part": {
+      "text": "Choose an active part of this customer."
+    },
+    "forecast.weekTwice": {
+      "text": "This part has the week of {week} twice."
+    },
+    "forecast.noLines": {
+      "title": "No lines",
+      "text": "Add at least one forecast line before activating."
+    },
+    "forecast.notDraft": {
+      "title": "Not a draft",
+      "text": "{forecast} is {status|status}; start a new version to change it."
+    },
+    "plant.unknown": {
+      "text": "Unknown plant."
+    },
+    "order.poLineTwice": {
+      "text": "This customer PO line is already on this order."
+    },
+    "order.noLines": {
+      "title": "Order has no lines",
+      "text": "Add at least one line with its delivery schedule before confirming."
+    },
+    "order.datePast": {
+      "title": "Delivery date has passed",
+      "text": "A delivery date ({date}) is before today ({today}). Change it in the draft first."
+    },
+    "order.partInactive": {
+      "title": "Customer part no longer valid",
+      "text": "The customer part mapping of line {line} is no longer active or no longer a finished item. Replace the line in the draft."
+    },
+    "order.unknownLine": {
+      "text": "Unknown line of this order."
+    },
+    "order.lineCancelled": {
+      "text": "This line is cancelled."
+    },
+    "order.notCancellable": {
+      "title": "Schedule line not cancellable",
+      "text": "Only a firm schedule line without deliveries can be cancelled."
+    },
+    "order.allocated": {
+      "title": "Finished goods allocated",
+      "text": "Release the finished goods allocated to this schedule line, and put back what was picked for it, first."
+    },
+    "order.notRevisable": {
+      "title": "Schedule line not revisable",
+      "text": "Only a firm schedule line still to deliver can be revised."
+    },
+    "order.customerPart": {
+      "text": "Choose a customer part of this order's customer."
+    },
+    "order.mappingInactive": {
+      "text": "This customer part mapping is not active today."
+    },
+    "order.finishedOnly": {
+      "text": "Sales orders take active finished items only."
+    },
+    "order.poNo": {
+      "text": "Enter the customer PO number."
+    },
+    "order.poLine": {
+      "text": "Enter the customer PO line."
+    },
+    "order.poLineOn": {
+      "text": "Customer PO {po} line {line} is already on {order}."
+    },
+    "order.poLineElsewhere": {
+      "text": "Customer PO {po} line {line} is already on another order."
+    },
+    "order.dateFrom": {
+      "text": "Choose today ({today}) or a later day."
+    },
+    "order.onlyDraft": {
+      "title": "Order status does not allow this",
+      "text": "This is possible on a draft only."
+    },
+    "order.onlyConfirmed": {
+      "title": "Order status does not allow this",
+      "text": "This is possible on a confirmed order only."
+    },
+    "order.draftOrConfirmed": {
+      "title": "Order status does not allow this",
+      "text": "This is possible on a draft or a confirmed order only."
+    },
+    "mfa.startAgain": {
+      "title": "Start again",
+      "text": "This set-up is no longer open. Start again and scan the new code."
+    },
+    "mfa.notSetUp": {
+      "title": "Not set up",
+      "text": "Two-step sign-in is not set up for this account."
+    },
+    "mfa.codeNeeded": {
+      "title": "Code needed",
+      "text": "Enter a code from your authenticator app to continue."
+    },
+    "mfa.lockedUntilReset": {
+      "title": "Too many wrong codes",
+      "text": "Too many wrong codes. Use a recovery code, or ask an administrator to reset two-step sign-in."
+    },
+    "mfa.lockedForNow": {
+      "title": "Too many wrong codes",
+      "text": "Too many wrong codes. Wait 15 minutes, then try again."
+    },
+    "mfa.codeInvalid": {
+      "title": "Code not accepted",
+      "text": "This code is not correct or was already used. Wait for the next one and try again."
+    },
+    "auth.selectTenant": {
+      "text": "Select a tenant first."
+    },
+    "auth.invitationInvalid": {
+      "text": "This invitation link is invalid or has expired."
+    },
+    "auth.notActivated": {
+      "title": "Membership not activated",
+      "text": "Your invitation was accepted but the membership could not be activated. Please contact your administrator."
+    },
+    "auth.resetInvalid": {
+      "text": "This reset link is invalid or has expired."
+    },
+    "auth.passwordShort": {
+      "text": "The password must be at least 12 characters."
+    },
+    "auth.passwordBreached": {
+      "text": "This password is too common or appeared in a data breach. Choose another one."
+    },
+    "mfa.signInAgain": {
+      "title": "Sign in again",
+      "text": "For your safety, sign out and sign in again before setting up two-step sign-in."
+    },
+    "mfa.required": {
+      "title": "Required for your roles",
+      "text": "Your roles require two-step sign-in."
+    },
+    "mfa.enrollmentRequired": {
+      "title": "Two-step sign-in needed",
+      "text": "Your roles require two-step sign-in. Set it up to continue."
+    },
+    "record.changed": {
+      "title": "Changed by someone else",
+      "text": "This record was changed after you opened it. Reload it and apply your change again."
+    },
+    "export.tooMany": {
+      "title": "Too many exports",
+      "text": "You have {count} exports waiting. Wait until one is ready, then export again."
+    },
+    "export.deleted": {
+      "title": "Not possible in this state",
+      "text": "This export was deleted 24 hours after it was written. Export the list again."
+    },
+    "export.forbidden": {
+      "title": "Forbidden",
+      "text": "Your roles no longer cover the data in this export."
+    },
+    "export.fileGone": {
+      "title": "Not found",
+      "text": "This export file no longer exists."
+    },
+    "view.name": {
+      "title": "Name required",
+      "text": "Enter a name for this view."
+    },
+    "view.tooLarge": {
+      "title": "View too large",
+      "text": "Save fewer filters in one view."
+    },
+    "problem.validation": {
+      "title": "Validation failed",
+      "text": "One or more fields are invalid."
+    },
+    "problem.retry": {
+      "title": "Conflicting change in progress",
+      "text": "Another change to the same records was in progress. Nothing was changed; please retry."
+    },
+    "problem.internal": {
+      "title": "Internal error",
+      "text": "The request could not be completed. Nothing was changed."
+    },
+    "inbox.approvalRequested": {
+      "title": "Approval requested: {document}",
+      "text": "{person} asks you to approve this {kind|approvalKind}."
+    },
+    "inbox.approved": {
+      "title": "Approved: {document}",
+      "text": "{person} approved your {kind|approvalKind}."
+    },
+    "inbox.approvedBecause": {
+      "title": "Approved: {document}",
+      "text": "{person} approved your {kind|approvalKind}. Reason: {reason}"
+    },
+    "inbox.returned": {
+      "title": "Returned: {document}",
+      "text": "{person} returned your {kind|approvalKind}."
+    },
+    "inbox.returnedBecause": {
+      "title": "Returned: {document}",
+      "text": "{person} returned your {kind|approvalKind}. Reason: {reason}"
+    },
+    "inbox.rejected": {
+      "title": "Rejected: {document}",
+      "text": "{person} rejected your {kind|approvalKind}."
+    },
+    "inbox.rejectedBecause": {
+      "title": "Rejected: {document}",
+      "text": "{person} rejected your {kind|approvalKind}. Reason: {reason}"
+    },
+    "inbox.unplannedReported": {
+      "title": "Review output without a work order: {report} · {item}",
+      "text": "{person} reported {qty} {unit} at {workCenter}: {reason|unplannedReason}. Review it by {due}."
+    },
+    "inbox.unplannedAccepted": {
+      "title": "Accepted: {report}",
+      "text": "{person} accepted your report."
+    },
+    "inbox.unplannedAcceptedNote": {
+      "title": "Accepted: {report}",
+      "text": "{person} accepted your report. Note: {note}"
+    },
+    "inbox.unplannedCorrection": {
+      "title": "Correction needed: {report}",
+      "text": "{person} asks for a correction."
+    },
+    "inbox.unplannedCorrectionNote": {
+      "title": "Correction needed: {report}",
+      "text": "{person} asks for a correction. Note: {note}"
+    },
+    "inbox.spkReleased": {
+      "title": "SPK released: {spk} · {line} · {day}",
+      "text": "The planner released the plan for this line and day."
+    },
+    "inbox.spkRevised": {
+      "title": "SPK released: {spk} · {line} · {day}",
+      "text": "Revision {revision} replaces the earlier SPK. Check the changed lines before you start."
+    },
+    "inbox.exportReady": {
+      "title": "Export ready",
+      "text": "{list}: {rows} rows. Download it from Exports within {hours} hours."
+    },
+    "inbox.mfaLocked": {
+      "title": "Two-step sign-in locked",
+      "text": "Ten wrong codes were entered for {person} by {at}. Codes work again after 15 minutes. If this was not {person}, the password is known to someone else: {person} should change it with “Forgot your password?” on the sign-in page. An administrator can suspend the member until then."
+    },
+    "inbox.mfaExhausted": {
+      "title": "Two-step sign-in locked",
+      "text": "Fifty wrong codes in a row were entered for {person} by {at}. Authenticator codes stay off until a recovery code is used or an administrator resets two-step sign-in. If this was not {person}, the password is known to someone else: {person} should change it with “Forgot your password?” on the sign-in page. An administrator can suspend the member until then."
+    },
+    "inbox.mfaReset": {
+      "title": "Two-step sign-in reset",
+      "text": "The authenticator of {person} was reset. The next sign-in sets up a new one. If this was not expected, suspend the member in Administration → Users."
+    },
+    "inbox.privilegedReset": {
+      "title": "Password reset on a privileged account",
+      "text": "The password of {person} was reset at {at}. If this was not expected, suspend the member in Administration → Users and contact support."
+    }
+  },
+  "terms": {
+    "approvalKind": {
+      "routing_version": "routing version",
+      "bom_version": "BOM version",
+      "bom_routing_map": "BOM–routing map",
+      "item_weight": "net weight",
+      "conversion_profile_version": "conversion profile",
+      "mps_version": "MPS",
+      "work_order": "work order release",
+      "stock_adjustment": "stock adjustment",
+      "opening_balance": "opening balance",
+      "return_to_sender": "return to sender",
+      "fg_recall": "pull of FG back to repair",
+      "reversal": "reversal",
+      "quality_release": "QC release",
+      "wo_close_exception": "work order close exception",
+      "period_close": "month close",
+      "period_reopen": "month reopen"
+    },
+    "unplannedReason": {
+      "MATERIAL_REMNANT": "Leftover material",
+      "TRIAL_SAMPLE": "Trial or sample",
+      "URGENT_CUSTOMER": "Urgent customer request",
+      "NG_REPLACEMENT": "NG replacement",
+      "OTHER": "Other"
+    },
+    "verb": {
+      "Decide": "Decide",
+      "Move": "Move",
+      "Split": "Split"
+    },
+    "locationType": {
+      "FG_WAREHOUSE": "FG_WAREHOUSE",
+      "MAT_AT_PROD": "MAT_AT_PROD",
+      "NG_AREA": "NG_AREA",
+      "QC_AREA": "QC_AREA",
+      "RM_WAREHOUSE": "RM_WAREHOUSE",
+      "SCRAP_YARD": "SCRAP_YARD",
+      "STAGING": "STAGING",
+      "V_CONSUMED": "V_CONSUMED",
+      "V_CUSTOMER": "V_CUSTOMER",
+      "V_PRODUCED": "V_PRODUCED"
+    },
+    "locationKind": {
+      "STAGING": "staging",
+      "FG_WAREHOUSE": "fg warehouse"
+    }
+  }
+}

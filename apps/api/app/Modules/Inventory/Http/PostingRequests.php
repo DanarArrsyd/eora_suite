@@ -9,6 +9,7 @@ use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,8 +46,8 @@ trait PostingRequests
         $decimals = $dot === false ? 0 : strlen(rtrim(substr($qty, $dot + 1), '0'));
         if ($decimals > (int) $unit->decimals) {
             throw ValidationException::withMessages([$field => (int) $unit->decimals === 0
-                ? "Enter a whole number of {$unit->uom}."
-                : "Enter {$unit->uom} with at most {$unit->decimals} decimals."]);
+                ? Message::of('unit.whole', ['unit' => $unit->uom])
+                : Message::of('unit.decimals', ['unit' => $unit->uom, 'decimals' => $unit->decimals])]);
         }
     }
 
@@ -65,7 +66,7 @@ trait PostingRequests
         $this->authorizer->requireAnywhere($db, $permission);
         $plant = strtolower($plantId);
         if ($db->selectOne('select 1 as ok from plants where id = ?', [$plant]) === null) {
-            throw ValidationException::withMessages(['plantId' => 'Unknown plant.']);
+            throw ValidationException::withMessages(['plantId' => Message::of('plant.unknown')]);
         }
         $this->authorizer->authorize($db, $permission, Scope::plant($plant, (string) $db->selectOne('select company_id from plants where id = ?', [$plant])->company_id));
 

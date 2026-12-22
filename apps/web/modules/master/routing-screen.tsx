@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FilePlus2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { z } from 'zod';
-import { api, call, useMe } from '@eora/features/auth';
+import { api, ApiError, call, useMe } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import {
   DataTable,
@@ -1017,9 +1017,8 @@ function OperationForm({
                 ? failure
                 : {
                     ok: false,
-                    message: failure.message.startsWith('Check the highlighted')
-                      ? 'The server refused this operation. Check the machines, dies and numbers.'
-                      : failure.message,
+                    message:
+                      e instanceof ApiError && e.status === 422 ? 'The server refused this operation. Check the machines, dies and numbers.' : failure.message,
                   };
             }
           }}

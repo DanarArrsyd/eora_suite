@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Platform\Auth;
 
+use App\Platform\Messages\Message;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use RuntimeException;
@@ -20,13 +21,13 @@ final class PasswordPolicy implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! is_string($value) || mb_strlen($value) < 12) {
-            $fail('The password must be at least 12 characters.');
+            $fail((string) Message::of('auth.passwordShort'));
 
             return;
         }
 
         if (isset(self::breached()[mb_strtolower($value)])) {
-            $fail('This password is too common or appeared in a data breach. Choose another one.');
+            $fail((string) Message::of('auth.passwordBreached'));
         }
     }
 

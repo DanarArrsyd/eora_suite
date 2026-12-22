@@ -21,6 +21,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
@@ -122,7 +123,7 @@ final class UnplannedOutputController
                     (select l.id from locations l where l.plant_id = w.plant_id and l.location_type = 'MAT_AT_PROD' and l.work_center_id = w.id) as map_id
                from work_centers w join plants p on p.id = w.plant_id where w.id = ?",
             [strtolower($data['workCenterId'])],
-        ) ?? throw ValidationException::withMessages(['workCenterId' => 'Unknown work center.']);
+        ) ?? throw ValidationException::withMessages(['workCenterId' => Message::of('workCenter.unknown')]);
         $plant = (string) $wc->plant_id;
         $this->authorizer->authorize($db, self::REPORT, Scope::plant($plant, (string) $wc->company_id));
         $hash = hash('sha256', json_encode(['UNPLANNED_OUTPUT', $data], JSON_THROW_ON_ERROR));
@@ -140,10 +141,10 @@ final class UnplannedOutputController
         }
 
         $item = $db->selectOne("select i.id, i.code, i.base_uom_id from items i where i.id = ? and i.item_type = 'FINISHED' and i.status = 'ACTIVE'", [strtolower($data['itemId'])])
-            ?? throw ValidationException::withMessages(['itemId' => 'Choose an active finished part.']);
+            ?? throw ValidationException::withMessages(['itemId' => Message::of('unplanned.part')]);
         $note = self::optionalText($data['note'] ?? null);
         if ($data['reasonCode'] === 'OTHER' && mb_strlen((string) $note) < 3) {
-            throw ValidationException::withMessages(['note' => 'Explain the reason when it is Other.']);
+            throw ValidationException::withMessages(['note' => Message::of('unplanned.explain')]);
         }
         $total = static fn (string ...$fields): string => array_reduce($fields,
             static fn (string $sum, string $field): string => bcadd($sum, self::num((string) ($data[$field] ?? '0')), 6), '0');
@@ -152,32 +153,32 @@ final class UnplannedOutputController
         $pair = PairedOutputs::between($db, $plant, $time->calendarDate, $time->calendarDate)[(string) $item->id] ?? null;
         $paired = ['pairedGoodQty', 'pairedNgReworkQty', 'pairedNgRejectQty'];
         if ($pair !== null && $pair->item_id !== $item->id) {
-            throw ValidationException::withMessages(['itemId' => "{$item->code} is made together with {$pair->item_code}: report {$pair->item_code} with the pieces of both parts."]);
+            throw ValidationException::withMessages(['itemId' => Message::of('unplanned.pairOther', ['item' => $item->code, 'pair' => $pair->item_code])]);
         }
         if ($pair !== null) {
             if (array_filter($paired, static fn (string $field): bool => isset($data[$field])) === []) {
-                throw ValidationException::withMessages(['pairedGoodQty' => "Report the pieces of {$pair->paired_item_code} too, 0 when there were none: one operation makes both parts."]);
+                throw ValidationException::withMessages(['pairedGoodQty' => Message::of('unplanned.pairBoth', ['pair' => $pair->paired_item_code])]);
             }
             $second = $total(...$paired);
             $made = bccomp($second, $made, 6) > 0 ? $second : $made;
         } elseif (array_filter($paired, static fn (string $field): bool => isset($data[$field])) !== []) {
-            throw ValidationException::withMessages(['pairedGoodQty' => 'This part is made alone; report only its own pieces.']);
+            throw ValidationException::withMessages(['pairedGoodQty' => Message::of('unplanned.alone')]);
         }
         if (bccomp($made, '0', 6) <= 0) {
-            throw ValidationException::withMessages(['goodQty' => 'Report the pieces made: good or NG.']);
+            throw ValidationException::withMessages(['goodQty' => Message::of('unplanned.nothing')]);
         }
         // the work order of a pair is for whole cycles (a sheet or a stroke); what was made is what is posted
         $ordered = $pair === null ? $this->plain($made) : PairedOutputs::roundUp($made, self::num($pair->versions[0]->pairs_per_sheet));
         $customer = isset($data['productionCustomerId']) ? strtolower($data['productionCustomerId']) : null;
         if ($customer !== null && $db->selectOne('select 1 as ok from customers where id = ?', [$customer]) === null) {
-            throw ValidationException::withMessages(['productionCustomerId' => 'Unknown customer.']);
+            throw ValidationException::withMessages(['productionCustomerId' => Message::of('customer.unknown')]);
         }
         $machine = isset($data['machineId']) ? strtolower($data['machineId']) : null;
         if ($machine !== null && $db->selectOne("select 1 as ok from machines where id = ? and work_center_id = ? and status = 'ACTIVE'", [$machine, $wc->id]) === null) {
-            throw ValidationException::withMessages(['machineId' => 'Choose an active machine of this work center.']);
+            throw ValidationException::withMessages(['machineId' => Message::of('machine.active')]);
         }
         if ($wc->map_id === null) {
-            throw new DomainProblem(409, 'NO_VIRTUAL_LOCATION', 'Work center not set up', "{$wc->code} has no Material at Production location.");
+            throw DomainProblem::because(409, 'NO_VIRTUAL_LOCATION', Message::of('workCenter.notSetUp', ['workCenter' => $wc->code]));
         }
 
         $day = $time->productionDate;
@@ -213,10 +214,10 @@ final class UnplannedOutputController
         // U-3: the BOM, the routing and their approved map, as engineering released them
         if ($db->selectOne("select 1 as ok from bom_routing_maps where bom_version_id = ? and routing_version_id = ? and status = 'APPROVED'",
             [$wo->bom_version_id, $wo->routing_version_id]) === null) {
-            throw new DomainProblem(409, 'WO_MASTER_MISSING', 'Engineering master missing', 'The BOM and routing in force have no approved BOM–routing map. Approve it in Master Data first.');
+            throw DomainProblem::because(409, 'WO_MASTER_MISSING', Message::of('unplanned.noMap'));
         }
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc->id])
-            ?? throw ValidationException::withMessages(['workCenterId' => "{$wc->code} is not on the routing of this part."]);
+            ?? throw ValidationException::withMessages(['workCenterId' => Message::of('unplanned.notOnRouting', ['workCenter' => $wc->code])]);
 
         // 2. the consumed material moves from the work orders it was issued to (U-4); held until the posting commits
         $lines = [];
@@ -224,7 +225,7 @@ final class UnplannedOutputController
             // locked in the order postings lock (item, lot), then by work order, so two reports never wait on each other
             $k = strtolower($c['itemId']).'|'.strtolower((string) ($c['lotId'] ?? '')).'|'.strtolower($c['sourceWorkOrderId']);
             if (isset($lines[$k])) {
-                throw ValidationException::withMessages(["consumptions.{$i}.lotId" => 'Enter each lot of a work order once.']);
+                throw ValidationException::withMessages(["consumptions.{$i}.lotId" => Message::of('unplanned.lotOnce')]);
             }
             $lines[$k] = ['i' => $i] + $c;
         }
@@ -238,10 +239,10 @@ final class UnplannedOutputController
             $lot = isset($line['lotId']) ? strtolower($line['lotId']) : null;
             $source = $db->selectOne("select id, wo_no from work_orders where id = ? and plant_id = ? and status in ('RELEASED', 'IN_PROGRESS') and id <> ?",
                 [strtolower($line['sourceWorkOrderId']), $plant, $woId])
-                ?? throw ValidationException::withMessages(["consumptions.{$i}.sourceWorkOrderId" => 'Choose a running work order of this plant that has the material here.']);
+                ?? throw ValidationException::withMessages(["consumptions.{$i}.sourceWorkOrderId" => Message::of('unplanned.runningWorkOrder')]);
             $mu = $db->selectOne('select u.code as uom, u.decimals from work_order_materials m join items i on i.id = m.component_item_id join uoms u on u.id = i.base_uom_id
                                    where m.work_order_id = ? and m.component_item_id = ? limit 1', [$woId, $itemId])
-                ?? throw ValidationException::withMessages(["consumptions.{$i}.itemId" => 'This material is not in the BOM of the part.']);
+                ?? throw ValidationException::withMessages(["consumptions.{$i}.itemId" => Message::of('unplanned.notInBom')]);
             $this->precision((string) $line['qty'], $mu, "consumptions.{$i}.qty");
             $db->select("select id from stock_balances where location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED' for update",
                 [$wc->map_id, $itemId, $lot]);
@@ -253,13 +254,14 @@ final class UnplannedOutputController
             $measured = self::num((string) $line['qty']);
             $used = $line['method'] === 'WEIGHED_CONSUMED' ? $measured : bcsub($there, $measured, 6);
             if (bccomp($used, '0', 6) <= 0) {
-                throw ValidationException::withMessages(["consumptions.{$i}.qty" => bccomp($there, '0', 6) <= 0
-                    ? "{$source->wo_no} has none of this lot at {$wc->code}."
-                    : ($line['method'] === 'WEIGHED_CONSUMED' ? 'Enter the consumed quantity.' : "What is left must be less than the {$this->plain($there)} {$mu->uom} {$source->wo_no} has here.")]);
+                throw ValidationException::withMessages(["consumptions.{$i}.qty" => match (true) {
+                    bccomp($there, '0', 6) <= 0 => Message::of('consume.noneAt', ['workOrder' => $source->wo_no, 'workCenter' => $wc->code]),
+                    $line['method'] === 'WEIGHED_CONSUMED' => Message::of('consume.enterQty'),
+                    default => Message::of('consume.leftLess', ['qty' => $this->plain($there), 'unit' => $mu->uom, 'workOrder' => $source->wo_no]),
+                }]);
             }
             if (bccomp($used, $there, 6) > 0) {
-                throw new DomainProblem(409, 'INSUFFICIENT_STOCK', 'Not at the work center',
-                    "{$source->wo_no} has only {$this->plain($there)} {$mu->uom} of this lot at {$wc->code}; the report uses {$this->plain($used)}.");
+                throw DomainProblem::because(409, 'INSUFFICIENT_STOCK', Message::of('consume.onlyHasAt', ['workOrder' => $source->wo_no, 'there' => $this->plain($there), 'unit' => $mu->uom, 'workCenter' => $wc->code, 'used' => $this->plain($used)]));
             }
             $legs[] = new PostingLeg('RETURN_FROM_PROD', (string) $wc->map_id, $itemId, $lot, 'UNRESTRICTED', '-'.$this->plain($used), woId: (string) $source->id);
             $legs[] = new PostingLeg('ISSUE_TO_PROD', (string) $wc->map_id, $itemId, $lot, 'UNRESTRICTED', $this->plain($used), woId: $woId);
@@ -331,7 +333,7 @@ final class UnplannedOutputController
         }
         $id = strtolower($data['workCenterId']);
         $wc = array_values(array_filter($centers, static fn (stdClass $w): bool => (string) $w->id === $id))[0]
-            ?? throw ValidationException::withMessages(['workCenterId' => 'Choose an active work center of your plants.']);
+            ?? throw ValidationException::withMessages(['workCenterId' => Message::of('workCenter.active')]);
         $today = $this->calendar->resolve($db, (string) $wc->plant_id, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->calendarDate;
         $out['machines'] = array_map(static fn (stdClass $m) => ['id' => (string) $m->id, 'code' => (string) $m->code, 'name' => (string) $m->name],
             $db->select("select id, code, name from machines where work_center_id = ? and status = 'ACTIVE' order by code", [$id]));
@@ -396,7 +398,7 @@ final class UnplannedOutputController
         ]);
         $note = self::optionalText($data['note'] ?? null);
         if ($data['decision'] === 'CORRECTION_NEEDED' && mb_strlen((string) $note) < 3) {
-            throw ValidationException::withMessages(['note' => 'Say what needs correcting.']);
+            throw ValidationException::withMessages(['note' => Message::of('unplanned.whatToCorrect')]);
         }
         $expected = Concurrency::expectedVersion($request);
         $db = $this->db();
@@ -404,10 +406,10 @@ final class UnplannedOutputController
         $this->authorizer->authorize($db, self::REVIEW, Scope::plant((string) $row->plant_id, (string) $row->company_id));
         // D-167: the Supervisor in single-operator mode reviews their own report
         if ($db->selectOne('select 1 as self from ctx_api.context() c where c.actor = ?', [$row->reported_by]) !== null && ! app(SelfApproval::class)->allowed($db)) {
-            throw new DomainProblem(403, 'SOD_VIOLATION', 'Not your own report', 'Your own report is reviewed by planning or another production leader.');
+            throw DomainProblem::because(403, 'SOD_VIOLATION', Message::of('unplanned.ownReport'));
         }
         if ($row->review_status !== 'PENDING') {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Already reviewed', "{$row->report_no} was reviewed already.");
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('unplanned.reviewed', ['report' => $row->report_no]));
         }
         $before = $this->state($db, 'unplanned_output_reports', (string) $row->id);
         if ($db->update(
@@ -518,7 +520,9 @@ final class UnplannedOutputController
         $dot = strpos($qty, '.');
         $decimals = $dot === false ? 0 : strlen(rtrim(substr($qty, $dot + 1), '0'));
         if ($decimals > (int) $unit->decimals) {
-            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0 ? "Enter a whole number of {$unit->uom}." : "Enter {$unit->uom} with at most {$unit->decimals} decimals."]);
+            throw ValidationException::withMessages([$field => (int) $unit->decimals === 0
+                ? Message::of('unit.whole', ['unit' => $unit->uom])
+                : Message::of('unit.decimals', ['unit' => $unit->uom, 'decimals' => $unit->decimals])]);
         }
     }
 

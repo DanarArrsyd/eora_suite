@@ -347,7 +347,9 @@ it('lists reports, tells reviewers and the reporter, and shows a late review in 
     spkDrainOutbox();
     $as($opr);
     $review = $told('production.unplanned_reviewed');
-    expect($review)->toHaveCount(1)->and($review[0]['title'])->toBe("Correction needed: {$report['reportNo']}")->and($review[0]['body'])->toContain('Good is 18');
+    expect($review)->toHaveCount(1)->and($review[0]['title'])->toBe("Correction needed: {$report['reportNo']}")->and($review[0]['body'])->toContain('Good is 18')
+        // the inbox also gives the key and values, for the reader's own language (A14)
+        ->and($review[0]['message'])->toMatchArray(['key' => 'inbox.unplannedCorrectionNote'])->and($review[0]['message']['params'])->toMatchArray(['report' => $report['reportNo'], 'note' => 'Good is 18']);
 })->group('integration', 'production');
 
 it('consumes a lot, and an item without lots, taken from two running work orders as one line each (PR-2)', function () {

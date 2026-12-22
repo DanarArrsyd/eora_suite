@@ -1,5 +1,6 @@
-import { text } from '@eora/ui';
+import { getLocale, text } from '@eora/ui';
 import { createApiClient, isProblemDetails, type ProblemDetails } from '@eora/api-client';
+import { translateProblem } from '../messages/translate';
 import { authText } from './text';
 
 /**
@@ -34,11 +35,16 @@ api.use({
 
 /** An /api failure with its problem+json body (doc 24 §5) when the server sent one. */
 export class ApiError extends Error {
+  /** The problem in the language in use when it happened (A14); the English one where the API sent no key. */
+  public readonly problem: ProblemDetails | null;
+
   constructor(
     public readonly status: number,
-    public readonly problem: ProblemDetails | null,
+    problem: ProblemDetails | null,
   ) {
-    super(problem?.title ?? text(authText).requestFailedStatus(status));
+    const told = problem && translateProblem(problem, getLocale());
+    super(told?.title ?? text(authText).requestFailedStatus(status));
+    this.problem = told;
     this.name = 'ApiError';
   }
 

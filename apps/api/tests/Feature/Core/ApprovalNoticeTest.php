@@ -59,6 +59,9 @@ it('asks the approvers of the plant for a submitted MPS, names them on screen, a
     signIn($this, $elsewhere, $this->t);
     spa($this)->getJson("/api/v1/approvals/mps_version/{$m['id']}")->assertNotFound();
     signIn($this, $f['ppc'], $this->t);
+    $asked = AccessFixtures::run(['tenant' => $this->t['tenant'], 'actor' => $approver['id']], fn (EoraPostgresConnection $db) => $db->selectOne('select message_key, params from inbox_notifications'));
+    expect($asked->message_key)->toBe('inbox.approvalRequested')
+        ->and(json_decode((string) $asked->params, true))->toBe(['kind' => 'mps_version', 'person' => apName($this->t, $f['ppc']['id']), 'document' => $m['code']]);
 
     // the planner's screen says who decides it: the role (not the all-permission Supervisor) and the people
     $status = spa($this)->getJson("/api/v1/approvals/mps_version/{$m['id']}")->assertOk()->json('data');

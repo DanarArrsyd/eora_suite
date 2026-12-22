@@ -6,6 +6,7 @@ namespace App\Platform\Auth\Mfa;
 
 use App\Platform\Auth\AuthSession;
 use App\Platform\Exceptions\DomainProblem;
+use App\Platform\Messages\Message;
 use App\Platform\Security\SecurityHasher;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -82,7 +83,7 @@ final class Mfa
     {
         $factor = $this->factor($user);
         if ($factor->pending_secret_enc === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Start again', 'This set-up is no longer open. Start again and scan the new code.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('mfa.startAgain'));
         }
         $step = Totp::match(Crypt::decryptString((string) $factor->pending_secret_enc), self::normalize($input), Date::now()->getTimestamp(), 0);
         if ($step === null) {
@@ -91,7 +92,7 @@ final class Mfa
         $codes = self::recoveryCodes();
         $version = DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_confirm(?, ?, ?, ?::text[]) as v', [$user, $factor->pending_secret_enc, $step, $this->hashes($codes)])->v;
         if ($version === null) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Start again', 'This set-up is no longer open. Start again and scan the new code.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('mfa.startAgain'));
         }
 
         return ['version' => (int) $version, 'recoveryCodes' => $codes];
@@ -102,7 +103,7 @@ final class Mfa
     {
         $codes = self::recoveryCodes();
         if (! (bool) DB::connection('pgsql_auth')->selectOne('select auth_api.mfa_replace_recovery(?, ?::text[]) as ok', [$user, $this->hashes($codes)])->ok) {
-            throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Not set up', 'Two-step sign-in is not set up for this account.');
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('mfa.notSetUp'));
         }
 
         return $codes;
@@ -123,7 +124,7 @@ final class Mfa
     {
         $at = $this->auth->lastCodeAt();
         if ($at !== null && $at + self::RECENT < Date::now()->getTimestamp()) {
-            throw new DomainProblem(403, 'STEP_UP_REQUIRED', 'Code needed', 'Enter a code from your authenticator app to continue.');
+            throw DomainProblem::because(403, 'STEP_UP_REQUIRED', Message::of('mfa.codeNeeded'));
         }
     }
 
@@ -131,10 +132,10 @@ final class Mfa
     {
         $factor = DB::connection('pgsql_auth')->selectOne('select secret_enc, pending_secret_enc, last_step, recovery_left, locked, exhausted from auth_api.mfa_factor(?)', [$user]);
         if ($appCode && (bool) $factor->exhausted) {
-            throw new DomainProblem(429, 'MFA_LOCKED', 'Too many wrong codes', 'Too many wrong codes. Use a recovery code, or ask an administrator to reset two-step sign-in.');
+            throw DomainProblem::because(429, 'MFA_LOCKED', Message::of('mfa.lockedUntilReset'));
         }
         if ((bool) $factor->locked) {
-            throw new DomainProblem(429, 'MFA_LOCKED', 'Too many wrong codes', 'Too many wrong codes. Wait 15 minutes, then try again.');
+            throw DomainProblem::because(429, 'MFA_LOCKED', Message::of('mfa.lockedForNow'));
         }
 
         return $factor;
@@ -144,7 +145,7 @@ final class Mfa
     {
         DB::connection('pgsql_auth')->select('select auth_api.mfa_failure(?, ?)', [$user, $this->hasher->hash($ip)]);
 
-        throw new DomainProblem(422, 'MFA_CODE_INVALID', 'Code not accepted', 'This code is not correct or was already used. Wait for the next one and try again.');
+        throw DomainProblem::because(422, 'MFA_CODE_INVALID', Message::of('mfa.codeInvalid'));
     }
 
     private static function normalize(string $input): string

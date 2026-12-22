@@ -1,3 +1,4 @@
+import type { ToldMessage } from '@eora/api-client';
 import type { RoleKey } from '../../navigation';
 
 export type NotificationCategory = 'approval' | 'qc' | 'variance' | 'task' | 'system';
@@ -8,6 +9,8 @@ export type InboxNotification = {
   category: NotificationCategory;
   title: string;
   body: string;
+  /** The same message by key and values, for another language than English; older messages have none. */
+  message?: ToldMessage | null;
   createdAt: string; // ISO
   read: boolean;
   /** Stays until the underlying task is done — reading does not clear it (D-025 actionable badges). */
