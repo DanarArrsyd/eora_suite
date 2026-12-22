@@ -1,6 +1,6 @@
 # 56 — Dua bahasa EN/ID tahap 1 (A14) — daftar teks, glosarium, rencana
 
-**Status:** **PROPOSED** (2026-12-22), menunggu persetujuan owner. Belum ada kode, migrasi, atau teks UI yang diubah. Keputusan dasar: **D-161** (dua bahasa per user, DECIDED). Keputusan dari lembar ini dicatat sebagai D-170 setelah disetujui.
+**Status:** **APPROVED (D-170, 2026-12-22)** — owner: "Approve, pakai usulan"; K-1..K-5 sesuai usulan. Keputusan dasar: **D-161** (dua bahasa per user).
 
 **Isi:** §1 layar tahap 1, §2 daftar teks, §3 glosarium, §4 temuan teknis, §5 keputusan yang diminta, §6 rencana PR.
 
@@ -225,7 +225,7 @@ Kata-kata ini harus dipisah di bahasa Indonesia. Karena itu terjemahan dibuat pe
 | T-5 | Sebelum login, bahasa user belum diketahui. | Halaman login memakai bahasa terakhir di perangkat itu, lalu bahasa browser, dengan pilihan EN/ID di layar. Halaman offline memakai cara yang sama. |
 | T-6 | Penjaga tampilan `ui-declutter.test.ts` (D-154) membaca teks langsung dari kode layar. Setelah teks pindah ke kamus, sebagian aturannya tidak lagi melihat teks. | Penjaga dipindah membaca kamus kedua bahasa. Tes baru gagal bila ada kunci yang kurang, parameter yang berbeda, atau teks langsung di layar tahap 1. |
 
-## 5. Keputusan yang diminta
+## 5. Keputusan (disetujui sesuai usulan)
 
 | # | Pertanyaan | Usulan |
 |---|---|---|
@@ -235,7 +235,7 @@ Kata-kata ini harus dipisah di bahasa Indonesia. Karena itu terjemahan dibuat pe
 | K-4 | Siapa mengubah default tenant? | **Perintah server dulu** (`eora:tenant:language`), layar menyusul di tahap 2. |
 | K-5 | Istilah yang paling terasa di lapangan | **Bahan** (bukan Material), **Lolos QC**, **Siap pakai**, **Surat Jalan** untuk Shipment, **Hasil Tanpa WO**, **Login / Logout**. |
 
-## 6. Rencana setelah disetujui
+## 6. Rencana
 
 | PR | Isi |
 |---|---|
