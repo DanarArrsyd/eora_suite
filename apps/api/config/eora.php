@@ -77,6 +77,7 @@ use App\Modules\Planning\Queries\WorkOrdersQuery;
 use App\Modules\Production\Application\SpkReleasedNotifier;
 use App\Modules\Production\Queries\ProductionPostingsQuery;
 use App\Modules\Production\Queries\ProductionRunsQuery;
+use App\Modules\Production\Queries\ReworkOrdersQuery;
 use App\Modules\Production\Queries\SpkQuery;
 use App\Modules\Quality\Queries\DispositionsQuery;
 use App\Modules\Traceability\Queries\ReconCasesQuery;
@@ -179,6 +180,8 @@ return [
         'production.runs' => ProductionRunsQuery::class,
         'production.spk' => SpkQuery::class,
         'production.postings' => ProductionPostingsQuery::class,
+        // A17 (D-165, doc 54): repair before the final QC
+        'production.rework_orders' => ReworkOrdersQuery::class,
         'recon.cases' => ReconCasesQuery::class,
         'recon.wo_results' => WorkOrderResultsQuery::class,
         'quality.dispositions' => DispositionsQuery::class,

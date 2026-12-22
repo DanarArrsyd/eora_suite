@@ -208,7 +208,7 @@ it('routes every second-person check except SoD-06 through the one rule (S-8)', 
     }
     // every function refusing "by a second person" or an author is in the list above
     foreach ($bodies as $fn => $body) {
-        if (preg_match('/second person|cannot approve it|cannot validate it|never its reporter|never who explained|did not prepare it|does not decide its quality/i', $body) === 1) {
+        if (preg_match('/second person|cannot approve it|cannot validate it|never its reporter|never who explained|did not prepare it|does not decide its quality|does not release it/i', $body) === 1) {
             expect($checks)->toContain($fn);
         }
     }

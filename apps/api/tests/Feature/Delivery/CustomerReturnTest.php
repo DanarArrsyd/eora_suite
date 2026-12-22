@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Contracts\PostingCommand;
+use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Exceptions\DomainProblem;
 use Illuminate\Database\QueryException;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
@@ -115,8 +119,8 @@ it('R-9 / R-10: QC decides returned goods through the hold flow, marked so the w
     $return = crReturn($this, $f)->assertCreated()->json('data.documentId');
     $held = crHeld($this->t, $f, $a);
     rtSwitch($this, $this->t, 'QCI');
-    // R-9: from hold only reject in policy; the release is asked of QCS
-    spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'REWORK', 'qty' => '1', 'reasonCode' => 'VISUAL']]],
+    // R-9, D-165 W-6: from hold reject or rework in policy; the release is asked of QCS
+    spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'RELEASE', 'qty' => '1']]],
         ['Idempotency-Key' => 'cr-qc-0001'])->assertStatus(422);
     // more than the 5 returned at once is refused: returned goods are decided on their own
     spa($this)->postJson('/api/v1/quality/dispositions', ['stockLineId' => $held, 'lines' => [['outcome' => 'REJECT', 'qty' => '6', 'reasonCode' => 'VISUAL']]],
@@ -160,4 +164,69 @@ it('R-5 in the database: only shipments replace an obligation, and a cancellatio
     $refused("update replacement_obligations set status = 'CANCELLED', cancel_decided_by = (select c.actor from ctx_api.context() c), cancel_decided_at = now() where id = ?", '42501');
     // a decision without cancelling
     $refused('update replacement_obligations set cancel_decided_by = (select c.actor from ctx_api.context() c), cancel_decided_at = now() where id = ?', '42501');
+})->group('integration', 'delivery');
+
+it('D-165 W-6: goods back from the customer are repaired on their own and released only by a second person', function () {
+    $f = crShipped($this, $this->t);
+    [$a] = $f['lots'];
+    crReturn($this, $f)->assertCreated();
+    $held = crHeld($this->t, $f, $a);
+    $line = fn (string $type, string $status) => (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        'select b.id from stock_balances b join locations l on l.id = b.location_id where l.location_type = ? and b.stock_status = ? and b.lot_id = ? and b.plant_id = ? and b.qty > 0',
+        [$type, $status, $a, $f['plant']]))->id;
+    rtSwitch($this, $this->t, 'QCI');
+    qcDispose($this, $held, [['outcome' => 'REWORK', 'qty' => '4', 'reasonCode' => 'VISUAL']], 'cr-rw-0001')->assertCreated();
+
+    rtSwitch($this, $this->t, 'RPR');
+    $order = spa($this)->postJson('/api/v1/production/rework-orders', ['stockLineId' => $line('NG_AREA', 'REWORK'), 'qty' => '4'], ['Idempotency-Key' => 'cr-rw-0002'])
+        ->assertCreated()->assertJsonPath('data.customerReturn', true)->json('data.id');
+
+    // the ordered returned goods stay, although production rework of the lot lies on the same line
+    $rework = $line('NG_AREA', 'REWORK');
+    $ng = (array) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "with other as (insert into locations (tenant_id, plant_id, warehouse_id, code, name, location_type)
+           select l.tenant_id, l.plant_id, l.warehouse_id, 'NG-02', 'Second NG area', 'NG_AREA' from locations l join stock_balances b on b.location_id = l.id where b.id = ? returning id)
+         select b.plant_id as \"plantId\", b.item_id as \"itemId\", b.lot_id as \"lotId\", b.location_id as \"fromLocationId\", other.id as \"toLocationId\", trim_scale(b.qty)::text as qty
+           from stock_balances b, other where b.id = ?", [$rework, $rework]));
+    expect((float) $ng['qty'])->toBeGreaterThanOrEqual(8.0);
+    rtSwitch($this, $this->t, 'INV');
+    spa($this)->postJson('/api/v1/inventory/transfers', ['qty' => '4', 'stockStatus' => 'REWORK'] + $ng, ['Idempotency-Key' => 'cr-rw-0010'])
+        ->assertStatus(422)->assertJsonValidationErrors(['qty']);
+
+    viFreshLogins($f['dlv']);
+    // a second return of the lot, posted by mistake; it is reversed at the end
+    spa($this)->postJson('/api/v1/auth/logout')->assertNoContent();
+    signIn($this, $f['dlv'], $this->t);
+    $second = crReturn($this, $f, ['lines' => [['lotId' => $a, 'qty' => '3']]], 'cr-return-0002')->assertCreated()->json('data.documentId');
+
+    rtSwitch($this, $this->t, 'PRL');
+    spa($this)->postJson("/api/v1/production/rework-orders/{$order}/postings", ['goodQty' => '4'], ['Idempotency-Key' => 'cr-rw-0003'])->assertCreated();
+
+    // the return keeps its mark through the repair: an inspector asks, a quality supervisor decides
+    rtSwitch($this, $this->t, 'QCI');
+    $pending = $line('QC_AREA', 'PENDING_QC');
+    qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '4']], 'cr-rw-0004')->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
+    $asked = spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $pending, 'qty' => '4', 'reason' => 'Repaired and checked again'],
+        ['Idempotency-Key' => 'cr-rw-0005'])->assertCreated()->json('data.documentId');
+    // the waiting request does not turn them into production goods: no direct release, no second request, no move
+    qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '4']], 'cr-rw-0007')->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
+    spa($this)->postJson('/api/v1/quality/release-requests', ['stockLineId' => $pending, 'qty' => '1', 'reason' => 'Asked once more'],
+        ['Idempotency-Key' => 'cr-rw-0008'])->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
+    // nor past the API: an unmarked release of them is refused at commit
+    $qci = (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne('select requested_by from inventory_documents where id = ?', [$asked]))->requested_by;
+    expect(fn () => asApp($this->t, $qci, function (EoraPostgresConnection $db) use ($f, $pending) {
+        $b = $db->selectOne('select location_id, item_id, lot_id from stock_balances where id = ?', [$pending]);
+
+        return app(InventoryPostingService::class)->post($db, new PostingCommand('QC_DISPOSITION', $f['plant'], 'cr-rw-0009', [
+            new PostingLeg('QC_RELEASE', $b->location_id, $b->item_id, $b->lot_id, 'PENDING_QC', '-4'),
+            new PostingLeg('QC_RELEASE', $b->location_id, $b->item_id, $b->lot_id, 'QC_RELEASED', '4'),
+        ]));
+    }))->toThrow(DomainProblem::class);
+    expect(spa($this)->getJson("/api/v1/query/quality.dispositions?filter[id]={$asked}")->json('data.0'))->toMatchArray(['fromCustomerReturn' => true, 'fromRepair' => false]);
+    rtSwitch($this, $this->t, 'QCS');
+    spa($this)->postJson("/api/v1/quality/release-requests/{$asked}/approve", [], ['Idempotency-Key' => 'cr-rw-0006'])->assertCreated();
+    viFreshLogins($f['dlv']);
+    // QC decided the first return's goods, not the second's: that one is still reversed
+    rtSwitch($this, $this->t, 'INV');
+    rvRequest($this, $second, 'cr-rw-0011')->assertCreated();
 })->group('integration', 'delivery');

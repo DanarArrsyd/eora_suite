@@ -22,8 +22,9 @@
         </include>
     </source>
     <php>
-        <!-- the OpenAPI contract tests build the whole document in-process; 128M is not enough since M2 -->
-        <ini name="memory_limit" value="512M"/>
+        <!-- the OpenAPI contract tests build the whole document in-process; 128M is not enough since M2,
+             512M in one process with the rest of the suite is not since A17 -->
+        <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

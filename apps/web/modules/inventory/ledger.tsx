@@ -60,6 +60,8 @@ export const MOVEMENT_CODES: Record<string, string> = {
   QC_HOLD: 'QC hold',
   QC_REWORK: 'QC rework',
   QC_REJECT: 'QC reject',
+  REWORK_OUT: 'Repaired, out of rework',
+  REWORK_IN: 'Repair result',
   FG_RECEIPT: 'FG receipt',
   PICK: 'Pick',
   SHIP: 'Shipped',

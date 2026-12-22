@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Http;
 
 use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Application\StockOrigins;
 use App\Modules\Inventory\Contracts\GenealogyLink;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
@@ -117,7 +118,12 @@ final class LotSplitController
             $genealogy[] = new GenealogyLink($parent, $id, $child['qty'], (string) $unit->base_uom_id, $child['qty'], (string) $unit->base_uom_id);
         }
 
-        return $this->split($db, $this->postings->post($db, new PostingCommand('LOT_SPLIT', $plant, $key, $legs, $genealogy, note: $note, requestHash: $hash)));
+        // goods back from the customer or from repair keep their origin in the child lots (doc 54 W-4)
+        $origin = in_array($place->location_type, ['QC_AREA', 'NG_AREA'], true)
+            ? StockOrigins::of($db, $location, $item, $parent, $data['stockStatus'], $total, (string) $unit->uom, 'children', 'Split')
+            : null;
+
+        return $this->split($db, $this->postings->post($db, new PostingCommand('LOT_SPLIT', $plant, $key, $legs, $genealogy, note: $note, requestHash: $hash), StockOrigins::mark($db, $origin)));
     }
 
     /** The posted split: its parent lot and the children it created, in number order. */

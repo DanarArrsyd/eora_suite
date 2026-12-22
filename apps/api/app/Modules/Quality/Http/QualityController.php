@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Quality\Http;
 
 use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Application\NgPlaces;
+use App\Modules\Inventory\Application\StockOrigins;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
@@ -14,7 +16,6 @@ use App\Platform\Access\Scope;
 use App\Platform\Access\SelfApproval;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
-use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,10 +30,11 @@ use stdClass;
  *
  * - Disposition (`quality.inspection.post`, Idempotency-Key): part or all of one lot waiting at the QC area is released
  *   (QC area QC_RELEASED), held (QC area HOLD), sent to rework (NG area REWORK) or rejected (NG area REJECTED); hold,
- *   rework and reject give a reason code (OTHER with a note); the rest keeps waiting. A HOLD quantity may be rejected.
- *   Never by who reported that lot's output (SoD-01).
- * - Release out of policy (`quality.inspection.submit`): releasing a HOLD quantity, or a REJECTED one back to released,
- *   is asked with the reason and decided by a second person (`quality.disposition_release.approve`, QCS).
+ *   rework and reject give a reason code (OTHER with a note); the rest keeps waiting. A HOLD quantity may be rejected or
+ *   sent to rework (D-165, doc 54 W-6). Never by who reported that lot's output (SoD-01); who posted a repair of the lot
+ *   does not release it (W-7).
+ * - Release out of policy (`quality.inspection.submit`): releasing a HOLD quantity, a REJECTED one back to released, or
+ *   goods back from the customer after their repair (W-6), is asked with the reason and decided by a second person (`quality.disposition_release.approve`, QCS).
  */
 final class QualityController
 {
@@ -65,7 +67,9 @@ final class QualityController
             'lines.*.reasonCode' => ['nullable', Rule::in(QualityController::REASONS)],
             // an outcome's note: 3 to 500 characters, or none
             'lines.*.note' => ['nullable', 'string', 'min:3', 'max:500'],
+            // W-2: Reject goes to the NG area, Rework to the repair area
             'ngLocationId' => ['nullable', 'uuid'],
+            'reworkLocationId' => ['nullable', 'uuid'],
             'semiFinishedLocationId' => ['nullable', 'uuid'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
@@ -82,19 +86,19 @@ final class QualityController
         if ($line->location_type !== 'QC_AREA' || ! in_array($line->stock_status, ['PENDING_QC', 'HOLD'], true)) {
             throw ValidationException::withMessages(['stockLineId' => 'Choose a lot waiting at the QC area (pending QC or on hold).']);
         }
-        $own = $this->requireNotReporter($db, $line);
+        $release = in_array('RELEASE', array_column($data['lines'], 'outcome'), true);
+        $own = $this->requireNotReporter($db, $line, $release);
         $seen = [];
         $legs = [];
-        $ng = null;
         foreach (array_values($data['lines']) as $i => $l) {
             $outcome = (string) $l['outcome'];
             if (isset($seen[$outcome])) {
                 throw ValidationException::withMessages(["lines.{$i}.outcome" => 'Enter each outcome once.']);
             }
             $seen[$outcome] = true;
-            // BR-QC-02: from HOLD only reject in policy; its release is asked of a second person
-            if ($line->stock_status === 'HOLD' && $outcome !== 'REJECT') {
-                throw ValidationException::withMessages(["lines.{$i}.outcome" => 'A quantity on hold is rejected here; its release is asked of a second person.']);
+            // BR-QC-02, D-165 W-6: from HOLD reject or rework in policy; its release is asked of a second person
+            if ($line->stock_status === 'HOLD' && ! in_array($outcome, ['REJECT', 'REWORK'], true)) {
+                throw ValidationException::withMessages(["lines.{$i}.outcome" => 'A quantity on hold is rejected or sent to rework here; its release is asked of a second person.']);
             }
             $this->precision($l['qty'], $line, "lines.{$i}.qty");
             $reason = $l['reasonCode'] ?? null;
@@ -114,90 +118,42 @@ final class QualityController
                 $to = $this->semiFinishedDestination($db, (string) $line->plant_id, $data['semiFinishedLocationId'] ?? null);
                 $status = 'UNRESTRICTED';
             }
-            if (in_array($outcome, ['REWORK', 'REJECT'], true)) {
-                $ng ??= $this->ngArea($db, (string) $line->plant_id, $data['ngLocationId'] ?? null);
-                $to = $ng;
+            if ($outcome === 'REWORK') {
+                $to = NgPlaces::rework($db, (string) $line->plant_id, $data['reworkLocationId'] ?? null, $data['ngLocationId'] ?? null);
+            } elseif ($outcome === 'REJECT') {
+                $to = NgPlaces::reject($db, (string) $line->plant_id, $data['ngLocationId'] ?? null);
             }
             $code = self::CODE[$outcome];
             $legs[] = new PostingLeg($code, (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, '-'.$l['qty']);
             $legs[] = new PostingLeg($code, $to, (string) $line->item_id, $line->lot_id, $status, $l['qty'], reasonCode: $reason, reasonNote: $note);
         }
 
-        $returned = $this->returnedDecision($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
+        $origin = $this->origin($db, $line, array_reduce($data['lines'], static fn (string $sum, array $l) => bcadd($sum, self::num((string) $l['qty']), 6), '0'));
+        if ($release && $origin === StockOrigins::RETURNED) {
+            throw ValidationException::withMessages(['stockLineId' => 'These goods came back from the customer: ask for their release, a second person approves it.']);
+        }
 
         $result = $this->postings->post($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, $legs,
-            note: self::text($data['note'] ?? null), requestHash: $hash), $returned ? self::markReturned($db) : null);
+            note: self::text($data['note'] ?? null), requestHash: $hash), StockOrigins::mark($db, $origin));
         $this->noteOwn($db, $own, $result);
 
         return $this->posted($result);
     }
 
     /**
-     * R-10 (doc 45 §3.4): whether this decision is on goods back from the customer — the returned pool of this stock line:
-     * what came back to this QC area (on hold), and what marked decisions moved on from there (e.g. rejected into an NG
-     * area), less what marked decisions or requests took from it, never more than the line holds. Returned goods are decided on their own: more than is
-     * left of them at once is refused, so a decision is never part production stock, part returned. Decisions on one stock
-     * line are counted one after the other.
+     * The origin of the goods this decision takes from its stock line (R-10; doc 54 W-4): back from the customer, back from
+     * repair, or null for production goods. More than is left of an origin at once is refused.
      *
      * @param  numeric-string  $qty
      */
-    private function returnedDecision(EoraPostgresConnection $db, stdClass $line, string $qty): bool
+    private function origin(EoraPostgresConnection $db, stdClass $line, string $qty): ?string
     {
-        if (! (($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED'))) {
-            return false;
-        }
-        // one lock per item and lot: its QC and NG stock lines are decided one after the other
-        $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['qc-returned:'.$line->item_id.':'.($line->lot_id ?? '')]);
-        // the returned pool as a running cap, movement by movement in posting order: marked movements (the return, marked
-        // decisions and their reversals) move the pool; any other movement leaves it at most what the line then holds — goods
-        // leaving the line otherwise (e.g. scrapped) are taken from production stock first, from returned goods only once the
-        // line holds less than the pool (one lot, not told apart; BR-RET-05)
-        $pool = '0';
-        $balance = '0';
-        foreach ($db->select(
-            "select trim_scale(m.qty_signed)::text as qty,
-                    (m.movement_code = 'RETURN_FROM_CUSTOMER' or d.id in (select document_id from customer_return_dispositions)
-                     or d.reverses_document_id in (select document_id from customer_return_dispositions)) as returned
-               from inventory_movements m join inventory_documents d on d.id = m.document_id
-              where m.location_id = ? and m.item_id = ? and m.lot_id is not distinct from ? and m.stock_status = ?
-              order by d.posted_at, m.document_id, m.leg_no",
-            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
-        ) as $m) {
-            $moved = self::num((string) $m->qty);
-            $balance = bcadd($balance, $moved, 6);
-            $pool = (bool) $m->returned ? bcadd($pool, $moved, 6) : $pool;
-            $pool = bccomp($pool, $balance, 6) > 0 ? $balance : $pool;
-            $pool = bccomp($pool, '0', 6) < 0 ? '0' : $pool;
-        }
-        // a marked request's first leg leaves the line (negative): what it asks is no longer left
-        $left = bcadd($pool, self::num((string) $db->selectOne(
-            "select trim_scale(coalesce(sum((d.request -> 'legs' -> 0 ->> 'qty')::numeric), 0))::text as q
-               from inventory_documents d join customer_return_dispositions x on x.document_id = d.id
-              where d.status = 'SUBMITTED' and d.request -> 'legs' -> 0 ->> 'locationId' = ?::text and d.request -> 'legs' -> 0 ->> 'itemId' = ?::text
-                and d.request -> 'legs' -> 0 ->> 'lotId' is not distinct from ?::text and d.request -> 'legs' -> 0 ->> 'stockStatus' = ?",
-            [$line->location_id, $line->item_id, $line->lot_id, $line->stock_status],
-        )->q), 6);
-        if (bccomp($left, '0', 6) <= 0) {
-            return false;
-        }
-        if (bccomp($qty, $left, 6) > 0) {
-            throw ValidationException::withMessages(['stockLineId' => 'Decide the '.$this->plain($left)." {$line->uom} returned by the customer on their own first."]);
-        }
-
-        return true;
-    }
-
-    /** @return Closure(string): void marks the decision as one on goods back from the customer (R-10) */
-    private static function markReturned(EoraPostgresConnection $db): Closure
-    {
-        return static function (string $document) use ($db): void {
-            $db->insert('insert into customer_return_dispositions (tenant_id, document_id) values ((select c.tenant from ctx_api.context() c), ?)', [$document]);
-        };
+        return StockOrigins::of($db, (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, $qty, (string) $line->uom, 'stockLineId', 'Decide');
     }
 
     /**
      * Ask for a release out of policy (Idempotency-Key header required): a HOLD quantity at the QC area, or a REJECTED one
-     * at the NG area, back to QC_RELEASED at the QC area. Nothing moves until a second person approves it.
+     * at the NG area, back to QC_RELEASED at the QC area; also goods back from the customer, pending QC after their repair. Nothing moves until a second person approves it.
      */
     public function requestRelease(Request $request): JsonResponse
     {
@@ -217,11 +173,12 @@ final class QualityController
             return response()->json(['data' => ['documentId' => $previous, 'replayed' => true, 'status' => 'SUBMITTED']]);
         }
 
-        $outOfPolicy = ($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED');
+        $repairedReturn = $line->location_type === 'QC_AREA' && $line->stock_status === 'PENDING_QC';
+        $outOfPolicy = $repairedReturn || ($line->location_type === 'QC_AREA' && $line->stock_status === 'HOLD') || ($line->location_type === 'NG_AREA' && $line->stock_status === 'REJECTED');
         if (! $outOfPolicy) {
             throw ValidationException::withMessages(['stockLineId' => 'Choose a quantity on hold at the QC area or rejected at the NG area.']);
         }
-        $this->requireNotReporter($db, $line);
+        $this->requireNotReporter($db, $line, true);
         $this->precision($data['qty'], $line, 'qty');
         if (bccomp(self::num((string) $line->qty), self::num($data['qty']), 6) < 0) {
             throw ValidationException::withMessages(['qty' => 'Only '.$this->plain((string) $line->qty)." {$line->uom} is there."]);
@@ -230,13 +187,17 @@ final class QualityController
         $to = $semiFinished
             ? $this->semiFinishedDestination($db, (string) $line->plant_id, $data['semiFinishedLocationId'] ?? null)
             : ($line->location_type === 'QC_AREA' ? (string) $line->location_id : $this->area($db, (string) $line->plant_id, 'QC_AREA', $data['qcLocationId'] ?? null, 'qcLocationId'));
-        $returned = $this->returnedDecision($db, $line, self::num($data['qty']));
+        $origin = $this->origin($db, $line, self::num($data['qty']));
+        if ($repairedReturn && $origin !== StockOrigins::RETURNED) {
+            throw ValidationException::withMessages(['stockLineId' => 'This quantity waits for its inspection: release it there, no second person is needed.']);
+        }
         $result = $this->postings->submit($db, new PostingCommand('QC_DISPOSITION', (string) $line->plant_id, $key, [
             new PostingLeg('QC_RELEASE', (string) $line->location_id, (string) $line->item_id, $line->lot_id, (string) $line->stock_status, '-'.$data['qty']),
             new PostingLeg('QC_RELEASE', $to, (string) $line->item_id, $line->lot_id, $semiFinished ? 'UNRESTRICTED' : 'QC_RELEASED', $data['qty']),
         ], note: trim($data['reason']), requestHash: $hash), 'OUT_OF_POLICY');
-        if ($returned && ! $result['replayed']) {
-            self::markReturned($db)($result['documentId']);
+        $mark = StockOrigins::mark($db, $origin);
+        if ($mark !== null && ! $result['replayed']) {
+            $mark($result['documentId']);
         }
 
         return response()->json(['data' => $result + ['status' => 'SUBMITTED']], $result['replayed'] ? 200 : 201);
@@ -252,7 +213,7 @@ final class QualityController
         $own = $this->requireNotReporter($db, $db->selectOne(
             "select request -> 'legs' -> 0 ->> 'lotId' as lot_id, request -> 'legs' -> 0 ->> 'itemId' as item_id, plant_id from inventory_documents where id = ?",
             [$id],
-        ) ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found'));
+        ) ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found'), true);
 
         $result = $this->postings->approve($db, $id, $key);
         $this->noteOwn($db, $own, $result);
@@ -306,9 +267,9 @@ final class QualityController
      * quality (the database refuses it too). Output
      * without a lot (item not lot-controlled) shares one balance per item: whoever reported any output of that item in the
      * plant without a lot does not decide it. Except the Supervisor in single-operator mode (D-167): true, and the
-     * decision is recorded as self-approved (noteOwn).
+     * decision is recorded as self-approved (noteOwn). W-7: a release is also never by who posted a repair of the lot.
      */
-    private function requireNotReporter(EoraPostgresConnection $db, stdClass $line): bool
+    private function requireNotReporter(EoraPostgresConnection $db, stdClass $line, bool $release): bool
     {
         // a lot split off keeps its origin: climb LOT_SPLIT edges only (consumed inputs are not this lot's output)
         $reporter = $db->selectOne(
@@ -323,11 +284,15 @@ final class QualityController
                 and d.posted_by = (select c.actor from ctx_api.context() c) limit 1",
             [$line->lot_id, $line->lot_id, $line->lot_id, $line->item_id, $line->plant_id],
         );
-        if ($reporter === null) {
+        $repaired = $release && $db->selectOne('select 1 as ok from eora_repair_posters(?, ?, ?) who where who = (select c.actor from ctx_api.context() c) limit 1',
+            [$line->plant_id, $line->item_id, $line->lot_id]) !== null;
+        if ($reporter === null && ! $repaired) {
             return false;
         }
         if (! $this->selfApproval->allowed($db)) {
-            throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', 'You reported this lot’s output; another person decides its quality.');
+            throw new DomainProblem(403, 'SOD_VIOLATION', 'Second person required', $reporter !== null
+                ? 'You reported this lot’s output; another person decides its quality.'
+                : 'You repaired goods of this lot; another person releases it.');
         }
 
         return true;
@@ -339,11 +304,6 @@ final class QualityController
         if ($own && ! $result->replayed) {
             $this->selfApproval->note($db, 'inventory_document', $result->documentId);
         }
-    }
-
-    private function ngArea(EoraPostgresConnection $db, string $plant, ?string $id): string
-    {
-        return $this->area($db, $plant, 'NG_AREA', $id, 'ngLocationId');
     }
 
     private function semiFinishedDestination(EoraPostgresConnection $db, string $plant, ?string $id): string

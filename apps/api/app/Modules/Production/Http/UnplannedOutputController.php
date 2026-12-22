@@ -107,6 +107,7 @@ final class UnplannedOutputController
             'noScrap' => ['nullable', 'boolean'],
             'qcLocationId' => ['nullable', 'uuid'],
             'ngLocationId' => ['nullable', 'uuid'],
+            'reworkLocationId' => ['nullable', 'uuid'],
             'scrapLocationId' => ['nullable', 'uuid'],
             'overReportReason' => ['nullable', 'string', 'max:500'],
         ]);
@@ -280,7 +281,7 @@ final class UnplannedOutputController
             'goodQty' => $data['goodQty'] ?? null, 'ngReworkQty' => $data['ngReworkQty'] ?? null, 'ngRejectQty' => $data['ngRejectQty'] ?? null,
             ...array_intersect_key($data, array_flip($paired)),
             'scrap' => $data['scrap'] ?? [], 'noScrap' => $data['noScrap'] ?? null,
-            'qcLocationId' => $data['qcLocationId'] ?? null, 'ngLocationId' => $data['ngLocationId'] ?? null, 'scrapLocationId' => $data['scrapLocationId'] ?? null,
+            'qcLocationId' => $data['qcLocationId'] ?? null, 'ngLocationId' => $data['ngLocationId'] ?? null, 'reworkLocationId' => $data['reworkLocationId'] ?? null, 'scrapLocationId' => $data['scrapLocationId'] ?? null,
             'overReportReason' => $data['overReportReason'] ?? null, 'note' => $note,
         ], "{$key}:output");
         $before = $this->state($db, 'production_runs', $runId);
