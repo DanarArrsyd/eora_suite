@@ -287,3 +287,14 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 138 | Dalam bahasa Indonesia, cari `material issue` lalu `pengeluaran` (Ctrl K). | Keduanya menemukan **Pengeluaran Bahan**. | |
 | 139 | Operator server: `eora:tenant:language <kode> id`. `opr`, yang belum memilih bahasa, memuat ulang halaman. | `opr` melihat bahasa Indonesia; `mat` yang memilih English tetap English. | |
 | 140 | Baca nama menu bersama `mat`, `opr`, `qci`, `fgw`, `dlv`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |
+
+### Bagian 2: pesan error dan lonceng
+
+**Persiapan:** akun `mat`, `opr`, `inv`, `csa`; `mat` dan `opr` memakai bahasa Indonesia, `inv` English.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 141 | `mat`: keluarkan bahan untuk WO yang belum dirilis, atau melebihi stok. | Pesan penolakannya dalam bahasa Indonesia, dengan nomor WO dan jumlah yang benar. | |
+| 142 | `opr`: kirim Unplanned Output dengan bahan melebihi yang ada di work center. | Pesan di isiannya dalam bahasa Indonesia. | |
+| 143 | `mat` minta reversal → `inv` menolak dengan alasan. | Lonceng `mat` dalam bahasa Indonesia; alasannya persis seperti yang ditulis `inv`. | |
+| 144 | `mat` ganti ke English, buka lonceng yang sama. | Pesan yang sama dalam bahasa Inggris. Pesan dari sebelum update tetap Inggris di kedua bahasa. | |
