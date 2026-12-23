@@ -4,44 +4,49 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 ## Menu Anda
 
-**Demand**
+**Demand** (Permintaan)
 
-- **Sales Orders** — Order customer dan jadwal kirimnya (hanya lihat; dicatat Delivery).
+- **Sales Orders** (Sales Order) — Order customer dan jadwal kirimnya (hanya lihat; dicatat Delivery).
 - **Forecast** — Forecast per part customer per minggu (hanya lihat; diaktifkan Delivery).
 
-**PPIC / Planning**
+**PPIC / Planning** (PPIC / Perencanaan)
 
-- **Master Production Schedule** — Rencana produksi per minggu (12 minggu); dihitung, disubmit, disetujui.
-- **MRP Results** — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
+- **Master Production Schedule** (Jadwal Induk Produksi (MPS)) — Rencana produksi per minggu (12 minggu); dihitung, disubmit, disetujui.
+- **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **SPK Line** — SPK per line per hari dari WO yang sudah rilis: mesin, qty, prioritas, shift, beban jam per mesin; rilis ke produksi.
-- **Work Orders** — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
-- **WO Close Exceptions** — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
+- **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
+- **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
 
-**Materials**
+**Materials** (Bahan)
 
-- **Inbound Schedule** — Jadwal kedatangan bahan dari supplier.
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
 
-**Production**
+**Production** (Produksi)
 
-- **Unplanned Output** — Hasil produksi tanpa work order yang menunggu pemeriksaan Anda.
+- **Unplanned Output** (Hasil Tanpa WO) — Hasil produksi tanpa work order yang menunggu pemeriksaan Anda.
 
-**Quality**
+**Quality** (Kualitas)
 
-- **Pending QC Queue** — Barang hasil produksi yang masih menunggu QC (hanya lihat). Belum dihitung sebagai stok tersedia.
+- **Pending QC Queue** (Antrean QC) — Barang hasil produksi yang masih menunggu QC (hanya lihat). Belum dihitung sebagai stok tersedia.
 
-**Inventory**
+**Inventory** (Persediaan)
 
-- **Stock Overview** — Stok per lokasi, lot, dan status.
-- **Reversals** — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
+- **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
+- **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
+
+**Traceability** (Ketertelusuran)
+
+- **Reconciliation Cases** (Kasus Rekonsiliasi) — Kasus selisih bahan dan hasil: penjelasan, bukti, dan keputusannya.
 
 **Master Data**
 
-- **Planning Parameters** — Lead time dan safety stock per item dan plant.
+- **Planning Parameters** (Parameter Perencanaan) — Lead time dan safety stock per item dan plant.
+- **Calendars** (Kalender) — Jam shift dan hari kerja plant.
 
-**Delivery**
+**Delivery** (Pengiriman)
 
-- **Customer Returns** — Barang yang dikembalikan customer dan tanggal gantinya.
-- **Customer Findings** — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+- **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan tanggal gantinya.
+- **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128). Bila ada part, BOM, atau routing baru / berubah, sampaikan ke Supervisor.
 

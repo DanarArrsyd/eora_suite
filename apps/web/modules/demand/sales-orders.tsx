@@ -8,7 +8,7 @@ import { ApiError, api, call, useMe } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import { ReviseDialog } from './revise-dialog';
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState } from '@eora/ui';
+import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState, useText } from '@eora/ui';
 import { MasterEditor } from '@/modules/master/editor';
 import { useFormParam } from '@/modules/master/form-url';
 import { MasterScreen } from '@/modules/master/master-screen';
@@ -18,6 +18,7 @@ import type { FormValues, MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { Quantity } from '@/components/quantity';
 import { formatDay, formatQty } from '@/components/format';
+import { demandText, type DemandTexts } from './text';
 
 /*
  * M4 step 1 (doc 33 §1.1, D-107, D-034, doc 16 §12): Sales Orders on the live API, in Demand and in PPIC. A planner
@@ -86,50 +87,50 @@ type Line = {
 
 type SalesOrder = SalesOrderRow & { lines: Line[]; plantToday: string };
 
-const STATUS_OPTIONS: Option[] = [
-  { value: 'DRAFT', label: 'Draft' },
-  { value: 'CONFIRMED', label: 'Confirmed' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+const statusOptions = (tx: DemandTexts): Option[] => [
+  { value: 'DRAFT', label: tx.draftStatus },
+  { value: 'CONFIRMED', label: tx.confirmedStatus },
+  { value: 'CANCELLED', label: tx.cancelled },
 ];
 
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
 /** The page of the list this screen runs in (Demand or PPIC both list Sales Orders). */
-function salesOrders(base: string): MasterResource<SalesOrderRow> {
+function salesOrders(tx: DemandTexts, base: string): MasterResource<SalesOrderRow> {
   return {
     id: 'sales-orders',
     resource: 'demand.sales_orders',
-    permission: { view: 'demand.sales_order.view', create: 'demand.sales_order.create', label: 'sales orders' },
-    title: 'Sales Orders',
-    itemLabel: 'sales orders',
-    singular: 'sales order',
-    searchPlaceholder: 'Search order, customer or customer PO…',
+    permission: { view: 'demand.sales_order.view', create: 'demand.sales_order.create', label: tx.salesOrdersNoun },
+    title: tx.salesOrders,
+    itemLabel: tx.salesOrdersNoun,
+    singular: tx.salesOrderOne,
+    searchPlaceholder: tx.searchOrder,
     rowLabel: (r) => `${r.code} ${r.customerCode}`,
     openHref: (r) => `${base}?order=${r.id}`,
     defaultSort: [{ id: 'createdAt', desc: true }],
-    filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS }],
+    filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: statusOptions(tx) }],
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
-      { id: 'code', header: 'Sales order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-      { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-      { id: 'customerName', header: 'Customer name', textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
-      { id: 'customerCode', header: 'Customer code', sortable: true, cell: (r) => r.customerCode },
-      { id: 'customerPoNos', header: 'Customer PO', cell: (r) => r.customerPoNos ?? '—' },
-      { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => String(r.lineCount) },
-      { id: 'nextDueDate', header: 'Next delivery', cell: (r) => formatDay(r.nextDueDate) },
-      { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt) },
-      { id: 'createdByName', header: 'Created by', cell: (r) => r.createdByName ?? '—' },
-      { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+      { id: 'code', header: tx.salesOrder, lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+      { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+      { id: 'customerName', header: tx.customerName, textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
+      { id: 'customerCode', header: tx.customerCode, sortable: true, cell: (r) => r.customerCode },
+      { id: 'customerPoNos', header: tx.customerPo, cell: (r) => r.customerPoNos ?? '—' },
+      { id: 'lineCount', header: tx.lines, numeric: true, cell: (r) => String(r.lineCount) },
+      { id: 'nextDueDate', header: tx.nextDelivery, cell: (r) => formatDay(r.nextDueDate) },
+      { id: 'createdAt', header: tx.created, sortable: true, cell: (r) => when(r.createdAt) },
+      { id: 'createdByName', header: tx.createdBy, cell: (r) => r.createdByName ?? '—' },
+      { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
     ],
     fields: [
-      { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants', hint: 'The plant that ships the order.' },
-      { key: 'customerId', label: 'Customer', kind: 'select', required: true, options: 'customers' },
-      { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+      { key: 'plantId', label: tx.plant, kind: 'select', required: true, options: 'plants', hint: tx.plantHint },
+      { key: 'customerId', label: tx.customer, kind: 'select', required: true, options: 'customers' },
+      { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
     ],
     blank: { plantId: '', customerId: '', note: '' },
     toForm: () => ({ plantId: '', customerId: '', note: '' }),
-    createLabel: 'New sales order',
-    savedMessage: (result) => `${(result as { data: SalesOrderRow }).data.code} drafted; add its lines next`,
+    createLabel: tx.newSalesOrder,
+    savedMessage: (result) => tx.drafted((result as { data: SalesOrderRow }).data.code),
     create: (v) => call(() => api.POST('/demand/sales-orders', { body: { plantId: v.plantId!, customerId: v.customerId!, note: v.note || null } })),
     update: () => Promise.reject(new Error('An order is changed on its own page.')),
   };
@@ -138,7 +139,8 @@ function salesOrders(base: string): MasterResource<SalesOrderRow> {
 /** Demand → Sales Orders and PPIC → Sales Orders: the list, or one order's page with `?order=<id>`. */
 export function SalesOrdersScreen({ base }: { base: string }) {
   const order = useSearchParams()?.get('order');
-  const config = React.useMemo(() => salesOrders(base), [base]);
+  const tx = useText(demandText);
+  const config = React.useMemo(() => salesOrders(tx, base), [tx, base]);
   return order ? <SalesOrderPage key={order} id={order} base={base} /> : <MasterScreen config={config} />;
 }
 
@@ -173,13 +175,14 @@ const draftLines = (o: SalesOrder): LineBody[] =>
 
 /** A drawer form on this page (the master editor in create mode, with this order's own action). */
 function drawerConfig(
+  tx: DemandTexts,
   title: string,
   fields: MasterResource<SalesOrderRow>['fields'],
   create: (v: FormValues) => Promise<unknown>,
   savedMessage: string,
 ): MasterResource<SalesOrderRow> {
   return {
-    ...salesOrders(''),
+    ...salesOrders(tx, ''),
     singular: title,
     createLabel: title,
     submitLabel: title,
@@ -191,6 +194,7 @@ function drawerConfig(
 }
 
 function SalesOrderPage({ id, base }: { id: string; base: string }) {
+  const tx = useText(demandText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('demand.sales_order.view');
@@ -236,14 +240,11 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
-  if (me.isPending || (canView && order.isPending)) return <LoadingState title="Loading sales order" />;
+  if (me.isPending || (canView && order.isPending)) return <LoadingState title={tx.loadingOrder} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Sales orders are not available for your roles"
-          description="Ask a tenant administrator for a role that includes sales orders."
-        />
+        <PermissionDeniedState title={tx.denied} description={tx.deniedNote} />
       </div>
     );
   }
@@ -253,20 +254,20 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Sales order not found in your plants"
+            title={tx.notFound}
             action={
               <Button size="sm" onClick={() => router.push(base)}>
-                Back to sales orders
+                {tx.backToOrders}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The sales order could not be loaded"
-            description="Check your connection and try again."
+            title={tx.notLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void order.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -284,41 +285,40 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
   const lineFields: MasterResource<SalesOrderRow>['fields'] = [
     {
       key: 'customerItemId',
-      label: 'Customer part',
+      label: tx.customerPart,
       kind: 'select',
       required: true,
       options: parts.data ?? [],
-      hint: parts.isError
-        ? 'The customer parts could not be loaded. Close and reopen to try again.'
-        : `Active customer parts of ${o.customerCode} (finished items).`,
+      hint: parts.isError ? tx.partsNotLoaded : tx.activeParts(o.customerCode),
     },
-    { key: 'customerPoNo', label: 'Customer PO number', kind: 'text', required: true, maxLength: 40 },
+    { key: 'customerPoNo', label: tx.poNumber, kind: 'text', required: true, maxLength: 40 },
     {
       key: 'customerPoLine',
-      label: 'Customer PO line',
+      label: tx.poLine,
       kind: 'text',
       required: true,
       maxLength: 20,
-      hint: 'One customer PO line belongs to one sales order line.',
+      hint: tx.poLineHint,
     },
-    { key: 'requirementDate', label: 'First delivery date', kind: 'date', required: true, minDate: o.plantToday },
+    { key: 'requirementDate', label: tx.firstDelivery, kind: 'date', required: true, minDate: o.plantToday },
     {
       key: 'qty',
-      label: 'Quantity',
+      label: tx.quantity,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: 'In the item’s base unit. Add more deliveries after saving.',
+      hint: tx.qtyHintMore,
     },
   ];
   const deliveryFields: MasterResource<SalesOrderRow>['fields'] = [
-    { key: 'requirementDate', label: 'Delivery date', kind: 'date', required: true, minDate: o.plantToday },
-    { key: 'qty', label: 'Quantity', kind: 'number', required: true, decimals: 6, positive: true, hint: 'In the item’s base unit.' },
+    { key: 'requirementDate', label: tx.deliveryDate, kind: 'date', required: true, minDate: o.plantToday },
+    { key: 'qty', label: tx.quantity, kind: 'number', required: true, decimals: 6, positive: true, hint: tx.qtyHint },
   ];
 
   const lineDrawer = drawerConfig(
-    'Add line',
+    tx,
+    tx.addLine,
     lineFields,
     (v) => {
       const line: LineBody = {
@@ -331,11 +331,12 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
         ? putLines([...draftLines(o), line])
         : call(() => api.POST('/demand/sales-orders/{order}/lines', { params: { path: { order: id } }, headers: ifMatch(o.version), body: line as never }));
     },
-    draft ? 'Line added to the draft' : 'Line added; its delivery is firm demand',
+    draft ? tx.lineAddedDraft : tx.lineAdded,
   );
   const deliveryLine = drawer?.kind === 'delivery' ? drawer.line : null;
   const deliveryDrawer = drawerConfig(
-    deliveryLine ? `Add delivery to line ${deliveryLine.lineNo}` : 'Add delivery',
+    tx,
+    deliveryLine ? tx.addDeliveryTo(deliveryLine.lineNo) : tx.addDelivery,
     deliveryFields,
     (v) =>
       draft
@@ -351,38 +352,38 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
               body: { lineId: deliveryLine!.id, requirementDate: v.requirementDate!, qty: v.qty! },
             }),
           ),
-    draft ? 'Delivery added to the draft' : 'Delivery added; it is firm demand',
+    draft ? tx.deliveryAddedDraft : tx.deliveryAdded,
   );
 
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Customer', value: `${o.customerCode} · ${o.customerName}` },
-    { label: 'Plant', value: o.plantCode },
-    { label: 'Customer PO', value: o.customerPoNos ?? '—' },
-    { label: 'Next delivery', value: formatDay(o.nextDueDate) },
-    { label: 'Created', value: `${when(o.createdAt)}${o.createdByName ? ` · ${o.createdByName}` : ''}` },
-    ...(o.confirmedAt ? [{ label: 'Confirmed', value: `${when(o.confirmedAt)}${o.confirmedByName ? ` · ${o.confirmedByName}` : ''}` }] : []),
-    ...(o.status === 'CANCELLED' ? [{ label: 'Cancelled because', value: o.cancelReason ?? '—' }] : []),
-    { label: 'Note', value: o.note ?? '—' },
+    { label: tx.customer, value: `${o.customerCode} · ${o.customerName}` },
+    { label: tx.plant, value: o.plantCode },
+    { label: tx.customerPo, value: o.customerPoNos ?? '—' },
+    { label: tx.nextDelivery, value: formatDay(o.nextDueDate) },
+    { label: tx.created, value: `${when(o.createdAt)}${o.createdByName ? ` · ${o.createdByName}` : ''}` },
+    ...(o.confirmedAt ? [{ label: tx.confirmedStatus, value: `${when(o.confirmedAt)}${o.confirmedByName ? ` · ${o.confirmedByName}` : ''}` }] : []),
+    ...(o.status === 'CANCELLED' ? [{ label: tx.cancelledBecause, value: o.cancelReason ?? '—' }] : []),
+    { label: tx.note, value: o.note ?? '—' },
   ];
 
   const scheduleColumns = (line: Line): EoraColumn<Schedule>[] => [
     {
       id: 'requirementDate',
-      header: 'Delivery date',
+      header: tx.deliveryDate,
       lead: true,
       cell: (s) => formatDay(s.requirementDate),
     },
-    { id: 'qty', header: 'Quantity', numeric: true, cell: (s) => <Quantity value={s.qty} uom={line.uomCode} /> },
-    { id: 'deliveredQty', header: 'Delivered', numeric: true, cell: (s) => s.deliveredQty },
-    { id: 'outstandingQty', header: 'Outstanding', numeric: true, critical: true, cell: (s) => s.outstandingQty },
+    { id: 'qty', header: tx.quantity, numeric: true, cell: (s) => <Quantity value={s.qty} uom={line.uomCode} /> },
+    { id: 'deliveredQty', header: tx.delivered, numeric: true, cell: (s) => s.deliveredQty },
+    { id: 'outstandingQty', header: tx.outstanding, numeric: true, critical: true, cell: (s) => s.outstandingQty },
     {
       id: 'status',
-      header: 'Status',
+      header: tx.status,
       cell: (s) => (
         <div className="flex flex-col items-start gap-0.5">
           <DomainStatusBadge domain="schedule" status={s.status} />
-          {s.revision > 1 && s.status !== 'SUPERSEDED' ? <span className="text-[12.5px] text-ink-2">Revision {s.revision}</span> : null}
-          {s.status === 'SUPERSEDED' ? <span className="text-[12.5px] text-ink-2">Revised; kept with what it delivered</span> : null}
+          {s.revision > 1 && s.status !== 'SUPERSEDED' ? <span className="text-[12.5px] text-ink-2">{tx.revision(s.revision)}</span> : null}
+          {s.status === 'SUPERSEDED' ? <span className="text-[12.5px] text-ink-2">{tx.supersededNote}</span> : null}
           {s.status === 'CANCELLED' && s.cancelReason ? (
             <span className="text-[12.5px] text-ink-2">
               {s.cancelReason}
@@ -394,17 +395,17 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: tx.actions,
       cell: (s) =>
         confirmed && canPost && (s.status === 'FIRM' || s.status === 'PARTIALLY_FULFILLED') ? (
           <div className="flex flex-wrap gap-1">
             {s.status === 'FIRM' ? (
               <Button size="sm" variant="danger-outline" onClick={() => setAsk({ kind: 'cancelDelivery', line, schedule: s })}>
-                Cancel delivery
+                {tx.cancelDelivery}
               </Button>
             ) : null}
             <Button size="sm" onClick={() => setRevise({ line, schedule: s })}>
-              Revise
+              {tx.revise}
             </Button>
           </div>
         ) : draft && canDraft && line.schedules.length > 1 ? (
@@ -417,11 +418,11 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                   o.lines[i]!.id === line.id ? { ...l, schedules: l.schedules.filter((_, j) => line.schedules[j]!.id !== s.id) } : l,
                 ),
               )
-                .then(() => changed('Delivery removed from the draft'))
-                .catch((e: unknown) => setNotice(e instanceof ApiError ? (e.problem?.detail ?? e.message) : 'The delivery could not be removed.'))
+                .then(() => changed(tx.deliveryRemoved))
+                .catch((e: unknown) => setNotice(e instanceof ApiError ? (e.problem?.detail ?? e.message) : tx.couldNotRemove))
             }
           >
-            Remove delivery
+            {tx.removeDelivery}
           </Button>
         ) : null,
     },
@@ -435,7 +436,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
         config={drawer.kind === 'delivery' ? deliveryDrawer : lineDrawer}
         row={null}
         canEdit={mayChange}
-        back={{ label: `Back to ${o.code ?? 'the sales order'}`, href: formUrl.closeHref }}
+        back={{ label: tx.backTo(o.code ?? tx.theSalesOrder), href: formUrl.closeHref }}
         onClose={formUrl.close}
         onSaved={(message) => {
           formUrl.close();
@@ -453,22 +454,22 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push(base)}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All sales orders
+            {tx.allOrders}
           </Button>
           {draft && canDraft ? (
             <Button variant="danger-outline" onClick={() => setAsk({ kind: 'cancel' })}>
-              Cancel draft
+              {tx.cancelDraft}
             </Button>
           ) : null}
           {mayChange ? (
             <Button onClick={() => formUrl.open('line')}>
               <Plus aria-hidden="true" className="size-4" />
-              Add line
+              {tx.addLine}
             </Button>
           ) : null}
           {draft && canPost ? (
             <Button variant="primary" disabled={o.lines.length === 0} onClick={() => setAsk({ kind: 'confirm' })}>
-              Confirm order
+              {tx.confirmOrder}
             </Button>
           ) : null}
         </div>
@@ -481,14 +482,14 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {draft && !canPost && canDraft ? (
-        <InlineAlert tone="info" title="Another planner confirms this order" className="mb-4">
-          Your roles allow drafting sales orders, not confirming them.
+        <InlineAlert tone="info" title={tx.anotherConfirms} className="mb-4">
+          {tx.draftOnly}
         </InlineAlert>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 max-lg:grid-cols-1">
@@ -497,11 +498,11 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
             <Card>
               <CardContent>
                 <EmptyState
-                  title="No lines yet — add one per customer PO line"
+                  title={tx.noLines}
                   action={
                     mayChange ? (
                       <Button size="sm" onClick={() => formUrl.open('line')}>
-                        Add line
+                        {tx.addLine}
                       </Button>
                     ) : undefined
                   }
@@ -514,38 +515,38 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
                 <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <CardTitle>
-                      Line {line.lineNo} · <span className="font-mono">{line.customerPartNo}</span>
+                      {tx.lineNo(line.lineNo)} · <span className="font-mono">{line.customerPartNo}</span>
                     </CardTitle>
                     <p className="m-0 mt-1 text-[13px] text-ink-2">
-                      {line.itemCode} · {line.itemName} · PO {line.customerPoNo} line {line.customerPoLine} ·{' '}
+                      {line.itemCode} · {line.itemName} · {tx.poAndLine(line.customerPoNo, line.customerPoLine)} ·{' '}
                       <span className="font-semibold text-ink tabular-nums">{formatQty(line.qty, line.uomCode)}</span>
-                      {line.status === 'CANCELLED' ? ' · Cancelled' : ''}
+                      {line.status === 'CANCELLED' ? ` · ${tx.cancelled}` : ''}
                     </p>
                   </div>
                   {mayChange && line.status === 'ACTIVE' ? (
                     <div className="flex gap-2">
                       {draft ? (
                         <Button size="sm" variant="danger-outline" onClick={() => setAsk({ kind: 'removeLine', line })}>
-                          Remove line
+                          {tx.removeLine}
                         </Button>
                       ) : null}
                       <Button size="sm" onClick={() => formUrl.open('delivery', { line: line.id })}>
-                        Add delivery
+                        {tx.addDelivery}
                       </Button>
                     </div>
                   ) : null}
                 </CardHeader>
                 <CardContent>
                   <DataTable
-                    label={`Deliveries of line ${line.lineNo}`}
+                    label={tx.deliveriesOf(line.lineNo)}
                     columns={scheduleColumns(line)}
                     rows={line.schedules}
                     getRowId={(s) => s.id}
-                    rowLabel={(s) => `Delivery ${s.requirementDate} ${s.qty} ${line.uomCode}`}
+                    rowLabel={(s) => tx.deliveryRow(s.requirementDate, s.qty, line.uomCode)}
                     status="ready"
                     sort={[]}
                     onSortChange={() => undefined}
-                    empty={<EmptyState title="No deliveries" />}
+                    empty={<EmptyState title={tx.noDeliveries} />}
                   />
                 </CardContent>
               </Card>
@@ -554,7 +555,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>Order</CardTitle>
+            <CardTitle>{tx.order}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-1 gap-y-1 text-[13.5px]">
@@ -586,23 +587,23 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask?.kind === 'confirm'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Confirm ${o.code} with ${o.lines.length} line${o.lines.length === 1 ? '' : 's'} as firm demand?`}
-        description="After this, deliveries are only added or cancelled with a reason, never edited."
-        confirmLabel="Confirm order"
+        title={tx.askConfirm(o.code, o.lines.length)}
+        description={tx.confirmNote}
+        confirmLabel={tx.confirmOrder}
         onConfirm={async () => {
           await call(() => api.POST('/demand/sales-orders/{order}/actions/confirm', { params: { path: { order: id } }, headers: ifMatch(o.version) }));
           setAsk(null);
-          changed(`${o.code} confirmed; its deliveries are firm demand`);
+          changed(tx.wasConfirmed(o.code));
         }}
       />
       <ConfirmDialog
         open={ask?.kind === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Cancel ${o.code}?`}
-        description="It stays as Cancelled and its customer PO lines are free for another order."
-        confirmLabel="Cancel draft"
+        title={tx.askCancel(o.code)}
+        description={tx.cancelNote}
+        confirmLabel={tx.cancelDraft}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           await call(() =>
             api.POST('/demand/sales-orders/{order}/actions/cancel', {
@@ -612,33 +613,31 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
             }),
           );
           setAsk(null);
-          changed(`${o.code} cancelled`);
+          changed(tx.wasCancelled(o.code));
         }}
       />
       <ConfirmDialog
         open={ask?.kind === 'removeLine'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={ask?.kind === 'removeLine' ? `Remove line ${ask.line.lineNo} and its deliveries?` : ''}
-        description="Nothing was firm yet."
-        confirmLabel="Remove line"
+        title={ask?.kind === 'removeLine' ? tx.askRemoveLine(ask.line.lineNo) : ''}
+        description={tx.nothingFirm}
+        confirmLabel={tx.removeLine}
         tone="danger"
         onConfirm={async () => {
           const target = ask?.kind === 'removeLine' ? ask.line.id : '';
           await putLines(draftLines(o).filter((_, i) => o.lines[i]!.id !== target));
           setAsk(null);
-          changed('Line removed from the draft');
+          changed(tx.lineRemoved);
         }}
       />
       <ConfirmDialog
         open={ask?.kind === 'cancelDelivery'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={
-          ask?.kind === 'cancelDelivery' ? `Cancel the delivery of ${formatQty(ask.schedule.qty, ask.line.uomCode)} on ${ask.schedule.requirementDate}?` : ''
-        }
-        description="It stops counting as demand and stays on the order as Cancelled with your reason."
-        confirmLabel="Cancel delivery"
+        title={ask?.kind === 'cancelDelivery' ? tx.askCancelDelivery(formatQty(ask.schedule.qty, ask.line.uomCode), ask.schedule.requirementDate) : ''}
+        description={tx.cancelDeliveryNote}
+        confirmLabel={tx.cancelDelivery}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           if (ask?.kind !== 'cancelDelivery') return;
           await call(() =>
@@ -649,7 +648,7 @@ function SalesOrderPage({ id, base }: { id: string; base: string }) {
             }),
           );
           setAsk(null);
-          changed('Delivery cancelled');
+          changed(tx.deliveryCancelled);
         }}
       />
     </EnterprisePage>

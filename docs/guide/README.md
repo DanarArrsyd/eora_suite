@@ -36,7 +36,9 @@ Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADM
 
 Menu akun (kanan atas) → **Language / Bahasa** → **English** atau **Indonesia**. Pilihan tersimpan di akun Anda dan berlaku di semua perangkat. Sebelum login, pilih bahasa di kanan atas halaman login.
 
-Menu, login, filter, tabel, status, lonceng dan pesan penolakan di layar lapangan sudah dalam dua bahasa, begitu juga layar bahan, Ringkasan Stok, Bahan di Produksi, Reversal, Work Order, Hasil MRP, dan semua layar produksi (kecuali SPK Line), rework dan QC. Pesan lonceng yang lama tetap Inggris. Layar lain menyusul bertahap; yang belum diterjemahkan tampil dalam bahasa Inggris. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
+**Sudah dua bahasa:** login, menu, filter, tabel, status, lonceng, pesan penolakan di layar lapangan, dan layar kerja OPR, PRL, QCI, QCS, RPR, MAT, FGW dan DLV. **Masih Inggris** di kedua pilihan: SPK Line, MPS, Daily Recovery, Control Tower, WO Close Exceptions, Reconciliation Cases, Backward / Forward Trace, Master Data, Administration, layar kontrol stok lain (ledger, koreksi, saldo awal, tutup buku) dan pesan lonceng yang lama. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
+
+**Di panduan role**, nama menu dan tombol ditulis dalam bahasa Inggris, dan nama Indonesianya ada dalam kurung bila berbeda, mis. **RM Receipts** (Penerimaan Bahan Baku). Setelah disebut sekali, nama Inggrisnya saja yang dipakai. Mencari menu dengan Ctrl K menerima kedua nama.
 
 ## Pasang EORA sebagai aplikasi
 
@@ -108,10 +110,10 @@ Role **Approver (APR)** dan **Module Admin (MAD)** belum punya izin (D-068); aku
 
 ## Istilah singkat
 
-- **Material at Production** — bahan yang sudah dikeluarkan ke work center dan belum dipakai / dikembalikan (bukan "WIP").
-- **Pending QC** — hasil produksi yang menunggu keputusan QC; belum dihitung sebagai stok FG.
-- **QC Released** — sudah lolos QC, masih di area QC; baru jadi stok FG setelah FG Receipt.
-- **Firm** — jadwal kirim yang sudah pasti dari Sales Order; **net forecast** — forecast yang belum tertutup order firm.
+- **Material at Production** (Bahan di Produksi) — bahan yang sudah dikeluarkan ke work center dan belum dipakai / dikembalikan (bukan "WIP").
+- **Pending QC** (Menunggu QC) — hasil produksi yang menunggu keputusan QC; belum dihitung sebagai stok FG.
+- **QC Released** (Lolos QC) — sudah lolos QC, masih di area QC; baru jadi stok FG setelah FG Receipt.
+- **Firm** — jadwal kirim yang sudah pasti dari Sales Order; **net forecast** (Forecast bersih) — forecast yang belum tertutup order firm.
 - **Reversal** — cara membetulkan dokumen yang sudah diposting (tidak pernah dihapus).
 
 ## Banyak sekaligus (D-166)
