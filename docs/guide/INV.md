@@ -10,15 +10,11 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 **Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
-- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
-- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
-- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+- **Incoming Material** (Material Masuk) — Kedatangan yang ditunggu, bahan yang menunggu diloloskan, dan penerimaan terakhir, dalam satu layar.
 
 **Daily Work → Production** (Kerja Harian → Produksi)
 
-- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Production** (Produksi) — Baris SPK hari itu: ambil material, mulai, isi hasil.
 
 **Daily Work → QC** (Kerja Harian → QC)
 
@@ -42,12 +38,18 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 **Advanced → Materials** (Lanjutan → Bahan)
 
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
+- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
+- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
 - **Return to Sender** (Retur ke Pengirim) — Permintaan mengembalikan bahan cacat ke pengirimnya; Anda menyetujui atau menolak.
 - **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
 **Advanced → Production** (Lanjutan → Produksi)
 
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Laporan hasil produksi tanpa work order dan pemeriksaannya (hanya lihat).
 
 **Advanced → Quality** (Lanjutan → Kualitas)

@@ -358,6 +358,7 @@ export function IssueForm({
 }) {
   const tx = useText(materialsText);
   const client = useQueryClient();
+  const verb = propose ? tx.takeMaterial : tx.issueMaterial;
   const [entered, setEntered] = React.useState<Record<string, Line[]> | null>(null);
   const [note, setNote] = React.useState('');
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -525,7 +526,7 @@ export function IssueForm({
             if (!why) setConfirming(true);
           }}
         >
-          {tx.issueMaterial}
+          {verb}
         </Button>
       </div>
     </>
@@ -547,7 +548,7 @@ export function IssueForm({
         onOpenChange={setConfirming}
         title={tx.askIssue(chosen.length, wc?.code ?? tx.theWorkCenter, o.code)}
         description={tx.issueCorrectionOnly}
-        confirmLabel={tx.issueMaterial}
+        confirmLabel={verb}
         onConfirm={async () => {
           try {
             await issue();

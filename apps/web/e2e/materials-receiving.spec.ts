@@ -176,16 +176,16 @@ test('incoming release: blocked lines only; Release posts the quantity in place'
   });
 });
 
-test('navigation: a quality inspector reaches Incoming Release, and only the menus of that role', async ({ page }) => {
+test('navigation: a quality inspector reaches Incoming Material, and only the menus of that role', async ({ page }) => {
   // the prototype role "Quality Inspector" does not open Materials; the live permission does
   await page.addInitScript(() => window.localStorage.setItem('eora.prototype.role', 'quality-inspector'));
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['materials.incoming_release.view', 'materials.incoming_release.post'] } });
   await mockApi(page, '/query/inventory.stock?*', page1([]));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/materials/incoming-release');
+  await page.goto('/materials/incoming');
   await expect(page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'Daily Work' })).toBeVisible();
   const menu = page.getByRole('navigation', { name: 'Daily Work menu' });
-  await expect(menu.getByRole('link', { name: 'Incoming Release' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Incoming Material' })).toBeVisible();
   await expect(menu.getByRole('link', { name: 'RM Receipts' })).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'Material Issue' })).toHaveCount(0);
 });

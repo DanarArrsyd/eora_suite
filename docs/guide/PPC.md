@@ -18,7 +18,7 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 **Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
-- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
+- **Incoming Material** (Material Masuk) — Kedatangan yang ditunggu, bahan yang menunggu diloloskan, dan penerimaan terakhir, dalam satu layar.
 
 **Daily Work → QC** (Kerja Harian → QC)
 
@@ -35,6 +35,10 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 - **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
 - **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
+
+**Advanced → Materials** (Lanjutan → Bahan)
+
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
 
 **Advanced → Production** (Lanjutan → Produksi)
 
@@ -130,7 +134,7 @@ Bila satu proses membuat dua part sekaligus, rencananya juga satu:
 
 Generate memakai hasil Daily Recovery per pemilik; WO yang dibuat selalu membawa **Production customer** dari baris rencananya, jadi bahan milik customer itu bisa di-issue ke WO tersebut.
 
-SPK tidak memindahkan stok: WO manual tetap dirilis orang kedua seperti biasa, dan hasil produksi tetap dicatat lewat Production Runs.
+SPK tidak memindahkan stok: WO manual tetap dirilis orang kedua seperti biasa, dan hasil produksi dicatat dari baris SPK di layar **Production** (Produksi).
 
 ## Calendars (D-142)
 

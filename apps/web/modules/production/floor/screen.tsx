@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Play } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, call, failureMessage, useMe } from '@eora/features/auth';
+import { useMediaQuery } from '@eora/features/data';
 import { ConfirmDialog, DataTable, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import {
   Badge,
@@ -245,13 +246,38 @@ function CenterCard({
   open: (l: FloorLine) => void;
 }) {
   const tx = useText(productionText);
+  const phone = useMediaQuery('(max-width: 767px)');
+  // finished parts are counted in pieces: the unit is written only when it is another one, so the row fits the screen
+  const qty = (v: string, uom: string) => <Quantity value={v} uom={uom === 'PCS' ? '' : uom} decimals={uom === 'PCS' ? 0 : undefined} />;
+  const act: EoraColumn<FloorLine> = {
+    id: 'act',
+    header: tx.floor.next,
+    critical: true,
+    minWidth: 140,
+    cell: (l) => {
+      const act = nextAct(tx, l, permissions);
+      return (
+        <Button
+          size="sm"
+          className="max-md:h-11"
+          variant={act === tx.floor.look ? undefined : 'primary'}
+          aria-label={`${act} ${partOf(l)} ${l.machineCode}`}
+          onClick={() => open(l)}
+        >
+          {act}
+        </Button>
+      );
+    },
+  };
   const columns: EoraColumn<FloorLine>[] = [
     { id: 'itemName', header: tx.partName, lead: true, textCol: true, cell: partOf, title: partOf },
+    // beside the part, so it never scrolls out of sight; at the foot of a card on a phone
+    ...(phone ? [] : [act]),
     { id: 'partNo', header: tx.partNo, cell: (l) => <span className="font-mono">{l.partNo ?? l.itemCode}</span> },
     { id: 'machine', header: tx.machine, cell: (l) => l.machineCode, sub: (l) => (l.shiftCode ? tx.shift(l.shiftCode) : undefined) },
-    { id: 'planned', header: tx.floor.planned, numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
-    { id: 'made', header: tx.made, numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },
-    { id: 'remaining', header: tx.floor.remaining, numeric: true, critical: true, cell: (l) => <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> },
+    { id: 'planned', header: tx.floor.planned, numeric: true, cell: (l) => qty(l.plannedQty, l.uomCode) },
+    { id: 'made', header: tx.made, numeric: true, cell: (l) => qty(l.progress.doneQty, l.uomCode) },
+    { id: 'remaining', header: tx.floor.remaining, numeric: true, critical: true, cell: (l) => qty(l.progress.remainingQty, l.uomCode) },
     {
       id: 'material',
       header: tx.floor.atLine,
@@ -267,26 +293,7 @@ function CenterCard({
       // an earlier day is on the list only because its run was never finished
       sub: (l) => (l.productionDate < day ? tx.floor.ofDay(formatDay(l.productionDate)) : undefined),
     },
-    {
-      id: 'act',
-      header: tx.floor.next,
-      critical: true,
-      minWidth: 140,
-      cell: (l) => {
-        const act = nextAct(tx, l, permissions);
-        return (
-          <Button
-            size="sm"
-            className="max-md:h-11"
-            variant={act === tx.floor.look ? undefined : 'primary'}
-            aria-label={`${act} ${partOf(l)} ${l.machineCode}`}
-            onClick={() => open(l)}
-          >
-            {act}
-          </Button>
-        );
-      },
-    },
+    ...(phone ? [act] : []),
   ];
   return (
     <Card>
@@ -400,17 +407,20 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
         <CardTitle>{tx.floor.stepMaterial}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <DataTable
-          label={tx.floor.materialOf(l.workOrderCode)}
-          columns={columns}
-          rows={l.materials}
-          getRowId={(m) => `${m.itemId}|${m.uomCode}`}
-          rowLabel={(m) => m.itemName}
-          status="ready"
-          sort={[]}
-          onSortChange={() => undefined}
-          empty={<EmptyState title={tx.floor.noMaterialNeeded} />}
-        />
+        {/* the form names each material with the same figures */}
+        {open ? null : (
+          <DataTable
+            label={tx.floor.materialOf(l.workOrderCode)}
+            columns={columns}
+            rows={l.materials}
+            getRowId={(m) => `${m.itemId}|${m.uomCode}`}
+            rowLabel={(m) => m.itemName}
+            status="ready"
+            sort={[]}
+            onSortChange={() => undefined}
+            empty={<EmptyState title={tx.floor.noMaterialNeeded} />}
+          />
+        )}
         {!canTake ? (
           stepOf(l) === 'material' ? (
             <p className="m-0 text-[13px] text-ink-2">{tx.floor.warehouseTakes}</p>

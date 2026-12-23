@@ -183,8 +183,8 @@ test('the warehouse takes the proposed oldest lots to the line in one confirmati
   await expect(page.getByRole('textbox', { name: 'COIL-12 quantity 1 (KG)' })).toHaveValue('200');
   await expect(page.getByRole('textbox', { name: 'COIL-12 quantity 2 (KG)' })).toHaveValue('184');
   await axe(page);
-  await page.getByRole('button', { name: 'Issue material' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Issue material' }).click();
+  await page.getByRole('button', { name: 'Take material' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Take material' }).click();
   await expect(page.getByText('ISS-P1-2026-0004 issued to PRS-01')).toBeVisible();
   expect(s.posts).toHaveLength(1);
   expect(s.posts[0]!.key).toMatch(/^iss-/);

@@ -120,6 +120,23 @@ Dari satu baris SPK yang sudah dirilis: **Ambil material** (MAT) â†’ **Mulai** â
 
 Pemakaian material **tetap diisi**, karena EORA tidak memotong bahan otomatis dari BOM (BR-CON-05). Layar mengisi lot dan satuannya lebih dulu, sehingga user cukup mengisi sisa timbang atau sisa hitung.
 
+**Catatan pelaksanaan (PR-5), Produksi:**
+
+- Daftar per work center untuk satu tanggal produksi. Tombol di tiap baris menyebut langkah berikutnya menurut izin user: **Ambil material**, **Mulai**, **Isi hasil**, atau **Buka**.
+- MAT dan OPR melihat baris SPK di layar ini tanpa izin SPK Line milik PPIC. Draft tidak tampil. Baris hari sebelumnya tetap tampil selama run-nya belum selesai.
+- **Ambil material** mengusulkan lot terlama sebanyak kebutuhan work order dikurangi yang sudah diambil. Tidak ada usulan bila satuan BOM berbeda dari satuan stok. Bahan customer dan bahan perusahaan tidak dicampur dalam satu usulan (D-135).
+- **Isi hasil** menampilkan semua lot di line. User mengisi sisanya dan alat ukurnya sekali. Lot yang diisi penuh dianggap tidak dipakai dan tidak ikut diposting. Satuan berat dicatat sebagai ditimbang, satuan lain sebagai dihitung.
+- Satu run tetap menerima satu hasil per shift (BR-OUT-08). Setelah hasil disimpan, layar menawarkan **Selesai**.
+- Koreksi, pembatalan run dan "ditimbang yang terpakai" tetap di halaman Run Produksi (Lanjutan). Pengembalian sisa bahan ke gudang tetap di Pengembalian Bahan (Lanjutan).
+- WO yang tidak ada di SPK dikerjakan lewat Lanjutan seperti sebelumnya.
+
+**Catatan pelaksanaan (PR-5), Material Masuk:**
+
+- Tiga bagian: yang akan datang (yang telat ditandai), yang menunggu diloloskan, dan 10 penerimaan terakhir. Setiap role hanya melihat bagian yang boleh ia baca.
+- Penerimaan dari jadwal diisi per lot. Layarnya tetap terbuka dengan sisanya sampai semua coil diterima. Lebih dari jadwal diberi tahu, tidak ditolak, sama seperti layar lama.
+- **Loloskan** di layar ini untuk seluruh lot di satu lokasi; sebagian lot lewat Pelolosan Bahan Masuk.
+- Tambah jadwal dan terima tanpa jadwal memakai formulir yang sudah ada.
+
 ## 7. Keputusan yang diminta (usulan dicetak **tebal**)
 
 | # | Keputusan | Pilihan | Usulan |

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api, call, useMe } from '@eora/features/auth';
+import { useMediaQuery } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import {
   Badge,
@@ -57,6 +58,7 @@ export function IncomingScreen() {
   const today = todayIn(me.data?.tenants.find((t) => t.id === me.data?.activeTenantId)?.timezone ?? 'Asia/Jakarta');
   const receiving = params?.get('line') ?? '';
   const [notice, setNotice] = React.useState<string | null>(null);
+  const phone = useMediaQuery('(max-width: 767px)');
 
   const due = useQuery({
     queryKey: [...OPEN_LINES, plant],
@@ -103,8 +105,31 @@ export function IncomingScreen() {
       );
   }
 
+  const act: EoraColumn<InboundRow>[] = may('materials.receipt.post')
+    ? [
+        {
+          id: 'act',
+          header: tx.receive,
+          hideHeader: true,
+          critical: true,
+          cell: (r: InboundRow) => (
+            <Button
+              size="sm"
+              variant="primary"
+              className="max-md:h-11"
+              aria-label={`${tx.receive} ${r.itemName} ${r.code}`}
+              onClick={() => router.push(`${BASE}?line=${r.id}`)}
+            >
+              {tx.receive}
+            </Button>
+          ),
+        },
+      ]
+    : [];
   const columns: EoraColumn<InboundRow>[] = [
     { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    // beside the material, so it never scrolls out of sight; at the foot of a card on a phone
+    ...(phone ? [] : act),
     {
       id: 'expectedDate',
       header: tx.expected,
@@ -120,27 +145,7 @@ export function IncomingScreen() {
     { id: 'code', header: tx.inboundLine, cell: (r) => <span className="font-mono">{r.code}</span> },
     { id: 'qty', header: tx.scheduled, numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
     { id: 'outstandingQty', header: tx.outstanding, numeric: true, critical: true, cell: (r) => <Quantity value={r.outstandingQty} uom={r.uomCode} /> },
-    ...(may('materials.receipt.post')
-      ? [
-          {
-            id: 'act',
-            header: tx.receive,
-            hideHeader: true,
-            critical: true,
-            cell: (r: InboundRow) => (
-              <Button
-                size="sm"
-                variant="primary"
-                className="max-md:h-11"
-                aria-label={`${tx.receive} ${r.itemName} ${r.code}`}
-                onClick={() => router.push(`${BASE}?line=${r.id}`)}
-              >
-                {tx.receive}
-              </Button>
-            ),
-          },
-        ]
-      : []),
+    ...(phone ? act : []),
   ];
 
   return (

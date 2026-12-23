@@ -10,12 +10,11 @@ Mengurus bahan baku: kedatangan, penerimaan, pengeluaran ke produksi, dan pengem
 
 **Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
-- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
-- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
+- **Incoming Material** (Material Masuk) — Kedatangan yang ditunggu, bahan yang menunggu diloloskan, dan penerimaan terakhir, dalam satu layar.
 
 **Daily Work → Production** (Kerja Harian → Produksi)
 
-- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
+- **Production** (Produksi) — Baris SPK hari itu: ambil material, mulai, isi hasil.
 
 **Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
@@ -24,6 +23,9 @@ Mengurus bahan baku: kedatangan, penerimaan, pengeluaran ke produksi, dan pengem
 
 **Advanced → Materials** (Lanjutan → Bahan)
 
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
+- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
+- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
 - **Return to Sender** (Retur ke Pengirim) — Bahan cacat dikembalikan ke supplier atau customer pemiliknya, disetujui INV.
 - **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
@@ -46,14 +48,19 @@ Master data (item, supplier, satuan) diubah oleh **Supervisor** (D-128); minta k
 
 ## Langkah kerja
 
-1. Daily Work → Incoming Material → Inbound Schedule → catat jadwal kedatangan dari supplier.
+1. Daily Work → **Incoming Material** (Material Masuk) → **Add line** (Tambah jadwal) → catat jadwal kedatangan dari supplier.
    - Isi **Material owner** (Pemilik bahan) = customer bila yang datang bahan milik customer (mis. coil kiriman OEM-A); Company untuk bahan beli. MRP langsung menghitungnya sebagai bahan customer itu. Owner masih bisa diganti selama belum ada penerimaan dari line itu.
-2. Daily Work → Incoming Material → RM Receipts → terima bahan (lot supplier, qty); bahan yang perlu inspeksi menunggu Incoming Release.
+2. Bahan datang: Daily Work → **Incoming Material** → **Receive** (Terima) di baris jadwalnya → isi qty, tempat simpan dan lot supplier → **Receive**. Qty sudah terisi sisa yang ditunggu.
+   - Datang beberapa coil atau bundel: isi satu per satu. Layarnya tetap terbuka sampai semuanya diterima.
+   - Bahan yang perlu inspeksi tampil di **Waiting for release** (Menunggu diloloskan) sampai QC meloloskannya.
+   - Datang tanpa jadwal: **Receive without a schedule** (Terima tanpa jadwal).
    - Pilih **Material owner**: **Company (purchased material)** (Perusahaan (bahan yang dibeli)) untuk bahan yang dibeli perusahaan, atau customer bila bahan dikirim/dimiliki customer (mis. DPM). **Supplier** tetap pihak yang mengirim. Bahan customer harus item yang di-track per lot; nomor lot menjadi `RM-{kode pemilik}-{DDMMYY}-{urut}`.
    - Penerimaan dari inbound line milik customer harus memakai owner yang sama dengan line-nya.
 3. Advanced → PPIC / Planning → MRP Results → lihat **Material shortages** (Kekurangan bahan): tanggal butuh, tanggal harus pesan.
    - Kolom **Action** (Tindakan): **Customer to supply** (Dipasok customer) = bahan customer (kolom **Customer**) kurang dan bahan perusahaan tidak boleh menambal; minta customer mengirim. **Company to buy** (Dibeli perusahaan) = perusahaan yang membeli. EORA tidak membuat PO.
-4. Daily Work → Production → Material Issue → keluarkan bahan untuk WO yang sudah dirilis ke work center-nya.
+4. Daily Work → **Production** (Produksi) → **Take material** (Ambil material) di baris yang **Needs material** (Butuh bahan). Lot terlama dan qty yang masih dibutuhkan sudah diusulkan; ubah sesuai yang benar-benar diambil → **Take material**.
+   - Qty tidak diusulkan bila satuan di BOM berbeda dari satuan stok. Isi sendiri.
+   - WO yang tidak ada di SPK: Advanced → Materials → Material Issue.
    - Pilihan lot hanya menampilkan lot **Company** dan lot milik customer WO tersebut. Satu posting produksi memakai bahan satu pemilik saja.
 5. Advanced → Materials → Material Return → terima sisa bahan yang dikembalikan produksi (timbang / hitung).
 6. Bahan cacat (penyok, karat, spec salah): Advanced → Materials → **Return to Sender** (Retur ke Pengirim) → **New return** (Tambah retur) → pilih baris stok → cek **Returned to** (Dikirim ke) → isi qty dan alasan → **Request return** (Minta retur). Stok baru berkurang setelah INV menyetujui.

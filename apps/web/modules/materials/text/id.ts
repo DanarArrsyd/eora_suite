@@ -124,6 +124,7 @@ export const id: SameKeys<typeof en> = {
   materialIssue: 'Pengeluaran Bahan',
   issues: 'pengeluaran bahan',
   issueOne: 'pengeluaran bahan',
+  takeMaterial: 'Ambil material',
   issueMaterial: 'Keluarkan bahan',
   searchIssue: 'Cari pengeluaran atau work order…',
   issued: 'Dikeluarkan',

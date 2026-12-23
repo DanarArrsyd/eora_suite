@@ -122,6 +122,7 @@ export const en = {
   materialIssue: 'Material Issue',
   issues: 'issues',
   issueOne: 'issue',
+  takeMaterial: 'Take material',
   issueMaterial: 'Issue material',
   searchIssue: 'Search issue or work order…',
   issued: 'Issued',

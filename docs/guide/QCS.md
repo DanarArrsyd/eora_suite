@@ -10,7 +10,7 @@ Mengawasi keputusan QC dan menyetujui release di luar kebijakan.
 
 **Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
-- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+- **Incoming Material** (Material Masuk) — Kedatangan yang ditunggu, bahan yang menunggu diloloskan, dan penerimaan terakhir, dalam satu layar.
 
 **Daily Work → QC** (Kerja Harian → QC)
 
@@ -20,6 +20,10 @@ Mengawasi keputusan QC dan menyetujui release di luar kebijakan.
 **Daily Work → Repair** (Kerja Harian → Repair)
 
 - **Rework Orders** (Rework Order) — Order repair; Anda bisa membuat dan membatalkan, tapi tidak memposting hasilnya.
+
+**Advanced → Materials** (Lanjutan → Bahan)
+
+- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
 
 **Advanced → Quality** (Lanjutan → Kualitas)
 

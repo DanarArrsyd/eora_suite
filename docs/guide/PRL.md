@@ -10,9 +10,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 **Daily Work → Production** (Kerja Harian → Produksi)
 
-- **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin (hanya lihat).
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Production** (Produksi) — Baris SPK hari itu: ambil material, mulai, isi hasil.
 
 **Daily Work → Repair** (Kerja Harian → Repair)
 
@@ -29,6 +27,9 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 **Advanced → Production** (Lanjutan → Produksi)
 
+- **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin (hanya lihat).
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi tanpa work order, dan memeriksa laporan orang lain.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
@@ -47,14 +48,15 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 ## Langkah kerja
 
-1. Daily Work → Production → **SPK Line** → buka SPK line Anda untuk hari ini (notifikasi **SPK released** di lonceng membuka SPK-nya). Kerjakan baris sesuai **Priority**; bila SPK direvisi, notifikasi menyebut revisi barunya.
-2. Daily Work → Production → Production Runs → **Open run** (Buka run) untuk WO di work center (bahan harus sudah di-issue).
-3. Di run: **Post** hasil per tanggal produksi dan shift — good, NG rework, NG reject, scrap, dan sisa bahan (ditimbang / dihitung). Kalau bahan benar-benar tidak bisa ditimbang/dihitung, pilih **Not measured: all of it** (Tidak diukur: semuanya terpakai) dan tulis alasannya: semua sisa lot itu di work center dianggap terpakai, posting jadi *Provisional* (Sementara) dan otomatis membuka case rekonsiliasi `RC-…` yang nanti dijelaskan dan diselesaikan (langkah 9). Pakai hanya kalau terpaksa. Kalau memang tidak ada scrap, centang **No scrap from this run** (Tidak ada scrap dari run ini). Kalau pcs yang dilaporkan melebihi hasil teoritis bahan yang terpakai (T), sistem meminta **alasan**; posting tetap masuk, ditandai *Over-reported* (Lapor lebih) dan membuka case. Di daftar posting terlihat **Theoretical** (Teoretis), **GYV** (selisih pcs) dan **UMV** (selisih kg) — masih *provisional* sampai WO close; *Not calculable* (Belum bisa dihitung) menyebut data yang belum ada (conversion profile, berat bersih, scrap).
+1. Daily Work → **Production** (Produksi) → lihat baris SPK hari ini per work center. Kerjakan dari atas (urut prioritas). Baris hari sebelumnya tetap tampil selama run-nya belum selesai. Notifikasi **SPK released** di lonceng membuka SPK-nya; bila direvisi, notifikasi menyebut revisi barunya.
+2. Di barisnya: **Start** (Mulai) setelah bahan ada di line. WO yang tidak ada di SPK: Advanced → Production → Production Runs → **Open run** (Buka run).
+3. **Enter result** (Isi hasil): semua lot di line sudah tertulis dengan satuannya. Isi **sisanya** (ditimbang / dihitung) dan **Scale or counter** (Timbangan atau counter); lot yang tidak dipakai diisi jumlah penuhnya. Lalu isi good, NG to repair, NG reject dan scrap → **Save result** (Simpan hasil). Kalau bahan benar-benar tidak bisa ditimbang/dihitung, centang **Not measured, all of it used** (Tidak diukur, habis terpakai) dan tulis alasannya: semua sisa lot itu di work center dianggap terpakai, posting jadi *Provisional* (Sementara) dan otomatis membuka case rekonsiliasi `RC-…` yang nanti dijelaskan dan diselesaikan (langkah 9). Pakai hanya kalau terpaksa. Kalau memang tidak ada scrap, centang **No scrap from this run** (Tidak ada scrap dari run ini). Kalau pcs yang dilaporkan melebihi hasil teoritis bahan yang terpakai (T), sistem meminta **alasan**; posting tetap masuk, ditandai *Over-reported* (Lapor lebih) dan membuka case. Di daftar posting terlihat **Theoretical** (Teoretis), **GYV** (selisih pcs) dan **UMV** (selisih kg) — masih *provisional* sampai WO close; *Not calculable* (Belum bisa dihitung) menyebut data yang belum ada (conversion profile, berat bersih, scrap).
    - WO yang membuat dua part (RH/LH): isi hasil part pertama, lalu hasil part kedua di bagian **Second output** (Hasil kedua). Bahan diisi sekali. Tiap part mendapat lot sendiri.
    - **NG rework** masuk area repair, **NG reject** masuk NG area. Kalau plant punya lebih dari satu area, pilihannya muncul di bawah qty.
    - NG rework diperbaiki lewat **Rework Orders** (Rework Order) oleh tim repair (atau Anda); caranya di [panduan Repair](RPR.md). Hasil Good kembali ke antrean QC dan tidak mengubah hasil WO.
 4. Advanced → Materials → Material Return → minta pengembalian sisa bahan ke gudang.
-5. Tutup run setelah selesai.
+5. **Finish** (Selesai) setelah pekerjaannya selesai. Satu run menerima satu hasil per shift: untuk tambahan di shift yang sama, tekan Finish lalu Start lagi; untuk shift berikutnya, **Enter the next shift** (Isi shift berikutnya).
+   - Koreksi, pembatalan run, dan bahan yang ditimbang pemakaiannya (bukan sisanya): **Correct or cancel** (Koreksi atau batalkan).
 6. Hasil produksi **tanpa work order**: Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO). Cara mengisinya di [panduan operator](OPR.md) langkah 3.
 7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan dan alasan → **Accept** (Terima; WO-nya ditutup) atau **Correction needed** (Perlu koreksi) dengan catatan. Batasnya 2 hari kerja.
 8. Setelah **Correction needed**: minta reversal posting-nya di Advanced → Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** (Posting koreksi) dengan angka yang benar → PPC menutup WO-nya.
