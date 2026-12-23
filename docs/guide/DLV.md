@@ -14,8 +14,7 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
-- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
+- **Ship** (Kirim) — Kirim kanban yang jatuh tempo sekali posting: pilih customer, cek qty dan lot, isi kendaraan.
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
@@ -29,6 +28,8 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 **Advanced → Delivery** (Lanjutan → Pengiriman)
 
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan kewajiban gantinya.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
@@ -44,14 +45,19 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
    Order dengan rincian lain: Advanced → Demand → Sales Orders → **New sales order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm order** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.
 2. Advanced → Demand → Forecast → versi baru per customer → isi qty per minggu → **Activate** (Aktifkan). Versi aktif langsung dipakai planner di MPS.
-3. Daily Work → Ship → Allocation & Pick → alokasikan FG ke jadwal kirim (lot terlama dulu).
-4. Setelah FGW pick ke staging: Daily Work → Ship → Shipments → **Ship** (Kirim) → kirim per customer (boleh sebagian).
+3. Daily Work → **Ship** (Kirim) → pilih customer. Yang telat dan yang jatuh tempo hari ini sudah terisi dari lot terlama.
+   - Betulkan qty sesuai barang yang naik mobil. Kosongkan yang tidak dikirim.
+   - Lot yang naik berbeda: buka **Lots** (Lot) di baris itu, isi qty per lot.
+   - Isi kendaraan dan sopir → **Ship** → periksa totalnya → **Ship**. Alokasi, pick dan surat jalan tercatat sekaligus.
+   - Bila ditolak, tidak ada yang tercatat. Pesannya menyebut part dan jumlah yang ada; betulkan lalu kirim lagi.
+   - Salah kirim: minta reversal surat jalannya. Barangnya kembali ke staging dan diusulkan lebih dulu di layar ini.
+4. Memesan stok sebelum hari kirim: Advanced → Delivery → Allocation & Pick → alokasikan FG ke jadwal kirim.
 5. Advanced → Inventory → Stock Overview → cek stok FG yang tersedia.
 
 ## Retur dan tukar guling
 
 1. Barang kembali dari customer: Advanced → Delivery → Customer Returns → **Receive return** (Terima retur) → pilih customer, surat jalan (`SHP-…`), item → isi qty per lot dan alasan → **Receive return**. Barang masuk area QC dengan status Hold. Kanban yang sudah terkirim tidak berubah; EORA membuka **kewajiban ganti**.
-2. Kirim pengganti: buka retur itu → **Allocate & pick** (Alokasi & pick) → alokasikan FG → FGW pick ke staging → Daily Work → Ship → Shipments → **Ship** → **Ships** (Yang dikirim) = *Replacements of returns* (Barang pengganti retur). Boleh bertahap; tidak bisa melebihi sisa kewajiban.
+2. Kirim pengganti: buka retur itu → **Allocate & pick** (Alokasi & pick) → alokasikan FG → FGW pick ke staging → Advanced → Delivery → Shipments → **Ship** → **Ships** (Yang dikirim) = *Replacements of returns* (Barang pengganti retur). Boleh bertahap; tidak bisa melebihi sisa kewajiban.
 3. Tanggal ganti berubah: isi **New replace-by date** (Tenggat ganti baru) → **Change date** (Ubah tanggal). Planner langsung melihatnya sebagai kebutuhan.
 4. Customer tidak minta ganti: isi alasan → **Ask to cancel** (Minta pembatalan). CSA yang memutuskan.
 

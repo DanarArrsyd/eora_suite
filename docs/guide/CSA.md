@@ -39,8 +39,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
-- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
+- **Ship** (Kirim) — Kanban yang jatuh tempo per customer dengan FG yang siap (hanya lihat).
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
@@ -80,6 +79,8 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 **Advanced → Delivery** (Lanjutan → Pengiriman)
 
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer; Anda memutuskan pembatalan kewajiban ganti.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 

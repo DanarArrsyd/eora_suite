@@ -70,14 +70,14 @@ test('ship: what is staged for one customer, partly, with the vehicle and driver
   await expect(page.getByRole('textbox', { name: 'Ship SO-P1-2026-0003 1/1 L2611-0002 (PCS)' })).toHaveValue('30');
 
   await first.fill('201');
-  await page.getByRole('button', { name: 'Ship', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
   await expect(page.getByText('SO-P1-2026-0002 1/1 L2611-0001: only 200 PCS is staged for it.')).toBeVisible();
   await first.fill('150');
   await page.getByRole('textbox', { name: 'Ship SO-P1-2026-0003 1/1 L2611-0002 (PCS)' }).fill('');
   await page.getByRole('textbox', { name: 'Vehicle number' }).fill('B 1234 XY');
   await page.getByRole('textbox', { name: 'Driver' }).fill('Budi');
   await axe(page);
-  await page.getByRole('button', { name: 'Ship', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
   await page
     .getByRole('alertdialog', { name: /^Ship \d+ lines? to .+\?$/ })
     .getByRole('button', { name: 'Ship' })
@@ -167,7 +167,7 @@ test('ship a replacement: its own kind of shipment, naming the return it replace
   await expect(page.getByRole('combobox', { name: 'Ships' })).toContainText('Replacements of returns');
   await expect(page.getByRole('textbox', { name: 'Ship CRT-P1-2026-0001 L-NEW (PCS)' })).toHaveValue('5');
   await axe(page);
-  await page.getByRole('button', { name: 'Ship', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Ship' }).click();
   await expect(page.getByText('SHP-P1-2026-0002 shipped')).toBeVisible();
   expect(writes).toHaveLength(1);

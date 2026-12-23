@@ -53,11 +53,13 @@ describe('menu sections (D-171, doc 57)', () => {
       Production: ['/materials/material-issue', '/production/spk-line', '/production/runs', '/production/postings'],
       QC: ['/quality/pending-qc', '/quality/inspection-lots', '/warehouse/fg-receipt'],
       Repair: ['/production/rework-orders'],
-      Ship: ['/delivery/allocation-pick', '/delivery/shipments'],
+      Ship: ['/delivery/ship'],
     });
     const advanced = hrefs([section(NAV_SECTIONS, 'advanced')]);
     for (const replaced of [
       '/demand/sales-orders',
+      '/delivery/allocation-pick',
+      '/delivery/shipments',
       '/inventory/stock-overview',
       '/inventory/material-at-production',
       '/ppic/daily-recovery',

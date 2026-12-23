@@ -92,7 +92,7 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | `quality.inspection` | V: AUD CSA FGW INV PPC PRL QCI QCS · C S P: QCI QCS | QC disposition of a Pending QC lot; never by its output reporter (SoD-01, D-113) |
 | `quality.disposition_release` | V: AUD CSA FGW INV PPC · P: QCI QCS · A: QCS | Release out of HOLD/REJECTED, and of customer returns after their repair (D-165): QCI asks, QCS decides (D-113) |
 | `warehouse.fg_receipt` | V: AUD CSA DLV FGW INV PPC QCI QCS · C S P: FGW | FG receipt of QC-released goods (D-114) |
-| `delivery.shipment` | V: AUD CSA DLV FGW INV PPC · C S: DLV · P: DLV FGW | Allocate/release (C, DLV); pick (P, FGW); ship (P, DLV or FGW) (D-115, D-116) |
+| `delivery.shipment` | V: AUD CSA DLV FGW INV PPC · C S: DLV · P: DLV FGW | Allocate/release (C, DLV); pick (P, FGW); ship (P, DLV or FGW) (D-115, D-116); Ship in one act (P, DLV or FGW), which also allocates what it ships (D-171 R-9) |
 | `delivery.customer_return` | V: AUD CSA DLV FGW INV PPC QCI QCS · P: DLV FGW | Post a customer return (A10, doc 45 R-4) |
 | `delivery.replacement` | C: DLV PPC · A: CSA | Need date and cancellation request (C); cancellation decided by a second person (A, never the requester, R-5, D-060) |
 | `traceability.lot_trace` | V: AUD CSA INV | Backward/forward lot trace (D-118) |

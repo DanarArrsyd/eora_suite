@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183, PR-3 merged #184.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
@@ -103,6 +103,17 @@ Pilih tanggal dan customer. Sistem menampilkan kanban yang jatuh tempo dan yang 
 
 Di belakangnya alokasi, `PICK` dan `SHIPMENT` tetap tercatat, dalam satu transaksi database: semua berhasil atau semua batal. Kelebihan kirim tetap ditolak. Lot milik customer hanya untuk customer itu.
 
+**Catatan pelaksanaan (PR-4):**
+
+- Tanggal yang dipilih = batas jatuh tempo: yang telat ikut tampil di atas. Untuk kirim lebih awal, pilih tanggal yang lebih jauh.
+- Lot yang diusulkan: barang yang sudah di staging atau sudah dialokasikan untuk jadwal itu dulu, lalu FG terlama. Stok yang dipakai beberapa jadwal dibagi dari yang paling lama jatuh tempo.
+- User boleh mengubah qty, atau membuka **Lot** dan mengisi qty per lot sesuai barang yang naik mobil.
+- Bila sebagian barang jadwal itu sudah dialokasikan di lot lain, sistem menyebutkannya; tidak ada alokasi yang dilepas diam-diam.
+- FGW boleh mengalokasi hanya di layar ini. Database menolak alokasi FGW yang tidak langsung dikirim (migrasi `008400`).
+- Satu pengiriman = satu customer, paling banyak 100 jadwal. Yang tercatat: satu dokumen pick dan satu surat jalan.
+- Salah kirim dibetulkan lewat reversal seperti biasa. Barangnya kembali ke staging dan layar Kirim mengusulkannya lebih dulu.
+- Alokasi & Pick dan Surat Jalan pindah ke Lanjutan → Pengiriman: untuk memesan stok lebih awal, mengembalikan barang dari staging, barang pengganti retur, dan daftar pengiriman.
+
 ## 6. Layar Produksi
 
 Dari satu baris SPK yang sudah dirilis: **Ambil material** (MAT) → **Mulai** → **Isi hasil** (Good, NG repair, NG reject, scrap, sisa material).
@@ -150,7 +161,7 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 **Catatan pelaksanaan (PR-2):**
 
 - Sidebar kiri berisi empat bagian: **Kerja Harian** (Daily Work), **Lanjutan** (Advanced), **Master Data**, **Administrasi**. Yang kosong untuk sebuah role tidak tampil.
-- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban (sampai PR-3); Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim.
+- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban (sampai PR-3); Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim (sampai PR-4).
 - Daily Recovery dan Work Orders pindah ke Lanjutan karena Generate SPK menggantikannya. Stock Overview dan Material at Production pindah karena Stok Part menggantikannya untuk pemakaian harian.
 - FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
 - Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.

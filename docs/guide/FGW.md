@@ -14,7 +14,7 @@ Mengurus gudang barang jadi: menerima FG dan menyiapkan pengiriman.
 
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Ship** (Kirim) — Kirim kanban yang jatuh tempo sekali posting: pilih customer, cek qty dan lot, isi kendaraan.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 
@@ -23,13 +23,17 @@ Mengurus gudang barang jadi: menerima FG dan menyiapkan pengiriman.
 
 **Advanced → Delivery** (Lanjutan → Pengiriman)
 
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
 ## Langkah kerja
 
 1. Daily Work → QC → FG Receipt → terima barang yang sudah QC release dari area QC ke rak FG (qty yang dihitung).
-2. Daily Work → Ship → Allocation & Pick → pick barang yang sudah dialokasikan ke staging.
+2. Daily Work → **Ship** (Kirim) → pilih customer → betulkan qty sesuai barang yang naik mobil → isi kendaraan dan sopir → **Ship**. Alokasi, pick dan surat jalan tercatat sekaligus.
+   - Lot yang naik berbeda dari usulan: buka **Lots** (Lot) di baris itu, isi qty per lot.
+   - Pesan "sudah dialokasikan di lot lain": kirim lot itu, atau minta DLV melepas alokasinya.
+   - Barang disiapkan lebih awal: Advanced → Delivery → Allocation & Pick → pick yang sudah dialokasikan DLV ke staging.
 3. Advanced → Inventory → Stock Overview → cek stok FG.
 4. Barang kembali dari customer: Advanced → Delivery → Customer Returns → **Receive return** (Terima retur): isi surat jalan asal, qty per lot, dan alasan. Letakkan barang di area QC, jangan di rak FG: statusnya Hold sampai QC memutuskan.
 5. Barang pengganti retur: pick alokasinya seperti pick biasa.

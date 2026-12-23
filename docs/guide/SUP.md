@@ -41,8 +41,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
-- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
+- **Ship** (Kirim) — Kirim kanban yang jatuh tempo sekali posting: pilih customer, cek qty dan lot, isi kendaraan.
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
@@ -83,6 +82,8 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 **Advanced → Delivery** (Lanjutan → Pengiriman)
 
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan kewajiban gantinya.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
