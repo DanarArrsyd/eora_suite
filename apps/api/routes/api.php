@@ -8,6 +8,7 @@ use App\Modules\Core\Http\ResourceController;
 use App\Modules\Delivery\Http\CustomerReturnController;
 use App\Modules\Delivery\Http\DeliveryController;
 use App\Modules\Demand\Http\ForecastController;
+use App\Modules\Demand\Http\KanbanController;
 use App\Modules\Demand\Http\SalesOrderController;
 use App\Modules\Inventory\Http\AdjustmentController;
 use App\Modules\Inventory\Http\InboundScheduleController;
@@ -272,6 +273,9 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('sales-orders/{order}/schedule-lines', [SalesOrderController::class, 'addSchedule'])->name('sales-orders.schedule-lines.store');
         Route::post('sales-orders/{order}/schedule-lines/{schedule}/actions/cancel', [SalesOrderController::class, 'cancelSchedule'])->name('sales-orders.schedule-lines.cancel');
         Route::post('sales-orders/{order}/schedule-lines/{schedule}/actions/revise', [SalesOrderController::class, 'reviseSchedule'])->name('sales-orders.schedule-lines.revise');
+        // D-171: the same schedule lines as a table of part × day
+        Route::get('kanban', [KanbanController::class, 'index'])->name('kanban.index');
+        Route::post('kanban', [KanbanController::class, 'save'])->name('kanban.save');
         // D-122: forecast versions per customer + plant
         Route::post('forecast-versions', [ForecastController::class, 'store'])->name('forecast-versions.store');
         Route::get('forecast-versions/{version}', [ForecastController::class, 'show'])->name('forecast-versions.show');
