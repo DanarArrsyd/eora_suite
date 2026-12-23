@@ -264,15 +264,15 @@ Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run →
 Data uji coba di tenant `kenco` tidak dihapus. Data asli masuk ke **tenant baru yang bersih**, dan tenant lama diberi nama latihan. User hanya melihat tenant tempat dia menjadi anggota; halaman pilih tenant hanya muncul untuk akun yang anggota lebih dari satu tenant.
 
 1. Backup dan update ke versi terbaru (bagian 7 dan 11).
-2. Buat tenant baru. Admin pertamanya memakai **e-mail lain** dari akun kerja owner, karena orang tidak bisa memberi role ke dirinya sendiri (SoD-06). Contoh kode `kmi`; kode harus unik dan tidak bisa diganti, nama bisa:
+2. Buat tenant baru. Admin pertamanya memakai **e-mail lain** dari akun kerja owner, karena orang tidak bisa memberi role ke dirinya sendiri (SoD-06). Kode `kmi` (dipilih owner 2026-12-23; beri tahu owner dan tunggu persetujuannya sebelum menjalankan langkah ini); kode harus unik dan tidak bisa diganti, nama bisa:
 
    ```bash
-   docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:provision kmi "PT Kenco Manufactur" <email-admin-lain> \
-     --company-code=KMI --company-name="PT Kenco Manufactur" --plant-code=P1 --plant-name="Plant 1" --day-starts=07:00 --deliver=console
+   docker compose run --rm --entrypoint php db-migrate artisan eora:tenant:provision kmi "PT Kenco Manufactur Indonesia" <email-admin-lain> \
+     --company-code=KMI --company-name="PT Kenco Manufactur Indonesia" --plant-code=P1 --plant-name="Plant 1" --day-starts=07:00 --deliver=console
    ```
 
 3. Buka link undangan admin, set password, login. Administration → Users → **Invite** akun kerja owner; owner membuka link undangannya (password lama tetap berlaku). Setelah akun itu aktif: beri role **Supervisor** dengan cakupan **seluruh perusahaan (Tenant)** dan alasan.
-4. Login dengan akun kerja owner → pilih tenant **PT Kenco Manufactur** → Administration → **Single-Operator Mode** → alasan → **Switch on** (bila owner masih bekerja sendiri).
+4. Login dengan akun kerja owner → pilih tenant **PT Kenco Manufactur Indonesia** → Administration → **Single-Operator Mode** → alasan → **Switch on** (bila owner masih bekerja sendiri).
 5. Ganti nama tenant lama:
 
    ```bash
@@ -284,7 +284,7 @@ Data uji coba di tenant `kenco` tidak dihapus. Data asli masuk ke **tenant baru 
 7. Cek: jumlah item, customer, routing dan BOM sesuai file; setujui routing dan BOM lewat **Select all → Submit and approve** (bila mode operator tunggal menyala).
 8. Undang user lapangan **hanya** ke tenant baru. User yang **sudah** anggota tenant LATIHAN: begitu ia diundang ke tenant baru, **Suspend** dia di LATIHAN (Administration → Users) — kecuali memang masih perlu latihan. Selama masih aktif di dua tenant, ia melihat halaman pilih tenant dan bisa salah memasukkan data asli ke LATIHAN.
 
-**Cek:** `eora:tenant:rename --list` menampilkan `kmi` dan `kenco` (LATIHAN); user yang hanya aktif di tenant baru login langsung masuk tanpa halaman pilih tenant. Akun owner (anggota dua tenant) memilih tenant saat login — pastikan nama di pojok atas adalah **PT Kenco Manufactur** sebelum import.
+**Cek:** `eora:tenant:rename --list` menampilkan `kmi` dan `kenco` (LATIHAN); user yang hanya aktif di tenant baru login langsung masuk tanpa halaman pilih tenant. Akun owner (anggota dua tenant) memilih tenant saat login — pastikan nama di pojok atas adalah **PT Kenco Manufactur Indonesia** sebelum import.
 
 ## 14. Bahasa bawaan tenant (A14, D-170)
 
