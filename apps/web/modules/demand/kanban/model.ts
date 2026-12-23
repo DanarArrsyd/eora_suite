@@ -23,8 +23,13 @@ export type Kanban = { month: string; plantToday: string; truncated: boolean; ro
 
 /** A row of the table: an order line, or a part with a PO that is not saved yet. */
 export type Row = Omit<KanbanRow, 'lineId' | 'orderId' | 'orderCode' | 'days'> & { key: string; lineId: string | null; byDate: Record<string, KanbanDay> };
-/** Quantity typed per row and day; a day typed back to what it was is no edit. */
-export type Edits = Record<string, Record<string, string>>;
+/**
+ * A typed quantity and the one it replaces (`was`, as stored when it was typed). `was` is what the save sends, so a change
+ * someone else makes meanwhile is noticed also after the table was loaded again.
+ */
+export type Edit = { text: string; was: string };
+/** Edits per row and day; a day typed back to what it was is no edit. */
+export type Edits = Record<string, Record<string, Edit>>;
 export type CellErrors = Record<string, Record<string, string>>;
 
 export const toRow = (r: KanbanRow): Row => ({ ...r, key: r.lineId, byDate: Object.fromEntries(r.days.map((d) => [d.date, d])) });
@@ -52,7 +57,7 @@ export function withCell(edits: Edits, row: Row, date: string, text: string): Ed
   const stored = qtyOf(row, date);
   const cells = { ...edits[row.key] };
   if (text === (Number(stored) === 0 ? '' : stored) || (validQty(text, 6) && Number(text) === Number(stored))) delete cells[date];
-  else cells[date] = text;
+  else cells[date] = { text, was: stored };
   const next = { ...edits };
   if (Object.keys(cells).length) next[row.key] = cells;
   else delete next[row.key];
@@ -60,11 +65,11 @@ export function withCell(edits: Edits, row: Row, date: string, text: string): Ed
 }
 
 /** Total, delivered and left of the days on screen, with the unsaved quantities. */
-export function totals(row: Row, cells: Record<string, string> | undefined, dates: readonly string[]) {
+export function totals(row: Row, cells: Record<string, Edit> | undefined, dates: readonly string[]) {
   let total = 0;
   let delivered = 0;
   for (const date of dates) {
-    const typed = cells?.[date];
+    const typed = cells?.[date]?.text;
     total += Number(typed !== undefined && validQty(typed, 6) ? typed : qtyOf(row, date));
     delivered += Number(row.byDate[date]?.deliveredQty ?? 0);
   }
@@ -82,12 +87,26 @@ export type SavePlan = {
   invalid: CellErrors;
 };
 
+/** Edited days whose stored quantity is no longer the one that was replaced: someone else changed them meanwhile. */
+export function overtaken(rows: readonly Row[], edits: Edits): { row: Row; date: string; now: string }[] {
+  return rows.flatMap((row) =>
+    Object.entries(edits[row.key] ?? {})
+      .filter(([date, e]) => Number(e.was) !== Number(qtyOf(row, date)) && Number(e.text) !== Number(qtyOf(row, date)))
+      .map(([date]) => ({ row, date, now: qtyOf(row, date) })),
+  );
+}
+
+/** The user keeps the typed quantities after seeing what is stored now. */
+export function keepMine(rows: readonly Row[], edits: Edits): Edits {
+  return rows.reduce((next, row) => Object.entries(edits[row.key] ?? {}).reduce((n, [date, e]) => withCell(n, row, date, e.text), next), edits);
+}
+
 export function planSave(rows: readonly Row[], edits: Edits, wrong: string): SavePlan {
   const plan: SavePlan = { body: [], keys: [], count: 0, needsReason: false, invalid: {} };
   for (const row of rows) {
     const cells = Object.entries(edits[row.key] ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
     if (!cells.length) continue;
-    for (const [date, text] of cells) {
+    for (const [date, { text }] of cells) {
       if (!validQty(text, row.uomDecimals)) (plan.invalid[row.key] ??= {})[date] = wrong;
       const stored = row.byDate[date];
       if (stored && Number(stored.qty) > Number(stored.deliveredQty)) plan.needsReason = true;
@@ -98,7 +117,7 @@ export function planSave(rows: readonly Row[], edits: Edits, wrong: string): Sav
       ...(row.lineId
         ? { lineId: row.lineId }
         : { customerItemId: row.customerItemId, customerPoNo: row.customerPoNo, ...(row.customerPoLine ? { customerPoLine: row.customerPoLine } : {}) }),
-      cells: cells.map(([date, text]) => ({ date, was: qtyOf(row, date), qty: text || '0' })),
+      cells: cells.map(([date, { text, was }]) => ({ date, was, qty: text || '0' })),
     });
   }
   return plan;

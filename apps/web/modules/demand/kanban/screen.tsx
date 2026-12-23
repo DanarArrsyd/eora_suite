@@ -23,12 +23,26 @@ import {
   useLocale,
   useText,
 } from '@eora/ui';
-import { formatDay } from '@/components/format';
+import { formatDay, formatNumber } from '@/components/format';
 import { queryOptions } from '@/modules/master/source';
 import { useUnsavedGuard } from '@/modules/master/unsaved-guard';
 import { demandText } from '../text';
 import { AddPartDialog, PasteDialog, type PastedChange } from './dialogs';
-import { daysIn, matchesSearch, planSave, serverErrors, shiftMonth, toRow, withCell, type CellErrors, type Edits, type Kanban, type Row } from './model';
+import {
+  daysIn,
+  keepMine,
+  matchesSearch,
+  overtaken,
+  planSave,
+  serverErrors,
+  shiftMonth,
+  toRow,
+  withCell,
+  type CellErrors,
+  type Edits,
+  type Kanban,
+  type Row,
+} from './model';
 import { KanbanCards, KanbanTable } from './table';
 
 /*
@@ -96,8 +110,9 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
         }
       ).data,
     enabled: !!plant,
-    // a refetch behind unsaved cells would move what they are compared with
+    // the table under the user's hands changes only when they ask for it
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const customers = useQuery({
     queryKey: ['master', 'picker', 'customers', 'kanban'],
@@ -120,6 +135,7 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
   const rows = React.useMemo(() => [...added, ...(data?.rows ?? []).map(toRow)], [added, data]);
   // an order line that is gone after a reload takes its unsaved cells with it
   const count = rows.reduce((n, r) => n + Object.keys(edits[r.key] ?? {}).length, 0);
+  const behind = React.useMemo(() => overtaken(rows, edits), [rows, edits]);
   const { setDirty } = guard;
   React.useEffect(() => setDirty(count > 0), [count, setDirty]);
   const shown = React.useMemo(() => rows.filter((r) => matchesSearch(r, q)), [rows, q]);
@@ -198,8 +214,13 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
   const monthName = new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${month}-01T00:00:00Z`),
   );
-  const dialogs = { customer, customers: customers.data ?? [], rows };
-  const table = { rows: visible, today, editable, showCustomer: !customer, edits, errors, onCell, onBlock, onRemove };
+  // the rows of another customer are not in this table, so a chosen customer is the only one to add to
+  const dialogs = { customer, customers: (customers.data ?? []).filter((c) => !customer || c.value === customer), rows };
+  const marked = behind.reduce<CellErrors>(
+    (all, b) => ({ ...all, [b.row.key]: { ...all[b.row.key], [b.date]: tx.nowStored(formatNumber(b.now, '')) } }),
+    errors,
+  );
+  const table = { rows: visible, today, editable, busy, showCustomer: !customer, edits, errors: marked, onCell, onBlock, onRemove };
 
   return (
     <EnterprisePage
@@ -207,15 +228,15 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
       actions={
         editable ? (
           <div className="flex flex-wrap gap-2">
-            <Button disabled={!data} onClick={() => setAdding(true)}>
+            <Button disabled={!data || busy} onClick={() => setAdding(true)}>
               <Plus aria-hidden="true" className="size-4" />
               {tx.addPart}
             </Button>
-            <Button disabled={!data} onClick={() => setPasting('')}>
+            <Button disabled={!data || busy} onClick={() => setPasting('')}>
               <ClipboardPaste aria-hidden="true" className="size-4" />
               {tx.pasteExcel}
             </Button>
-            <Button variant="primary" disabled={count === 0 || busy} onClick={ask}>
+            <Button variant="primary" disabled={count === 0 || busy || behind.length > 0} onClick={ask}>
               {tx.save}
             </Button>
           </div>
@@ -244,6 +265,26 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
           <ul className="m-0 list-none p-0">
             {problem.lines.map((l) => (
               <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </InlineAlert>
+      ) : null}
+      {behind.length ? (
+        <InlineAlert
+          tone="warning"
+          title={tx.changedMeanwhile(behind.length)}
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => setEdits(keepMine(rows, edits))}>
+              {tx.keepMine}
+            </Button>
+          }
+        >
+          <ul className="m-0 list-none p-0">
+            {behind.slice(0, 5).map((b) => (
+              <li key={`${b.row.key}${b.date}`}>
+                {`${b.row.itemName} ${b.row.customerPartNo}, ${formatDay(b.date)}: ${tx.nowStored(formatNumber(b.now, ''))}`}
+              </li>
             ))}
           </ul>
         </InlineAlert>
@@ -280,7 +321,7 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
           {count ? (
             <div className="ml-auto flex items-center gap-2 text-[13px] max-md:ml-0">
               <span role="status">{tx.changedDays(count)}</span>
-              <Button size="sm" onClick={discard}>
+              <Button size="sm" disabled={busy} onClick={discard}>
                 {tx.discardChanges}
               </Button>
             </div>

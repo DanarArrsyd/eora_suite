@@ -791,6 +791,9 @@
     "kanban.reason": {
       "text": "Give the reason for changing a firm kanban."
     },
+    "kanban.poLineTaken": {
+      "text": "Another part already uses line {line} of PO {po}. Enter this part's own PO line."
+    },
     "kanban.tooMany": {
       "text": "Save at most {max} changed days at a time."
     },

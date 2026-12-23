@@ -6,7 +6,7 @@ import { demandText } from '../text';
 import { samePo, type Row } from './model';
 import { matchPaste, parseKanban, type Match, type PastePart } from './paste';
 
-export type CustomerPart = PastePart & { customerId: string; customerCode: string; itemId: string };
+export type CustomerPart = PastePart & { customerId: string; customerCode: string; itemId: string; uomCode?: string };
 type CustomerOption = { value: string; label: string };
 
 function useCustomerParts(customerId: string) {
@@ -30,9 +30,8 @@ export const newRow = (part: CustomerPart, po: string, poLine: string): Row => (
   itemCode: part.itemCode,
   itemName: part.itemName,
   spec: null,
-  // finished parts are counted in pieces; the server checks the unit of the part
-  uomCode: 'PCS',
-  uomDecimals: 0,
+  uomCode: part.uomCode ?? 'PCS',
+  uomDecimals: part.uomDecimals ?? 0,
   customerPoNo: po,
   customerPoLine: poLine,
   byDate: {},

@@ -176,6 +176,9 @@ export const id: SameKeys<typeof en> = {
   ordersOpened: (codes) => `Sales order baru: ${codes}`,
   askKanbanReason: (count) => `Simpan ${count} perubahan kanban?`,
   askKanbanReasonNote: 'Kanban firm berubah; qty lamanya tetap ada di riwayat.',
+  changedMeanwhile: (count) => `${count} tanggal sudah diubah orang lain`,
+  nowStored: (qty) => `sekarang ${qty}`,
+  keepMine: 'Pakai qty saya',
   loadAgain: 'Muat ulang',
   fixCells: 'Isi qty bulat, 0 atau lebih, di tanggal yang ditandai.',
   cellProblems: (count) => `${count} tanggal ditolak; belum ada yang tersimpan`,
@@ -214,6 +217,7 @@ export const id: SameKeys<typeof en> = {
     otherMonth: 'Tanggalnya dari bulan lain, bukan bulan tabel ini.',
   },
   pasteIssues: {
+    noPartNo: 'Ada qty tanpa no. part',
     unknownPart: 'No. part tidak dikenal untuk customer ini',
     severalParts: 'Beberapa part punya nomor ini; sertakan kolom ID PART',
     noPo: 'Belum punya PO; isi nomor PO',

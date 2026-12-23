@@ -31,6 +31,7 @@ describe('kanban pasted from Excel', () => {
       '',
       '0',
     ]);
+    expect(['0.125', '0,500', '1.500'].map(pastedQty)).toEqual(['0.125', '0.5', '1500']);
     expect(['x', '-5', '1,00,0', '#REF!'].map(pastedQty)).toEqual([null, null, null, null]);
   });
 
@@ -42,6 +43,15 @@ describe('kanban pasted from Excel', () => {
       '2026-12-07',
       '2026-12-08',
     ]);
+    // a named month is that month, in either language, never a day of the table's month
+    expect(['5-Nov', '5-Des', '31 Oct', '1-Mei-26', '7-Dec-2026', '5-Xyz'].map((h) => headingDate(h, MONTH))).toEqual([
+      '2026-11-05',
+      '2026-12-05',
+      '2026-10-31',
+      '2026-05-01',
+      '2026-12-07',
+      null,
+    ]);
     expect(headingDate('31', '2026-11')).toBeNull();
     expect(headingDate('0', MONTH)).toBeNull();
   });
@@ -52,7 +62,8 @@ describe('kanban pasted from Excel', () => {
       ['CUST', 'ID PART', 'NO', 'PART NAME', 'PART NO', 'QTY PO', 'TOTAL KANBAN', 'Kanban Harian'],
       ['', '', '', '', '', '', '', ...days],
       ['OEM', 'DMO001', 1, 'BRACKET FRONT', '11111-22J00', '', '1,500', ...days.map((d) => (d === 23 ? '1,000' : d === 24 ? '500' : ''))],
-      ['', '', '', '', '', '', '1,500'],
+      ['', '', '', 'TOTAL', '', '', '1,500', ...days.map((d) => (d === 23 ? '1,000' : ''))],
+      ['', '', '', '', '', '', '', ...days.map(() => '')],
     );
     const read = parseKanban(sheet, MONTH);
     expect(read.problem).toBeUndefined();
@@ -63,6 +74,11 @@ describe('kanban pasted from Excel', () => {
   it('understands one heading row with a PO column, and does not take the first part for days', () => {
     const read = parseKanban(tsv(['Part No.', 'No. PO', 23, 24], ['11111-22J00', 'PO-7', 24, 25]), MONTH);
     expect(read.rows).toMatchObject([{ line: 2, po: 'PO-7', cells: { '2026-12-23': '24', '2026-12-24': '25' } }]);
+  });
+
+  it('refuses a sheet of another month, also when only some of its days are', () => {
+    expect(parseKanban(tsv(['Part no', '1-Nov', '2-Nov'], ['A', 5, 5]), MONTH).problem).toBe('otherMonth');
+    expect(parseKanban(tsv(['Part no', '30-Nov', '1-Dec', '2-Dec'], ['A', 5, 5, 5]), MONTH).problem).toBe('otherMonth');
   });
 
   it('says what is missing', () => {
@@ -134,6 +150,17 @@ describe('matching the paste to the table', () => {
         ['11111-22J00', 500],
       ]).map((m) => m.row.partNo),
     ).toEqual(['11111-22J00']);
+  });
+
+  it('shows quantities that stand without a part number', () => {
+    // a part number merged over two rows leaves the second one without it
+    expect(
+      match([
+        ['Part no', 23],
+        ['11111-22J00', 5],
+        ['', 7],
+      ]).map((m) => m.issue),
+    ).toEqual([undefined, 'noPartNo']);
   });
 
   it('names a row it cannot place', () => {

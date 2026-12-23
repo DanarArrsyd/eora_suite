@@ -3,13 +3,15 @@ import { Trash2 } from 'lucide-react';
 import { cn, IconButton, useLocale, useText } from '@eora/ui';
 import { formatDay, formatNumber } from '@/components/format';
 import { demandText } from '../text';
-import { qtyOf, totals, type CellErrors, type Edits, type Row } from './model';
+import { qtyOf, totals, type CellErrors, type Edit, type Edits, type Row } from './model';
 
 export type TableProps = {
   rows: readonly Row[];
   dates: readonly string[];
   today: string;
   editable: boolean;
+  /** A save is running: the cells stay as they were sent. */
+  busy: boolean;
   showCustomer: boolean;
   edits: Edits;
   errors: CellErrors;
@@ -36,6 +38,7 @@ function DayInput({
   error,
   onCell,
   onBlock,
+  busy,
   className,
 }: {
   row: Row;
@@ -44,6 +47,7 @@ function DayInput({
   error: string | undefined;
   onCell: TableProps['onCell'];
   onBlock: TableProps['onBlock'];
+  busy: boolean;
   className?: string;
 }) {
   const tx = useText(demandText);
@@ -55,6 +59,7 @@ function DayInput({
     <>
       <input
         data-day={date}
+        readOnly={busy}
         inputMode={row.uomDecimals === 0 ? 'numeric' : 'decimal'}
         autoComplete="off"
         aria-label={Number(delivered) > 0 ? `${label}, ${tx.cellDelivered(formatNumber(delivered, ''))}` : label}
@@ -66,7 +71,7 @@ function DayInput({
         onFocus={(e) => e.target.select()}
         onPaste={(e) => {
           const block = e.clipboardData.getData('text/plain');
-          if (!/[\t\n]/.test(block.trim())) return;
+          if (busy || !/[\t\n]/.test(block.trim())) return;
           e.preventDefault();
           onBlock(block);
         }}
@@ -97,7 +102,7 @@ const KanbanTableRow = React.memo(function KanbanTableRow({
   cells,
   problems,
   ...p
-}: Omit<TableProps, 'rows' | 'edits' | 'errors'> & { row: Row; cells: Record<string, string> | undefined; problems: Record<string, string> | undefined }) {
+}: Omit<TableProps, 'rows' | 'edits' | 'errors'> & { row: Row; cells: Record<string, Edit> | undefined; problems: Record<string, string> | undefined }) {
   const tx = useText(demandText);
   const sum = totals(row, cells, p.dates);
   const td = 'border-b border-line px-2 py-1 whitespace-nowrap';
@@ -108,7 +113,13 @@ const KanbanTableRow = React.memo(function KanbanTableRow({
         <span className="flex items-center gap-1">
           <span className="truncate">{row.itemName}</span>
           {row.lineId ? null : (
-            <IconButton size="icon-sm" className="-my-1 ml-auto shrink-0" aria-label={tx.removeRow(row.itemName)} onClick={() => p.onRemove(row)}>
+            <IconButton
+              size="icon-sm"
+              className="-my-1 ml-auto shrink-0"
+              disabled={p.busy}
+              aria-label={tx.removeRow(row.itemName)}
+              onClick={() => p.onRemove(row)}
+            >
               <Trash2 aria-hidden="true" />
             </IconButton>
           )}
@@ -138,7 +149,8 @@ const KanbanTableRow = React.memo(function KanbanTableRow({
               <DayInput
                 row={row}
                 date={date}
-                text={cells?.[date]}
+                busy={p.busy}
+                text={cells?.[date]?.text}
                 error={problems?.[date]}
                 onCell={p.onCell}
                 onBlock={p.onBlock}
@@ -237,7 +249,7 @@ export function KanbanCards({ rows, edits, errors, date, ...p }: Omit<TableProps
   return (
     <ul className="m-0 flex list-none flex-col gap-3 p-4">
       {rows.map((row) => {
-        const text = edits[row.key]?.[date];
+        const text = edits[row.key]?.[date]?.text;
         const error = errors[row.key]?.[date];
         const sum = totals(row, edits[row.key], [date]);
         return (
@@ -245,7 +257,13 @@ export function KanbanCards({ rows, edits, errors, date, ...p }: Omit<TableProps
             <div className="flex items-start justify-between gap-3">
               <p className="m-0 min-w-0 font-semibold break-words">{row.itemName}</p>
               {row.lineId ? null : (
-                <IconButton size="icon-sm" className="shrink-0 max-md:size-11" aria-label={tx.removeRow(row.itemName)} onClick={() => p.onRemove(row)}>
+                <IconButton
+                  size="icon-sm"
+                  className="shrink-0 max-md:size-11"
+                  disabled={p.busy}
+                  aria-label={tx.removeRow(row.itemName)}
+                  onClick={() => p.onRemove(row)}
+                >
                   <Trash2 aria-hidden="true" />
                 </IconButton>
               )}
@@ -267,7 +285,7 @@ export function KanbanCards({ rows, edits, errors, date, ...p }: Omit<TableProps
               <dd className="m-0 tabular-nums">{formatNumber(sum.left, '')}</dd>
             </dl>
             {p.editable && date >= p.today ? (
-              <DayInput row={row} date={date} text={text} error={error} onCell={p.onCell} onBlock={p.onBlock} className="h-11 px-3 text-base" />
+              <DayInput row={row} date={date} busy={p.busy} text={text} error={error} onCell={p.onCell} onBlock={p.onBlock} className="h-11 px-3 text-base" />
             ) : (
               <p className="m-0 text-right text-lg font-semibold tabular-nums">{formatNumber(sum.total, '')}</p>
             )}

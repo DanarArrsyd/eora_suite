@@ -295,6 +295,7 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'kanban.pastDay': { text: 'Hanya hari ini ({today}) dan sesudahnya yang bisa diubah.' },
   'kanban.twice': { text: 'Tanggal ini muncul dua kali untuk part dan PO yang sama.' },
   'kanban.reason': { text: 'Isi alasan mengubah kanban yang sudah firm.' },
+  'kanban.poLineTaken': { text: 'Part lain sudah memakai baris {line} di PO {po}. Isi baris PO khusus untuk part ini.' },
   'kanban.tooMany': { text: 'Simpan paling banyak {max} perubahan sekali simpan.' },
   'kanban.whichPoLine': { text: 'Part ini ada di beberapa baris PO {po}. Isi baris PO-nya.' },
   'order.poLineTwice': { text: 'Baris PO customer ini sudah ada di sales order ini.' },

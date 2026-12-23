@@ -63,7 +63,7 @@ async function setup(page: Page, { permissions = DLV, rows = ROWS as unknown[], 
     const month = new URL(route.request().url()).searchParams.get('month');
     return route.fulfill({ status: 200, json: { data: { month, plantToday: '2026-12-23', truncated: false, rows: month === '2026-12' ? rows : [] } } });
   });
-  return { saves, reply: (r: typeof answer) => (answer = r) };
+  return { saves, reply: (r: typeof answer) => (answer = r), change: (next: unknown[]) => (rows = next) };
 }
 
 async function axe(page: Page) {
@@ -116,7 +116,7 @@ test('typing: past days are read only, a firm change asks one reason, everything
 });
 
 test('refusals stand in their cells, and unsaved cells are asked about before leaving', async ({ page }) => {
-  const { saves, reply } = await setup(page);
+  const { saves, reply, change } = await setup(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(URL_DEC);
   await cell(page, 'BRACKET REAR', '24').fill('1.5');
@@ -139,8 +139,15 @@ test('refusals stand in their cells, and unsaved cells are asked about before le
 
   reply(problem(409, 'KANBAN_CHANGED', 'Kanban changed meanwhile', { detail: 'The kanban of 2026-12-24 is now 9.' }));
   await page.getByRole('button', { name: 'Save', exact: true }).click();
+  change([ROWS[0], line(2, 'BRACKET REAR', '11111-33J00', [['2026-12-24', '9', '0']])]);
   await page.getByRole('button', { name: 'Load again' }).click();
+  // what someone else saved is shown, and is replaced only after the user says so
+  await expect(page.getByText('1 day was changed by someone else')).toBeVisible();
+  await expect(page.getByText('BRACKET REAR 11111-33J00, 24 Dec 2026: now 9')).toBeVisible();
   await expect(cell(page, 'BRACKET REAR', '24')).toHaveValue('15');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Keep my quantities' }).click();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Next month' }).click();
   await page
@@ -238,3 +245,22 @@ for (const width of [1920, 1440, 1024, 768, 390, 375]) {
     expect(saves[0]!.rows).toEqual([{ lineId: ID(2), cells: [{ date: '2026-12-24', was: '0', qty: '25' }] }]);
   });
 }
+
+test('cells are locked while a save is running, so nothing typed meanwhile is lost', async ({ page }) => {
+  await setup(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/\/api\/v1\/demand\/kanban$/, async (route) => {
+    await held;
+    await route.fulfill({ status: 200, json: { data: { added: 1, revised: 0, cancelled: 0, ordersCreated: [] } } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(URL_DEC);
+  await cell(page, 'BRACKET REAR', '24').fill('60');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(cell(page, 'BRACKET REAR', '25')).not.toBeEditable();
+  await expect(page.getByRole('button', { name: 'Paste from Excel' })).toBeDisabled();
+  release();
+  await expect(page.getByText(/Kanban saved/).first()).toBeVisible();
+  await expect(cell(page, 'BRACKET REAR', '25')).toBeEditable();
+});

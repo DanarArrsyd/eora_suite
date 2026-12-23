@@ -38,13 +38,20 @@ export function parseTsv(text: string): string[][] {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
+/** The first three letters of the months, English and Indonesian. */
+const MONTHS = [['jan'], ['feb'], ['mar'], ['apr'], ['may', 'mei'], ['jun'], ['jul'], ['aug', 'agu', 'ags'], ['sep'], ['oct', 'okt'], ['nov'], ['dec', 'des']];
+
 /** The date a heading names: a day of `month`, or a whole date (day first, as written in Indonesia). */
 export function headingDate(text: string, month: string): string | null {
-  const day = /^(\d{1,2})(?:[-\s][A-Za-z]{3,}\.?)?$/.exec(text);
+  const day = /^(\d{1,2})(?:[-\s/]([A-Za-z]{3,})\.?(?:[-\s/](\d{4}|\d{2}))?)?$/.exec(text);
   if (day) {
+    // a month that is named is kept, so a sheet of another month is refused and never read as this one
+    const at = day[2] ? MONTHS.findIndex((names) => names.includes(day[2]!.slice(0, 3).toLowerCase())) + 1 : Number(month.slice(5, 7));
+    if (!at) return null;
+    const year = day[3] ? (day[3].length === 2 ? `20${day[3]}` : day[3]) : month.slice(0, 4);
     const n = Number(day[1]);
-    const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
-    return n >= 1 && n <= last ? `${month}-${two(n)}` : null;
+    const last = new Date(Date.UTC(Number(year), at, 0)).getUTCDate();
+    return n >= 1 && n <= last ? `${year}-${two(at)}-${two(n)}` : null;
   }
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (iso) return text;
@@ -56,7 +63,7 @@ export function headingDate(text: string, month: string): string | null {
 export function pastedQty(text: string): string | null {
   const t = text.replace(/\s/g, '');
   if (t === '' || /^[-–—]$/.test(t)) return '';
-  if (/^\d{1,3}([.,]\d{3})+$/.test(t)) return String(Number(t.replace(/[.,]/g, '')));
+  if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(t)) return String(Number(t.replace(/[.,]/g, '')));
   const plain = /^(\d+)(?:[.,](\d{1,6}))?$/.exec(t);
   if (!plain) return null;
   const fraction = (plain[2] ?? '').replace(/0+$/, '');
@@ -99,7 +106,6 @@ export function parseKanban(text: string, month: string): Pasted {
   grid.slice(first).forEach((r, i) => {
     const partNo = r[partAt] ?? '';
     const code = codeAt < 0 ? '' : (r[codeAt] ?? '');
-    if (!partNo && !code) return; // totals and spacing
     const cells: Record<string, string> = {};
     const bad: string[] = [];
     for (const [at, date] of days) {
@@ -107,6 +113,8 @@ export function parseKanban(text: string, month: string): Pasted {
       if (qty === null) bad.push(date);
       else if (qty !== '') cells[date] = qty;
     }
+    // spacing, and a row that says it is a total; any other quantities without a part are shown as a mistake
+    if (!partNo && !code && ((!Object.keys(cells).length && !bad.length) || r.some((c) => /\b(total|jumlah|sum)\b/i.test(c)))) return;
     rows.push({ line: first + i + 1, partNo, code, po: poAt < 0 ? '' : (r[poAt] ?? ''), cells, bad });
   });
   return { rows, dates: days.map(([, d]) => d) };
@@ -114,10 +122,10 @@ export function parseKanban(text: string, month: string): Pasted {
 
 /* ===================== Matching ===================== */
 
-export type PastePart = { id: string; code: string; itemCode: string; itemName: string };
+export type PastePart = { id: string; code: string; itemCode: string; itemName: string; uomDecimals?: number };
 /** A row of the table a pasted row may belong to. */
 export type PasteTarget = { key: string; customerItemId: string; po: string; days: Record<string, string> };
-export type Issue = 'unknownPart' | 'severalParts' | 'noPo' | 'severalPo' | 'twice' | 'notNumber';
+export type Issue = 'noPartNo' | 'unknownPart' | 'severalParts' | 'noPo' | 'severalPo' | 'twice' | 'notNumber';
 export type Match = {
   row: PastedRow;
   part?: PastePart;
@@ -145,6 +153,7 @@ export function matchPaste(pasted: Pasted, parts: readonly PastePart[], targets:
   const nothing = (row: PastedRow) => !row.bad.length && Object.values(row.cells).every((q) => Number(q) === 0);
   const matches = pasted.rows.map((row): Match => {
     const result: Match = { row, po: '', changes: {}, untouched: [], past: [] };
+    if (!row.partNo && !row.code) return { ...result, issue: 'noPartNo' };
     const byNo = row.partNo ? parts.filter((p) => plain(p.code) === plain(row.partNo)) : [];
     const found = byNo.length ? byNo : row.code ? parts.filter((p) => plain(p.itemCode) === plain(row.code)) : [];
     if (!found.length) return { ...result, issue: 'unknownPart' };

@@ -157,6 +157,10 @@ final class KanbanController
         /** @var array<string, list<Message>> $errors */
         $errors = [];
 
+        if (array_filter($data['rows'], static fn (array $r): bool => ! isset($r['lineId'])) !== []) {
+            // one save at a time opens order lines at a plant, so two people never open the same PO or part twice
+            $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['kanban:'.$plant->id]);
+        }
         [$known, $new] = $this->resolve($db, $plant, array_values($data['rows']), $errors);
         if ($new !== []) {
             $this->authorizer->authorize($db, self::CREATE, Scope::plant((string) $plant->id, (string) $plant->company_id));
@@ -325,12 +329,18 @@ final class KanbanController
      */
     private function days(EoraPostgresConnection $db, array $ids, string $today): array
     {
+        if ($ids === []) {
+            return [];
+        }
+        // locked first and read in a statement of its own: a shipment posting meanwhile holds the line, and one statement that
+        // waited for it would see the line's new status beside the delivered quantity of before (READ COMMITTED)
+        $db->select("select s.id from delivery_schedule_lines s where s.so_line_id = any (?::uuid[]) and s.requirement_date >= ?::date order by s.id for update of s", [self::uuids($ids), $today]);
         $days = [];
-        foreach ($ids === [] ? [] : $db->select(
+        foreach ($db->select(
             'select s.id, s.so_line_id, s.requirement_date::text as day, s.status, s.revision, s.source_document_no, s.source_line_ref, s.required_qty::text as required, ('.self::DELIVERED.")::text as delivered
                from delivery_schedule_lines s
               where s.so_line_id = any (?::uuid[]) and s.requirement_date >= ?::date and s.status in ('FIRM', 'PARTIALLY_FULFILLED', 'FULFILLED', 'SUPERSEDED')
-              order by s.id for update of s",
+              order by s.id",
             [self::uuids($ids), $today],
         ) as $s) {
             $days[(string) $s->so_line_id][(string) $s->day][] = $s;
@@ -371,7 +381,8 @@ final class KanbanController
         if (bccomp(self::decimal($cell['was']), $total, 6) !== 0) {
             throw DomainProblem::because(409, 'KANBAN_CHANGED', Message::of('kanban.changed', ['date' => $date, 'qty' => self::trimQty($total)]));
         }
-        if (bccomp($qty, $delivered, 6) < 0) {
+        // nothing open means everything asked for was delivered, so only more can be asked
+        if (bccomp($qty, $delivered, 6) < 0 || ($open === [] && bccomp($qty, $delivered, 6) <= 0)) {
             $errors[$cell['at']][] = Message::of('kanban.belowDelivered', ['qty' => self::trimQty($delivered)]);
 
             return null;
@@ -456,7 +467,7 @@ final class KanbanController
      */
     private function freshLines(EoraPostgresConnection $db, stdClass $plant, array $new, string $today, array &$errors): array
     {
-        $fresh = [];
+        $fresh = $taken = [];
         foreach ($new as $row) {
             $cells = array_filter($row['cells'], static fn (array $c): bool => bccomp(self::decimal($c['qty']), '0', 6) > 0);
             foreach ($row['cells'] as $date => $cell) {
@@ -474,6 +485,14 @@ final class KanbanController
 
                 continue;
             }
+            // two parts of a customer may share a part number: on one PO each needs its own PO line
+            $reference = mb_strtoupper(($part === null ? '' : $part->customer_id).'|'.$row['customerPoNo'].'|'.trim($poLine));
+            if (isset($taken[$reference])) {
+                $errors["{$row['at']}.customerPoLine"][] = Message::of('kanban.poLineTaken', ['po' => $row['customerPoNo'], 'line' => $poLine]);
+
+                continue;
+            }
+            $taken[$reference] = true;
             $fields = ['customerItemId' => $row['customerItemId'], 'customerPoNo' => $row['customerPoNo'], 'customerPoLine' => $poLine,
                 'schedules' => array_map(static fn (string $d, array $c): array => ['requirementDate' => $d, 'qty' => $c['qty']], array_keys($cells), array_values($cells))];
             try {

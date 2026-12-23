@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
 use Illuminate\Database\QueryException;
+use Symfony\Component\Process\Process;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -178,6 +179,47 @@ it('keeps what was delivered: raised, lowered to it, never below it (§10.4)', f
     expect(kbTable($this, $f)['PO-1'])->toBe([$day => '60/60']);
     kbSave($this, $f, $line, [$day => ['60', '75']])->assertOk()->assertJsonPath('data.added', 1);
     expect(kbTable($this, $f)['PO-1'])->toBe([$day => '75/60']);
+})->group('integration', 'demand');
+
+it('waits for a shipment being posted and then counts what it delivered (two processes)', function (string $qty, ?string $after) {
+    $f = dlFixture($this, $this->t);
+    $a = $f['lots'][0];
+    $b = $f['lots'][1];
+    $allocs = dlAllocate($this, $f, [['stockLineId' => ($f['line'])($a, 'UNRESTRICTED'), 'qty' => '90'], ['stockLineId' => ($f['line'])($b, 'UNRESTRICTED'), 'qty' => '10']])->assertCreated()->json('data.allocationIds');
+    signIn($this, $f['fgw'], $this->t);
+    spa($this)->postJson('/api/v1/delivery/picks', ['plantId' => $f['plant'], 'lines' => [['allocationId' => $allocs[0], 'qty' => '90'], ['allocationId' => $allocs[1], 'qty' => '10']]], ['Idempotency-Key' => 'kb-pick-0002'])->assertCreated();
+    $staged = fn (string $lot) => (string) AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->selectOne(
+        "select b.id from stock_balances b join locations l on l.id = b.location_id where l.location_type = 'STAGING' and b.lot_id = ? and b.plant_id = ?", [$lot, $f['plant']])->id);
+    signIn($this, $f['dlv'], $this->t);
+    $body = ['plantId' => $f['plant'], 'customerId' => $f['customer'], 'lines' => [
+        ['scheduleLineId' => $f['schedule'], 'stockLineId' => $staged($a), 'qty' => '90'], ['scheduleLineId' => $f['schedule'], 'stockLineId' => $staged($b), 'qty' => '10'],
+    ]];
+    spa($this); // the cookie before the clock starts
+    $env = array_filter($_ENV + getenv(), is_scalar(...));
+    $ship = new Process([PHP_BINARY, base_path('tests/Support/ship_and_hold.php'), $this->t['tenant'], $f['fgw']['id'], json_encode($body), '1.5'], base_path(), $env);
+    $ship->start();
+    $ship->waitUntil(fn ($type, $out) => str_contains($out, 'posted'));
+    expect($ship->isRunning())->toBeTrue($ship->getErrorOutput().$ship->getOutput());
+
+    $day = kbDay($f, 3);
+    $saved = kbSave($this, $f, ['lineId' => $f['so']['lines'][0]['id']], [$day => ['100', $qty]], 'While the truck leaves');
+    $ship->wait();
+    expect($ship->getOutput())->toContain('committed');
+    $after === null ? $saved->assertStatus(422)->assertJsonValidationErrors(['rows.0.cells.0.qty' => '100 is already delivered.']) : $saved->assertOk();
+    expect(kbTable($this, $f)['PO-1'])->toBe([$day => $after ?? '100/100']);
+})->with([['120', '120/100'], ['80', null], ['0', null]])->group('integration', 'demand');
+
+it('names the row when two parts are given the same PO line', function () {
+    $f = rcFixture($this->t) + soFixture($this->t);
+    $twin = rcRun($this->t, function (EoraPostgresConnection $db) use ($f) {
+        $item = $db->selectOne("insert into items (tenant_id, code, name, item_type, base_uom_id) select tenant_id, 'FG-2', 'Item FG-2', 'FINISHED', base_uom_id from items where code = 'FG-1' returning id")->id;
+
+        return (string) $db->selectOne("insert into customer_items (tenant_id, customer_id, item_id, customer_part_no, customer_drawing_rev, effective_from) values (?, ?, ?, 'A-77102', 'B', '2026-01-01') returning id", [$this->t['tenant'], $f['oemA'], $item])->id;
+    });
+    orgUser($this, $this->t, 'DLV');
+    $rows = fn (array $second) => [[['customerItemId' => $f['partA'], 'customerPoNo' => 'PO-5', 'customerPoLine' => 'L1'], [kbDay($f, 1) => ['0', '5']]], [['customerItemId' => $twin, 'customerPoNo' => 'po-5'] + $second, [kbDay($f, 1) => ['0', '6']]]];
+    kbSaveRows($this, $f, $rows(['customerPoLine' => 'l1']))->assertStatus(422)->assertJsonValidationErrors(['rows.1.customerPoLine']);
+    kbSaveRows($this, $f, $rows(['customerPoLine' => '20']))->assertOk()->assertJsonPath('data.added', 2)->assertJsonCount(1, 'data.ordersCreated');
 })->group('integration', 'demand');
 
 it('closes a partly delivered line without a successor, and only such a line (migration 008300)', function () {

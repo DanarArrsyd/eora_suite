@@ -38,6 +38,8 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
    - Part baru atau PO baru: **Add part** (Tambah part) → pilih part → isi nomor PO. Cukup sekali; kanban berikutnya memakai baris yang sama.
    - Dari Excel: **Paste from Excel** (Tempel dari Excel) → tempel sel beserta judul PART NO dan tanggal 1–31 → periksa hasilnya → **Use in the table** (Pakai di tabel) → **Save**. Sel kosong tidak menghapus kanban; tulis 0 untuk menghapus.
    - Mengubah kanban yang sudah ada meminta satu alasan per simpan. Qty tidak bisa di bawah yang sudah terkirim, dan tanggal yang barangnya sudah dialokasikan harus dilepas dulu.
+   - Bila orang lain mengubah tanggal yang sama lebih dulu, simpan ditolak. **Load again** (Muat ulang) menunjukkan qty terbarunya; **Keep my quantities** (Pakai qty saya) hanya bila qty Anda memang yang benar.
+   - Bila shipment di-reversal setelah kanbannya direvisi atau ditutup, isi lagi qty yang masih harus dikirim di Kanban: qty lama tidak terbuka sendiri.
    - Hari yang sudah lewat hanya bisa dilihat.
 
    Order dengan rincian lain: Advanced → Demand → Sales Orders → **New sales order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm order** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.

@@ -173,6 +173,9 @@ export const en = {
   ordersOpened: (codes: string) => `New sales orders: ${codes}`,
   askKanbanReason: (count: number) => `Save ${count} ${count === 1 ? 'change' : 'changes'} to the kanban?`,
   askKanbanReasonNote: 'Firm kanban changes; the old quantities stay in the history.',
+  changedMeanwhile: (count: number) => `${count} ${count === 1 ? 'day was' : 'days were'} changed by someone else`,
+  nowStored: (qty: string) => `now ${qty}`,
+  keepMine: 'Keep my quantities',
   loadAgain: 'Load again',
   fixCells: 'Enter whole quantities, 0 or more, in the marked days.',
   cellProblems: (count: number) => `${count} ${count === 1 ? 'day was' : 'days were'} refused; nothing was saved`,
@@ -212,6 +215,7 @@ export const en = {
     otherMonth: 'The dates are of another month than the table.',
   },
   pasteIssues: {
+    noPartNo: 'Quantities without a part number',
     unknownPart: 'Part no. unknown for this customer',
     severalParts: 'Several parts have this number; add the ID PART column',
     noPo: 'No PO yet; enter the PO number',
