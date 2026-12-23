@@ -14,7 +14,8 @@ const REASONS: Readonly<Record<string, string>> = {
 
 /**
  * The reasons of a disposition as the API joins them, `Hold: Burr — note; Reject: Crack`, in the language in use. The notes
- * are the user's words and stay; `disposition-reasons.test.ts` compares the words here with the API's.
+ * are the user's words and stay, except in the rare note that itself reads like a line (`…; Release`): the joined text does
+ * not tell them apart. `disposition-reasons.test.ts` compares the words here with the API's.
  */
 export function dispositionReasons(joined: string, locale: Locale): string {
   if (locale !== 'id') return joined;

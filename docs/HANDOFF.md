@@ -16,7 +16,7 @@ M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; A14 stage 1 is under way (d
 - A14 PR-2 (API problems, field errors and bell messages by key) merged #176 (main `5b0673bd`).
 - A14 PR-3 (materials, stock, reversals, Work Orders, MRP) merged #177 (main `23e76682`).
 ## In progress
-- A14 PR-4 (screens of production runs and postings, rework orders, unplanned output, QC queue, dispositions, FG back to repair): on `feat/a14-production-quality-screens`, committed, not pushed. Web only: no API change, no migration. Independent review: running.
+- A14 PR-4 (screens of production runs and postings, rework orders, unplanned output, QC queue, dispositions, FG back to repair): on `feat/a14-production-quality-screens`, committed, not pushed. Web only: no API change, no migration. Independent review: no P1, 1 P2 and 7 P3, fixed (one P3 is documented: a disposition note that reads like a line of its own). Unit and browser suites green, tsc and eslint clean.
 ## Next step
 1. Owner says "Push + PR": push, open PR-4, post the review summary as a comment, then "cek ci dan merge".
    Then PR-5 FG, delivery, demand, guides (also add the missing menus of MAT, QCI and RPR, doc 56 §1). Office API messages (planning, master data, periods, opening balances) stay English until stage 2.

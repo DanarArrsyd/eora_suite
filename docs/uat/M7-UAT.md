@@ -314,13 +314,13 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ### Bagian 4: produksi, rework, QC
 
-**Persiapan:** akun `prl` (production leader), `opr`, `rpr`, `qci`, `qcs`; semuanya memakai bahasa Indonesia. Satu WO yang sudah dirilis dan bahannya sudah ada di work center.
+**Persiapan:** akun `prl` (production leader), `opr`, `rpr`, `qci`, `qcs`; semuanya memakai bahasa Indonesia. Satu WO yang sudah dirilis, bahannya sudah ada di work center, dan part-nya wajib diperiksa QC serta punya BOM dan routing yang disetujui. Satu lot barang jadi di gudang FG yang belum dialokasikan.
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
 | 151 | `prl`: **Run Produksi** → buka run → posting produksi. Isi sisa bahan lebih besar dari yang ada, lalu betulkan. | Isian, cara ukur dan pesan kesalahannya dimengerti; jumlah dan lot di pesan benar. | |
-| 152 | `opr`: **Hasil Tanpa WO** → laporkan hasil di HP. `prl` lain memeriksa dan menerimanya. | Seluruh form dan halaman laporan dalam bahasa Indonesia, tanpa geser ke samping. | |
+| 152 | `opr`: **Hasil Tanpa WO** → laporkan hasil part itu di HP, dengan bahan milik WO tersebut. `prl` memeriksa dan menerimanya. | Seluruh form dan halaman laporan dalam bahasa Indonesia, tanpa geser ke samping. | |
 | 153 | `qci`: **Antrean QC** → putuskan satu lot: sebagian Loloskan, Hold, Rework dan Reject. | Arti setiap keputusan dan tujuan barangnya jelas. Halaman **Keputusan QC** menampilkan alasannya dalam bahasa Indonesia; catatan tetap seperti yang ditulis. | |
-| 154 | `rpr`: **Rework Order** → posting hasil repair, sebagian Good dan sebagian Reject. | Barang good menunggu QC akhir; sisa yang harus direpair benar. | |
-| 155 | `qci`: **Tarik FG ke Repair** → minta repair. `qcs` menyetujui. | Pesan "Permintaan disetujui: barangnya ada di area repair". | |
+| 154 | `rpr`: **Rework Order** → buat rework order dari barang rework langkah 153 → posting hasil repair, sebagian Good dan sebagian Reject. | Barang good menunggu QC akhir; sisa yang harus direpair benar. | |
+| 155 | `qci`: **Tarik FG ke Repair** → minta repair untuk lot di gudang FG. `qcs` menyetujui. | Pesan "Permintaan disetujui: barangnya ada di area repair". | |
 | 156 | Baca istilah di layar ini bersama `prl`, `opr`, `rpr`, `qci`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |

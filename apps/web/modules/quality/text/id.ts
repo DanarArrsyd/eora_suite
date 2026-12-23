@@ -108,7 +108,7 @@ export const id: SameKeys<typeof en> = {
   reversalPosted: 'Sudah di-reversal: stoknya kembali seperti sebelum keputusan QC ini.',
   reversalRejectNote: 'Stok tidak bergerak; keputusan QC-nya tetap berlaku. Pemintanya melihat alasannya.',
   reversalApproved: 'Reversal disetujui: keputusan QC-nya sudah di-reversal',
-  recallNoun: 'tarik FG ke repair',
+  recallNoun: 'penarikan FG ke repair',
   fgBackToRepair: 'Tarik FG ke Repair',
   requests: 'permintaan',
   requestOne: 'permintaan',

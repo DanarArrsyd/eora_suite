@@ -410,7 +410,7 @@ export const TERMS_ID: Readonly<Record<string, Readonly<Record<string, string>>>
   unplannedReason: {
     MATERIAL_REMNANT: 'Sisa bahan',
     TRIAL_SAMPLE: 'Trial atau sampel',
-    URGENT_CUSTOMER: 'Permintaan mendadak customer',
+    URGENT_CUSTOMER: 'Permintaan customer mendesak',
     NG_REPLACEMENT: 'Pengganti NG',
     OTHER: 'Lainnya',
   },
