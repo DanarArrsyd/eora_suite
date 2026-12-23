@@ -40,7 +40,7 @@ const PIECES = ['good', 'ngRework', 'ngReject', 'pairedGood', 'pairedNgRework', 
 type Pieces = Record<(typeof PIECES)[number], string>;
 const NO_PIECES: Pieces = { good: '', ngRework: '', ngReject: '', pairedGood: '', pairedNgRework: '', pairedNgReject: '' };
 
-export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPosted: (message: string) => void; onLost: (lost: boolean) => void }) {
+export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPosted: (message: string) => void; onLost: () => void }) {
   const tx = useText(productionText);
   const client = useQueryClient();
   const scrapItems = useScrapItems(true);
@@ -62,9 +62,11 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
   const [busy, setBusy] = React.useState(false);
   const attempt = useAttempt<ResultBody>('prd');
 
-  // the page keeps the form while it is not known whether this result was saved
+  // the page keeps the form: the run may show this result before its answer is known
   const frozen = attempt.lost !== null;
-  React.useEffect(() => onLost(frozen), [frozen, onLost]);
+  React.useEffect(() => {
+    if (frozen) onLost();
+  }, [frozen, onLost]);
 
   const lots = r.atWorkCenter;
   const entryOf = (m: LotHere) => entries[lotKey(m)] ?? EMPTY_ENTRY;

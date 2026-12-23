@@ -516,7 +516,8 @@ function Run({
   const [finishing, setFinishing] = React.useState(false);
   // a run takes one result per shift: the form comes back when the user asks for the next shift's
   const [again, setAgain] = React.useState(false);
-  const [unknown, setUnknown] = React.useState(false);
+  // and stays from the moment an answer was lost until the result is saved, so a refusal of the retry can be read
+  const keep = React.useCallback(() => setAgain(true), []);
   const refresh = () => client.invalidateQueries({ queryKey: ['master'] });
 
   const start = async () => {
@@ -632,11 +633,11 @@ function Run({
                 r.postings === 0 ? (
                   <p className="m-0 text-[13px] text-ink-2">{tx.floor.leaderPosts}</p>
                 ) : null
-              ) : r.postings === 0 || again || unknown ? (
+              ) : r.postings === 0 || again ? (
                 <ResultForm
                   key={r.id}
                   run={r}
-                  onLost={setUnknown}
+                  onLost={keep}
                   onPosted={(message) => {
                     setAgain(false);
                     onDone(message);
