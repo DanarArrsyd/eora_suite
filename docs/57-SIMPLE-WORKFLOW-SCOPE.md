@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
