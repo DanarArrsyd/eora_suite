@@ -334,7 +334,7 @@ final class KanbanController
         }
         // locked first and read in a statement of its own: a shipment posting meanwhile holds the line, and one statement that
         // waited for it would see the line's new status beside the delivered quantity of before (READ COMMITTED)
-        $db->select("select s.id from delivery_schedule_lines s where s.so_line_id = any (?::uuid[]) and s.requirement_date >= ?::date order by s.id for update of s", [self::uuids($ids), $today]);
+        $db->select('select s.id from delivery_schedule_lines s where s.so_line_id = any (?::uuid[]) and s.requirement_date >= ?::date order by s.id for update of s', [self::uuids($ids), $today]);
         $days = [];
         foreach ($db->select(
             'select s.id, s.so_line_id, s.requirement_date::text as day, s.status, s.revision, s.source_document_no, s.source_line_ref, s.required_qty::text as required, ('.self::DELIVERED.")::text as delivered
