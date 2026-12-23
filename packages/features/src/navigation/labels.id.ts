@@ -23,7 +23,6 @@ export const NAV_ID: Readonly<Record<string, string>> = {
   'Order Revisions': 'Revisi Order',
   'Releases & Forecast': 'Rilis & Forecast',
   Forecast: 'Forecast',
-  'Kanban / Delivery Releases': 'Kanban / Rilis Pengiriman',
   'Demand Netting': 'Netting Permintaan',
   'Master Data': 'Master Data',
   Customers: 'Customer',

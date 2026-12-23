@@ -121,10 +121,21 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         label: 'Customer Orders',
         items: [
+          {
+            // A21 (D-171, doc 57 §4): the schedule lines of the sales orders as a table of part and day
+            id: 'kanban',
+            daily: 'Kanban',
+            live: true,
+            menu: ['demand.sales_order.create', 'demand.sales_order.post', 'planning.mps.create'],
+            label: 'Kanban',
+            icon: CalendarDays,
+            release: 'R1',
+            permission: 'demand.sales_order.view',
+            phase: 'later',
+          },
           { id: 'customer-po', label: 'Customer Purchase Orders', icon: FileText, release: 'R1', phase: 'later' },
           {
             id: 'sales-orders',
-            daily: 'Kanban',
             live: true,
             // delivery enters demand; the planner reads it (D-127)
             menu: ['demand.sales_order.create', 'demand.sales_order.post', 'planning.mps.create'],
@@ -150,7 +161,6 @@ export const NAV_MODULES: readonly NavModule[] = [
             permission: 'demand.forecast.view',
             phase: 5,
           },
-          { id: 'releases', label: 'Kanban / Delivery Releases', icon: CalendarCheck, release: 'R2', phase: 'later' },
           { id: 'netting', label: 'Demand Netting', icon: GitMerge, release: 'R2', decision: 'O-011', phase: 'later' },
         ],
       },
