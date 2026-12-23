@@ -63446,401 +63446,6 @@
             }
         },
         "/demand/kanban": {
-            "get": {
-                "operationId": "v1.demand.kanban.index",
-                "summary": "The kanban of a month at a plant, of one customer or of all",
-                "tags": [
-                    "Kanban"
-                ],
-                "parameters": [
-                    {
-                        "name": "plantId",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "customerId",
-                        "in": "query",
-                        "schema": {
-                            "type": [
-                                "string",
-                                "null"
-                            ],
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "month",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "month": {
-                                                    "type": "string"
-                                                },
-                                                "plantToday": {
-                                                    "type": "string",
-                                                    "description": "the first day that may still change: today at the plant (D-044)"
-                                                },
-                                                "truncated": {
-                                                    "type": "boolean"
-                                                },
-                                                "rows": {
-                                                    "type": "array",
-                                                    "items": {}
-                                                }
-                                            },
-                                            "required": [
-                                                "month",
-                                                "plantToday",
-                                                "truncated",
-                                                "rows"
-                                            ]
-                                        }
-                                    },
-                                    "required": [
-                                        "data"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "type": {
-                                            "type": "string",
-                                            "format": "uri"
-                                        },
-                                        "title": {
-                                            "type": "string"
-                                        },
-                                        "status": {
-                                            "type": "integer",
-                                            "enum": [
-                                                401
-                                            ]
-                                        },
-                                        "code": {
-                                            "type": "string",
-                                            "enum": [
-                                                "UNAUTHENTICATED",
-                                                "SESSION_EXPIRED"
-                                            ]
-                                        },
-                                        "detail": {
-                                            "type": "string",
-                                            "description": "Safe to show; never names permissions, scopes or other tenants."
-                                        },
-                                        "message": {
-                                            "type": "object",
-                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
-                                            "properties": {
-                                                "key": {
-                                                    "type": "string"
-                                                },
-                                                "params": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "string"
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "key",
-                                                "params"
-                                            ]
-                                        },
-                                        "correlationId": {
-                                            "type": "string"
-                                        },
-                                        "reference": {
-                                            "type": "string",
-                                            "description": "Short support reference derived from the correlation id."
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "title",
-                                        "status",
-                                        "code"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "type": {
-                                            "type": "string",
-                                            "format": "uri"
-                                        },
-                                        "title": {
-                                            "type": "string"
-                                        },
-                                        "status": {
-                                            "type": "integer",
-                                            "enum": [
-                                                403
-                                            ]
-                                        },
-                                        "code": {
-                                            "type": "string",
-                                            "enum": [
-                                                "FORBIDDEN",
-                                                "SCOPE_FORBIDDEN",
-                                                "MFA_ENROLLMENT_REQUIRED"
-                                            ]
-                                        },
-                                        "detail": {
-                                            "type": "string",
-                                            "description": "Safe to show; never names permissions, scopes or other tenants."
-                                        },
-                                        "message": {
-                                            "type": "object",
-                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
-                                            "properties": {
-                                                "key": {
-                                                    "type": "string"
-                                                },
-                                                "params": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "string"
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "key",
-                                                "params"
-                                            ]
-                                        },
-                                        "correlationId": {
-                                            "type": "string"
-                                        },
-                                        "reference": {
-                                            "type": "string",
-                                            "description": "Short support reference derived from the correlation id."
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "title",
-                                        "status",
-                                        "code"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "VALIDATION_FAILED",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "type": {
-                                            "type": "string",
-                                            "format": "uri"
-                                        },
-                                        "title": {
-                                            "type": "string"
-                                        },
-                                        "status": {
-                                            "type": "integer",
-                                            "enum": [
-                                                422
-                                            ]
-                                        },
-                                        "code": {
-                                            "type": "string",
-                                            "enum": [
-                                                "VALIDATION_FAILED"
-                                            ]
-                                        },
-                                        "detail": {
-                                            "type": "string",
-                                            "description": "Safe to show; never names permissions, scopes or other tenants."
-                                        },
-                                        "message": {
-                                            "type": "object",
-                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
-                                            "properties": {
-                                                "key": {
-                                                    "type": "string"
-                                                },
-                                                "params": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "string"
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "key",
-                                                "params"
-                                            ]
-                                        },
-                                        "correlationId": {
-                                            "type": "string"
-                                        },
-                                        "reference": {
-                                            "type": "string",
-                                            "description": "Short support reference derived from the correlation id."
-                                        },
-                                        "errors": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                                "type": "array",
-                                                "items": {
-                                                    "type": "string"
-                                                }
-                                            }
-                                        },
-                                        "errorMessages": {
-                                            "type": "object",
-                                            "description": "Beside each text of `errors`, its key and values; null where it has none.",
-                                            "additionalProperties": {
-                                                "type": "array",
-                                                "items": {
-                                                    "type": [
-                                                        "object",
-                                                        "null"
-                                                    ],
-                                                    "properties": {
-                                                        "key": {
-                                                            "type": "string"
-                                                        },
-                                                        "params": {
-                                                            "type": "object",
-                                                            "additionalProperties": {
-                                                                "type": "string"
-                                                            }
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "key",
-                                                        "params"
-                                                    ]
-                                                }
-                                            }
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "title",
-                                        "status",
-                                        "code"
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "RATE_LIMITED",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "type": {
-                                            "type": "string",
-                                            "format": "uri"
-                                        },
-                                        "title": {
-                                            "type": "string"
-                                        },
-                                        "status": {
-                                            "type": "integer",
-                                            "enum": [
-                                                429
-                                            ]
-                                        },
-                                        "code": {
-                                            "type": "string",
-                                            "enum": [
-                                                "RATE_LIMITED"
-                                            ]
-                                        },
-                                        "detail": {
-                                            "type": "string",
-                                            "description": "Safe to show; never names permissions, scopes or other tenants."
-                                        },
-                                        "message": {
-                                            "type": "object",
-                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
-                                            "properties": {
-                                                "key": {
-                                                    "type": "string"
-                                                },
-                                                "params": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "string"
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "key",
-                                                "params"
-                                            ]
-                                        },
-                                        "correlationId": {
-                                            "type": "string"
-                                        },
-                                        "reference": {
-                                            "type": "string",
-                                            "description": "Short support reference derived from the correlation id."
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "title",
-                                        "status",
-                                        "code"
-                                    ]
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds to wait before retrying.",
-                                "schema": {
-                                    "type": "integer"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
             "post": {
                 "operationId": "v1.demand.kanban.save",
                 "summary": "Save changed cells, all or none. A cell names the quantity it had (`was`) and the quantity it should have (`qty`): one\nalready at `qty` stays as it is, so the same request twice gives the same demand; one that is at neither was changed\nby someone else (409). A row is an order line (`lineId`), or a part with its customer PO number (R-7)",
@@ -64457,6 +64062,401 @@
                                             "type": "string",
                                             "enum": [
                                                 "RETRYABLE_CONFLICT"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "message": {
+                                            "type": "object",
+                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "params": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "params"
+                                            ]
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying.",
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "v1.demand.kanban.index",
+                "summary": "The kanban of a month at a plant, of one customer or of all",
+                "tags": [
+                    "Kanban"
+                ],
+                "parameters": [
+                    {
+                        "name": "plantId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "month": {
+                                                    "type": "string"
+                                                },
+                                                "plantToday": {
+                                                    "type": "string",
+                                                    "description": "the first day that may still change: today at the plant (D-044)"
+                                                },
+                                                "truncated": {
+                                                    "type": "boolean"
+                                                },
+                                                "rows": {
+                                                    "type": "array",
+                                                    "items": {}
+                                                }
+                                            },
+                                            "required": [
+                                                "month",
+                                                "plantToday",
+                                                "truncated",
+                                                "rows"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, SESSION_EXPIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                401
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "UNAUTHENTICATED",
+                                                "SESSION_EXPIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "message": {
+                                            "type": "object",
+                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "params": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "params"
+                                            ]
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                403
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "FORBIDDEN",
+                                                "SCOPE_FORBIDDEN",
+                                                "MFA_ENROLLMENT_REQUIRED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "message": {
+                                            "type": "object",
+                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "params": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "params"
+                                            ]
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                422
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "VALIDATION_FAILED"
+                                            ]
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "Safe to show; never names permissions, scopes or other tenants."
+                                        },
+                                        "message": {
+                                            "type": "object",
+                                            "description": "The same message by key and values, to show it in the user's language; absent when it has no key (English only).",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "params": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "params"
+                                            ]
+                                        },
+                                        "correlationId": {
+                                            "type": "string"
+                                        },
+                                        "reference": {
+                                            "type": "string",
+                                            "description": "Short support reference derived from the correlation id."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "errorMessages": {
+                                            "type": "object",
+                                            "description": "Beside each text of `errors`, its key and values; null where it has none.",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": [
+                                                        "object",
+                                                        "null"
+                                                    ],
+                                                    "properties": {
+                                                        "key": {
+                                                            "type": "string"
+                                                        },
+                                                        "params": {
+                                                            "type": "object",
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "key",
+                                                        "params"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "title",
+                                        "status",
+                                        "code"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "enum": [
+                                                429
+                                            ]
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "RATE_LIMITED"
                                             ]
                                         },
                                         "detail": {

@@ -261,6 +261,9 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('conversion-profile-versions/{version}/actions/retire', [ConversionProfileController::class, 'retire'])->name('conversion-profile-versions.retire');
     });
 
+    // the kanban of a month (D-171): target quantities, safe to repeat after a deadlock with a shipment (ADR-0014 §3)
+    Route::post('demand/kanban', [KanbanController::class, 'save'])->middleware('tenant:retry')->name('demand.kanban.save');
+
     // Sales Orders (doc 33 §1.1, D-107): drafts edited by PPC, confirmed into FIRM schedule lines; changes after that add or cancel
     Route::prefix('demand')->name('demand.')->middleware('tenant')->group(function (): void {
         Route::post('sales-orders', [SalesOrderController::class, 'store'])->name('sales-orders.store');
@@ -275,7 +278,6 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('sales-orders/{order}/schedule-lines/{schedule}/actions/revise', [SalesOrderController::class, 'reviseSchedule'])->name('sales-orders.schedule-lines.revise');
         // D-171: the same schedule lines as a table of part × day
         Route::get('kanban', [KanbanController::class, 'index'])->name('kanban.index');
-        Route::post('kanban', [KanbanController::class, 'save'])->name('kanban.save');
         // D-122: forecast versions per customer + plant
         Route::post('forecast-versions', [ForecastController::class, 'store'])->name('forecast-versions.store');
         Route::get('forecast-versions/{version}', [ForecastController::class, 'show'])->name('forecast-versions.show');

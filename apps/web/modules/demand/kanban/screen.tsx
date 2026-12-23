@@ -29,6 +29,7 @@ import { useUnsavedGuard } from '@/modules/master/unsaved-guard';
 import { demandText } from '../text';
 import { AddPartDialog, PasteDialog, type PastedChange } from './dialogs';
 import {
+  adopt,
   daysIn,
   keepMine,
   matchesSearch,
@@ -254,7 +255,12 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
                 size="sm"
                 onClick={() => {
                   setProblem(null);
-                  void kanban.refetch();
+                  void kanban.refetch().then(({ data: fresh }) => {
+                    if (!fresh) return;
+                    const moved = adopt(added, fresh.rows.map(toRow), edits);
+                    setAdded(moved.added);
+                    setEdits(moved.edits);
+                  });
                 }}
               >
                 {tx.loadAgain}
@@ -280,13 +286,20 @@ function KanbanPage({ plant, month, customer, search }: { plant: string; month: 
             </Button>
           }
         >
-          <ul className="m-0 list-none p-0">
-            {behind.slice(0, 5).map((b) => (
-              <li key={`${b.row.key}${b.date}`}>
-                {`${b.row.itemName} ${b.row.customerPartNo}, ${formatDay(b.date)}: ${tx.nowStored(formatNumber(b.now, ''))}`}
-              </li>
-            ))}
-          </ul>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={tx.changedMeanwhile(behind.length)}
+            className="max-h-40 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <ul className="m-0 list-none p-0">
+              {behind.map((b) => (
+                <li key={`${b.row.key}${b.date}`}>
+                  {`${b.row.itemName} ${b.row.customerPartNo}, ${formatDay(b.date)}: ${tx.nowStored(formatNumber(b.now, ''))}`}
+                </li>
+              ))}
+            </ul>
+          </div>
         </InlineAlert>
       ) : null}
       {data?.truncated ? <InlineAlert tone="warning" title={tx.onlyFirstRows(data.rows.length)} className="mb-4" /> : null}

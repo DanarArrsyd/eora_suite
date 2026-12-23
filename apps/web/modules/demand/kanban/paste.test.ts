@@ -79,6 +79,9 @@ describe('kanban pasted from Excel', () => {
   it('refuses a sheet of another month, also when only some of its days are', () => {
     expect(parseKanban(tsv(['Part no', '1-Nov', '2-Nov'], ['A', 5, 5]), MONTH).problem).toBe('otherMonth');
     expect(parseKanban(tsv(['Part no', '30-Nov', '1-Dec', '2-Dec'], ['A', 5, 5, 5]), MONTH).problem).toBe('otherMonth');
+    // over the turn of the year without years in the headings
+    expect(parseKanban(tsv(['Part no', '30-Dec', '31-Dec', '1-Jan'], ['A', 5, 5, 5]), MONTH).problem).toBe('otherMonth');
+    expect(parseKanban(tsv(['Part no', '31-Dec', '1-Jan', '2-Jan'], ['A', 5, 5, 5]), '2027-01').problem).toBe('otherMonth');
   });
 
   it('says what is missing', () => {
@@ -150,6 +153,16 @@ describe('matching the paste to the table', () => {
         ['11111-22J00', 500],
       ]).map((m) => m.row.partNo),
     ).toEqual(['11111-22J00']);
+  });
+
+  it('passes over a row of weekdays under the days', () => {
+    expect(
+      match([
+        ['Part no', 23, 24],
+        ['', 'Rab', 'Kam'],
+        ['11111-22J00', 5, 6],
+      ]).map((m) => m.issue),
+    ).toEqual([undefined]);
   });
 
   it('shows quantities that stand without a part number', () => {

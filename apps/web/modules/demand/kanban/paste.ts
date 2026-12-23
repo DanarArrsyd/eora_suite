@@ -100,7 +100,11 @@ export function parseKanban(text: string, month: string): Pasted {
   const under = grid[head + 1]?.[partAt] ? [] : daysOf(grid[head + 1]);
   const [days, first] = under.length > same.length ? [under, head + 2] : [same, head + 1];
   if (!days.length) return { rows: [], dates: [], problem: 'noDays' };
-  if (days.some(([, d]) => !d.startsWith(month))) return { rows: [], dates: days.map(([, d]) => d), problem: 'otherMonth' };
+  // any heading of another month refuses the sheet, also `1-Jan` after `31-Dec` without a year: no column is dropped in silence
+  const headings = (days === under ? grid[head + 1]! : grid[head]!).flatMap((cell, i) =>
+    i === partAt || i === codeAt || i === poAt ? [] : (headingDate(cell, month) ?? []),
+  );
+  if (headings.some((d) => !d.startsWith(month))) return { rows: [], dates: days.map(([, d]) => d), problem: 'otherMonth' };
 
   const rows: PastedRow[] = [];
   grid.slice(first).forEach((r, i) => {
@@ -113,8 +117,8 @@ export function parseKanban(text: string, month: string): Pasted {
       if (qty === null) bad.push(date);
       else if (qty !== '') cells[date] = qty;
     }
-    // spacing, and a row that says it is a total; any other quantities without a part are shown as a mistake
-    if (!partNo && !code && ((!Object.keys(cells).length && !bad.length) || r.some((c) => /\b(total|jumlah|sum)\b/i.test(c)))) return;
+    // spacing, a row of weekdays or notes, and a row that says it is a total; any other quantities without a part are shown as a mistake
+    if (!partNo && !code && (!Object.keys(cells).length || r.some((c) => /\b(total|jumlah|sum)\b/i.test(c)))) return;
     rows.push({ line: first + i + 1, partNo, code, po: poAt < 0 ? '' : (r[poAt] ?? ''), cells, bad });
   });
   return { rows, dates: days.map(([, d]) => d) };

@@ -87,6 +87,27 @@ export type SavePlan = {
   invalid: CellErrors;
 };
 
+/**
+ * Unsaved rows whose part and PO someone else saved meanwhile: their cells move to the stored row, still as additions to
+ * nothing (`was` 0), so what is stored there now is shown before it is replaced.
+ */
+export function adopt(added: readonly Row[], stored: readonly Row[], edits: Edits): { added: Row[]; edits: Edits } {
+  const next = { ...edits };
+  const left = added.filter((row) => {
+    const mine = stored.filter(
+      (s) =>
+        s.customerItemId === row.customerItemId &&
+        samePo(s.customerPoNo, row.customerPoNo) &&
+        (!row.customerPoLine || samePo(s.customerPoLine, row.customerPoLine)),
+    );
+    if (mine.length !== 1) return true;
+    next[mine[0]!.key] = { ...next[row.key], ...next[mine[0]!.key] };
+    delete next[row.key];
+    return false;
+  });
+  return { added: left, edits: next };
+}
+
 /** Edited days whose stored quantity is no longer the one that was replaced: someone else changed them meanwhile. */
 export function overtaken(rows: readonly Row[], edits: Edits): { row: Row; date: string; now: string }[] {
   return rows.flatMap((row) =>

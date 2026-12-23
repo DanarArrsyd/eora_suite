@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysIn, keepMine, matchesSearch, overtaken, planSave, serverErrors, shiftMonth, toRow, totals, withCell, type Row } from './model';
+import { adopt, daysIn, keepMine, matchesSearch, overtaken, planSave, serverErrors, shiftMonth, toRow, totals, withCell, type Row } from './model';
 
 const row = (over: Partial<Row> = {}): Row => ({
   ...toRow({
@@ -55,6 +55,15 @@ describe('kanban table', () => {
     expect(overtaken([reloaded], kept)).toEqual([]);
     // the other person wrote the same quantity: nothing is left to save
     expect(keepMine([row({ byDate: { '2026-12-23': { date: '2026-12-23', qty: '400', deliveredQty: '0' } } })], edits)).toEqual({});
+  });
+
+  it('moves an unsaved row onto the same part and PO someone else saved', () => {
+    const mine = row({ key: 'new', lineId: null, customerPoNo: 'po-1', customerPoLine: '', byDate: {} });
+    const typed = { new: { '2026-12-23': e('300', '0') } };
+    const moved = adopt([mine], [row()], typed);
+    expect(moved).toEqual({ added: [], edits: { l1: { '2026-12-23': e('300', '0') } } });
+    expect(overtaken([row()], moved.edits)).toMatchObject([{ date: '2026-12-23', now: '500' }]);
+    expect(adopt([row({ ...mine, customerPoNo: 'PO-2' })], [row()], typed).added).toHaveLength(1);
   });
 
   it('sends what each cell had, asks a reason only when open demand changes, and refuses a broken quantity', () => {
