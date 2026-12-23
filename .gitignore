@@ -19,3 +19,9 @@ next-env.d.ts
 
 # load test results (M7 A6, docs/48)
 infra/load/results/
+
+# The owner's working spreadsheets hold real customer and part data; this repository is public
+/docs/*.xlsx
+/docs/*.xlsm
+/docs/import-master/
+/docs/import-prod/

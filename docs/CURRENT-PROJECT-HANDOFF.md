@@ -13,7 +13,7 @@ Read this before resuming implementation. This is a dated handoff, not a replace
 - Owner decisions 2026-11-19: **D-136** UI/API/exports/docs English, role guides Indonesian. Release condition in doc 37: keep the plant-wide planning gate; do **not** apply migration `2026_11_18_005000` to the operational database before owner-aware planning ships. Lot date `DDMMYY` kept. Review and status per finding: `docs/review/2026-11-19-CODEX-OWNERSHIP-AND-LANGUAGE-REVIEW.md`.
 - Local user-facing web at `http://localhost:3100` remains the previous release. API at `http://localhost:8000/api/v1/health/ready` and web login returned 200 at handoff; Docker services were healthy. Recheck before making current-state claims. The ownership migration has **not** been applied to the operational database.
 - Browser verification used an isolated build/port 3101 and synthetic fixtures. Temporary build was removed afterward. Do not connect the new receipt UI to the old API: owner fields would not be supported by that release.
-- Preserve unrelated user work: `docs/master_data.backup-2026-11-17.xlsx` is user-modified; `.claude/` and `poc/` were already untracked. Do not overwrite, stage indiscriminately or clean these.
+- Preserve unrelated user work: the owner's spreadsheets in `docs/` hold real customer data and are no longer tracked (2026-12-23); `.claude/` and `poc/` were already untracked. Do not overwrite, stage indiscriminately or clean these.
 
 ## Established factory workflow
 
