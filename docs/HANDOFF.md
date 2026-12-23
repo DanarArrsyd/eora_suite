@@ -14,11 +14,12 @@ M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; A14 stage 1 is under way (d
 - A15 PR-2 (Unplanned Output screen, review, notifications, "Review overdue" in the Control Tower, guides, UAT §A15) merged #174 (main `446ea7ea`). A15 complete.
 - A14 PR-1 (languages: account choice, sign-in, shell, shared components) merged #175 (main `984bcb65`).
 - A14 PR-2 (API problems, field errors and bell messages by key) merged #176 (main `5b0673bd`).
+- A14 PR-3 (materials, stock, reversals, Work Orders, MRP) merged #177 (main `23e76682`).
 ## In progress
-- A14 PR-3 (screens of materials, stock, reversals, Work Orders with reconciliation, MRP): on `feat/a14-material-screens`, committed, not pushed. Web only: no API change, no migration. Independent review: no P1, 3 P2 and 6 P3, fixed (one P3 is a known gap: the text guard skips `new Error`). Unit and browser suites green, tsc and eslint clean.
+- A14 PR-4 (screens of production runs and postings, rework orders, unplanned output, QC queue, dispositions, FG back to repair): on `feat/a14-production-quality-screens`, committed, not pushed. Web only: no API change, no migration. Independent review: no P1, 1 P2 and 7 P3, fixed (one P3 is documented: a disposition note that reads like a line of its own). Unit and browser suites green, tsc and eslint clean.
 ## Next step
-1. Owner says "Push + PR": push, open PR-3, post the review summary as a comment, then "cek ci dan merge".
-   Then PR-4 production, rework, QC; PR-5 FG, delivery, demand, guides (also add the missing menus of MAT, QCI and RPR, doc 56 §1). Office API messages (planning, master data, periods, opening balances) stay English until stage 2.
+1. Owner says "Push + PR": push, open PR-4, post the review summary as a comment, then "cek ci dan merge".
+   Then PR-5 FG, delivery, demand, guides (also add the missing menus of MAT, QCI and RPR, doc 56 §1). Office API messages (planning, master data, periods, opening balances) stay English until stage 2.
 2. A8: UAT of the main flow with the owner. Then A20, A7 and A9 (doc 44).
 3. Owner: update the office PC, then `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR; UAT M7 §A15, §A16 and §A17 (the new screens were tested with mocked data only); real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`.
 ## Decisions
@@ -31,7 +32,7 @@ M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; A14 stage 1 is under way (d
 - `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.
 ## Commands
 - A14 messages: a new user-facing API text gets a key in `apps/api/resources/messages/en.json` and `packages/features/src/messages/id.ts` in the same PR (doc 24, doc 30)
-- A14 texts: a new area is `text/{en,id,index}.ts`; add its files to `TRANSLATED` in `apps/web/components/translation.test.ts`. Shared field names, reasons, document, item and location types: `apps/web/components/text/fields.{en,id}.ts`, spread by each area. Resource configs are functions of the texts (`rmReceipts(tx)`) shown by `<TextScreen texts config>`; never read `text()` at import time. English sentences the API stores (close blockers, reconciliation reasons) are translated in `ppic/server-reasons.ts`. Codemod with sample maps: `~/.cache/eora-validation/a14/` (outside the repo)
+- A14 texts: a new area is `text/{en,id,index}.ts`; add its files to `TRANSLATED` in `apps/web/components/translation.test.ts`. Shared field names, reasons, document, item and location types: `apps/web/components/text/fields.{en,id}.ts`, spread by each area. Resource configs are functions of the texts (`rmReceipts(tx)`) shown by `<TextScreen texts config>`; never read `text()` at import time. English sentences the API stores (close blockers, reconciliation reasons) are translated in `ppic/server-reasons.ts` and `quality/disposition-reasons.ts`. Codemod with sample maps: `~/.cache/eora-validation/a14/` (outside the repo)
 - slow tests or `cleanup_orphan_identities` timeouts in `eora_test` come from leftover orphan identities: index `auth.invitations(user_id)` and `auth.delivery_queue(user_id)` for the run, drop them after
 - after `dc.sh up`, run the bootstrap line below: the service starts an old image and puts old `lifecycle_api` functions in `eora_test` (SingleOperatorModeTest fails)
 - dev: see docs/runbook and apps/api/README.md  test: `~/.cache/eora-validation/t.sh <log> <paths>` (serial, never --parallel); beside it `shard.sh 1|2 <log> <paths>` runs on its own copy `eora_test_test_N` (recreate the copy after a migration)  web: `npx -y pnpm@12.10.1 typecheck|lint|test`

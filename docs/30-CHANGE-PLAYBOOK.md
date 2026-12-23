@@ -28,6 +28,7 @@ If you are unsure which row applies, treat it as a business rule: record the ope
 | List/search resources | `config/eora.php` `queries` → `QueryDefinition` classes | `/api/v1/query/{resource}/schema` |
 | Error codes per endpoint | `App\Platform\Http\OpenApi\ProblemResponses::ERRORS` | `OpenApiContractTest` |
 | User-facing API messages (problems, field errors, bell) | `apps/api/resources/messages/en.json` + `packages/features/src/messages/id.ts` (A14, D-170) | `MessageTest`, `messages.test.ts` |
+| Hold, rework and reject reasons (D-113) | `DispositionsQuery::REASONS` in the API + `ngReasons` in `fields.{en,id}.ts` + `quality/disposition-reasons.ts` | `disposition-reasons.test.ts` |
 | Texts of a translated screen, field names and option labels (A14, D-170) | the area's `text/{en,id}.ts`; names shared by several areas in `apps/web/components/text/fields.{en,id}.ts` | `translation.test.ts`, `ui-declutter.test.ts` |
 | Why a work order stays open or its reconciliation is not final (English sentences of the API) | the API class + `apps/web/modules/ppic/server-reasons.ts` | `server-reasons.test.ts` |
 | API contract | generated `packages/api-client/openapi.json` + `schema.d.ts` | CI "OpenAPI drift check" |

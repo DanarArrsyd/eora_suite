@@ -21,8 +21,10 @@ import {
   PermissionDeniedState,
   Select,
   Textarea,
+  text,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
@@ -30,7 +32,10 @@ import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { useSelfApproval } from '@/modules/admin/self-approval';
 import { formatDay, formatQty } from '@/components/format';
-import { NgPlaceField, REASONS, reasonLabel, refusal, scaled } from './repair-parts';
+import { labelOf, optionsOf } from '@/components/text/fields';
+import { recordText } from '@/modules/master/text';
+import { NgPlaceField, refusal, scaled } from './repair-parts';
+import { qualityText, type QualityTexts } from './text';
 
 /*
  * A17 (doc 54 W-11, D-165): Quality → FG Back to Repair on the live API. An inspector asks to move finished goods found
@@ -80,17 +85,17 @@ const VIEW = 'quality.fg_recall.view';
 const CREATE = 'quality.fg_recall.create';
 const APPROVE = 'quality.fg_recall.approve';
 
-export const FG_RECALLS: MasterResource<RecallRow> = {
+export const fgRecalls = (tx: QualityTexts): MasterResource<RecallRow> => ({
   id: 'fg-recalls',
   resource: 'quality.fg_recalls',
-  permission: { view: VIEW, create: CREATE, label: 'FG back to repair', alsoView: [APPROVE] },
-  title: 'FG Back to Repair',
-  itemLabel: 'requests',
-  singular: 'request',
+  permission: { view: VIEW, create: CREATE, label: tx.recallNoun, alsoView: [APPROVE] },
+  title: tx.fgBackToRepair,
+  itemLabel: tx.requests,
+  singular: tx.requestOne,
   createHref: `${BASE}?new=1`,
   openHref: (r) => `${BASE}?request=${r.id}`,
-  searchPlaceholder: 'Search document or part…',
-  rowLabel: (r) => `${r.code ?? 'request'} ${r.itemCode} ${r.lotNo ?? 'no lot'}`,
+  searchPlaceholder: tx.searchRecall,
+  rowLabel: (r) => `${r.code ?? tx.requestOne} ${r.itemCode} ${r.lotNo ?? tx.noLot}`,
   defaultSort: [{ id: 'submittedAt', desc: true }],
   filters: [
     PLANT_FILTER,
@@ -98,64 +103,67 @@ export const FG_RECALLS: MasterResource<RecallRow> = {
       key: 'status',
       type: 'multiselect',
       source: 'static',
-      label: 'Status',
+      label: tx.status,
       options: [
-        { value: 'SUBMITTED', label: 'Submitted (waiting for approval)' },
-        { value: 'POSTED', label: 'Posted' },
-        { value: 'REJECTED', label: 'Rejected' },
-        { value: 'REVERSED', label: 'Reversed' },
+        { value: 'SUBMITTED', label: tx.submittedWaiting },
+        { value: 'POSTED', label: tx.posted },
+        { value: 'REJECTED', label: tx.rejected },
+        { value: 'REVERSED', label: tx.reversed },
       ],
     },
-    { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: REASONS },
+    { key: 'reasonCode', type: 'multiselect', source: 'static', label: tx.reason, options: optionsOf(tx.ngReasons) },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'submittedAt', header: 'Requested', lead: true, sortable: true, cell: (r) => when(r.submittedAt) },
-    { id: 'code', header: 'Document', cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
-    { id: 'itemName', header: 'Part name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
-    { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'lotNo', header: 'Lot', cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot') },
-    { id: 'locationCode', header: 'From', cell: (r) => r.locationCode },
-    { id: 'repairLocationCode', header: 'Repair area', cell: (r) => r.repairLocationCode },
-    { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => formatQty(r.qty, r.uomCode) },
-    { id: 'reasonCode', header: 'Reason', cell: (r) => reasonLabel(r.reasonCode), title: (r) => r.note ?? undefined },
-    { id: 'status', header: 'Status', sortable: true, critical: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'submittedAt', header: tx.requested, lead: true, sortable: true, cell: (r) => when(r.submittedAt) },
+    { id: 'code', header: tx.document, cell: (r) => (r.code ? <span className="font-mono">{r.code}</span> : '—') },
+    { id: 'itemName', header: tx.partName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    { id: 'itemCode', header: tx.partNo, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: tx.lot, cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot) },
+    { id: 'locationCode', header: tx.from, cell: (r) => r.locationCode },
+    { id: 'repairLocationCode', header: tx.repairArea, cell: (r) => r.repairLocationCode },
+    { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => formatQty(r.qty, r.uomCode) },
+    { id: 'reasonCode', header: tx.reason, cell: (r) => labelOf(tx.ngReasons, r.reasonCode), title: (r) => r.note ?? undefined },
+    { id: 'status', header: tx.status, sortable: true, critical: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Requests are made on their own page.')),
-  update: () => Promise.reject(new Error('A request is never edited: reject it and request again.')),
-  readOnly: () => 'A request is never edited: reject it and request again.',
-};
+  update: () => Promise.reject(new Error(tx.recallReadOnly)),
+  readOnly: () => tx.recallReadOnly,
+});
 
 /** Quality → FG Back to Repair: the list, one request with `?request=<id>`, or the form with `?new=1`. */
 export function FgRecallsScreen() {
   const params = useSearchParams();
   const id = params?.get('request');
   if (id) return <RequestPage key={id} id={id} />;
-  return params?.get('new') ? <NewRequest /> : <MasterScreen config={FG_RECALLS} />;
+  return params?.get('new') ? <NewRequest /> : <TextScreen texts={qualityText} config={fgRecalls} />;
 }
 
 function BackButton() {
+  const tx = useText(qualityText);
   const router = useRouter();
   return (
     <Button onClick={() => router.push(BASE)}>
       <ArrowLeft aria-hidden="true" className="size-4" />
-      All requests
+      {tx.allRequests}
     </Button>
   );
 }
 
 function Denied() {
+  const tx = useText(qualityText);
   return (
     <div className="p-6 max-md:p-4">
-      <PermissionDeniedState title="FG back to repair is not available for your roles" description="Ask a tenant administrator for a quality role." />
+      <PermissionDeniedState title={tx.recallDenied} description={tx.recallDeniedNote} />
     </div>
   );
 }
 
 function NewRequest() {
+  const tx = useText(qualityText);
   const me = useMe();
   const canCreate = (me.data?.permissions ?? []).includes(CREATE);
   const router = useRouter();
@@ -178,18 +186,18 @@ function NewRequest() {
     enabled: canCreate,
   });
 
-  if (me.isPending) return <LoadingState title="Loading" />;
+  if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canCreate) return <Denied />;
 
   const line = (stock.data ?? []).find((l) => l.id === lineId);
   const check = (): string | null => {
-    if (!line) return 'Choose the goods in the FG warehouse.';
-    if (!/^\d+(\.\d+)?$/.test(qty) || scaled(qty) <= 0n) return 'Enter a quantity above zero.';
+    if (!line) return tx.chooseFgGoods;
+    if (!/^\d+(\.\d+)?$/.test(qty) || scaled(qty) <= 0n) return tx.aboveZero;
     const precision = unitPrecisionError(qty, line.uomCode, line.uomDecimals);
     if (precision) return precision;
-    if (scaled(qty) > scaled(line.availableQty)) return `Only ${formatQty(line.availableQty, line.uomCode)} is free there; deliveries hold the rest.`;
-    if (!reason) return 'Choose the reason.';
-    if (reason === 'OTHER' && note.trim().length < 3) return 'Explain it when the reason is Other.';
+    if (scaled(qty) > scaled(line.availableQty)) return tx.onlyFree(formatQty(line.availableQty, line.uomCode));
+    if (!reason) return tx.chooseReasonDot;
+    if (reason === 'OTHER' && note.trim().length < 3) return tx.explainOther;
     return null;
   };
   const send = async () => {
@@ -205,36 +213,31 @@ function NewRequest() {
   };
 
   return (
-    <EnterprisePage title="New request: FG back to repair" actions={<BackButton />}>
+    <EnterprisePage title={tx.newRecall} actions={<BackButton />}>
       {problem ? (
-        <InlineAlert tone="danger" title="Not requested" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notRequested} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       {stock.isError ? (
         <InlineAlert
           tone="danger"
-          title="FG stock could not be loaded"
+          title={tx.fgNotLoaded}
           className="mb-4"
           action={
             <Button size="sm" onClick={() => void stock.refetch()}>
-              Try again
+              {tx.tryAgain}
             </Button>
           }
         />
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Goods to repair</CardTitle>
+          <CardTitle>{tx.goodsToRepair}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-            <Field
-              label="FG stock"
-              required
-              hint="Only goods no delivery holds. Release an allocation or put picked goods back first."
-              className="col-span-2 max-md:col-span-1"
-            >
+            <Field label={tx.fgStock} required hint={tx.fgStockHint} className="col-span-2 max-md:col-span-1">
               {(control) => (
                 <Select
                   {...control}
@@ -244,32 +247,24 @@ function NewRequest() {
                     setReworkLocationId('');
                     setProblem(null);
                   }}
-                  placeholder={
-                    stock.isPending
-                      ? 'Loading…'
-                      : stock.isError
-                        ? 'FG stock could not be loaded'
-                        : stock.data.length === 0
-                          ? 'No free FG stock'
-                          : 'Choose the part and lot'
-                  }
+                  placeholder={stock.isPending ? tx.loadingDots : stock.isError ? tx.fgNotLoaded : stock.data.length === 0 ? tx.noFreeFg : tx.choosePartLot}
                   options={(stock.data ?? []).map((l) => ({
                     value: l.id,
-                    label: `${l.itemCode} · ${l.itemName} · ${l.lotNo ?? 'no lot'} · ${l.plantCode} / ${l.locationCode} · ${formatQty(l.availableQty, l.uomCode)} free`,
+                    label: tx.fgOption(l.itemCode, l.itemName, l.lotNo ?? tx.noLot, l.plantCode, l.locationCode, formatQty(l.availableQty, l.uomCode)),
                   }))}
                 />
               )}
             </Field>
-            <Field label={line ? `Quantity (${line.uomCode})` : 'Quantity'} required>
+            <Field label={line ? tx.quantityIn(line.uomCode) : tx.quantity} required>
               {(control) => <Input {...control} inputMode="decimal" className="tabular-nums" value={qty} onChange={(e) => setQty(e.target.value.trim())} />}
             </Field>
-            <Field label="Reason" required>
-              {(control) => <Select {...control} value={reason} onValueChange={setReason} placeholder="Choose the reason" options={REASONS} />}
+            <Field label={tx.reason} required>
+              {(control) => <Select {...control} value={reason} onValueChange={setReason} placeholder={tx.chooseTheReason} options={optionsOf(tx.ngReasons)} />}
             </Field>
             {line ? (
-              <NgPlaceField label="Repair area" kind="rework" plantId={line.plantId} value={reworkLocationId} onValueChange={setReworkLocationId} />
+              <NgPlaceField label={tx.repairArea} kind="rework" plantId={line.plantId} value={reworkLocationId} onValueChange={setReworkLocationId} />
             ) : null}
-            <Field label="Note" required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
+            <Field label={tx.note} required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
               {(control) => <Textarea {...control} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </div>
@@ -282,7 +277,7 @@ function NewRequest() {
                 if (!p) setConfirming(true);
               }}
             >
-              Request repair
+              {tx.requestRepair}
             </Button>
           </div>
         </CardContent>
@@ -290,14 +285,14 @@ function NewRequest() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={line ? `Move ${formatQty(qty || '0', line.uomCode)} of ${line.itemCode} to repair?` : 'Request repair?'}
-        description="Nothing moves or is reserved until a quality supervisor approves it."
-        confirmLabel="Request repair"
+        title={line ? tx.askMove(formatQty(qty || '0', line.uomCode), line.itemCode) : tx.askRepair}
+        description={tx.recallMovesLater}
+        confirmLabel={tx.requestRepair}
         onConfirm={async () => {
           try {
             await send();
           } catch (e) {
-            setProblem(refusal(e, 'The request could not be sent. Try again.'));
+            setProblem(refusal(e, tx.couldNotSend));
           }
         }}
       />
@@ -306,6 +301,7 @@ function NewRequest() {
 }
 
 function RequestPage({ id }: { id: string }) {
+  const tx = useText(qualityText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode decides their own request too
   const selfOk = useSelfApproval();
@@ -325,7 +321,7 @@ function RequestPage({ id }: { id: string }) {
     enabled: canView,
   });
 
-  if (me.isPending || (canView && row.isPending)) return <LoadingState title="Loading request" />;
+  if (me.isPending || (canView && row.isPending)) return <LoadingState title={tx.loadingRequest} />;
   if (!canView) return <Denied />;
   const r = row.data;
   if (row.isError || !r) {
@@ -333,20 +329,20 @@ function RequestPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {row.isError ? (
           <ErrorState
-            title="The request could not be loaded"
-            description="Check your connection and try again."
+            title={tx.requestNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void row.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Request not found in your plants"
+            title={tx.requestNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to requests
+                {tx.backToRequests}
               </Button>
             }
           />
@@ -357,22 +353,22 @@ function RequestPage({ id }: { id: string }) {
 
   const mine = me.data?.user.id === r.requestedById;
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Part', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: r.lotNo ?? 'No lot' },
-    ...(r.ownerCode ? [{ label: 'Owner', value: r.ownerCode }] : []),
-    { label: 'From', value: `${r.plantCode} / ${r.locationCode}` },
-    { label: 'Repair area', value: r.repairLocationCode },
-    { label: 'Quantity', value: <span className="font-semibold tabular-nums">{formatQty(r.qty, r.uomCode)}</span> },
-    { label: 'Reason', value: reasonLabel(r.reasonCode) },
-    { label: 'Note', value: r.note ?? '—' },
-    { label: 'Day', value: formatDay(r.effectiveDate) },
-    ...(r.status === 'REJECTED' ? [{ label: 'Rejected because', value: r.rejectReason ?? '—' }] : []),
+    { label: tx.part, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: r.lotNo ?? tx.withoutLot },
+    ...(r.ownerCode ? [{ label: tx.owner, value: r.ownerCode }] : []),
+    { label: tx.from, value: `${r.plantCode} / ${r.locationCode}` },
+    { label: tx.repairArea, value: r.repairLocationCode },
+    { label: tx.quantity, value: <span className="font-semibold tabular-nums">{formatQty(r.qty, r.uomCode)}</span> },
+    { label: tx.reason, value: labelOf(tx.ngReasons, r.reasonCode) },
+    { label: tx.note, value: r.note ?? '—' },
+    { label: tx.day, value: formatDay(r.effectiveDate) },
+    ...(r.status === 'REJECTED' ? [{ label: tx.rejectedBecause, value: r.rejectReason ?? '—' }] : []),
   ];
 
   return (
     <EnterprisePage
-      title={r.code ?? `${r.itemCode} repair request`}
-      description={`${formatQty(r.qty, r.uomCode)} from ${r.locationCode} to ${r.repairLocationCode}`}
+      title={r.code ?? tx.repairRequest(r.itemCode)}
+      description={tx.fromTo(formatQty(r.qty, r.uomCode), r.locationCode, r.repairLocationCode)}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={<BackButton />}
     >
@@ -383,20 +379,20 @@ function RequestPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {r.status === 'SUBMITTED' && mine && !selfOk ? (
-        <InlineAlert tone="info" title="You made this request" className="mb-4">
-          Another person approves or rejects it.
+        <InlineAlert tone="info" title={tx.youRequested} className="mb-4">
+          {tx.anotherDecides}
         </InlineAlert>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 max-lg:grid-cols-1">
         <Card>
           <CardHeader>
-            <CardTitle>Goods to repair</CardTitle>
+            <CardTitle>{tx.goodsToRepair}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-1">
@@ -410,7 +406,7 @@ function RequestPage({ id }: { id: string }) {
           </CardContent>
         </Card>
         <ApprovalPanel
-          label="Request"
+          label={tx.request}
           approval={{ kind: 'fg_recall', id: r.id }}
           record={{
             status: r.status === 'POSTED' || r.status === 'REVERSED' ? 'APPROVED' : r.status,
@@ -419,12 +415,8 @@ function RequestPage({ id }: { id: string }) {
             approvedAt: r.decidedAt,
           }}
           can={{ view: true, create: false, submit: false, approve: canApprove && (!mine || selfOk) }}
-          approvedNote={
-            r.status === 'REVERSED'
-              ? 'Reversed: the goods are back in the FG warehouse.'
-              : `Posted as ${r.code}. The goods wait for a rework order; a reversal is decided by a quality supervisor.`
-          }
-          rejectNote="Nothing moves. The requester sees the reason and can request again."
+          approvedNote={r.status === 'REVERSED' ? tx.recallReversed : tx.recallPosted(r.code)}
+          rejectNote={tx.recallRejectNote}
           act={async () => {
             const posted = await call(() =>
               api.POST('/quality/fg-recalls/{recall}/approve', { params: { path: { recall: id }, header: { 'Idempotency-Key': key.current } } }),
@@ -434,7 +426,7 @@ function RequestPage({ id }: { id: string }) {
           }}
           reject={(why) => call(() => api.POST('/quality/fg-recalls/{recall}/reject', { params: { path: { recall: id } }, body: { reason: why } }))}
           onDone={(message) => {
-            setNotice(message.replace(/approved$/, 'approved: the goods are in the repair area'));
+            setNotice(message === text(recordText).words.approve.did(tx.request) ? tx.recallApproved : message);
             void client.invalidateQueries({ queryKey: ['master'] });
           }}
         />

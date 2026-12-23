@@ -27,7 +27,7 @@ Membantu pencatatan produksi di lini.
 
 1. Production → Production Runs → lihat run yang berjalan. Hasil produksi diposting oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
 2. Inventory → Material at Production → cek bahan yang ada di work center.
-3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan mendadak, pengganti NG)? Production → **Unplanned Output** → **Report unplanned output**, bisa dari HP:
+3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Production → **Unplanned Output** → **Report unplanned output**, bisa dari HP:
    1. Pilih **Work center** dan **Part**. Hanya part dengan BOM dan routing yang sudah disetujui yang muncul; bila part Anda tidak ada, hubungi PPC.
    2. Pilih alasan di **Why without a work order**; untuk *Other*, tulis penjelasannya di Note.
    3. Isi **Good**, **NG rework**, **NG reject**. Untuk part RH/LH, isi hasil kedua part.

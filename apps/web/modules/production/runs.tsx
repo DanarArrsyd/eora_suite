@@ -22,8 +22,10 @@ import {
   LoadingState,
   PermissionDeniedState,
   Select,
+  useLocale,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
@@ -33,6 +35,9 @@ import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-loc
 import { NgPlaceField } from '@/modules/quality/repair-parts';
 import { Quantity } from '@/components/quantity';
 import { formatQty, formatDay } from '@/components/format';
+import { optionsOf } from '@/components/text/fields';
+import { serverReasons } from '@/modules/ppic/server-reasons';
+import { productionText, type ProductionTexts } from './text';
 
 /*
  * M4 step 4 (doc 33 §1.4, D-111, doc 04 rows 5 and 8, ADR-0003): Production → Production Runs and Production Postings on
@@ -132,115 +137,101 @@ type PostingRow = {
 type Indicator = 'NOT_CALCULABLE' | 'PROVISIONAL' | 'FINAL';
 
 /** One indicator in a cell: the value (signed) with its %, or "Not calculable"; provisional until the WO closes (ADR-0005). */
-function indicator(value: string | null, pct: string | null, status: Indicator | null, unit: string): React.ReactNode {
+function indicator(tx: ProductionTexts, value: string | null, pct: string | null, status: Indicator | null, unit: string): React.ReactNode {
   if (!status) return '—';
-  if (status === 'NOT_CALCULABLE' || value === null) return <Badge tone="neutral">Not calculable</Badge>;
+  if (status === 'NOT_CALCULABLE' || value === null) return <Badge tone="neutral">{tx.notCalculable}</Badge>;
   const signed = Number(value) > 0 ? `+${formatQty(value, unit)}` : formatQty(value, unit);
   return (
     <span className="inline-flex flex-col items-end">
       <span className="tabular-nums">{signed}</span>
-      <span className="text-xs text-ink-2">{`${pct === null ? '—' : `${pct}%`}${status === 'PROVISIONAL' ? ' · provisional' : ''}`}</span>
+      <span className="text-xs text-ink-2">{`${pct === null ? '—' : `${pct}%`}${status === 'PROVISIONAL' ? ` · ${tx.provisionalNote}` : ''}`}</span>
     </span>
   );
 }
 
 /** ADR-0003 methods; by difference (D-144 B-1) consumes all of the lot here and opens a reconciliation case. */
 const BY_DIFFERENCE = 'UNMEASURED_BY_DIFFERENCE' as const;
-export const METHODS = [
-  { value: 'WEIGHED_REMAINING', label: 'Weighed what is left' },
-  { value: 'COUNTED_REMAINING', label: 'Counted what is left' },
-  { value: 'WEIGHED_CONSUMED', label: 'Weighed what was used' },
-  { value: BY_DIFFERENCE, label: 'Not measured: all of it' },
-];
-/** BR-OUT-04 scrap reasons (D-111). */
-export const SCRAP_REASONS = [
-  { value: 'SKELETON', label: 'Skeleton / web' },
-  { value: 'SETUP', label: 'Setup and trial pieces' },
-  { value: 'EDGE_TRIM', label: 'Edge trim / coil end' },
-  { value: 'DEFECT', label: 'Defective material' },
-  { value: 'OTHER', label: 'Other (explain)' },
-];
-const RUN_STATUS = [
-  { value: 'OPEN', label: 'Open' },
-  { value: 'CLOSED', label: 'Closed' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+const runStatuses = (tx: ProductionTexts) => [
+  { value: 'OPEN', label: tx.open },
+  { value: 'CLOSED', label: tx.closed },
+  { value: 'CANCELLED', label: tx.cancelled },
 ];
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 const runStatus = (s: RunStatus) => s;
 
-export const PRODUCTION_RUNS: MasterResource<RunRow> = {
+export const productionRuns = (tx: ProductionTexts): MasterResource<RunRow> => ({
   id: 'runs',
   resource: 'production.runs',
-  permission: { view: 'production.run.view', create: 'production.run.post', label: 'production runs' },
-  title: 'Production Runs',
-  itemLabel: 'runs',
-  singular: 'run',
-  createLabel: 'Open run',
+  permission: { view: 'production.run.view', create: 'production.run.post', label: tx.runsNoun },
+  title: tx.productionRuns,
+  itemLabel: tx.runs,
+  singular: tx.runOne,
+  createLabel: tx.openRun,
   createHref: '/production/runs?new=1',
-  searchPlaceholder: 'Search run or work order…',
+  searchPlaceholder: tx.searchRun,
   rowLabel: (r) => `${r.code} ${r.workOrderCode} ${r.workCenterCode}`,
   openHref: (r) => `/production/runs?run=${r.id}`,
   defaultSort: [{ id: 'openedAt', desc: true }],
-  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RUN_STATUS }],
+  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: runStatuses(tx) }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'openedAt', header: 'Opened', lead: true, sortable: true, cell: (r) => when(r.openedAt) },
-    { id: 'code', header: 'Run', cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
-    { id: 'itemCode', header: 'Part no.', cell: (r) => r.itemCode },
-    { id: 'workCenterCode', header: 'Work center', sortable: true, cell: (r) => r.workCenterCode },
-    { id: 'machineCode', header: 'Machine', cell: (r) => r.machineCode ?? '—' },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'goodQty', header: 'Good', numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
-    { id: 'ngQty', header: 'NG', numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={runStatus(r.status)} /> },
+    { id: 'openedAt', header: tx.opened, lead: true, sortable: true, cell: (r) => when(r.openedAt) },
+    { id: 'code', header: tx.run, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'workOrderCode', header: tx.workOrder, sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'itemCode', header: tx.partNo, cell: (r) => r.itemCode },
+    { id: 'workCenterCode', header: tx.workCenter, sortable: true, cell: (r) => r.workCenterCode },
+    { id: 'machineCode', header: tx.machine, cell: (r) => r.machineCode ?? '—' },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'goodQty', header: tx.good, numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
+    { id: 'ngQty', header: tx.ng, numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={runStatus(r.status)} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Runs are opened on their own page.')),
-  update: () => Promise.reject(new Error('A run is closed or cancelled on its page.')),
-  readOnly: () => 'A run is closed or cancelled on its page.',
-};
+  update: () => Promise.reject(new Error(tx.runReadOnly)),
+  readOnly: () => tx.runReadOnly,
+});
 
-export const PRODUCTION_POSTINGS: MasterResource<PostingRow> = {
+export const productionPostings = (tx: ProductionTexts): MasterResource<PostingRow> => ({
   id: 'postings',
   resource: 'production.postings',
-  permission: { view: 'production.posting.view', create: 'production.posting.post', label: 'production postings' },
+  permission: { view: 'production.posting.view', create: 'production.posting.post', label: tx.postingsNoun },
   noCreate: true,
-  title: 'Production Postings',
-  itemLabel: 'postings',
-  singular: 'posting',
-  searchPlaceholder: 'Search posting, run or work order…',
+  title: tx.productionPostings,
+  itemLabel: tx.postingsLower,
+  singular: tx.postingOne,
+  searchPlaceholder: tx.searchPosting,
   rowLabel: (r) => `${r.code} ${r.runCode} ${r.workOrderCode}`,
   openHref: (r) => `/production/runs?run=${r.runId}`,
   defaultSort: [{ id: 'postedAt', desc: true }],
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Posted', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
-    { id: 'code', header: 'Posting', cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'postedAt', header: tx.posted, lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: tx.posting, cell: (r) => <span className="font-mono">{r.code}</span> },
     {
       id: 'productionDate',
-      header: 'Production date',
+      header: tx.productionDate,
       sortable: true,
       cell: (r) => formatDay(r.productionDate),
-      sub: (r) => (r.shiftCode ? `Shift ${r.shiftCode}` : undefined),
+      sub: (r) => (r.shiftCode ? tx.shift(r.shiftCode) : undefined),
     },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
-    { id: 'runCode', header: 'Run', cell: (r) => <span className="font-mono">{r.runCode}</span> },
-    { id: 'goodQty', header: 'Good', numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
-    { id: 'ngQty', header: 'NG', numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
-    { id: 'scrapSummary', header: 'Scrap', numeric: true, cell: (r) => r.scrapSummary ?? '—' },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'workOrderCode', header: tx.workOrder, sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'runCode', header: tx.run, cell: (r) => <span className="font-mono">{r.runCode}</span> },
+    { id: 'goodQty', header: tx.good, numeric: true, critical: true, cell: (r) => <Quantity value={r.goodQty} uom={r.uomCode} /> },
+    { id: 'ngQty', header: tx.ng, numeric: true, cell: (r) => `${Number(r.ngReworkQty) + Number(r.ngRejectQty)} ${r.uomCode}` },
+    { id: 'scrapSummary', header: tx.scrap, numeric: true, cell: (r) => r.scrapSummary ?? '—' },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Postings are made on their run.')),
-  update: () => Promise.reject(new Error('A posting is corrected by its reversal.')),
-  readOnly: () => 'A posting is corrected by its reversal.',
-};
+  update: () => Promise.reject(new Error(tx.postingReadOnly)),
+  readOnly: () => tx.postingReadOnly,
+});
 
 /** Production → Production Runs: the list, a run with `?run=<id>`, or opening one with `?new=1` (optionally `&wo=<id>`). */
 export function ProductionRunsScreen() {
@@ -248,7 +239,7 @@ export function ProductionRunsScreen() {
   const run = params?.get('run');
   if (run) return <RunPage key={run} id={run} />;
   if (params?.get('new') || params?.get('wo')) return <OpenRunPage initialWo={params?.get('wo') ?? ''} />;
-  return <MasterScreen config={PRODUCTION_RUNS} />;
+  return <TextScreen texts={productionText} config={productionRuns} />;
 }
 
 /** The first field message of a refused request, or its explanation. */
@@ -272,6 +263,7 @@ type WorkOrder = {
 };
 
 function OpenRunPage({ initialWo }: { initialWo: string }) {
+  const tx = useText(productionText);
   const me = useMe();
   const can = (me.data?.permissions ?? []).includes('production.run.post');
   const router = useRouter();
@@ -299,11 +291,11 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
   const o = order.data?.data;
   const workCenter = wcId || o?.workCenters[0]?.id || '';
 
-  if (me.isPending) return <LoadingState title="Loading" />;
+  if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!can) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="Opening runs is not available for your roles" description="Ask a tenant administrator for the production leader role." />
+        <PermissionDeniedState title={tx.openRunDenied} description={tx.openRunDeniedNote} />
       </div>
     );
   }
@@ -315,30 +307,30 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
       )) as unknown as { data: { id: string } };
       router.push(`/production/runs?run=${created.data.id}`);
     } catch (e) {
-      setProblem(refusal(e, 'The run could not be opened.'));
+      setProblem(refusal(e, tx.couldNotOpen));
       setBusy(false);
     }
   };
 
   return (
     <EnterprisePage
-      title="Open run"
+      title={tx.openRun}
       actions={
         <Button onClick={() => router.push('/production/runs')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All runs
+          {tx.allRuns}
         </Button>
       }
     >
       {problem ? (
-        <InlineAlert tone="danger" title="Not opened" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notOpened} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card>
         <CardContent className="pt-5">
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-            <Field label="Work order" required hint={o ? `${o.itemCode} · ${o.itemName} · ${formatQty(o.qty, o.uomCode)}` : 'Released or in production.'}>
+            <Field label={tx.workOrder} required hint={o ? `${o.itemCode} · ${o.itemName} · ${formatQty(o.qty, o.uomCode)}` : tx.releasedOrRunning}>
               {(control) => (
                 <Select
                   {...control}
@@ -348,7 +340,7 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
                     setWcId('');
                     setProblem(null);
                   }}
-                  placeholder={orders.isPending ? 'Loading…' : 'Choose a work order'}
+                  placeholder={orders.isPending ? tx.loadingDots : tx.chooseWorkOrder}
                   // WO no · part name · qty; the part number stays searchable
                   options={(orders.data ?? []).map((w) => ({
                     value: w.id,
@@ -358,25 +350,25 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
                 />
               )}
             </Field>
-            <Field label="Work center" required hint="Work centers of the work order’s routing; the first operation is proposed, as for the material issue.">
+            <Field label={tx.workCenter} required hint={tx.routingProposed}>
               {(control) => (
                 <Select
                   {...control}
                   value={workCenter}
                   onValueChange={setWcId}
                   disabled={!o}
-                  placeholder="Choose a work center"
+                  placeholder={tx.chooseWorkCenter}
                   options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
               )}
             </Field>
-            <Field label="Note" className="col-span-2 max-md:col-span-1" hint="Optional, e.g. the machine or the crew.">
+            <Field label={tx.note} className="col-span-2 max-md:col-span-1" hint={tx.openNoteHint}>
               {(control) => <Input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </div>
           <div className="mt-4 flex justify-end">
             <Button variant="primary" disabled={!woId || !workCenter || busy} onClick={() => void open()}>
-              {busy ? 'Opening…' : 'Open run'}
+              {busy ? tx.opening : tx.openRun}
             </Button>
           </div>
         </CardContent>
@@ -390,6 +382,8 @@ type Scrap = { key: string; itemId: string; qty: string; reasonCode: string; not
 const lineKey = (m: AtWorkCenter) => `${m.itemId}|${m.lotId ?? ''}`;
 
 function RunPage({ id }: { id: string }) {
+  const tx = useText(productionText);
+  const locale = useLocale();
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('production.run.view');
@@ -445,14 +439,11 @@ function RunPage({ id }: { id: string }) {
   });
   const r = run.data?.data;
 
-  if (me.isPending || (canView && run.isPending)) return <LoadingState title="Loading run" />;
+  if (me.isPending || (canView && run.isPending)) return <LoadingState title={tx.loadingRun} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Production runs are not available for your roles"
-          description="Ask a tenant administrator for a role that includes production."
-        />
+        <PermissionDeniedState title={tx.runsDenied} description={tx.runsDeniedNote} />
       </div>
     );
   }
@@ -462,20 +453,20 @@ function RunPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Run not found in your plants"
+            title={tx.runNotFound}
             action={
               <Button size="sm" onClick={() => router.push('/production/runs')}>
-                Back to runs
+                {tx.backToRuns}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The run could not be loaded"
-            description="Check your connection and try again."
+            title={tx.runNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void run.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -499,52 +490,48 @@ function RunPage({ id }: { id: string }) {
     r.itemType === 'SEMI_FINISHED' &&
     ((!r.inspectionRequired && Number(good) > 0) || (Boolean(r.pairedOutput) && !r.pairedOutput?.inspectionRequired && Number(pairedGood) > 0));
   const check = (): string | null => {
-    if (r.status === 'CLOSED' && !corrects) return 'A closed run takes only the correction of a reversed posting: choose it under Corrects.';
-    if (consumptions.length === 0) return 'Enter what was consumed: at least one material line, measured.';
+    if (r.status === 'CLOSED' && !corrects) return tx.closedOnlyCorrection;
+    if (consumptions.length === 0) return tx.enterConsumed;
     const seen = new Set<string>();
     for (const c of consumptions) {
       const m = lineOf(c.line);
-      if (!m) return 'Choose the material and lot of each consumption line.';
+      if (!m) return tx.chooseEachMaterial;
       const label = `${m.itemCode}${m.lotNo ? ` ${m.lotNo}` : ''}`;
-      if (seen.has(c.line)) return `${label}: enter each lot once.`;
+      if (seen.has(c.line)) return tx.lotOnce(label);
       seen.add(c.line);
-      if (!c.method) return `${label}: choose how it was measured.`;
+      if (!c.method) return tx.chooseMeasured(label);
       if (c.method === BY_DIFFERENCE) {
-        if (c.evidence.trim().length < 3) return `${label}: say why it was not measured.`;
+        if (c.evidence.trim().length < 3) return tx.whyUnmeasured(label);
         continue;
       }
-      if (!/^\d+(\.\d+)?$/.test(c.qty)) return `${label}: enter the measured quantity.`;
+      if (!/^\d+(\.\d+)?$/.test(c.qty)) return tx.enterMeasured(label);
       const precision = unitPrecisionError(c.qty, m.uomCode, m.uomDecimals);
-      if (precision) return `${label}: ${precision}`;
+      if (precision) return tx.itemProblem(label, precision);
       const used = c.method === 'WEIGHED_CONSUMED' ? Number(c.qty) : Number(m.qty) - Number(c.qty);
-      if (used <= 0)
-        return c.method === 'WEIGHED_CONSUMED'
-          ? `${label}: enter the used quantity.`
-          : `${label}: what is left must be less than the ${formatQty(m.qty, m.uomCode)} here.`;
-      if (used > Number(m.qty)) return `${label}: only ${formatQty(m.qty, m.uomCode)} is at the work center.`;
-      if (!c.evidence.trim()) return `${label}: enter the evidence (scale, counter).`;
+      if (used <= 0) return c.method === 'WEIGHED_CONSUMED' ? tx.enterUsed(label) : tx.leftLess(label, formatQty(m.qty, m.uomCode));
+      if (used > Number(m.qty)) return tx.onlyAtWorkCenter(label, formatQty(m.qty, m.uomCode));
+      if (!c.evidence.trim()) return tx.enterEvidence(label);
     }
     for (const [label, v] of [
-      ['Good', good],
-      ['NG rework', ngRework],
-      ['NG reject', ngReject],
-      ['Second output good', pairedGood],
-      ['Second output NG rework', pairedNgRework],
-      ['Second output NG reject', pairedNgReject],
+      [tx.good, good],
+      [tx.ngRework, ngRework],
+      [tx.ngReject, ngReject],
+      [tx.secondGood, pairedGood],
+      [tx.secondRework, pairedNgRework],
+      [tx.secondReject, pairedNgReject],
     ] as const) {
-      if (v && (!/^\d+(\.\d+)?$/.test(v) || unitPrecisionError(v, r.uomCode, r.uomDecimals))) return `${label}: enter a quantity in ${r.uomCode}.`;
+      if (v && (!/^\d+(\.\d+)?$/.test(v) || unitPrecisionError(v, r.uomCode, r.uomDecimals))) return tx.enterQtyIn(label, r.uomCode);
     }
     for (const s of scrap) {
       const item = scrapItem(s.itemId);
-      if (!item) return 'Choose the scrap item of each scrap line.';
-      if (!/^\d+(\.\d+)?$/.test(s.qty) || Number(s.qty) <= 0) return `${item.code}: enter the scrap weight.`;
-      if (!s.reasonCode) return `${item.code}: choose the reason.`;
-      if (s.reasonCode === 'OTHER' && s.note.trim().length < 3) return `${item.code}: explain the scrap when the reason is Other.`;
+      if (!item) return tx.chooseScrapItems;
+      if (!/^\d+(\.\d+)?$/.test(s.qty) || Number(s.qty) <= 0) return tx.scrapWeight(item.code);
+      if (!s.reasonCode) return tx.chooseReasonOf(item.code);
+      if (s.reasonCode === 'OTHER' && s.note.trim().length < 3) return tx.explainScrap(item.code);
     }
-    if (![good, ngRework, ngReject, pairedGood, pairedNgRework, pairedNgReject].some(Number) && scrap.length === 0)
-      return 'Enter what was made: good, NG or scrap.';
+    if (![good, ngRework, ngReject, pairedGood, pairedNgRework, pairedNgReject].some(Number) && scrap.length === 0) return tx.enterMade;
     if (needsDestination && !semiFinishedLocationId) {
-      return 'Choose where the semi-finished lot was put.';
+      return tx.chooseSemiFinished;
     }
     return null;
   };
@@ -597,8 +584,8 @@ function RunPage({ id }: { id: string }) {
     const pairedLots = r.pairedOutput ? posted.data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
     changed(
       posted.data.replayed
-        ? `${posted.data.docNo} was already posted; nothing new was posted`
-        : `${posted.data.docNo} posted${pairedLots ? `, output lots ${pairedLots}` : posted.data.lotNo ? `, output lot ${posted.data.lotNo}` : ''}`,
+        ? tx.alreadyPosted(posted.data.docNo)
+        : tx.wasPosted(posted.data.docNo, pairedLots ? tx.outputLots(pairedLots) : posted.data.lotNo ? tx.outputLotIs(posted.data.lotNo) : ''),
     );
   };
   const act = (action: 'close' | 'cancel', body?: { reason: string }) =>
@@ -609,73 +596,69 @@ function RunPage({ id }: { id: string }) {
         ...(body ? { body: body as never } : {}),
       }),
     ).catch((e: unknown) => {
-      throw new Error(failureMessage(e, 'The run could not be changed.'));
+      throw new Error(failureMessage(e, tx.couldNotChange));
     });
 
   const atColumns: EoraColumn<AtWorkCenter>[] = [
-    { id: 'itemName', header: 'Material name', lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
-    { id: 'itemCode', header: 'Material code', cell: (m) => <span className="font-mono">{m.itemCode}</span> },
-    { id: 'lotNo', header: 'Lot', cell: (m) => m.lotNo ?? 'No lot' },
-    { id: 'qty', header: 'At the work center', numeric: true, critical: true, cell: (m) => <Quantity value={m.qty} uom={m.uomCode} /> },
+    { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
+    { id: 'itemCode', header: tx.materialCode, cell: (m) => <span className="font-mono">{m.itemCode}</span> },
+    { id: 'lotNo', header: tx.lot, cell: (m) => m.lotNo ?? tx.withoutLot },
+    { id: 'qty', header: tx.atTheWorkCenter, numeric: true, critical: true, cell: (m) => <Quantity value={m.qty} uom={m.uomCode} /> },
   ];
   const postingColumns: EoraColumn<PostingRow>[] = [
     {
       id: 'code',
-      header: 'Posting',
+      header: tx.posting,
       lead: true,
       cell: (p) => <span className="font-mono">{p.code}</span>,
-      sub: (p) => (p.correctsCode ? `Corrects ${p.correctsCode}` : formatDay(p.productionDate)),
+      sub: (p) => (p.correctsCode ? tx.corrects(p.correctsCode) : formatDay(p.productionDate)),
     },
-    { id: 'goodQty', header: 'Good', numeric: true, cell: (p) => <Quantity value={p.goodQty} uom={p.uomCode} /> },
-    { id: 'ngQty', header: 'NG', numeric: true, cell: (p) => `${Number(p.ngReworkQty) + Number(p.ngRejectQty)} ${p.uomCode}` },
-    { id: 'scrapSummary', header: 'Scrap', numeric: true, cell: (p) => p.scrapSummary ?? '—' },
-    { id: 'outputLotNo', header: 'Output lot', cell: (p) => p.outputLotNo ?? '—' },
+    { id: 'goodQty', header: tx.good, numeric: true, cell: (p) => <Quantity value={p.goodQty} uom={p.uomCode} /> },
+    { id: 'ngQty', header: tx.ng, numeric: true, cell: (p) => `${Number(p.ngReworkQty) + Number(p.ngRejectQty)} ${p.uomCode}` },
+    { id: 'scrapSummary', header: tx.scrap, numeric: true, cell: (p) => p.scrapSummary ?? '—' },
+    { id: 'outputLotNo', header: tx.outputLot, cell: (p) => p.outputLotNo ?? '—' },
     {
       id: 'theoreticalQty',
-      header: 'Theoretical',
+      header: tx.theoretical,
       numeric: true,
       cell: (p) => (
         <span className="inline-flex flex-col items-end">
           {p.theoreticalQty === null ? '—' : <Quantity value={p.theoreticalQty} uom={p.uomCode} />}
-          {p.varianceMissing ? <span className="max-w-56 text-right text-xs text-ink-2">{`Missing: ${p.varianceMissing}`}</span> : null}
+          {p.varianceMissing ? <span className="max-w-56 text-right text-xs text-ink-2">{tx.missing(serverReasons(p.varianceMissing, locale))}</span> : null}
         </span>
       ),
     },
-    { id: 'gyv', header: 'GYV', numeric: true, cell: (p) => indicator(p.gyv, p.gyvPct, p.gyvStatus, p.uomCode) },
-    { id: 'umvKg', header: 'UMV', numeric: true, cell: (p) => indicator(p.umvKg, p.umvPct, p.umvStatus, 'KG') },
+    { id: 'gyv', header: tx.gyv, numeric: true, cell: (p) => indicator(tx, p.gyv, p.gyvPct, p.gyvStatus, p.uomCode) },
+    { id: 'umvKg', header: tx.umv, numeric: true, cell: (p) => indicator(tx, p.umvKg, p.umvPct, p.umvStatus, 'KG') },
     {
       id: 'status',
-      header: 'Status',
+      header: tx.status,
       cell: (p) => (
         <span className="inline-flex flex-wrap items-center gap-1">
           <DomainStatusBadge domain="document" status={p.status} />
-          {p.provisional ? <Badge tone="warning">{`Provisional${p.reconCaseCode ? ` · ${p.reconCaseCode}` : ''}`}</Badge> : null}
-          {p.overReported ? <Badge tone="warning">Over-reported</Badge> : null}
+          {p.provisional ? <Badge tone="warning">{tx.provisional(p.reconCaseCode ? ` · ${p.reconCaseCode}` : '')}</Badge> : null}
+          {p.overReported ? <Badge tone="warning">{tx.overReported}</Badge> : null}
         </span>
       ),
     },
   ];
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Work order', value: <span className="font-mono">{r.workOrderCode}</span> },
-    { label: 'Makes', value: r.pairedOutput ? `${r.itemCode} + ${r.pairedOutput.itemCode}` : `${r.itemCode} · ${r.itemName}` },
-    { label: 'Work center', value: `${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''} · ${r.plantCode}` },
+    { label: tx.workOrder, value: <span className="font-mono">{r.workOrderCode}</span> },
+    { label: tx.makes, value: r.pairedOutput ? `${r.itemCode} + ${r.pairedOutput.itemCode}` : `${r.itemCode} · ${r.itemName}` },
+    { label: tx.workCenter, value: `${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''} · ${r.plantCode}` },
     {
-      label: 'Good output goes to',
-      value: r.inspectionRequired
-        ? 'QC area, waiting for inspection'
-        : r.itemType === 'SEMI_FINISHED'
-          ? 'Materials location, available for issue'
-          : 'QC area, released (no inspection)',
+      label: tx.goodGoesTo,
+      value: r.inspectionRequired ? tx.toQcWaiting : r.itemType === 'SEMI_FINISHED' ? tx.toMaterials : tx.toQcReleased,
     },
-    { label: 'Made so far', value: `Good ${r.goodQty} · NG rework ${r.ngReworkQty} · NG reject ${formatQty(r.ngRejectQty, r.uomCode)}` },
-    { label: 'Opened', value: `${when(r.openedAt)}${r.openedByName ? ` · ${r.openedByName}` : ''}` },
+    { label: tx.madeSoFar, value: tx.madeSummary(r.goodQty, r.ngReworkQty, formatQty(r.ngRejectQty, r.uomCode)) },
+    { label: tx.opened, value: `${when(r.openedAt)}${r.openedByName ? ` · ${r.openedByName}` : ''}` },
     ...(r.closedAt
-      ? [{ label: r.status === 'CANCELLED' ? 'Cancelled' : 'Closed', value: `${when(r.closedAt)}${r.closedByName ? ` · ${r.closedByName}` : ''}` }]
+      ? [{ label: r.status === 'CANCELLED' ? tx.cancelled : tx.closed, value: `${when(r.closedAt)}${r.closedByName ? ` · ${r.closedByName}` : ''}` }]
       : []),
-    ...(r.cancelReason ? [{ label: 'Cancelled because', value: r.cancelReason }] : []),
-    ...(r.note ? [{ label: 'Note', value: r.note }] : []),
+    ...(r.cancelReason ? [{ label: tx.cancelledBecause, value: r.cancelReason }] : []),
+    ...(r.note ? [{ label: tx.note, value: r.note }] : []),
   ];
-  const lineOptions = r.atWorkCenter.map((m) => ({ value: lineKey(m), label: `${m.itemCode} · ${m.lotNo ?? 'no lot'} · ${formatQty(m.qty, m.uomCode)} here` }));
+  const lineOptions = r.atWorkCenter.map((m) => ({ value: lineKey(m), label: tx.lineHere(m.itemCode, m.lotNo ?? tx.noLot, formatQty(m.qty, m.uomCode)) }));
   const qtyField = (label: string, value: string, set: (v: string) => void) => (
     <Field label={`${label} (${r.uomCode})`}>
       {(control) => <Input {...control} inputMode="decimal" className="tabular-nums" value={value} onChange={(e) => set(e.target.value.trim())} />}
@@ -685,20 +668,20 @@ function RunPage({ id }: { id: string }) {
   return (
     <EnterprisePage
       title={r.code}
-      description={`${r.workOrderCode} · ${r.itemCode} at ${r.workCenterCode}`}
+      description={tx.runSummary(r.workOrderCode, r.itemCode, r.workCenterCode)}
       meta={<DomainStatusBadge domain="document" status={runStatus(r.status)} />}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push('/production/runs')}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All runs
+            {tx.allRuns}
           </Button>
           {r.status === 'OPEN' && canRun && r.postings === 0 ? (
             <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
-              Cancel run
+              {tx.cancelRun}
             </Button>
           ) : null}
-          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>Close run</Button> : null}
+          {r.status === 'OPEN' && canRun && r.postings > 0 ? <Button onClick={() => setAsk('close')}>{tx.closeRun}</Button> : null}
         </div>
       }
     >
@@ -709,13 +692,13 @@ function RunPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {problem ? (
-        <InlineAlert tone="danger" title="Not posted" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notPosted} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
@@ -723,58 +706,56 @@ function RunPage({ id }: { id: string }) {
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>Material at the work center</CardTitle>
+              <CardTitle>{tx.materialHere}</CardTitle>
             </CardHeader>
             <CardContent>
               <DataTable
-                label={`Material of ${r.workOrderCode} at ${r.workCenterCode}`}
+                label={tx.materialOfAt(r.workOrderCode, r.workCenterCode)}
                 columns={atColumns}
                 rows={r.atWorkCenter}
                 getRowId={lineKey}
-                rowLabel={(m) => `${m.itemCode} ${m.lotNo ?? 'no lot'} ${m.qty} ${m.uomCode}`}
+                rowLabel={(m) => `${m.itemCode} ${m.lotNo ?? tx.noLot} ${m.qty} ${m.uomCode}`}
                 status="ready"
                 sort={[]}
                 onSortChange={() => undefined}
-                empty={<EmptyState title="No material here — issue it to this work center first" />}
+                empty={<EmptyState title={tx.noMaterialHere} />}
               />
             </CardContent>
           </Card>
           {(r.status === 'OPEN' || (r.status === 'CLOSED' && reversed.length > 0)) && canPost ? (
             <Card>
               <CardHeader>
-                <CardTitle>{r.status === 'CLOSED' ? 'Post a correction' : 'Post production'}</CardTitle>
+                <CardTitle>{r.status === 'CLOSED' ? tx.postCorrection : tx.postProduction}</CardTitle>
               </CardHeader>
               <CardContent>
-                <h3 className="m-0 text-[13.5px] font-semibold text-ink">Consumed (measured)</h3>
-                <p className="m-0 mt-1 text-[13px] text-ink-2">
-                  Weigh or count what is left, or weigh what was used. Nothing is consumed from the BOM by itself.
-                </p>
+                <h3 className="m-0 text-[13.5px] font-semibold text-ink">{tx.consumedMeasured}</h3>
+                <p className="m-0 mt-1 text-[13px] text-ink-2">{tx.consumedNote}</p>
                 {consumptions.map((c, i) => (
                   <div key={c.key} className="mt-3 grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px_minmax(0,1fr)_auto] items-end gap-3 max-lg:grid-cols-2">
-                    <Field label={`Material and lot ${i + 1}`}>
+                    <Field label={tx.materialAndLot(i + 1)}>
                       {(control) => (
                         <Select
                           {...control}
                           value={c.line}
                           onValueChange={(v) => setConsumptions((all) => all.map((x, j) => (j === i ? { ...x, line: v } : x)))}
-                          placeholder="Choose material"
+                          placeholder={tx.chooseMaterial}
                           options={lineOptions}
                         />
                       )}
                     </Field>
-                    <Field label={`How measured ${i + 1}`}>
+                    <Field label={tx.howMeasured(i + 1)}>
                       {(control) => (
                         <Select
                           {...control}
                           value={c.method}
                           onValueChange={(v) => setConsumptions((all) => all.map((x, j) => (j === i ? { ...x, method: v } : x)))}
-                          placeholder="Choose"
-                          options={METHODS}
+                          placeholder={tx.choose}
+                          options={optionsOf(tx.methods)}
                         />
                       )}
                     </Field>
                     <Field
-                      label={`${c.method === BY_DIFFERENCE ? 'Used (all)' : c.method === 'WEIGHED_CONSUMED' ? 'Used' : 'Left'} ${i + 1}${lineOf(c.line) ? ` (${lineOf(c.line)!.uomCode})` : ''}`}
+                      label={`${c.method === BY_DIFFERENCE ? tx.usedAll : c.method === 'WEIGHED_CONSUMED' ? tx.used : tx.left} ${i + 1}${lineOf(c.line) ? ` (${lineOf(c.line)!.uomCode})` : ''}`}
                     >
                       {(control) => (
                         <Input
@@ -787,29 +768,25 @@ function RunPage({ id }: { id: string }) {
                         />
                       )}
                     </Field>
-                    <Field label={`${c.method === BY_DIFFERENCE ? 'Reason' : 'Evidence'} ${i + 1}`}>
+                    <Field label={`${c.method === BY_DIFFERENCE ? tx.reason : tx.evidence} ${i + 1}`}>
                       {(control) => (
                         <Input
                           {...control}
                           maxLength={200}
-                          placeholder={c.method === BY_DIFFERENCE ? 'Why it was not measured' : 'Scale ID, counter'}
+                          placeholder={c.method === BY_DIFFERENCE ? tx.whyNotMeasured : tx.scaleOrCounter}
                           value={c.evidence}
                           onChange={(e) => setConsumptions((all) => all.map((x, j) => (j === i ? { ...x, evidence: e.target.value } : x)))}
                         />
                       )}
                     </Field>
-                    <Button
-                      variant="ghost"
-                      aria-label={`Remove consumption line ${i + 1}`}
-                      onClick={() => setConsumptions((all) => all.filter((_, j) => j !== i))}
-                    >
+                    <Button variant="ghost" aria-label={tx.removeConsumption(i + 1)} onClick={() => setConsumptions((all) => all.filter((_, j) => j !== i))}>
                       <Trash2 aria-hidden="true" className="size-4" />
                     </Button>
                   </div>
                 ))}
                 {consumptions.some((c) => c.method === BY_DIFFERENCE) ? (
-                  <InlineAlert tone="warning" title="Not measured" className="mt-3">
-                    All of that lot at the work center counts as used. The posting stays provisional and opens a reconciliation case.
+                  <InlineAlert tone="warning" title={tx.notMeasured} className="mt-3">
+                    {tx.notMeasuredNote}
                   </InlineAlert>
                 ) : null}
                 <Button
@@ -819,22 +796,22 @@ function RunPage({ id }: { id: string }) {
                   onClick={() => setConsumptions((all) => [...all, { key: crypto.randomUUID(), line: '', method: '', qty: '', evidence: '' }])}
                 >
                   <Plus aria-hidden="true" className="size-4" />
-                  Add consumed material
+                  {tx.addConsumed}
                 </Button>
 
-                <h3 className="m-0 mt-5 text-[13.5px] font-semibold text-ink">{r.pairedOutput ? r.itemCode : 'Made'}</h3>
+                <h3 className="m-0 mt-5 text-[13.5px] font-semibold text-ink">{r.pairedOutput ? r.itemCode : tx.made}</h3>
                 <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-                  {qtyField('Good', good, setGood)}
-                  {qtyField('NG rework', ngRework, setNgRework)}
-                  {qtyField('NG reject', ngReject, setNgReject)}
+                  {qtyField(tx.good, good, setGood)}
+                  {qtyField(tx.ngRework, ngRework, setNgRework)}
+                  {qtyField(tx.ngReject, ngReject, setNgReject)}
                 </div>
                 {r.pairedOutput ? (
                   <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
                     <legend className="p-0 text-[13.5px] font-semibold text-ink">{r.pairedOutput.itemCode}</legend>
                     <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-                      {qtyField('Second output good', pairedGood, setPairedGood)}
-                      {qtyField('Second output NG rework', pairedNgRework, setPairedNgRework)}
-                      {qtyField('Second output NG reject', pairedNgReject, setPairedNgReject)}
+                      {qtyField(tx.secondGood, pairedGood, setPairedGood)}
+                      {qtyField(tx.secondRework, pairedNgRework, setPairedNgRework)}
+                      {qtyField(tx.secondReject, pairedNgReject, setPairedNgReject)}
                     </div>
                   </fieldset>
                 ) : null}
@@ -858,21 +835,21 @@ function RunPage({ id }: { id: string }) {
                   </div>
                 ) : null}
 
-                <h3 className="m-0 mt-5 text-[13.5px] font-semibold text-ink">Scrap</h3>
+                <h3 className="m-0 mt-5 text-[13.5px] font-semibold text-ink">{tx.scrap}</h3>
                 {scrap.map((s, i) => (
                   <div key={s.key} className="mt-3 grid grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3 max-lg:grid-cols-2">
-                    <Field label={`Scrap item ${i + 1}`}>
+                    <Field label={tx.scrapItemLine(i + 1)}>
                       {(control) => (
                         <Select
                           {...control}
                           value={s.itemId}
                           onValueChange={(v) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, itemId: v } : x)))}
-                          placeholder={scrapItems.isPending ? 'Loading…' : 'Choose scrap item'}
+                          placeholder={scrapItems.isPending ? tx.loadingDots : tx.chooseScrapItem}
                           options={(scrapItems.data ?? []).map((it) => ({ value: it.id, label: `${it.code} · ${it.name}` }))}
                         />
                       )}
                     </Field>
-                    <Field label={`Weight ${i + 1}${scrapItem(s.itemId) ? ` (${scrapItem(s.itemId)!.baseUomCode})` : ''}`}>
+                    <Field label={tx.weight(i + 1, scrapItem(s.itemId) ? ` (${scrapItem(s.itemId)!.baseUomCode})` : '')}>
                       {(control) => (
                         <Input
                           {...control}
@@ -883,18 +860,18 @@ function RunPage({ id }: { id: string }) {
                         />
                       )}
                     </Field>
-                    <Field label={`Reason ${i + 1}`}>
+                    <Field label={tx.reasonLine(i + 1)}>
                       {(control) => (
                         <Select
                           {...control}
                           value={s.reasonCode}
                           onValueChange={(v) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, reasonCode: v } : x)))}
-                          placeholder="Choose"
-                          options={SCRAP_REASONS}
+                          placeholder={tx.choose}
+                          options={optionsOf(tx.scrapReasons)}
                         />
                       )}
                     </Field>
-                    <Field label={`Scrap note ${i + 1}`}>
+                    <Field label={tx.scrapNote(i + 1)}>
                       {(control) => (
                         <Input
                           {...control}
@@ -904,7 +881,7 @@ function RunPage({ id }: { id: string }) {
                         />
                       )}
                     </Field>
-                    <Button variant="ghost" aria-label={`Remove scrap line ${i + 1}`} onClick={() => setScrap((all) => all.filter((_, j) => j !== i))}>
+                    <Button variant="ghost" aria-label={tx.removeScrapLine(i + 1)} onClick={() => setScrap((all) => all.filter((_, j) => j !== i))}>
                       <Trash2 aria-hidden="true" className="size-4" />
                     </Button>
                   </div>
@@ -915,21 +892,17 @@ function RunPage({ id }: { id: string }) {
                   onClick={() => setScrap((all) => [...all, { key: crypto.randomUUID(), itemId: '', qty: '', reasonCode: '', note: '' }])}
                 >
                   <Plus aria-hidden="true" className="size-4" />
-                  Add scrap
+                  {tx.addScrap}
                 </Button>
                 {scrap.length === 0 ? (
                   <label className="mt-3 flex items-center gap-2 text-[13.5px] text-ink">
                     <Checkbox checked={noScrap} onChange={(e) => setNoScrap(e.target.checked)} />
-                    No scrap from this run (confirmed by the production leader)
+                    {tx.noScrapConfirmed}
                   </label>
                 ) : null}
                 {overAsked ? (
                   <div className="mt-4">
-                    <Field
-                      label="Why more pieces than the material allows"
-                      required
-                      hint="The posting is marked over-reported and opens a reconciliation case."
-                    >
+                    <Field label={tx.whyMorePieces} required hint={tx.overReportHint}>
                       {(control) => <Input {...control} maxLength={500} value={overReason} onChange={(e) => setOverReason(e.target.value)} />}
                     </Field>
                   </div>
@@ -937,20 +910,20 @@ function RunPage({ id }: { id: string }) {
 
                 <div className="mt-5 grid grid-cols-2 gap-3 max-md:grid-cols-1">
                   {reversed.length > 0 ? (
-                    <Field label="Corrects" hint="Only to replace a reversed posting of this run.">
+                    <Field label={tx.correctsLabel} hint={tx.correctsHint}>
                       {(control) => (
                         <Select
                           {...control}
                           value={corrects}
                           onValueChange={setCorrects}
-                          emptyLabel="Not a correction"
-                          placeholder="Not a correction"
+                          emptyLabel={tx.notCorrection}
+                          placeholder={tx.notCorrection}
                           options={reversed.map((p) => ({ value: p.id, label: `${p.code} · ${formatDay(p.productionDate)}` }))}
                         />
                       )}
                     </Field>
                   ) : null}
-                  <Field label="Note" hint="Optional.">
+                  <Field label={tx.note} hint={tx.optionalDot}>
                     {(control) => <Input {...control} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
                   </Field>
                 </div>
@@ -963,7 +936,7 @@ function RunPage({ id }: { id: string }) {
                       if (!why) setAsk('post');
                     }}
                   >
-                    Post production
+                    {tx.postProduction}
                   </Button>
                 </div>
               </CardContent>
@@ -971,11 +944,11 @@ function RunPage({ id }: { id: string }) {
           ) : null}
           <Card>
             <CardHeader>
-              <CardTitle>Postings</CardTitle>
+              <CardTitle>{tx.postings}</CardTitle>
             </CardHeader>
             <CardContent>
               <DataTable
-                label={`Postings of ${r.code}`}
+                label={tx.postingsOf(r.code)}
                 columns={postingColumns}
                 rows={postings.data ?? []}
                 getRowId={(p) => p.id}
@@ -983,14 +956,14 @@ function RunPage({ id }: { id: string }) {
                 status={postings.isError ? 'error' : postings.isPending ? 'loading' : 'ready'}
                 sort={[]}
                 onSortChange={() => undefined}
-                empty={<EmptyState title="Nothing posted yet" />}
+                empty={<EmptyState title={tx.nothingPosted} />}
               />
             </CardContent>
           </Card>
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>Run</CardTitle>
+            <CardTitle>{tx.run}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-1 gap-y-1 text-[13.5px]">
@@ -1008,9 +981,9 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'post'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Post good ${good || 0}, NG ${Number(ngRework || 0) + Number(ngReject || 0)} ${r.uomCode} for ${r.code}?`}
-        description={`${consumptions.length} consumed line${consumptions.length === 1 ? '' : 's'}${scrap.length ? `, ${scrap.length} scrap line${scrap.length === 1 ? '' : 's'}` : ''}; a posted production is corrected only by its reversal.`}
-        confirmLabel="Post production"
+        title={tx.askPost(good || 0, Number(ngRework || 0) + Number(ngReject || 0), r.uomCode, r.code)}
+        description={tx.postLines(consumptions.length, scrap.length)}
+        confirmLabel={tx.postProduction}
         onConfirm={async () => {
           try {
             await post();
@@ -1018,7 +991,7 @@ function RunPage({ id }: { id: string }) {
             // BR-OUT-07: the server compared the pieces with T; ask the reason and let the leader post again
             const errors = e instanceof ApiError ? (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors : undefined;
             if (errors?.overReportReason) setOverAsked(true);
-            setProblem(refusal(e, 'The production could not be posted.'));
+            setProblem(refusal(e, tx.couldNotPost));
           }
           setAsk(null);
         }}
@@ -1026,27 +999,27 @@ function RunPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Close ${r.code}?`}
-        description="Nothing more is posted to it; material left stays with the work order for a return or a next run."
-        confirmLabel="Close run"
+        title={tx.askClose(r.code)}
+        description={tx.closeNote}
+        confirmLabel={tx.closeRun}
         onConfirm={async () => {
           await act('close');
           setAsk(null);
-          changed(`${r.code} closed`);
+          changed(tx.wasClosed(r.code));
         }}
       />
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Cancel ${r.code}?`}
-        description="It stays in the list as Cancelled with your reason."
-        confirmLabel="Cancel run"
+        title={tx.askCancel(r.code)}
+        description={tx.cancelNote}
+        confirmLabel={tx.cancelRun}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           await act('cancel', { reason: why ?? '' });
           setAsk(null);
-          changed(`${r.code} cancelled`);
+          changed(tx.wasCancelled(r.code));
         }}
       />
     </EnterprisePage>

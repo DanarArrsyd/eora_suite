@@ -70,6 +70,8 @@ const TRANSLATED = [
   /^apps\/web\/app\/(\(auth\)\/layout|not-found|\(workspace\)\/(error|loading|layout))\.tsx$/,
   /^apps\/web\/components\/(planned-page|screen-loading|notifications-page|module-overview|approval-notice|quantity)\.tsx$/,
   /^apps\/web\/modules\/(auth|materials)\//,
+  /^apps\/web\/modules\/quality\/(registry|quality|fg-recalls|repair-parts)\.tsx$/,
+  /^apps\/web\/modules\/production\/(registry|runs|rework-orders|unplanned-output)\.tsx$/,
   /^apps\/web\/modules\/inventory\/(owner|resources|reversals)\.tsx$/,
   /^apps\/web\/modules\/ppic\/(work-orders|reconciliation-card|mrp)\.tsx$/,
   /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer|source)\.tsx?$/,

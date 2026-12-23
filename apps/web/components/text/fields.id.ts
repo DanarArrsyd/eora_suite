@@ -52,6 +52,10 @@ export const fieldsId: SameKeys<typeof fieldsEn> = {
   tryAgain: 'Coba lagi',
   dismiss: 'Tutup',
   back: 'Kembali',
+  part: 'Part',
+  partName: 'Nama part',
+  partNo: 'No. part',
+  good: 'Good',
   itemTypes: { RAW: 'Bahan baku', SEMI_FINISHED: 'Bahan setengah jadi', FINISHED: 'Barang jadi', SCRAP: 'Scrap', CONSUMABLE: 'Bahan pembantu' },
   locationTypes: {
     RM_WAREHOUSE: 'Gudang bahan',
@@ -93,5 +97,13 @@ export const fieldsId: SameKeys<typeof fieldsEn> = {
     WRONG_ITEM: 'Item salah',
     QTY_DIFF: 'Selisih jumlah',
     OTHER: 'Lainnya',
+  },
+  ngReasons: {
+    DIMENSION: 'Dimensi di luar toleransi',
+    VISUAL: 'Visual (goresan, penyok)',
+    BURR: 'Burr',
+    CRACK: 'Retak',
+    MATERIAL: 'Bahan',
+    OTHER: 'Lainnya (jelaskan)',
   },
 };

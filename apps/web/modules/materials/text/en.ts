@@ -126,7 +126,6 @@ export const en = {
   searchIssue: 'Search issue or work order…',
   issued: 'Issued',
   issue: 'Issue',
-  partNo: 'Part no.',
   linesHeader: 'Lines',
   by: 'By',
   issueCorrection: 'A posted issue is corrected by its reversal.',

@@ -128,7 +128,6 @@ export const id: SameKeys<typeof en> = {
   searchIssue: 'Cari pengeluaran atau work order…',
   issued: 'Dikeluarkan',
   issue: 'Pengeluaran',
-  partNo: 'No. part',
   linesHeader: 'Baris',
   by: 'Oleh',
   issueCorrection: 'Pengeluaran yang sudah diposting dibetulkan lewat reversal.',

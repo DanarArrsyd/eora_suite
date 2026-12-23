@@ -53,6 +53,10 @@ export const fieldsEn = {
   tryAgain: 'Try again',
   dismiss: 'Dismiss',
   back: 'Back',
+  part: 'Part',
+  partName: 'Part name',
+  partNo: 'Part no.',
+  good: 'Good',
   itemTypes: { RAW: 'Raw material', SEMI_FINISHED: 'Semi-Finished Material', FINISHED: 'Finished good', SCRAP: 'Scrap', CONSUMABLE: 'Consumable' },
   /** Locations that hold stock (ADR-0002 §3). */
   locationTypes: {
@@ -97,5 +101,14 @@ export const fieldsEn = {
     WRONG_ITEM: 'Wrong item',
     QTY_DIFF: 'Quantity difference',
     OTHER: 'Other',
+  },
+  /** Why pieces are held, reworked or rejected (D-113). */
+  ngReasons: {
+    DIMENSION: 'Dimension out of tolerance',
+    VISUAL: 'Visual (scratch, dent)',
+    BURR: 'Burr',
+    CRACK: 'Crack',
+    MATERIAL: 'Material',
+    OTHER: 'Other (explain)',
   },
 };
