@@ -1,6 +1,7 @@
 import { api, call } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
+import { partColumns, type PartIdentity } from './part-identity';
 import { PLANT_FILTER, STATUS_OPTIONS } from './resources';
 import { queryOptions } from './source';
 import type { FormValues, MasterResource, MasterRow } from './types';
@@ -15,23 +16,24 @@ export const ROUTING_PERMISSION = { view: 'master.routing.view', create: 'master
 
 type Status = 'ACTIVE' | 'INACTIVE';
 export type ProcessTypeRow = MasterRow & { name: string; category: string; defaultWorkCenterType: string | null; status: Status };
-export type RoutingRow = MasterRow & {
-  routingKind: 'PRIMARY' | 'ALTERNATE';
-  status: Status;
-  plantId: string;
-  plantCode: string;
-  itemId: string;
-  itemCode: string;
-  itemName: string;
-  currentVersionId: string | null;
-  currentVersionNo: number | null;
-  currentEffectiveFrom: string | null;
-  currentStandardYield: string | null;
-  currentOperationCount: number | null;
-  pendingVersionId: string | null;
-  pendingVersionNo: number | null;
-  pendingStatus: 'DRAFT' | 'SUBMITTED' | 'REJECTED' | null;
-};
+export type RoutingRow = MasterRow &
+  PartIdentity & {
+    routingKind: 'PRIMARY' | 'ALTERNATE';
+    status: Status;
+    plantId: string;
+    plantCode: string;
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    currentVersionId: string | null;
+    currentVersionNo: number | null;
+    currentEffectiveFrom: string | null;
+    currentStandardYield: string | null;
+    currentOperationCount: number | null;
+    pendingVersionId: string | null;
+    pendingVersionNo: number | null;
+    pendingStatus: 'DRAFT' | 'SUBMITTED' | 'REJECTED' | null;
+  };
 
 const opts = (pairs: [string, string][]): Option[] => pairs.map(([value, label]) => ({ value, label }));
 const label = (options: Option[], value: string | null | undefined) => options.find((o) => o.value === value)?.label ?? value ?? '—';
@@ -131,7 +133,7 @@ export const ROUTINGS: MasterResource<RoutingRow> = {
   bulk: versionBulk('routings', { submit: 'master.routing.submit', approve: 'master.routing.approve' }),
   itemLabel: 'routings',
   singular: 'routing',
-  searchPlaceholder: 'Search routing, item or process…',
+  searchPlaceholder: 'Search routing, item, part no., material or process…',
   rowLabel: (r) => `${r.code} ${r.itemCode}`,
   defaultSort: [{ id: 'itemCode', desc: false }],
   filters: [
@@ -150,6 +152,7 @@ export const ROUTINGS: MasterResource<RoutingRow> = {
   columns: [
     { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
+    ...partColumns<RoutingRow>(),
     { id: 'code', header: 'Routing', sortable: true, cell: (r) => r.code },
     { id: 'routingKind', header: 'Kind', cell: (r) => label(ROUTING_KINDS, r.routingKind) },
     { id: 'plantCode', header: 'Plant', sortable: true, cell: (r) => r.plantCode },
@@ -228,23 +231,24 @@ export const ROUTINGS: MasterResource<RoutingRow> = {
   openHref: (r) => `/master/routings?routing=${r.id}`,
 };
 
-export type BomVersionRow = MasterRow & {
-  itemId: string;
-  itemCode: string;
-  itemName: string;
-  itemType: 'FINISHED' | 'SEMI_FINISHED' | string;
-  versionNo: number;
-  status: 'DRAFT' | 'SUBMITTED' | 'REJECTED' | 'APPROVED' | 'SUPERSEDED';
-  effectiveFrom: string;
-  effectiveTo: string | null;
-  inUse: boolean;
-  changeReason: string | null;
-  rejectReason: string | null;
-  preparedByName: string | null;
-  approvedByName: string | null;
-  approvedAt: string | null;
-  lineCount: number;
-};
+export type BomVersionRow = MasterRow &
+  PartIdentity & {
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    itemType: 'FINISHED' | 'SEMI_FINISHED' | string;
+    versionNo: number;
+    status: 'DRAFT' | 'SUBMITTED' | 'REJECTED' | 'APPROVED' | 'SUPERSEDED';
+    effectiveFrom: string;
+    effectiveTo: string | null;
+    inUse: boolean;
+    changeReason: string | null;
+    rejectReason: string | null;
+    preparedByName: string | null;
+    approvedByName: string | null;
+    approvedAt: string | null;
+    lineCount: number;
+  };
 
 export const MADE_ITEM_TYPES = opts([
   ['FINISHED', 'Finished good'],
@@ -267,7 +271,7 @@ export const BOMS: MasterResource<BomVersionRow> = {
   bulk: versionBulk('BOM versions', { submit: 'master.routing.submit', approve: 'master.routing.approve' }),
   itemLabel: 'BOM versions',
   singular: 'BOM',
-  searchPlaceholder: 'Search item code or name…',
+  searchPlaceholder: 'Search item, part no. or material…',
   rowLabel: (r) => `${r.itemCode} version ${r.versionNo}`,
   defaultSort: [{ id: 'itemCode', desc: false }],
   filters: [
@@ -277,6 +281,7 @@ export const BOMS: MasterResource<BomVersionRow> = {
   columns: [
     { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
+    ...partColumns<BomVersionRow>(),
     {
       id: 'versionNo',
       header: 'Version',

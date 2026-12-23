@@ -1,0 +1,160 @@
+# 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
+
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 sedang dikerjakan.
+
+**Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
+
+**Dasar:** permintaan owner 2026-12-23: part sulit dicari karena part name, part no dan spec material tidak ada dalam satu baris; alur membingungkan dan menunya terlalu banyak. Yang dibutuhkan: kanban sebagai acuan SPK dan delivery hari itu, qty SPK otomatis, FG bertambah setelah dicek QC dan berkurang saat delivery, kedatangan dan stok material, dan alur repair. Acuan bentuk: Excel owner *project Inventory Control*, sheet `Master_Data` (satu baris per part) dan `PO&Kanban` (part × tanggal).
+
+**Aturan terkait:** D-014, D-034, D-108, D-113..D-116, D-122, D-126, D-127, D-139, D-154, D-155, D-163, D-165; BR-CON-05, BR-FG-01, BR-OUT-02.
+
+## 1. Kondisi sekarang (dicek di kode, 2026-12-23)
+
+| Keluhan | Penyebab |
+|---|---|
+| Part sulit dicari | Daftar Items menampilkan nama dan kode. Part no customer ada di Customer Part Mapping. Spec ada di item bahan baku, yang terhubung ke part lewat BOM. Pencarian Items mencakup awal kode, nama dan nomor gambar saja |
+| Menu terlalu banyak | 59 menu aktif; Supervisor melihat semuanya (D-126) |
+| Kanban tidak terlihat | Kanban = jadwal kirim di dalam line Sales Order. Layar Kanban belum dibuat |
+| Kirim panjang | Alokasi, pick ke staging, lalu shipment: tiga transaksi di dua layar |
+| FG tidak langsung bertambah | QC release memberi status `QC_RELEASED`; stok FG baru bertambah setelah FG Receipt |
+
+**Temuan yang harus dibetulkan sebelum go-live:** kolom `Inspection required` kosong di semua 200 part jadi pada `docs/import-prod/03 Items.xlsx`, dan kosong berarti **NO**. Bila diimport apa adanya, hasil produksi **tidak masuk antrean QC**. Lihat R-2.
+
+## 2. Alur baru
+
+```
+Kanban ──► SPK (qty otomatis, planner klik Rilis) ──► Produksi ──► QC ──OK──► FG ──► Kirim
+  │                                                      ▲          │                  ▲
+  │                          Material Masuk ──► Stok RM ─┘          └─repair─► Repair ─► QC
+  └──────────────────────────── acuan kirim hari itu ──────────────────────────────────┘
+```
+
+| Menu harian | Isi | Menggantikan menu | Dipakai |
+|---|---|---|---|
+| **Stok Part** | satu baris per part jadi, §3 | Stock Overview dan Material at Production untuk pemakaian harian | semua |
+| **Kanban** | tabel part × tanggal, §4 | Sales Orders untuk input harian | DLV isi, PPC lihat |
+| **SPK** | Generate SPK dan SPK Line yang sudah ada | SPK Line (PPIC), Daily Recovery, Work Orders | PPC |
+| **Material Masuk** | jadwal datang + penerimaan dalam satu layar | Inbound Schedule, RM Receipts, Incoming Release | MAT |
+| **Produksi** | dari baris SPK: ambil material, mulai, isi hasil, §6 | SPK Line (Production), Material Issue, Production Runs, Production Postings | MAT, PRL, OPR |
+| **QC** | antrean QC dan keputusannya; OK langsung FG | Pending QC Queue, Dispositions, FG Receipt | QCI, QCS |
+| **Repair** | Rework Orders yang sudah ada | Rework Orders | RPR |
+| **Kirim** | kanban hari itu, satu posting, §5 | Allocation & Pick, Shipments | DLV, FGW |
+
+Master Data dan Administration tetap di tempatnya. Menu aktif lain pindah ke grup **Lanjutan**: MPS, MRP, Forecast, Daily Recovery, Work Orders, WO Close Exceptions, Sales Orders, lot, retur, Unplanned Output, ledger, adjustment, opening balance, reversal, tutup bulan, trace dan rekonsiliasi.
+
+## 3. Layar Stok Part
+
+```
+[Cari kode, nama, part no, spec…]                  [Customer ▾]  [Kurang untuk kanban ☐]        as of 09:40
+
+Cust │ ID part │ Part name         │ Part no     │ Spec material          │ RM      │ ± pcs │ Produksi │ Tunggu QC │ Repair │ FG  │ Telat │ Kanban hari ini │ Terkirim │ Sisa
+OEM  │ DMO001  │ BRACKET FRONT     │ 11111-22J00 │ SPCC270C 1.4x250x1219  │ 40 SHEET│ 240   │ 10 SHEET │ 120       │ 5      │ 300 │ 0     │ 500             │ 200      │ 300
+```
+
+- **Spec material** = nama item bahan baku dari BOM yang berlaku (mis. `SPCC270C 1.4 x 250 x 1219`). Panjang lembar tidak punya kolom sendiri di Material Spec; nama bahan sudah memuatnya, jadi tidak perlu kolom database baru.
+- Semua angka dibaca dari ledger dan jadwal kirim. Layar ini tidak menyimpan total stok sendiri.
+- **RM dipakai bersama:** 16 dari 145 bahan di file import dipakai lebih dari satu part. Stok bahan itu muncul di setiap part pemakainya dengan tanda *dipakai bersama*, dan kolom RM tidak pernah dijumlahkan.
+- `± pcs` = perkiraan dari BOM. Tanpa BOM yang disetujui, tampil "—", bukan 0.
+- Klik baris membuka lot, lokasi dan jadwal kirim part itu. Di HP tampil sebagai kartu.
+
+**Identitas part yang sama di layar lain:** kolom part name, ID part, part no dan spec material muncul di daftar Items, Routings, BOMs, Conversion Data dan di pilihan part. Keempatnya bisa dicari dari satu kotak.
+
+**Catatan pelaksanaan (PR-1):**
+
+- Urutan kolom mengikuti D-155: nama part dulu, lalu no. part. Kolom tambahan **QC OK** menampilkan barang yang lolos QC tetapi belum diterima gudang, supaya tidak hilang dari pandangan sampai PR-6.
+- Part dengan lebih dari satu bahan menampilkan jumlah bahannya; `± pcs` memakai bahan yang paling sedikit.
+- `± pcs` tidak menghitung bahan perusahaan untuk customer yang memasok bahannya sendiri, kecuali customer itu boleh ditambah bahan perusahaan (D-141). Kolom RM tetap menampilkan semuanya. Satu run memakai bahan satu pemilik (D-135): bila coil milik customer dan mur milik perusahaan, `± pcs` bisa 0 walau keduanya ada stoknya.
+- Kanban hari ini memasukkan yang sudah terkirim sebelum jadwalnya direvisi, sama dengan Sales Order.
+- User yang membaca stok di dua plant tetapi Sales Order hanya di satu plant hanya melihat plant itu di Stok Part; plant lainnya lewat Stock Overview.
+- Bahan milik customer lain tidak ikut dihitung. Bahan yang masih diblokir (menunggu incoming release) belum masuk stok RM.
+- Role tanpa izin Sales Order tidak melihat kolom kanban.
+- **Buka** menuju Stock Overview part itu; rincian jadwal kirim menyusul bersama layar Kanban (PR-3).
+
+## 4. Layar Kanban
+
+```
+[Customer ▾] [Desember 2026 ▾]                                                        [Tempel dari Excel] [Simpan]
+
+ID part │ Part name         │ Part no     │ Spec material         │  1 │  2 │ … │ 23  │ … │ 31 │ Total │ Terkirim │ Sisa
+DMO001  │ BRACKET FRONT     │ 11111-22J00 │ SPCC270C 1.4x250x1219 │    │    │   │ 500 │   │    │ 500   │ 200      │ 300
+```
+
+- Satu sel = jadwal kirim di bawah line Sales Order part itu. Tidak ada demand kedua (D-034).
+- Mengubah sel yang sudah Firm = revisi dengan satu alasan per simpan (D-122). Riwayat lama tersimpan. Qty tidak bisa di bawah yang sudah terkirim.
+- Hari yang sudah lewat hanya bisa dilihat. Sel yang barangnya sudah dialokasikan ditolak dengan alasannya.
+- Tempel dari Excel: cocokkan part no, tampilkan pratinjau, lalu simpan semua atau tidak sama sekali. Part no yang tidak dikenal ditunjukkan per baris.
+
+## 5. Layar Kirim
+
+Pilih tanggal dan customer. Sistem menampilkan kanban yang jatuh tempo dan yang telat, lalu mengusulkan lot FG terlama. User mengoreksi qty yang benar-benar naik mobil, mengisi kendaraan dan sopir, lalu menekan **Kirim** sekali.
+
+Di belakangnya alokasi, `PICK` dan `SHIPMENT` tetap tercatat, dalam satu transaksi database: semua berhasil atau semua batal. Kelebihan kirim tetap ditolak. Lot milik customer hanya untuk customer itu.
+
+## 6. Layar Produksi
+
+Dari satu baris SPK yang sudah dirilis: **Ambil material** (MAT) → **Mulai** → **Isi hasil** (Good, NG repair, NG reject, scrap, sisa material).
+
+Pemakaian material **tetap diisi**, karena EORA tidak memotong bahan otomatis dari BOM (BR-CON-05). Layar mengisi lot dan satuannya lebih dulu, sehingga user cukup mengisi sisa timbang atau sisa hitung.
+
+## 7. Keputusan yang diminta (usulan dicetak **tebal**)
+
+| # | Keputusan | Pilihan | Usulan |
+|---|---|---|---|
+| R-1 | QC OK jadi FG | **DIJAWAB owner: langsung FG.** Teknis: satu tombol QC, dua dokumen (`QC_DISPOSITION` dan `FG_RECEIPT`) dalam satu transaksi, ke lokasi FG default plant. Berlaku juga untuk release yang disetujui orang kedua | **sesuai jawaban**; saklar per plant, default mati untuk plant lain |
+| R-2 | Part tanpa inspeksi | (a) **FG otomatis hanya setelah ada keputusan QC; semua part jadi Kenco diimport dengan `Inspection required = YES`; part yang sengaja NO tetap lewat FG Receipt**; (b) tanpa QC pun langsung FG | **(a)** — FG selalu sudah dicek |
+| R-3 | Salah keputusan QC | (a) **satu permintaan reversal membalik FG Receipt dan keputusan QC sekaligus, tetap disetujui orang kedua; ditolak bila barangnya sudah dialokasikan atau dikirim**; (b) dua reversal terpisah | **(a)** |
+| R-4 | Rilis SPK | (a) **qty dan mesin dihitung otomatis, planner klik Rilis sekali**; (b) rilis otomatis tanpa klik | **(a)** — kanban yang salah input tidak langsung sampai ke produksi |
+| R-5 | Menu lama | (a) **pindah ke grup Lanjutan, izin dan alamatnya tetap; tidak ada fungsi yang dihapus**; (b) dihapus | **(a)** |
+| R-6 | Siapa melihat Lanjutan | (a) **menu tampil menurut izin seperti sekarang (D-126); grupnya tertutup saat pertama dibuka**; (b) hanya Supervisor | **(a)** — INV dan CSA tetap butuh reversal dan tutup bulan |
+| R-7 | Kanban tanpa PO | (a) **nomor PO wajib sekali per part per PO, kanban berikutnya memakai line yang sama**; (b) kanban boleh tanpa PO | **(a)** — D-034, D-108 |
+| R-8 | Qty PO dan `+/- PO` | (a) **menyusul: versi pertama hanya kanban, terkirim dan sisa kanban**; (b) langsung dibuat, butuh kolom qty PO baru (D-039) | **(a)** — kanban sudah cukup untuk SPK dan kirim |
+| R-9 | Siapa menekan Kirim | (a) **DLV atau FGW, satu orang untuk alokasi, pick dan kirim**; (b) tetap dibagi: DLV alokasi, FGW pick | **(a)** — FGW mendapat izin alokasi, hanya lewat layar Kirim |
+| R-10 | Hubungan dengan B3 (doc 52) | (a) **Stok Part mengambil bagian qty per tahap dari B3; persen ketersediaan tetap di B3**; (b) B3 dikerjakan penuh sekarang | **(a)** |
+| R-11 | Bahasa | **layar baru langsung dua bahasa, EN dan ID (D-161)** | **sesuai kolom ini** |
+| R-12 | Waktu | (a) **sebelum UAT A8**; (b) setelah A8 | **(a)** — UAT cukup sekali |
+
+## 8. Pendekatan yang dipertimbangkan
+
+| | Pendekatan | Untung | Rugi |
+|---|---|---|---|
+| 1 | **Layar harian baru di atas transaksi yang sudah ada (usulan)** | ledger, lot dan koreksi tetap; bisa dirilis bertahap | layar lama tetap harus dirawat |
+| 2 | Sembunyikan menu saja | paling cepat | part tetap sulit dicari; kirim tetap tiga langkah |
+| 3 | Hapus modul lama dan tulis ulang alurnya | menu paling sedikit | membuang fungsi yang sudah teruji, risiko data tinggi |
+
+Bentuk layar memakai komponen dan design system yang sudah disetujui (ADR-0010, doc 46). Bila sebuah tabel terlalu lebar, kolom identitas part tetap terlihat saat digeser.
+
+## 9. Urutan PR
+
+Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
+
+1. **PR-1** identitas part di master data dan pilihan part, layar Stok Part. Hanya baca.
+2. **PR-2** grup menu harian dan Lanjutan, untuk layar yang tidak butuh pengganti.
+3. **PR-3** layar Kanban dan tempel dari Excel.
+4. **PR-4** layar Kirim.
+5. **PR-5** layar Produksi dan Material Masuk.
+6. **PR-6** QC OK langsung FG dan reversal gabungan (ledger, review risiko tinggi).
+
+Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
+
+**Rollback:** PR-1 sampai PR-5 menambah layar, jadi menu lama bisa ditampilkan lagi. PR-6 dimatikan lewat saklar plant; dokumen yang sudah diposting tetap sah.
+
+## 10. Kriteria terima
+
+1. Mencari `11111-22J00`, `BRACKET`, `DMO001` atau `SPCC270C` di Stok Part dan Items menemukan part yang sama.
+2. Angka Stok Part sama dengan Stock Overview dan jadwal kirim untuk part dan waktu yang sama.
+3. Bahan yang dipakai dua part tidak pernah dijumlahkan dua kali.
+4. Kanban 500 yang disimpan dua kali dengan permintaan yang sama tetap 500. Revisi menjadi 400 setelah terkirim 200 menyisakan 200.
+5. QC OK 100 menambah FG tepat 100 dan mengurangi antrean QC tepat 100. Bila salah satu dokumen gagal, keduanya batal.
+6. Yang melaporkan hasil produksi tetap tidak bisa me-release lot itu (SoD-01), kecuali mode operator tunggal (D-167).
+7. Dua orang mengirim lot yang sama bersamaan: hanya stok yang ada yang terkirim.
+8. Stok milik customer tidak pernah terkirim ke customer lain.
+9. Supervisor melihat 8 menu harian lebih dulu; semua fungsi lama tetap bisa dibuka dari Lanjutan atau pencarian.
+10. Layar lulus uji di 1920, 1440, 1024, 768, 390 dan 375 px, keyboard dan axe.
+
+## 11. Tidak termasuk
+
+- Rilis SPK tanpa planner, dan pemotongan material otomatis dari BOM.
+- Saldo PO (R-8), scan barcode, PDF surat jalan.
+- Penghapusan modul, tabel atau riwayat apa pun.
+
+**Pilihan owner:** ☑ Setuju, pakai usulan (2026-12-23)

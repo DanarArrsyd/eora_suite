@@ -20,7 +20,8 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 | ☑ | A19 | Mode operator tunggal (doc 55, D-167 approved) | saklar per tenant: Supervisor menyetujui buatannya sendiri, ditandai "disetujui sendiri"; role lain tetap orang kedua | PR-1 backend merged #162; PR-2 layar saklar, Submit and approve, Self-Approvals, panduan + UAT (`feat/a19-operator-mode-ui`) |
 | ☑ | A18 | Aksi massal (doc 55, D-166 approved) | pilih semua + Ajukan / Setujui / Kembalikan / Release / Batalkan; hasil per baris | PR-1 (`feat/a18-bulk-actions`): BOMs, Routings, Net weights, Work Orders; kotak persetujuan campuran, import, planned order dan permintaan inventory menyusul |
 | ◐ | A20 | Tenant bersih untuk data asli Kenco (doc 55, D-168 approved) | provision tenant baru, ganti nama tenant lama jadi LATIHAN, import `docs/import-prod/` | `eora:tenant:rename` + runbook §13 (`feat/a20-clean-tenant`); dijalankan owner di PC kantor; owner: perbaiki kode 02 Customers dulu |
-| ☐ | A14 | Dua bahasa EN/ID (D-161) | rencana dulu: inventaris teks per layar tahap 1, glosarium Indonesia, satu migrasi (bahasa user, default tenant); lalu tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA), tahap 2 (layar kantor) | rencana disetujui (D-170); PR-1 merged #175; PR-2 merged #176; PR-3 merged #177; PR-4 merged #178; PR-5 selesai di cabang, menunggu "Push + PR" (tahap 1 lengkap; tahap 2 butuh rencana sendiri) |
+| ◐ | A14 | Dua bahasa EN/ID (D-161) | rencana dulu: inventaris teks per layar tahap 1, glosarium Indonesia, satu migrasi (bahasa user, default tenant); lalu tahap 1 (shell, navigasi, login/MFA, pesan API, layar OPR/QCI/MAT/FGW/DLV + PWA), tahap 2 (layar kantor) | rencana disetujui (D-170); PR-1 merged #175; PR-2 merged #176; PR-3 merged #177; PR-4 merged #178; PR-5 merged #179: tahap 1 selesai di kode, UAT §A14 oleh owner; tahap 2 butuh rencana sendiri |
+| ◐ | A21 | Alur ringkas (doc 57, D-171 approved): 8 menu harian, Stok Part, Kanban, Kirim, QC OK langsung FG | 6 PR (doc 57 §9) | PR-1 `feat/a21-pr1-part-stock` |
 | ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
 | ☐ | A8 | UAT alur utama | SO → WO → SPK → run → posting → QC → FG → delivery di tenant demo server; sebaiknya setelah A13–A15 | owner |
 | ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
@@ -65,6 +66,7 @@ Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat d
 |---|---|---|
 | ☑ | Database stack validasi lokal (`eora_m2s2`) gagal migrate di `2026_12_08_006200` | dibangun ulang 2026-12-16; dipakai untuk uji import data master (0 error) |
 | ☐ | Stack `eora` milik owner di Mac: worker terus restart, API mati | dicek bersama owner; tidak disentuh tanpa izin |
+| ☐ | Pilihan item yang memuat semua item sekaligus (filter Stock Overview, ledger, form BOM) akan lambat bila item sudah ribuan | dari review A21 PR-1; pindah ke pencarian server (`searchOptions`); belum perlu untuk ± 370 item Kenco |
 | ☐ | `gitleaks` tidak terpasang; scan secret sebelum push masih regex | pemasangan alat = dependency baru, butuh izin owner |
 | ☐ | `composer.json` mengabaikan advisory PKSA-4hy6 / PKSA-8qx3 (rentang Packagist salah) | hapus begitu Packagist memperbaikinya |
 | ◐ | Update PC kantor ke `main` terbaru | PC di `a3f9544` (2026-12-16); update lagi untuk fix pgbouncer #156 (tanpa migrasi) |

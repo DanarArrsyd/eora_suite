@@ -16,6 +16,7 @@ Memeriksa bahan masuk dan hasil produksi.
 
 **Inventory** (Persediaan)
 
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
 **Delivery** (Pengiriman)

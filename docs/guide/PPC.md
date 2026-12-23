@@ -31,6 +31,7 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 **Inventory** (Persediaan)
 
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 

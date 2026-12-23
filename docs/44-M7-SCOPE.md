@@ -38,6 +38,7 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | A18 | **Aksi massal** | pilih semua + Ajukan / Setujui / Kembalikan / Release / Batalkan di daftar berstatus; server cek per baris; hasil per baris — doc 55 | D-166 |
 | A19 | **Mode operator tunggal** | saklar per tenant (default mati): Supervisor menyetujui buatannya sendiri di semua kelompok, ditandai "disetujui sendiri"; role lain tetap butuh orang kedua; SoD-06 tetap — doc 55 | D-167 |
 | A20 | **Tenant bersih untuk data asli** | tenant baru via provision, tenant lama jadi LATIHAN (perintah ganti nama), import master data ke tenant baru, akses latihan dicabut saat go-live — doc 55 | D-168 |
+| A21 | **Alur ringkas** | 8 menu harian, Stok Part satu baris per part, tabel Kanban, kirim sekali posting, QC OK langsung FG; menu lain di grup Lanjutan — doc 57 | D-171 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |
@@ -86,6 +87,7 @@ Urutan: A1 → A2 → A3 (satu cabang `feat/owner-planning-2..3`, PR per slice) 
 17. Rework Order memenuhi doc 54 §5 kriteria 1–8 (A17, D-165).
 18. Aksi massal, mode operator tunggal dan tenant bersih memenuhi doc 55 §5 kriteria 1–8 (A18–A20, D-166..D-168).
 19. Fase B selesai setelah lembar keputusannya disetujui: Material Monitoring bulanan cocok dengan contoh perhitungan doc 35 §Acceptance 4–7.
+20. Alur ringkas memenuhi doc 57 §10 kriteria 1–10 (A21, D-171), sebelum UAT A8.
 
 ## 5. Tidak termasuk (M8+)
 

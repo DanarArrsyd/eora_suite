@@ -25,6 +25,12 @@ export function queryString(query: Pick<ListQuery, 'filters' | 'search' | 'sort'
   return params.toString();
 }
 
+/**
+ * An item in a picker: code, name, then the customer's part number and the material when it has them (D-171), so typing any of
+ * them finds it.
+ */
+export const itemOption = (r: Record<string, unknown>): string => [r.code, r.name, r.partNo, r.spec].filter(Boolean).map(String).join(' · ');
+
 type Envelope = { data: unknown[]; meta: { total: number; asOf: string; timezone: string } };
 
 async function fetchPage(resource: string, qs: string, signal?: AbortSignal): Promise<Envelope> {

@@ -55,6 +55,8 @@ use App\Modules\Inventory\Queries\ReversalsQuery;
 use App\Modules\Inventory\Queries\StockQuery;
 use App\Modules\Planning\ControlTower\DeliveryRiskQuery;
 use App\Modules\Planning\ControlTower\FgAvailabilityQuery;
+use App\Modules\Planning\ControlTower\PartStockDemandQuery;
+use App\Modules\Planning\ControlTower\PartStockQuery;
 use App\Modules\Planning\ControlTower\WeeklyDemandQuery;
 use App\Modules\Planning\ControlTower\WoProgressQuery;
 use App\Modules\Planning\Import\BomRoutingMapsTemplate;
@@ -167,6 +169,9 @@ return [
         'planning.conversion_profiles' => ConversionProfilesQuery::class,
         'planning.conversion_profile_versions' => ConversionProfileVersionsQuery::class,
         'inventory.stock' => StockQuery::class,
+        // A21 (D-171, doc 57): one row per part, with the kanban columns for readers of demand
+        'inventory.part_stock' => PartStockQuery::class,
+        'inventory.part_stock_demand' => PartStockDemandQuery::class,
         'inventory.receipts' => ReceiptsQuery::class,
         'inventory.adjustments' => AdjustmentsQuery::class,
         'materials.returns_to_sender' => ReturnsToSenderQuery::class,

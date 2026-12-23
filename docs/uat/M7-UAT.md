@@ -338,3 +338,16 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 161 | `dlv`: **Retur Customer** → terima retur dari surat jalan itu, lalu minta pembatalan penggantiannya. `csa` menolak dengan alasan. `qci`: buka **Temuan Customer**. | Status penggantian dan tenggat gantinya dimengerti; retur itu muncul di laporan temuan. | |
 | 162 | Setiap role membuka panduannya (`docs/guide`) sambil melihat menu. | Nama menu di panduan sama dengan di layar, di kedua bahasa. | |
 | 163 | Baca istilah di layar ini bersama `dlv` dan `fgw`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |
+
+## A21. Alur ringkas (D-171, doc 57) — bagian 1: Stok Part dan pencarian part
+
+**Persiapan:** akun `ppc`, `mat`, `sup`; satu part jadi dengan no. part customer, BOM yang disetujui dan bahan baku yang ada stoknya; satu jadwal kirim untuk hari ini.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 164 | `ppc`: Inventory → **Stok Part** → cari part itu dengan nama, lalu no. part, ID, dan spec bahannya (dengan dan tanpa spasi di sekitar `x`). | Part yang sama ditemukan setiap kali. Nama, no. part, spec dan ID ada di satu baris. | |
+| 165 | Cocokkan bahan baku, di produksi, tunggu QC, repair dan FG dengan **Ringkasan Stok**. | Angkanya sama. | |
+| 166 | Lihat Kanban hari ini, Terkirim, Sisa dan Telat; cocokkan dengan **Sales Order**. | Angkanya sama. Filter **Kanban → FG kurang** hanya menampilkan part yang FG-nya kurang. | |
+| 167 | Buka part yang bahannya dipakai part lain, dan pasangan RH/LH. | Stok bahannya sama di setiap part dan diberi tanda **dipakai bersama**. | |
+| 168 | `mat`: buka **Stok Part**. | Kolom kanban tidak ada, karena role ini tidak membaca Sales Order. | |
+| 169 | `sup`: Master Data → Items, Routings, BOMs dan Conversion Data → cari dengan no. part dan spec bahan. | Part ditemukan; kolom **Part no.** dan **Material spec** terisi. Pilihan part di form juga bisa dicari dengan keduanya. | |

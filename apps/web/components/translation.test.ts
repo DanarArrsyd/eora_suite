@@ -73,7 +73,7 @@ const TRANSLATED = [
   /^apps\/web\/modules\/(warehouse|delivery|demand)\//,
   /^apps\/web\/modules\/quality\/(registry|quality|fg-recalls|repair-parts)\.tsx$/,
   /^apps\/web\/modules\/production\/(registry|runs|rework-orders|unplanned-output)\.tsx$/,
-  /^apps\/web\/modules\/inventory\/(owner|resources|reversals)\.tsx$/,
+  /^apps\/web\/modules\/inventory\/(owner|part-stock|resources|reversals)\.tsx$/,
   /^apps\/web\/modules\/ppic\/(work-orders|reconciliation-card|mrp)\.tsx$/,
   /^apps\/web\/modules\/master\/(editor|master-screen|version-ui|unsaved-guard|bulk-bar|form-layer|source)\.tsx?$/,
 ];

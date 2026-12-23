@@ -4,7 +4,7 @@ import { Badge } from '@eora/ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import type { MasterGroup } from './master-screen';
 import { PLANT_FILTER } from './resources';
-import { queryAll, queryOptions } from './source';
+import { itemOption, queryAll, queryOptions } from './source';
 import type { MasterResource, MasterRow } from './types';
 
 /* M5 step 1 (doc 34 §1.1, D-121, G-MPS-2/4): Master Data → Planning Parameters on the live API. */
@@ -42,7 +42,7 @@ const ITEM_FILTER: FilterField = {
   type: 'entity',
   entity: 'part',
   label: 'Item',
-  loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
+  loadOptions: (_deps, signal) => queryOptions('core.items', itemOption, {}, signal),
 };
 
 export const PLAN_PARAMETERS: MasterResource<PlanParameterRow> = {

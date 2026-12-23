@@ -43,6 +43,7 @@ Melihat semua data untuk audit; tidak menginput apa pun.
 
 **Inventory** (Persediaan)
 
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Movement Ledger** (Ledger Pergerakan) — Semua pergerakan stok, terbaru di atas.

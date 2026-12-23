@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type { FilterField } from '@eora/features/patterns';
 import { QuantityWithUom } from '@/components/quantity';
-import { queryOptions } from '@/modules/master/source';
+import { itemOption, queryOptions } from '@/modules/master/source';
 import { CUSTOMERS, PARTS } from '../mock/world';
 import { PLANT_FIELD } from '../components/ct-screen';
 
@@ -48,8 +48,7 @@ export const LIVE_PART_FIELD: FilterField = {
   type: 'entity',
   entity: 'part',
   label: 'Part',
-  loadOptions: (_deps, signal) =>
-    queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, { itemType: ['FINISHED', 'SEMI_FINISHED'] }, signal),
+  loadOptions: (_deps, signal) => queryOptions('core.items', itemOption, { itemType: ['FINISHED', 'SEMI_FINISHED'] }, signal),
 };
 export const LIVE_DUE_FIELD: FilterField = { key: 'dueDate', type: 'daterange', label: 'Due date' };
 export const SHIFT_FIELD: FilterField = {

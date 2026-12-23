@@ -23,6 +23,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 **Inventory** (Persediaan)
 
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.

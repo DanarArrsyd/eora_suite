@@ -38,7 +38,7 @@ import {
 } from '@eora/ui';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
-import { queryAll, querySource, searchOptions } from '@/modules/master/source';
+import { itemOption, queryAll, querySource, searchOptions } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
@@ -192,7 +192,7 @@ function ItemPicker({
         'core.items',
         (r) => {
           found.push(r as unknown as Item);
-          return `${String(r.code)} · ${String(r.name)} (${String(r.baseUomCode)})`;
+          return `${itemOption(r)} (${String(r.baseUomCode)})`;
         },
         { status: 'ACTIVE', itemType: Object.keys(PLACE) },
         debounced,

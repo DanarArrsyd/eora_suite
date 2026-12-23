@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Queries;
 
+use App\Modules\Core\Queries\PartIdentity;
 use App\Platform\Export\ExportColumn;
 use App\Platform\Export\Labels;
 use App\Platform\Query\Field;
@@ -81,6 +82,7 @@ final class RoutingsQuery extends QueryDefinition
             new Field('itemId', 'r.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix', searchSql: self::itemMatch('r.item_id', 'code')),
             new Field('itemName', 'i.name', search: 'contains', searchSql: self::itemMatch('r.item_id', 'name')),
+            ...PartIdentity::fields('r.item_id'),
             // B2-AT-12: `q` also finds a routing by the process of an operation (e.g. "blank" → Blanking), and the list
             // filters by a work center the routing runs on — both over versions that are not superseded
             new Field('operationProcess', 'pt.name', search: 'contains', listed: false,
@@ -111,6 +113,8 @@ final class RoutingsQuery extends QueryDefinition
         return [
             new ExportColumn('Item', 'itemCode'),
             new ExportColumn('Item name', 'itemName'),
+            new ExportColumn('Part no.', 'partNo'),
+            new ExportColumn('Material spec', 'spec'),
             new ExportColumn('Routing', 'code'),
             new ExportColumn('Routing kind', 'routingKind', labels: Labels::ROUTING_KINDS),
             new ExportColumn('Plant', 'plantCode'),

@@ -39,7 +39,7 @@ import { BOMS, MADE_ITEM_TYPES, type BomVersionRow } from './engineering-resourc
 import { FormLayer } from './form-layer';
 import { useFormParam } from './form-url';
 import { MasterScreen } from './master-screen';
-import { queryAll, queryOptions, querySource } from './source';
+import { itemOption, queryAll, queryOptions, querySource } from './source';
 import {
   ApprovalPanel,
   VersionStrip,
@@ -665,7 +665,7 @@ function LineForm({
     queryFn: async ({ signal }) =>
       (await queryAll<{ id: string; code: string; name: string; baseUomId: string }>('core.items', { status: 'ACTIVE' }, signal))
         .filter((i) => i.id !== version.itemId)
-        .map((i) => ({ value: i.id, label: `${i.code} · ${i.name}`, baseUomId: i.baseUomId })),
+        .map((i) => ({ value: i.id, label: itemOption(i), baseUomId: i.baseUomId })),
     enabled: open,
     staleTime: 30_000,
   });

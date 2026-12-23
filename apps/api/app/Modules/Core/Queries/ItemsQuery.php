@@ -43,6 +43,7 @@ final class ItemsQuery extends QueryDefinition
             new Field('id', 'i.id', Field::UUID, filterable: true),
             new Field('code', 'i.code', sortable: true, filterable: true, search: 'prefix'),
             new Field('name', 'i.name', sortable: true, search: 'contains'),
+            ...PartIdentity::fields('i.id'),
             new Field('itemType', 'i.item_type', Field::ENUM, sortable: true, filterable: true, options: self::TYPES),
             new Field('baseUomId', 'i.base_uom_id', Field::UUID, filterable: true),
             new Field('baseUomCode', 'u.code', sortable: true),
@@ -75,6 +76,8 @@ final class ItemsQuery extends QueryDefinition
         return [
             new ExportColumn('Code', 'code'),
             new ExportColumn('Name', 'name'),
+            new ExportColumn('Part no.', 'partNo'),
+            new ExportColumn('Material spec', 'spec'),
             new ExportColumn('Type', 'itemType', labels: Labels::ITEM_TYPES),
             new ExportColumn('Base unit', 'baseUomCode'),
             new ExportColumn('Drawing', 'drawingNo'),

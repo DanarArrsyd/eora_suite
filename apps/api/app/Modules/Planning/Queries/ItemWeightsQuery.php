@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Queries;
 
+use App\Modules\Core\Queries\PartIdentity;
 use App\Platform\Export\ExportColumn;
 use App\Platform\Export\Labels;
 use App\Platform\Query\Field;
@@ -50,6 +51,7 @@ final class ItemWeightsQuery extends QueryDefinition
             new Field('itemId', 'w.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix'),
             new Field('itemName', 'i.name', search: 'contains'),
+            ...PartIdentity::fields('w.item_id'),
             new Field('itemType', 'i.item_type', Field::ENUM, filterable: true, options: ['RAW', 'SEMI_FINISHED', 'FINISHED', 'SCRAP', 'CONSUMABLE']),
             new Field('versionNo', 'w.version_no', Field::INTEGER, sortable: true),
             new Field('status', 'w.status', Field::ENUM, sortable: true, filterable: true, options: self::STATUSES),
@@ -79,6 +81,8 @@ final class ItemWeightsQuery extends QueryDefinition
         return [
             new ExportColumn('Item', 'itemCode'),
             new ExportColumn('Item name', 'itemName'),
+            new ExportColumn('Part no.', 'partNo'),
+            new ExportColumn('Material spec', 'spec'),
             new ExportColumn('Version', 'versionNo', ExportColumn::INTEGER),
             new ExportColumn('Version status', 'status', labels: Labels::VERSION_STATUS),
             new ExportColumn('Net weight (kg/pc)', 'netWeightKg', ExportColumn::DECIMAL),

@@ -19,7 +19,7 @@ import type { Option } from '@eora/features/data';
 import { Button, Drawer, DrawerContent, InlineAlert, Modal, ModalBody, ModalContent, type IsoDate, type SameKeys, useLocale, useText, text } from '@eora/ui';
 import { formFailure } from '@/modules/admin/errors';
 import { PHYSICAL_LOCATION_TYPES } from './resources';
-import { queryOptions, searchOptions } from './source';
+import { itemOption, queryOptions, searchOptions } from './source';
 import { PartialSave, type Confirmation, type FieldSpec, type FormValues, type MasterResource, type MasterRow, type OptionSource } from './types';
 import { formatDay, formatQty } from '@/components/format';
 import { ownerLabel } from '@/modules/inventory/owner';
@@ -37,18 +37,18 @@ const PICKERS: Record<
   warehouses: { resource: 'core.warehouses', label: (r) => `${String(r.plantCode)} / ${String(r.code)} · ${String(r.name)}`, activeOnly: true },
   workCenters: { resource: 'core.work_centers', label: (r) => `${String(r.plantCode)} / ${String(r.code)} · ${String(r.name)}`, activeOnly: true },
   uoms: { resource: 'core.uoms', label: (r) => `${String(r.code)} · ${String(r.name)}`, activeOnly: true },
-  items: { resource: 'core.items', label: (r) => `${String(r.code)} · ${String(r.name)}`, activeOnly: true },
+  items: { resource: 'core.items', label: itemOption, activeOnly: true },
   // items that are made, so they have a BOM (finished goods and Semi-Finished Material)
   madeItems: {
     resource: 'core.items',
-    label: (r) => `${String(r.code)} · ${String(r.name)}`,
+    label: itemOption,
     activeOnly: true,
     filters: { itemType: ['FINISHED', 'SEMI_FINISHED'] },
   },
   // what a work order makes in M4: finished items (one stock stage, D-107)
   finishedItems: {
     resource: 'core.items',
-    label: (r) => `${String(r.code)} · ${String(r.name)} (${String(r.baseUomCode)})`,
+    label: (r) => `${itemOption(r)} (${String(r.baseUomCode)})`,
     activeOnly: true,
     // made items a work order produces: finished and semi-finished (Option M, D-059, D-125)
     filters: { itemType: ['FINISHED', 'SEMI_FINISHED'] },
@@ -64,7 +64,7 @@ const PICKERS: Record<
   // what a conversion profile converts from: raw coil or sheets, or Semi-Finished Material (D-080)
   materials: {
     resource: 'core.items',
-    label: (r) => `${String(r.code)} · ${String(r.name)}`,
+    label: itemOption,
     activeOnly: true,
     filters: { itemType: ['RAW', 'SEMI_FINISHED'] },
   },
@@ -74,7 +74,7 @@ const PICKERS: Record<
   // what a supplier receipt takes: raw material and consumables (D-097), with the base unit its quantity is posted in
   receivedItems: {
     resource: 'core.items',
-    label: (r) => `${String(r.code)} · ${String(r.name)} (${String(r.baseUomCode)})`,
+    label: (r) => `${itemOption(r)} (${String(r.baseUomCode)})`,
     activeOnly: true,
     filters: { itemType: ['RAW', 'CONSUMABLE'] },
   },
