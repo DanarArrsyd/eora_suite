@@ -493,6 +493,7 @@ export type InboundRow = MasterRow & {
   status: 'OPEN' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
   plantId: string;
   plantCode: string;
+  supplierId: string;
   supplierCode: string;
   supplierName: string;
   itemId: string;

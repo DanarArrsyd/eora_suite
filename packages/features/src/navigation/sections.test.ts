@@ -49,8 +49,8 @@ describe('menu sections (D-171, doc 57)', () => {
       'Part Stock': ['/inventory/part-stock'],
       Kanban: ['/demand/kanban'],
       SPK: ['/ppic/spk-line'],
-      'Incoming Material': ['/materials/inbound-schedule', '/materials/rm-receipts', '/materials/incoming-release'],
-      Production: ['/materials/material-issue', '/production/spk-line', '/production/runs', '/production/postings'],
+      'Incoming Material': ['/materials/incoming'],
+      Production: ['/production/floor'],
       QC: ['/quality/pending-qc', '/quality/inspection-lots', '/warehouse/fg-receipt'],
       Repair: ['/production/rework-orders'],
       Ship: ['/delivery/ship'],
@@ -64,6 +64,13 @@ describe('menu sections (D-171, doc 57)', () => {
       '/inventory/material-at-production',
       '/ppic/daily-recovery',
       '/ppic/work-orders',
+      '/materials/inbound-schedule',
+      '/materials/rm-receipts',
+      '/materials/incoming-release',
+      '/materials/material-issue',
+      '/production/spk-line',
+      '/production/runs',
+      '/production/postings',
     ]) {
       expect(advanced).toContain(replaced);
     }
@@ -71,8 +78,8 @@ describe('menu sections (D-171, doc 57)', () => {
 
   it('shows a menu by permission as before (D-126): no section without a page of the user', () => {
     const operator = menusOf(NAV_SECTIONS, ['production.run.view', 'production.run.create']);
-    expect(operator.map((s) => s.id)).toEqual(['daily']);
-    expect(hrefs(operator)).toEqual(['/production/runs']);
+    expect(operator.map((s) => s.id)).toEqual(['daily', 'advanced']);
+    expect(hrefs(operator)).toEqual(['/production/floor', '/production/runs']);
     expect(menusOf(NAV_SECTIONS, ['core.users_roles.view', 'core.users_roles.post']).map((s) => s.id)).toEqual(['admin']);
     expect(menusOf(NAV_SECTIONS, [])).toEqual([]);
   });
@@ -80,7 +87,7 @@ describe('menu sections (D-171, doc 57)', () => {
   it('places an address in the menu of the user, and only there', () => {
     const crumbs = (path: string) => breadcrumbFor(matchMenu(supervisor, path)).map((c) => c.label);
     expect(crumbs('/ppic/spk-line')).toEqual(['Daily Work', 'SPK', 'SPK Line']);
-    expect(crumbs('/production/spk-line')).toEqual(['Daily Work', 'Production', 'SPK Line']);
+    expect(crumbs('/production/spk-line')).toEqual(['Advanced', 'Production', 'SPK Line']);
     expect(crumbs('/inventory/reversals')).toEqual(['Advanced', 'Inventory', 'Reversals']);
     expect(crumbs('/master/items')).toEqual(['Master Data', 'Parts', 'Items']);
     expect(crumbs('/advanced')).toEqual(['Advanced']);

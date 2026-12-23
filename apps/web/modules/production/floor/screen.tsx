@@ -1,0 +1,596 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Play } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { api, call, failureMessage, useMe } from '@eora/features/auth';
+import { ConfirmDialog, DataTable, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
+import {
+  Badge,
+  Button,
+  buttonVariants,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DatePicker,
+  EmptyState,
+  ErrorState,
+  Field,
+  InlineAlert,
+  LoadingState,
+  PermissionDeniedState,
+  Select,
+  type IsoDate,
+  useText,
+} from '@eora/ui';
+import { formatDay, formatQty } from '@/components/format';
+import { Quantity } from '@/components/quantity';
+import { IssueForm, type WorkOrder } from '@/modules/materials/flow';
+import { productionText, type ProductionTexts } from '../text';
+import { ResultForm, useRun } from './result-form';
+
+/*
+ * A21 PR-5 (D-171, doc 57 §6): Production → Production. The released SPK lines of a day; on a line, one page to take the
+ * material, start the run and enter the result. Each step is the transaction of the older screens, with their checks.
+ */
+
+const BASE = '/production/floor';
+
+type Material = {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  requiredQty: string;
+  uomCode: string;
+  issuedQty: string;
+  atLineQty: string;
+  baseUomCode: string;
+};
+export type FloorLine = {
+  id: string;
+  spkCode: string;
+  spkStatus: string;
+  productionDate: string;
+  workCenterId: string;
+  workCenterCode: string;
+  workCenterName: string;
+  machineCode: string;
+  machineName: string;
+  shiftCode: string | null;
+  processName: string;
+  priority: number;
+  note: string | null;
+  workOrderId: string;
+  workOrderCode: string;
+  workOrderStatus: string;
+  itemCode: string;
+  itemName: string;
+  partNo: string | null;
+  pairedItemCode: string | null;
+  pairedItemName: string | null;
+  uomCode: string;
+  plannedQty: string;
+  progress: { doneQty: string; remainingQty: string; openRunId: string | null; openRunCode: string | null };
+  materials: Material[];
+};
+type Floor = { plantToday: string; date: string; lines: FloorLine[] };
+
+const partOf = (l: FloorLine) => (l.pairedItemName ? `${l.itemName} + ${l.pairedItemName}` : l.itemName);
+const hasMaterial = (l: FloorLine) => l.materials.some((m) => Number(m.atLineQty) > 0);
+
+type Step = 'material' | 'ready' | 'running' | 'done';
+const stepOf = (l: FloorLine): Step =>
+  l.progress.openRunId ? 'running' : Number(l.progress.remainingQty) <= 0 ? 'done' : hasMaterial(l) || l.materials.length === 0 ? 'ready' : 'material';
+const TONE = { material: 'warning', ready: 'info', running: 'info', done: 'success' } as const;
+
+export function ProductionFloorScreen() {
+  const tx = useText(productionText);
+  const params = useSearchParams();
+  const router = useRouter();
+  const me = useMe();
+  const permissions = me.data?.permissions ?? [];
+  const canView = permissions.includes('production.run.view');
+  const plant = me.data?.activePlantId || me.data?.plants[0]?.id || '';
+  const asked = params?.get('date') ?? '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : '';
+  const lineId = params?.get('line') ?? '';
+  const wc = params?.get('wc') ?? '';
+  const floor = useQuery({
+    queryKey: ['master', 'production.floor', plant, date],
+    queryFn: async () =>
+      (
+        (await call(() => api.GET('/production/floor', { params: { query: { plantId: plant, ...(date ? { date } : {}) } } }))) as unknown as {
+          data: Floor;
+        }
+      ).data,
+    enabled: canView && !!plant,
+  });
+  const hrefWith = (next: Record<string, string>) => {
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries({ date, wc, ...next })) if (v) query.set(k, v);
+    const qs = query.toString();
+    return qs ? `${BASE}?${qs}` : BASE;
+  };
+
+  if (me.isPending) return <LoadingState title={tx.loading} />;
+  if (!canView) {
+    return (
+      <div className="p-6 max-md:p-4">
+        <PermissionDeniedState title={tx.floor.denied} description={tx.runsDeniedNote} />
+      </div>
+    );
+  }
+  const failed = (
+    <ErrorState
+      title={tx.floor.notLoaded}
+      description={failureMessage(floor.error)}
+      action={
+        <Button size="sm" onClick={() => void floor.refetch()}>
+          {tx.tryAgain}
+        </Button>
+      }
+    />
+  );
+  if (lineId) {
+    const line = floor.data?.lines.find((l) => l.id === lineId);
+    if (floor.isPending) return <LoadingState title={tx.floor.loading} />;
+    if (line) return <LinePage key={line.id} line={line} backHref={hrefWith({})} permissions={permissions} />;
+    return (
+      <div className="p-6 max-md:p-4">
+        {floor.data ? (
+          <EmptyState
+            title={tx.floor.lineGone}
+            action={
+              <Button size="sm" onClick={() => router.push(hrefWith({}))}>
+                {tx.floor.backToList}
+              </Button>
+            }
+          />
+        ) : (
+          failed
+        )}
+      </div>
+    );
+  }
+
+  const lines = floor.data?.lines ?? [];
+  const centers = [...new Map(lines.map((l) => [l.workCenterId, l])).values()];
+  const shown = centers.some((c) => c.workCenterId === wc) ? centers.filter((c) => c.workCenterId === wc) : centers;
+  return (
+    <EnterprisePage title={tx.floor.title}>
+      <Card className="mb-4 grid grid-cols-[220px_minmax(0,320px)] gap-4 p-5 max-md:grid-cols-1 max-md:p-4">
+        <div className="flex flex-col gap-1.5">
+          <span aria-hidden="true" className="text-[13px] font-medium text-ink">
+            {tx.productionDate}
+          </span>
+          <DatePicker
+            label={tx.productionDate}
+            value={(date || floor.data?.date || '') as IsoDate}
+            today={floor.data?.plantToday as IsoDate | undefined}
+            clearable={false}
+            onChange={(v) => router.replace(hrefWith({ date: v ?? '' }))}
+          />
+        </div>
+        <Field label={tx.workCenter}>
+          {(control) => (
+            <Select
+              {...control}
+              value={shown.length < centers.length ? wc : ''}
+              onValueChange={(v) => router.replace(hrefWith({ wc: v }))}
+              disabled={centers.length < 2}
+              emptyLabel={tx.floor.allCenters}
+              placeholder={tx.floor.allCenters}
+              options={centers.map((c) => ({ value: c.workCenterId, label: `${c.workCenterCode} · ${c.workCenterName}` }))}
+            />
+          )}
+        </Field>
+      </Card>
+      {floor.isPending ? (
+        <Card>
+          <LoadingState title={tx.floor.loading} />
+        </Card>
+      ) : !floor.data ? (
+        <Card>{failed}</Card>
+      ) : lines.length === 0 ? (
+        <Card>
+          <EmptyState title={tx.floor.nothing} />
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {shown.map((c) => (
+            <CenterCard
+              key={c.workCenterId}
+              center={c}
+              day={floor.data.date}
+              lines={lines.filter((l) => l.workCenterId === c.workCenterId)}
+              permissions={permissions}
+              open={(l) => router.push(hrefWith({ line: l.id }))}
+            />
+          ))}
+        </div>
+      )}
+    </EnterprisePage>
+  );
+}
+
+/** What the reader can do next on a line: the button says it, so the page opens on that step. */
+function nextAct(tx: ProductionTexts, l: FloorLine, permissions: readonly string[]): string {
+  const step = stepOf(l);
+  if (step === 'material' && permissions.includes('materials.issue.post')) return tx.floor.takeMaterial;
+  if (step === 'ready' && permissions.includes('production.run.post')) return tx.floor.start;
+  if (step === 'running' && permissions.includes('production.posting.post')) return tx.floor.enterResult;
+  return tx.floor.look;
+}
+
+function StepBadge({ line }: { line: FloorLine }) {
+  const tx = useText(productionText);
+  const step = stepOf(line);
+  return <Badge tone={TONE[step]}>{tx.floor.steps[step]}</Badge>;
+}
+
+function CenterCard({
+  center,
+  day,
+  lines,
+  permissions,
+  open,
+}: {
+  center: FloorLine;
+  day: string;
+  lines: FloorLine[];
+  permissions: readonly string[];
+  open: (l: FloorLine) => void;
+}) {
+  const tx = useText(productionText);
+  const columns: EoraColumn<FloorLine>[] = [
+    { id: 'itemName', header: tx.partName, lead: true, textCol: true, cell: partOf, title: partOf },
+    { id: 'partNo', header: tx.partNo, cell: (l) => <span className="font-mono">{l.partNo ?? l.itemCode}</span> },
+    { id: 'machine', header: tx.machine, cell: (l) => l.machineCode, sub: (l) => (l.shiftCode ? tx.shift(l.shiftCode) : undefined) },
+    { id: 'planned', header: tx.floor.planned, numeric: true, cell: (l) => <Quantity value={l.plannedQty} uom={l.uomCode} /> },
+    { id: 'made', header: tx.made, numeric: true, cell: (l) => <Quantity value={l.progress.doneQty} uom={l.uomCode} /> },
+    { id: 'remaining', header: tx.floor.remaining, numeric: true, critical: true, cell: (l) => <Quantity value={l.progress.remainingQty} uom={l.uomCode} /> },
+    {
+      id: 'material',
+      header: tx.floor.atLine,
+      cell: (l) => {
+        const there = l.materials.filter((m) => Number(m.atLineQty) > 0);
+        return there.length ? there.map((m) => formatQty(m.atLineQty, m.baseUomCode)).join(' + ') : '—';
+      },
+    },
+    {
+      id: 'step',
+      header: tx.status,
+      cell: (l) => <StepBadge line={l} />,
+      // an earlier day is on the list only because its run was never finished
+      sub: (l) => (l.productionDate < day ? tx.floor.ofDay(formatDay(l.productionDate)) : undefined),
+    },
+    {
+      id: 'act',
+      header: tx.floor.next,
+      critical: true,
+      minWidth: 140,
+      cell: (l) => {
+        const act = nextAct(tx, l, permissions);
+        return (
+          <Button
+            size="sm"
+            className="max-md:h-11"
+            variant={act === tx.floor.look ? undefined : 'primary'}
+            aria-label={`${act} ${partOf(l)} ${l.machineCode}`}
+            onClick={() => open(l)}
+          >
+            {act}
+          </Button>
+        );
+      },
+    },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{`${center.workCenterCode} · ${center.workCenterName}`}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          label={tx.floor.linesOf(center.workCenterCode)}
+          columns={columns}
+          rows={lines}
+          getRowId={(l) => l.id}
+          rowLabel={(l) => `${partOf(l)} ${l.machineCode}`}
+          status="ready"
+          sort={[]}
+          onSortChange={() => undefined}
+          empty={<EmptyState title={tx.floor.nothing} />}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function LinePage({ line: l, backHref, permissions }: { line: FloorLine; backHref: string; permissions: readonly string[] }) {
+  const tx = useText(productionText);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const said = React.useRef<HTMLDivElement>(null);
+  const tell = (message: string) => {
+    setNotice(message);
+    // the message stands at the top; on a phone the step that caused it is far below
+    requestAnimationFrame(() => said.current?.scrollIntoView({ block: 'nearest' }));
+  };
+  const facts = [
+    { label: tx.floor.planned, value: formatQty(l.plannedQty, l.uomCode) },
+    { label: tx.made, value: formatQty(l.progress.doneQty, l.uomCode) },
+    { label: tx.floor.remaining, value: formatQty(l.progress.remainingQty, l.uomCode) },
+    { label: tx.floor.spk, value: `${l.spkCode} · ${formatDay(l.productionDate)}` },
+    { label: tx.workCenter, value: `${l.workCenterCode} · ${l.processName}` },
+    { label: tx.machine, value: `${l.machineCode} · ${l.machineName}${l.shiftCode ? ` · ${tx.shift(l.shiftCode)}` : ''}` },
+    ...(l.note ? [{ label: tx.note, value: l.note }] : []),
+  ];
+  return (
+    <EnterprisePage
+      title={partOf(l)}
+      description={tx.runSummary(l.workOrderCode, l.partNo ?? l.itemCode, l.machineCode)}
+      meta={<StepBadge line={l} />}
+      actions={
+        <Link href={backHref} className={buttonVariants({})}>
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          {tx.floor.backToList}
+        </Link>
+      }
+    >
+      <div ref={said} role="status">
+        {notice ? (
+          <InlineAlert
+            tone="success"
+            title={notice}
+            className="mb-4"
+            action={
+              <Button size="sm" onClick={() => setNotice(null)}>
+                {tx.dismiss}
+              </Button>
+            }
+          />
+        ) : null}
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 max-lg:grid-cols-1">
+        <Card className="lg:order-last">
+          <CardContent className="pt-5">
+            <dl className="m-0 grid grid-cols-1 gap-y-3 text-[13.5px] max-lg:grid-cols-3 max-lg:gap-x-4 max-md:grid-cols-2">
+              {facts.map((f) => (
+                <div key={f.label}>
+                  <dt className="text-ink-2">{f.label}</dt>
+                  <dd className="m-0 break-words text-ink tabular-nums">{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+        <div className="flex min-w-0 flex-col gap-4">
+          <TakeMaterial line={l} permissions={permissions} onDone={tell} />
+          <Run line={l} permissions={permissions} onDone={tell} />
+        </div>
+      </div>
+    </EnterprisePage>
+  );
+}
+
+function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permissions: readonly string[]; onDone: (message: string) => void }) {
+  const tx = useText(productionText);
+  const canTake = permissions.includes('materials.issue.post') && permissions.includes('materials.issue.create');
+  // nothing at the line yet: taking material is the step to do
+  const [open, setOpen] = React.useState(() => canTake && stepOf(l) === 'material');
+  const order = useQuery({
+    queryKey: ['master', 'planning.work_orders', 'one', l.workOrderId],
+    queryFn: async () =>
+      (await call(() => api.GET('/planning/work-orders/{order}', { params: { path: { order: l.workOrderId } } }))) as unknown as { data: WorkOrder },
+    enabled: open,
+    retry: false,
+  });
+  const columns: EoraColumn<Material>[] = [
+    { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName },
+    { id: 'requiredQty', header: tx.floor.needed, numeric: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
+    { id: 'issuedQty', header: tx.floor.taken, numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },
+    { id: 'atLineQty', header: tx.floor.atLine, numeric: true, critical: true, cell: (m) => <Quantity value={m.atLineQty} uom={m.baseUomCode} /> },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx.floor.stepMaterial}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <DataTable
+          label={tx.floor.materialOf(l.workOrderCode)}
+          columns={columns}
+          rows={l.materials}
+          getRowId={(m) => `${m.itemId}|${m.uomCode}`}
+          rowLabel={(m) => m.itemName}
+          status="ready"
+          sort={[]}
+          onSortChange={() => undefined}
+          empty={<EmptyState title={tx.floor.noMaterialNeeded} />}
+        />
+        {!canTake ? (
+          stepOf(l) === 'material' ? (
+            <p className="m-0 text-[13px] text-ink-2">{tx.floor.warehouseTakes}</p>
+          ) : null
+        ) : !open ? (
+          <Button className="self-start" onClick={() => setOpen(true)}>
+            {tx.floor.takeMore}
+          </Button>
+        ) : order.isPending ? (
+          <LoadingState title={tx.floor.loadingLots} />
+        ) : !order.data ? (
+          <ErrorState
+            title={tx.floor.lotsNotLoaded}
+            description={failureMessage(order.error)}
+            action={
+              <Button size="sm" onClick={() => void order.refetch()}>
+                {tx.tryAgain}
+              </Button>
+            }
+          />
+        ) : (
+          <IssueForm
+            propose
+            order={order.data.data}
+            workCenter={l.workCenterId}
+            onIssued={(message) => {
+              setOpen(false);
+              onDone(message);
+            }}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Start and result: the run started from the line, and what it made. */
+function Run({ line: l, permissions, onDone }: { line: FloorLine; permissions: readonly string[]; onDone: (message: string) => void }) {
+  const tx = useText(productionText);
+  const client = useQueryClient();
+  const canRun = permissions.includes('production.run.post');
+  const canPost = permissions.includes('production.posting.post');
+  const runId = l.progress.openRunId;
+  const run = useRun(runId);
+  const r = run.data?.data;
+  const [starting, setStarting] = React.useState(false);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const [finishing, setFinishing] = React.useState(false);
+  // a run takes one result per shift: the form comes back when the user asks for the next shift's
+  const [again, setAgain] = React.useState(false);
+  const refresh = () => client.invalidateQueries({ queryKey: ['master'] });
+
+  const start = async () => {
+    setStarting(true);
+    setProblem(null);
+    try {
+      const res = (await call(() => api.POST('/production/runs', { body: { spkLineId: l.id } }))) as unknown as { data: { code: string } };
+      onDone(tx.floor.wasStarted(res.data.code));
+    } catch (e) {
+      setProblem(failureMessage(e, tx.couldNotOpen));
+    }
+    // also after a refusal: someone else may have started it
+    await refresh();
+    setStarting(false);
+  };
+  const finish = async () => {
+    try {
+      await call(() => api.POST('/production/runs/{run}/actions/close', { params: { path: { run: r!.id } }, headers: { 'If-Match': `"${r!.version}"` } }));
+    } catch (e) {
+      void refresh();
+      throw new Error(failureMessage(e, tx.couldNotChange));
+    }
+    setAgain(false);
+    onDone(tx.floor.wasFinished(r!.code));
+    void refresh();
+  };
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tx.floor.stepStart}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {problem ? (
+            <InlineAlert tone="danger" title={tx.floor.notStarted}>
+              {problem}
+            </InlineAlert>
+          ) : null}
+          {runId ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="m-0 text-[13.5px]">{tx.floor.runningNow(l.progress.openRunCode ?? '')}</p>
+              {/* cancelling, corrections and measuring what was used stay on the run's own page */}
+              <Link href={`/production/runs?run=${runId}`} className={buttonVariants({ size: 'sm' })}>
+                {tx.floor.runPage}
+              </Link>
+            </div>
+          ) : canRun ? (
+            <>
+              {!hasMaterial(l) && l.materials.length > 0 ? <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p> : null}
+              <Button
+                variant={stepOf(l) === 'ready' ? 'primary' : undefined}
+                className="self-start max-md:h-11"
+                disabled={starting}
+                onClick={() => void start()}
+              >
+                <Play aria-hidden="true" className="size-4" />
+                {starting ? tx.opening : tx.floor.start}
+              </Button>
+            </>
+          ) : (
+            <p className="m-0 text-[13px] text-ink-2">{tx.floor.leaderStarts}</p>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tx.floor.stepResult}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {!runId ? (
+            <p className="m-0 text-[13px] text-ink-2">{tx.floor.startFirst}</p>
+          ) : run.isPending ? (
+            <LoadingState title={tx.loadingRun} />
+          ) : !r ? (
+            <ErrorState
+              title={tx.runNotLoaded}
+              description={failureMessage(run.error)}
+              action={
+                <Button size="sm" onClick={() => void run.refetch()}>
+                  {tx.tryAgain}
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              {r.postings > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <p className="m-0 text-[13.5px]">{tx.madeSummary(r.goodQty, r.ngReworkQty, formatQty(r.ngRejectQty, r.uomCode))}</p>
+                  <p className="m-0 text-[13px] text-ink-2">{tx.floor.finishNote}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {canRun ? (
+                      <Button variant="primary" className="max-md:h-11" onClick={() => setFinishing(true)}>
+                        {tx.floor.finish}
+                      </Button>
+                    ) : null}
+                    {canPost && !again ? (
+                      <Button className="max-md:h-11" onClick={() => setAgain(true)}>
+                        {tx.floor.nextShift}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {!canPost ? (
+                r.postings === 0 ? (
+                  <p className="m-0 text-[13px] text-ink-2">{tx.floor.leaderPosts}</p>
+                ) : null
+              ) : r.postings === 0 || again ? (
+                <ResultForm
+                  key={r.id}
+                  run={r}
+                  onPosted={(message) => {
+                    setAgain(false);
+                    onDone(message);
+                  }}
+                />
+              ) : null}
+            </>
+          )}
+        </CardContent>
+      </Card>
+      <ConfirmDialog
+        open={finishing}
+        onOpenChange={setFinishing}
+        title={tx.floor.askFinish(r?.code ?? '')}
+        description={tx.closeNote}
+        confirmLabel={tx.floor.finish}
+        onConfirm={finish}
+      />
+    </>
+  );
+}
