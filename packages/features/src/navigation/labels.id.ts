@@ -3,6 +3,14 @@
  * the same name in every module. `labels.test.ts` fails when one is missing or no longer used.
  */
 export const NAV_ID: Readonly<Record<string, string>> = {
+  'Daily Work': 'Kerja Harian',
+  Kanban: 'Kanban',
+  SPK: 'SPK',
+  'Incoming Material': 'Material Masuk',
+  QC: 'QC',
+  Repair: 'Repair',
+  Ship: 'Kirim',
+  Advanced: 'Lanjutan',
   'My Workspace': 'Ruang Kerja Saya',
   Dashboard: 'Dashboard',
   Overview: 'Ringkasan',

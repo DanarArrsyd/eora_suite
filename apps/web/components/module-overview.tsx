@@ -3,20 +3,21 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { itemHref, moduleHref } from '@eora/features/navigation';
+import { hrefIn, moduleHref } from '@eora/features/navigation';
 import { PageHeader, useShellNavigation } from '@eora/features/shell';
 import { Card, CardContent, CardHeader, CardTitle, EmptyState, useText } from '@eora/ui';
 import { commonText } from '@/components/text';
 
 /**
- * Module overview (D-126): the module's menus the user can open, grouped as in the sidebar. A module with no menu for the
+ * Module overview (D-126): the menus of a section or module the user can open, grouped as in the sidebar. The
+ * address of a module that is now spread over the sections (D-171) still lists its pages. A module with no menu for the
  * user sends them to their first module; a user with no menu at all is told so.
  */
 export function ModuleOverview({ moduleId }: { moduleId: string }) {
   const tx = useText(commonText);
-  const { modules } = useShellNavigation();
+  const { modules, byAddress } = useShellNavigation();
   const router = useRouter();
-  const mod = modules.find((m) => m.id === moduleId);
+  const mod = [...modules, ...byAddress].find((m) => m.id === moduleId);
   const first = modules[0];
   React.useEffect(() => {
     if (!mod && first) router.replace(moduleHref(first.id));
@@ -45,7 +46,7 @@ export function ModuleOverview({ moduleId }: { moduleId: string }) {
                   return (
                     <li key={i.id}>
                       <Link
-                        href={itemHref(mod.id, i.id)}
+                        href={hrefIn(mod, i)}
                         className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <Icon aria-hidden="true" className="size-4 text-ink-2" />

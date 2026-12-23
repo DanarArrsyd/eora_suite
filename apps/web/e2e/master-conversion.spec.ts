@@ -229,7 +229,7 @@ test('a link into a module outside the role shows the role menu, never the menu 
   await setup(page, { ...SESSION, permissions: ['master.conversion.view', 'master.conversion.approve'] });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/production/runs');
-  await expect(page.getByRole('navigation', { name: 'Production menu' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Daily Work menu' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Master Data menu' }).getByRole('link', { name: 'Conversion Data' })).toBeVisible();
 });
 

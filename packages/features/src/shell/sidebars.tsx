@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ChevronDown, Menu, PanelLeftClose } from 'lucide-react';
 import { cn, EoraMark, IconButton, NumericBadge, Tooltip, useText } from '@eora/ui';
-import { itemBadge, itemHref, moduleHref, type BadgeCounts, type NavModule } from '../navigation';
+import { hrefIn, itemBadge, moduleHref, type BadgeCounts, type NavModule } from '../navigation';
 import { shellText } from './text';
 
 /* ===================== EoraPrimarySidebar — modules only ===================== */
@@ -79,7 +79,10 @@ export function PrimarySidebar({ modules, activeModuleId, badgeFor, onPreview }:
 /* ===================== Module menu (secondary sidebar body, overlay and mobile sheet) ===================== */
 type MenuProps = { module: NavModule; counts: BadgeCounts; pathname: string; size?: 'desktop' | 'touch'; onNavigate?: () => void };
 
-/** Grouped feature menu; groups collapsible; aria-current from the route. */
+/**
+ * Grouped feature menu; groups collapsible; aria-current from the route. In a section whose groups start closed (Advanced,
+ * D-171) the group of the current page is open.
+ */
 export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavigate }: MenuProps) {
   const tx = useText(shellText);
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
@@ -88,14 +91,16 @@ export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavig
     <div data-module-menu className="flex flex-col gap-2">
       {module.groups.map((g, gi) => {
         const listId = `${baseId}-g${gi}`;
-        const open = !collapsed[g.label];
+        // two sections may name a group alike (Production): each keeps its own state
+        const key = `${module.id}/${g.label}`;
+        const open = !(collapsed[key] ?? (module.groupsClosed === true && !g.items.some((i) => hrefIn(module, i) === pathname)));
         return (
-          <div key={g.label}>
+          <div key={key}>
             <button
               type="button"
               aria-expanded={open}
               aria-controls={listId}
-              onClick={() => setCollapsed((c) => ({ ...c, [g.label]: open }))}
+              onClick={() => setCollapsed((c) => ({ ...c, [key]: open }))}
               className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-semibold text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-10"
             >
               <span>{g.label}</span>
@@ -103,7 +108,7 @@ export function ModuleMenu({ module, counts, pathname, size = 'desktop', onNavig
             </button>
             <ul id={listId} hidden={!open} className="mt-0.5">
               {g.items.map((i) => {
-                const href = itemHref(module.id, i.id);
+                const href = hrefIn(module, i);
                 const current = pathname === href;
                 const n = itemBadge(i, counts);
                 const Icon = i.icon;

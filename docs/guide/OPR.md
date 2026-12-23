@@ -4,31 +4,37 @@ Membantu pencatatan produksi di lini.
 
 ## Menu Anda
 
-**PPIC / Planning** (PPIC / Perencanaan)
+**Daily Work → Part Stock** (Kerja Harian → Stok Part)
+
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
+
+**Daily Work → Production** (Kerja Harian → Produksi)
+
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+
+**Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
 - **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
 
-**Materials** (Bahan)
+**Advanced → Materials** (Lanjutan → Bahan)
 
 - **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
 - **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
-**Production** (Produksi)
+**Advanced → Production** (Lanjutan → Produksi)
 
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi yang dibuat tanpa work order.
 
-**Inventory** (Persediaan)
+**Advanced → Inventory** (Lanjutan → Persediaan)
 
-- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 
 ## Langkah kerja
 
-1. Production → Production Runs → lihat run yang berjalan. Hasil produksi diposting oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
-2. Inventory → Material at Production → cek bahan yang ada di work center.
-3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO), bisa dari HP:
+1. Daily Work → Production → Production Runs → lihat run yang berjalan. Hasil produksi diposting oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
+2. Advanced → Inventory → Material at Production → cek bahan yang ada di work center.
+3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO), bisa dari HP:
    1. Pilih **Work center** dan **Part**. Hanya part dengan BOM dan routing yang sudah disetujui yang muncul; bila part Anda tidak ada, hubungi PPC.
    2. Pilih alasan di **Why without a work order** (Kenapa tanpa work order); untuk *Other* (Lainnya), tulis penjelasannya di Note.
    3. Isi **Good**, **NG rework**, **NG reject**. Untuk part RH/LH, isi hasil kedua part.

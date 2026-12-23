@@ -124,6 +124,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           { id: 'customer-po', label: 'Customer Purchase Orders', icon: FileText, release: 'R1', phase: 'later' },
           {
             id: 'sales-orders',
+            daily: 'Kanban',
             live: true,
             // delivery enters demand; the planner reads it (D-127)
             menu: ['demand.sales_order.create', 'demand.sales_order.post', 'planning.mps.create'],
@@ -200,6 +201,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'spk-line',
+            daily: 'SPK',
             live: true,
             menu: ['production.spk.create'],
             label: 'SPK Line',
@@ -303,6 +305,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'inbound-schedule',
+            daily: 'Incoming Material',
             live: true,
             menu: ['materials.inbound_schedule.create'],
             label: 'Inbound Schedule',
@@ -313,6 +316,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'rm-receipts',
+            daily: 'Incoming Material',
             live: true,
             menu: ['materials.receipt.create'],
             label: 'RM Receipts',
@@ -323,6 +327,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'incoming-release',
+            daily: 'Incoming Material',
             live: true,
             menu: ['materials.incoming_release.post'],
             label: 'Incoming Release',
@@ -338,6 +343,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'material-issue',
+            daily: 'Production',
             live: true,
             menu: ['materials.issue.create'],
             label: 'Material Issue',
@@ -399,6 +405,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'spk-line',
+            daily: 'Production',
             live: true,
             menu: ['production.run.create'],
             label: 'SPK Line',
@@ -409,6 +416,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'runs',
+            daily: 'Production',
             live: true,
             menu: ['production.run.create'],
             label: 'Production Runs',
@@ -426,6 +434,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'postings',
+            daily: 'Production',
             live: true,
             menu: ['production.posting.create'],
             label: 'Production Postings',
@@ -448,6 +457,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           {
             // A17 (D-165, doc 54): repair before the final QC
             id: 'rework-orders',
+            daily: 'Repair',
             live: true,
             menu: ['production.rework.create', 'production.rework.post'],
             label: 'Rework Orders',
@@ -478,6 +488,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'pending-qc',
+            daily: 'QC',
             live: true,
             // the planner sees what waits for QC before planning more (D-127); read only
             menu: ['quality.inspection.create', 'quality.disposition_release.approve', 'planning.mps.create', 'planning.wo.create'],
@@ -490,6 +501,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'inspection-lots',
+            daily: 'QC',
             live: true,
             menu: ['quality.inspection.create', 'quality.disposition_release.approve'],
             label: 'Dispositions',
@@ -532,6 +544,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'part-stock',
+            daily: 'Part Stock',
             live: true,
             label: 'Part Stock',
             icon: ListChecks,
@@ -659,6 +672,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'fg-receipt',
+            daily: 'QC',
             live: true,
             menu: ['warehouse.fg_receipt.create'],
             label: 'FG Receipt',
@@ -691,6 +705,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'allocation-pick',
+            daily: 'Ship',
             live: true,
             menu: ['delivery.shipment.create', 'warehouse.fg_receipt.create'],
             label: 'Allocation & Pick',
@@ -702,6 +717,7 @@ export const NAV_MODULES: readonly NavModule[] = [
           { id: 'delivery-orders', label: 'Delivery Orders', icon: FileText, release: 'R1', phase: 'later' },
           {
             id: 'shipments',
+            daily: 'Ship',
             live: true,
             menu: ['delivery.shipment.create'],
             label: 'Shipments',

@@ -1,7 +1,7 @@
 export const en = {
   notFound: 'Page not found',
   notFoundNote: 'This address is not part of EORA navigation, or you do not have access to it.',
-  goToPlanning: 'Go to PPIC / Planning',
+  goToMenu: 'Go to the menu',
   notDisplayed: 'This page could not be displayed',
   renderFailed: (ref: string | number) => `Something went wrong while rendering. Reference ${ref} — share it with support if the problem continues.`,
   tryAgain: 'Try again',

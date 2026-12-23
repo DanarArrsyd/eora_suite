@@ -4,7 +4,7 @@ import type { en } from './en';
 export const id: SameKeys<typeof en> = {
   notFound: 'Halaman tidak ditemukan',
   notFoundNote: 'Alamat ini tidak ada di EORA, atau Anda tidak punya akses.',
-  goToPlanning: 'Buka PPIC / Perencanaan',
+  goToMenu: 'Buka menu',
   notDisplayed: 'Halaman ini tidak bisa ditampilkan',
   renderFailed: (ref: string | number) => `Ada kesalahan saat menampilkan halaman. Referensi ${ref} — berikan ke bantuan bila masalah berlanjut.`,
   tryAgain: 'Coba lagi',

@@ -6,6 +6,10 @@ export type Release = 'R1' | 'R2' | 'V2';
 /** Actionable badge sources only (D-025). Never total record counts. */
 export type BadgeSource = 'approvals' | 'qc' | 'variance' | 'tasks';
 
+/** The daily menus, in the order of the flow (D-171, doc 57 §2). */
+export const DAILY_MENUS = ['Part Stock', 'Kanban', 'SPK', 'Incoming Material', 'Production', 'QC', 'Repair', 'Ship'] as const;
+export type DailyMenu = (typeof DAILY_MENUS)[number];
+
 export type NavItem = {
   id: string;
   label: string;
@@ -25,6 +29,10 @@ export type NavItem = {
    * the view permission alone suffices. An auditor (`core.audit.view`) sees every page they may read.
    */
   menu?: readonly string[];
+  /** The daily menu that holds the page (D-171); a live page without one is in Advanced, or in its pinned module. */
+  daily?: DailyMenu;
+  /** Address of the page when its item is listed in a menu section, whose id is not part of the address. */
+  href?: string;
   /** Delivery phase that builds the page (doc 22). */
   phase?: 3 | 4 | 5 | 'later';
   /** Page context shown in the topbar (navigation doc §5). */
@@ -40,8 +48,11 @@ export type NavModule = {
   label: string;
   english?: string;
   icon: LucideIcon;
-  permission: string;
+  /** Absent on a menu section (D-171), which shows when any of its pages does. */
+  permission?: string;
   pinBottom?: boolean;
+  /** The groups of this section are closed until opened, except the one of the current page (doc 57 R-6). */
+  groupsClosed?: boolean;
   groups: NavGroup[];
 };
 

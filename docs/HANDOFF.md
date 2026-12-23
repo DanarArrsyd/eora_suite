@@ -17,12 +17,14 @@ M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are
 - A14 PR-3 (materials, stock, reversals, Work Orders, MRP) merged #177 (main `23e76682`).
 - A14 PR-4 (production, rework, QC) merged #178 (main `46e8309b`).
 - A14 PR-5 (FG, delivery, demand, role guides) merged #179 (main `05c5c101`). A14 stage 1 complete.
+- openspout 5.16.1 for the 2026-12-23 memory exhaustion advisory merged #182; the owner's spreadsheets are no longer tracked, merged #181.
+- A21 PR-1 (Part Stock, part number and material spec in the master lists and pickers) merged #180 (main `c0f5f1a2`), no migration.
 ## In progress
-- A21 simple workflow (doc 57, D-171 approved 2026-12-23), before A8. PR-1 (Part Stock, part number and material spec in the master lists and pickers) is done on `feat/a21-pr1-part-stock`, pushed as a pull request; no migration. Plan: `docs/superpowers/plans/2026-12-23-a21-pr1-part-stock.md`.
-- Open PR: A21 PR-1. The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits.
+- A21 simple workflow (doc 57, D-171), before A8: PR-1 done; PR-2 (daily menus first, the rest under Advanced / Lanjutan) is complete on local branch `feat/a21-pr2-daily-menus`: frontend and docs only, no migration, no API change. Not pushed: waits for the owner's "Push + PR".
+- The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old versions of the spreadsheets are still in the Git history.
 ## Next step
-1. The office PC runs `05c5c101` since 2026-12-23 (migrations up to `008200`; the owner sees both languages). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
-2. A21: owner word "cek ci dan merge" for PR-1, then PR-2 (daily menus and Lanjutan) to PR-6 (doc 57 §9). Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
+1. The office PC was updated by the owner on 2026-12-23 to `main` with #180 and #182 (the owner's word; the check results were not sent). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
+2. A21 PR-2: push, PR, review and merge on the owner's word; then PR-3 (Kanban grid and paste from Excel) to PR-6 (doc 57 §9). A page moves to Advanced by dropping `daily` from its item in `packages/features/src/navigation/config.ts` once its replacement ships. Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
    A8: UAT of the main flow with the owner, on the demo tenant. Then UAT M7 §A14 (steps 134–163), §A15, §A16 and §A17: the new screens were tested with mocked data only.
 3. A20 clean tenant (runbook §13), A7 restore and power test, A9 real devices. A14 stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own approved plan.
 4. Owner data: real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (its effective date 2026-12-21 has passed).

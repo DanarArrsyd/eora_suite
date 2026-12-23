@@ -2,6 +2,8 @@ import { expect, test, type Page } from './fixtures';
 
 const WIDTHS = [1920, 1600, 1440, 1280, 1200, 1024, 768, 640, 390, 375];
 const ROUTES = [
+  '/daily',
+  '/advanced',
   '/ppic',
   '/ppic/control-tower',
   '/ppic/work-orders',
@@ -48,7 +50,7 @@ for (const size of [
 ]) {
   test(`no page-level vertical overflow on a short screen @${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    for (const route of ['/ppic', '/master', '/inventory/raw-material', '/ppic/demand-fulfillment']) {
+    for (const route of ['/daily', '/advanced', '/ppic', '/master', '/inventory/raw-material', '/ppic/demand-fulfillment']) {
       await page.goto(route);
       await expect(page.locator('header').first()).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);

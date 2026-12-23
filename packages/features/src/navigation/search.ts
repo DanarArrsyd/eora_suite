@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { itemHref, moduleHref } from './selectors';
+import { hrefIn, moduleHref } from './selectors';
 import type { NavModule } from './types';
 
 /*
@@ -48,11 +48,11 @@ export function buildPageIndex(modules: readonly NavModule[]): PageEntry[] {
     },
     ...m.groups.flatMap((g) =>
       g.items.map((i) => ({
-        id: `${m.id}/${i.id}`,
+        id: hrefIn(m, i),
         label: i.label,
         english: i.english,
         path: `${m.label} › ${g.label}`,
-        href: itemHref(m.id, i.id),
+        href: hrefIn(m, i),
         icon: i.icon,
         kind: 'page' as const,
         acronym: acronymOf(i.english ?? i.label),

@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 sedang dikerjakan.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
@@ -133,6 +133,14 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 4. **PR-4** layar Kirim.
 5. **PR-5** layar Produksi dan Material Masuk.
 6. **PR-6** QC OK langsung FG dan reversal gabungan (ledger, review risiko tinggi).
+
+**Catatan pelaksanaan (PR-2):**
+
+- Sidebar kiri berisi empat bagian: **Kerja Harian** (Daily Work), **Lanjutan** (Advanced), **Master Data**, **Administrasi**. Yang kosong untuk sebuah role tidak tampil.
+- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban; Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim.
+- Daily Recovery dan Work Orders pindah ke Lanjutan karena Generate SPK menggantikannya. Stock Overview dan Material at Production pindah karena Stok Part menggantikannya untuk pemakaian harian.
+- FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
+- Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.
 
 Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
 

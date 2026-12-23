@@ -4,31 +4,40 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 ## Menu Anda
 
-**PPIC / Planning** (PPIC / Perencanaan)
+**Daily Work → Part Stock** (Kerja Harian → Stok Part)
 
-- **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 
-**Materials** (Bahan)
-
-- **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
-- **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
-
-**Production** (Produksi)
+**Daily Work → Production** (Kerja Harian → Produksi)
 
 - **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin (hanya lihat).
 - **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
-- **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi tanpa work order, dan memeriksa laporan orang lain.
+
+**Daily Work → Repair** (Kerja Harian → Repair)
+
 - **Rework Orders** (Rework Order) — Order repair barang NG rework: buat, posting hasil Good / Rejected, batalkan sisanya.
 
-**Inventory** (Persediaan)
+**Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
-- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
+- **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
+
+**Advanced → Materials** (Lanjutan → Bahan)
+
+- **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
+- **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
+
+**Advanced → Production** (Lanjutan → Produksi)
+
+- **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi tanpa work order, dan memeriksa laporan orang lain.
+
+**Advanced → Inventory** (Lanjutan → Persediaan)
+
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
-**Traceability** (Ketertelusuran)
+**Advanced → Traceability** (Lanjutan → Ketertelusuran)
 
 - **Reconciliation Cases** (Kasus Rekonsiliasi) — Kasus selisih bahan dan hasil: penjelasan, bukti, dan keputusannya.
 
@@ -38,17 +47,17 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 
 ## Langkah kerja
 
-1. Production → **SPK Line** → buka SPK line Anda untuk hari ini (notifikasi **SPK released** di lonceng membuka SPK-nya). Kerjakan baris sesuai **Priority**; bila SPK direvisi, notifikasi menyebut revisi barunya.
-2. Production → Production Runs → **Open run** (Buka run) untuk WO di work center (bahan harus sudah di-issue).
+1. Daily Work → Production → **SPK Line** → buka SPK line Anda untuk hari ini (notifikasi **SPK released** di lonceng membuka SPK-nya). Kerjakan baris sesuai **Priority**; bila SPK direvisi, notifikasi menyebut revisi barunya.
+2. Daily Work → Production → Production Runs → **Open run** (Buka run) untuk WO di work center (bahan harus sudah di-issue).
 3. Di run: **Post** hasil per tanggal produksi dan shift — good, NG rework, NG reject, scrap, dan sisa bahan (ditimbang / dihitung). Kalau bahan benar-benar tidak bisa ditimbang/dihitung, pilih **Not measured: all of it** (Tidak diukur: semuanya terpakai) dan tulis alasannya: semua sisa lot itu di work center dianggap terpakai, posting jadi *Provisional* (Sementara) dan otomatis membuka case rekonsiliasi `RC-…` yang nanti dijelaskan dan diselesaikan (langkah 9). Pakai hanya kalau terpaksa. Kalau memang tidak ada scrap, centang **No scrap from this run** (Tidak ada scrap dari run ini). Kalau pcs yang dilaporkan melebihi hasil teoritis bahan yang terpakai (T), sistem meminta **alasan**; posting tetap masuk, ditandai *Over-reported* (Lapor lebih) dan membuka case. Di daftar posting terlihat **Theoretical** (Teoretis), **GYV** (selisih pcs) dan **UMV** (selisih kg) — masih *provisional* sampai WO close; *Not calculable* (Belum bisa dihitung) menyebut data yang belum ada (conversion profile, berat bersih, scrap).
    - WO yang membuat dua part (RH/LH): isi hasil part pertama, lalu hasil part kedua di bagian **Second output** (Hasil kedua). Bahan diisi sekali. Tiap part mendapat lot sendiri.
    - **NG rework** masuk area repair, **NG reject** masuk NG area. Kalau plant punya lebih dari satu area, pilihannya muncul di bawah qty.
    - NG rework diperbaiki lewat **Rework Orders** (Rework Order) oleh tim repair (atau Anda); caranya di [panduan Repair](RPR.md). Hasil Good kembali ke antrean QC dan tidak mengubah hasil WO.
-4. Materials → Material Return → minta pengembalian sisa bahan ke gudang.
+4. Advanced → Materials → Material Return → minta pengembalian sisa bahan ke gudang.
 5. Tutup run setelah selesai.
-6. Hasil produksi **tanpa work order**: Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO). Cara mengisinya di [panduan operator](OPR.md) langkah 3.
+6. Hasil produksi **tanpa work order**: Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO). Cara mengisinya di [panduan operator](OPR.md) langkah 3.
 7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan dan alasan → **Accept** (Terima; WO-nya ditutup) atau **Correction needed** (Perlu koreksi) dengan catatan. Batasnya 2 hari kerja.
-8. Setelah **Correction needed**: minta reversal posting-nya di Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** (Posting koreksi) dengan angka yang benar → PPC menutup WO-nya.
+8. Setelah **Correction needed**: minta reversal posting-nya di Advanced → Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** (Posting koreksi) dengan angka yang benar → PPC menutup WO-nya.
 
 ## Persetujuan
 
@@ -58,5 +67,5 @@ Kembali ke [Panduan Pengguna](README.md).
 
 ## Reconciliation Cases (M5 langkah 9b)
 
-- **Traceability → Reconciliation Cases**: case *Explanation required* untuk WO/posting Anda. Buka, pilih **Resolution**, tulis **What happened** dan **Evidence** (angka timbang, hitungan, nomor dokumen), lalu **Send for decision**. Kalau dikembalikan, alasannya tampil di atas form.
+- **Advanced → Traceability → Reconciliation Cases**: case *Explanation required* untuk WO/posting Anda. Buka, pilih **Resolution**, tulis **What happened** dan **Evidence** (angka timbang, hitungan, nomor dokumen), lalu **Send for decision**. Kalau dikembalikan, alasannya tampil di atas form.
 - Konsumsi tidak terukur hanya bisa dijelaskan sebagai *Approved exception*. *Actual material loss* wajib memilih stock adjustment yang sudah posted.

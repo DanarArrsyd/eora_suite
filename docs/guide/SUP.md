@@ -4,60 +4,88 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 ## Menu Anda
 
-**Demand** (Permintaan)
+**Daily Work → Part Stock** (Kerja Harian → Stok Part)
+
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
+
+**Daily Work → Kanban** (Kerja Harian → Kanban)
 
 - **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya; revisi jadwal kirim.
+
+**Daily Work → SPK** (Kerja Harian → SPK)
+
+- **SPK Line** — SPK per line per hari dari WO yang sudah rilis: mesin, qty, prioritas, shift, beban jam per mesin; rilis ke produksi.
+
+**Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
+
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
+- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
+- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+
+**Daily Work → Production** (Kerja Harian → Produksi)
+
+- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin.
+
+**Daily Work → QC** (Kerja Harian → QC)
+
+- **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
+- **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
+
+**Daily Work → Repair** (Kerja Harian → Repair)
+
+- **Rework Orders** (Rework Order) — Order repair barang NG rework: buat, posting hasil Good / Rejected, batalkan sisanya.
+
+**Daily Work → Ship** (Kerja Harian → Kirim)
+
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
+
+**Advanced → Demand** (Lanjutan → Permintaan)
+
 - **Forecast** — Perkiraan kebutuhan per part customer per minggu; versi aktif dipakai MPS.
 
-**PPIC / Planning** (PPIC / Perencanaan)
+**Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
 - **Master Production Schedule** (Jadwal Induk Produksi (MPS)) — Rencana produksi per minggu (12 minggu); dihitung, disubmit, disetujui.
 - **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
 - **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
+- **Daily Recovery Planner** (Rencana Recovery Harian) — Rencana produksi harian untuk mengejar jadwal kirim.
 
-**Materials** (Bahan)
+**Advanced → Materials** (Lanjutan → Bahan)
 
-- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
-- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
-- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
-- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
 - **Return to Sender** (Retur ke Pengirim) — Bahan cacat dikembalikan ke supplier atau customer pemiliknya, disetujui orang kedua.
 - **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
-**Production** (Produksi)
+**Advanced → Production** (Lanjutan → Produksi)
 
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Unplanned Output** (Hasil Tanpa WO) — Hasil produksi tanpa work order dan pemeriksaannya.
 
-**Quality** (Kualitas)
+**Advanced → Quality** (Lanjutan → Kualitas)
 
-- **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
-- **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+- **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak dari gudang FG ke area repair.
 
-**Inventory** (Persediaan)
+**Advanced → Inventory** (Lanjutan → Persediaan)
 
-- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Movement Ledger** (Ledger Pergerakan) — Semua pergerakan stok, terbaru di atas.
 - **Adjustments** (Koreksi Stok) — Koreksi stok dengan alasan, disetujui orang kedua.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 - **Period Close** (Tutup Periode) — Tutup / buka kembali periode stok bulanan.
+- **Opening Balance** (Saldo Awal) — Stok awal saat go-live, disetujui orang kedua.
 
-**Warehouse** (Gudang)
+**Advanced → Delivery** (Lanjutan → Pengiriman)
 
-- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
-
-**Delivery** (Pengiriman)
-
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
-- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan kewajiban gantinya.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 
-**Traceability** (Ketertelusuran)
+**Advanced → Traceability** (Lanjutan → Ketertelusuran)
 
 - **Backward Trace** (Lacak Mundur) — Telusur mundur: lot / pengiriman → bahan asal.
 - **Forward Trace** (Lacak Maju) — Telusur maju: lot bahan → produk dan pengiriman.
@@ -79,6 +107,8 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 - **Planning Parameters** (Parameter Perencanaan) — Lead time dan safety stock per item dan plant.
 - **Import** — Impor master data dari template Excel.
 - **Exports** (Export) — File Excel hasil ekspor Anda (24 jam).
+- **Calendars** (Kalender) — Jam shift dan hari kerja plant.
+- **Reconciliation Settings** (Pengaturan Rekonsiliasi) — Toleransi selisih dan ketelitian timbangan.
 
 **Administration** (Administrasi)
 

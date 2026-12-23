@@ -75,7 +75,8 @@ test('mobile navigation drill-down navigates and closes', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'EORA Suite' });
   await sheet.getByRole('button', { name: 'All modules' }).click();
-  await sheet.getByRole('button', { name: /^Inventory/ }).click();
+  await sheet.getByRole('button', { name: 'Advanced' }).click();
+  await sheet.getByRole('button', { name: 'Inventory' }).click();
   await sheet.getByRole('link', { name: 'Stock Overview' }).click();
   await expect(page).toHaveURL(/\/inventory\/stock-overview$/);
   await expect(sheet).toBeHidden();
@@ -86,7 +87,7 @@ test('tablet: module menu overlay has backdrop and closes with Escape', async ({
   await page.goto('/ppic/control-tower');
   const toggle = page.getByRole('button', { name: 'Show or hide module menu' });
   await toggle.click();
-  const overlay = page.getByRole('dialog', { name: 'PPIC / Planning' });
+  const overlay = page.getByRole('dialog', { name: 'Daily Work' });
   await expect(overlay).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(overlay).toBeHidden();

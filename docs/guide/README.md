@@ -2,6 +2,14 @@
 
 Panduan singkat per role: menu yang terlihat, untuk apa, langkah kerja harian, dan siapa yang menyetujui. Menu di sidebar hanya menampilkan halaman yang sudah jalan dan yang bisa Anda kerjakan (D-126). Kalau sebuah menu tidak muncul, role Anda tidak memerlukannya — minta administrator tenant menambah role bila memang perlu.
 
+## Susunan menu
+
+- **Daily Work** (Kerja Harian): menu harian sesuai alur, **Part Stock** (Stok Part) → **Kanban** → **SPK** → **Incoming Material** (Material Masuk) → **Production** (Produksi) → **QC** → **Repair** → **Ship** (Kirim).
+- **Advanced** (Lanjutan): semua menu lain, dikelompokkan per modul (mis. **Inventory**, **PPIC / Planning**). Kelompoknya tertutup; klik namanya untuk membuka.
+- **Master Data** dan **Administration** (Administrasi) tetap di tempatnya.
+
+Anda hanya melihat bagian yang ada isinya untuk role Anda. Cara tercepat menemukan menu: **Ctrl K**, ketik nama menunya. Alamat dan izin setiap halaman tidak berubah, jadi link dan bookmark lama tetap jalan.
+
 ## Alur kerja utama
 
 1. **Demand** — DLV mencatat Sales Order dari PO customer (dengan kanban / jadwal kirim) dan forecast per minggu; PPC membacanya.

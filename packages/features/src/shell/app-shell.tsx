@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onOpenSearch={() => setSearchOpen(true)}
             onToggleSecondary={toggleSecondary}
             mobileMenuTrigger={
-              <MobileNavSheet modules={nav.modules} activeModule={nav.match?.module} counts={nav.counts} badgeFor={nav.badgeFor} pathname={nav.pathname} />
+              <MobileNavSheet modules={nav.modules} activeModule={nav.menuModule} counts={nav.counts} badgeFor={nav.badgeFor} pathname={nav.pathname} />
             }
           />
           <OfflineNote />
