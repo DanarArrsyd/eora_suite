@@ -34,6 +34,7 @@ use App\Modules\Planning\Http\RoutingController;
 use App\Modules\Planning\Http\WoCloseExceptionController;
 use App\Modules\Planning\Http\WorkOrderController;
 use App\Modules\Production\Http\ProductionController;
+use App\Modules\Production\Http\ProductionFloorController;
 use App\Modules\Production\Http\ReworkOrderController;
 use App\Modules\Production\Http\SpkController;
 use App\Modules\Production\Http\UnplannedOutputController;
@@ -326,6 +327,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
 
     // Production → runs and production postings (doc 33 §1.4, D-111): one tenant transaction, retried on deadlock (postings are idempotent)
     Route::prefix('production')->name('production.')->middleware(['tenant:retry'])->group(function (): void {
+        // D-171: the released SPK lines of a day as the shop floor works on them
+        Route::get('floor', [ProductionFloorController::class, 'index'])->name('floor.index');
         Route::post('runs', [ProductionController::class, 'open'])->name('runs.store');
         Route::get('runs/{run}', [ProductionController::class, 'show'])->name('runs.show');
         Route::post('runs/{run}/actions/close', [ProductionController::class, 'close'])->name('runs.close');

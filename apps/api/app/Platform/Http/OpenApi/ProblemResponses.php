@@ -317,6 +317,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.inventory.returns-to-sender.reject' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         // D-111: production runs (production leader) and production postings (one regular per run, production date and shift)
+        'v1.production.floor.index' => self::MASTER_403 + self::TENANT_READ + [422 => ['VALIDATION_FAILED']],
         'v1.production.runs.store' => self::TENANT_WRITE + self::MASTER_403 + [409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.production.runs.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.runs.close' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
