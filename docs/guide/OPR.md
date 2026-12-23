@@ -21,6 +21,7 @@ Membantu pencatatan produksi di lini.
 
 **Inventory** (Persediaan)
 
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 
 ## Langkah kerja

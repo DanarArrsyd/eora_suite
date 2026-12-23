@@ -1,9 +1,9 @@
 # Handoff
 Updated: 2026-12-23 by Claude Code (Opus 5.6)
 ## Goal
-M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; A14 stage 1 is under way (doc 56, 5 PRs); then A8, A20, A7 and A9. Running backlog: doc 51.
+M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are A8, A20, A7 and A9. Running backlog: doc 51.
 ## Done
-- A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-168 (docs 49–55).
+- A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-171 (docs 49–57).
 - Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
 - Dev workers crash-looped whenever Docker Desktop started (postgres/redis have no restart policy, the workers had one): fixed on `fix/dev-worker-restart` (`47e42e82`); the rendered server config is unchanged. Merged #168.
 - A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
@@ -16,20 +16,23 @@ M7 Siap Pilot (doc 44): Phase A: A15–A19 are done; A14 stage 1 is under way (d
 - A14 PR-2 (API problems, field errors and bell messages by key) merged #176 (main `5b0673bd`).
 - A14 PR-3 (materials, stock, reversals, Work Orders, MRP) merged #177 (main `23e76682`).
 - A14 PR-4 (production, rework, QC) merged #178 (main `46e8309b`).
+- A14 PR-5 (FG, delivery, demand, role guides) merged #179 (main `05c5c101`). A14 stage 1 complete.
 ## In progress
-- A14 PR-5, the last of stage 1 (FG receipt, allocation and pick, shipments, customer returns and findings, sales orders, forecast, role guides with both labels): on `feat/a14-delivery-demand-screens`, committed, not pushed. Web and docs only: no API change, no migration. Independent review: no P1, no P2, 6 P3, all fixed. Unit and browser suites green, tsc and eslint clean.
+- A21 simple workflow (doc 57, D-171 approved 2026-12-23), before A8. PR-1 (Part Stock, part number and material spec in the master lists and pickers) is done on `feat/a21-pr1-part-stock`, pushed as a pull request; no migration. Plan: `docs/superpowers/plans/2026-12-23-a21-pr1-part-stock.md`.
+- Open PR: A21 PR-1. The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits.
 ## Next step
-1. Owner says "Push + PR": push, open PR-5, post the review summary as a comment, then "cek ci dan merge".
-   That completes A14 stage 1. Stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own plan.
-2. A8: UAT of the main flow with the owner. Then A20, A7 and A9 (doc 44).
-3. Owner: update the office PC, then `eora:tenants:sync`, create a location `REPAIR-01` (type NG area) and give the repair team role RPR; UAT M7 §A15, §A16 and §A17 (the new screens were tested with mocked data only); real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod`.
+1. The office PC runs `05c5c101` since 2026-12-23 (migrations up to `008200`; the owner sees both languages). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
+2. A21: owner word "cek ci dan merge" for PR-1, then PR-2 (daily menus and Lanjutan) to PR-6 (doc 57 §9). Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
+   A8: UAT of the main flow with the owner, on the demo tenant. Then UAT M7 §A14 (steps 134–163), §A15, §A16 and §A17: the new screens were tested with mocked data only.
+3. A20 clean tenant (runbook §13), A7 restore and power test, A9 real devices. A14 stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own approved plan.
+4. Owner data: real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (its effective date 2026-12-21 has passed).
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
 ## Open issues / risks
 - After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
-- Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1; import on/before 2026-12-21 or regenerate; update office PC (at `a3f9544`).
+- Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1.
 - `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.
 ## Commands
 - A14 messages: a new user-facing API text gets a key in `apps/api/resources/messages/en.json` and `packages/features/src/messages/id.ts` in the same PR (doc 24, doc 30)

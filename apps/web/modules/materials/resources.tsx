@@ -2,7 +2,7 @@ import { api, call } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, STATUS_CATALOGUE, statusEntry, type FilterField } from '@eora/features/patterns';
 import { Badge, text } from '@eora/ui';
-import { queryAll, queryOptions } from '@/modules/master/source';
+import { itemOption, queryAll, queryOptions } from '@/modules/master/source';
 import type { MasterResource, MasterRow } from '@/modules/master/types';
 import { COMPANY_OWNER, ownerFilter, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
 import { Quantity } from '@/components/quantity';
@@ -73,7 +73,7 @@ const itemFilter = (tx: MaterialsTexts, only: Record<string, string | string[]> 
   type: 'entity',
   entity: 'material',
   label: tx.item,
-  loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, only, signal),
+  loadOptions: (_deps, signal) => queryOptions('core.items', itemOption, only, signal),
 });
 
 const idempotent = (key: string) => ({ header: { 'Idempotency-Key': key } });

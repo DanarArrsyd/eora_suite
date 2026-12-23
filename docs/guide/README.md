@@ -83,7 +83,7 @@ EORA tetap butuh koneksi. Saat terputus, halaman yang sedang terbuka menampilkan
 | Retur bahan ke pengirim | MAT | INV |
 | Batal kewajiban ganti retur customer | DLV / PPC | CSA |
 
-Aturan ini juga dijaga database: siapa pun — termasuk Supervisor — tidak bisa menyetujui pekerjaannya sendiri.
+Aturan ini juga dijaga database: tidak ada yang bisa menyetujui pekerjaannya sendiri. Satu-satunya pengecualian: Supervisor, selama **mode operator tunggal** menyala (D-167); persetujuannya ditandai *self-approved* dan tercatat di Administration → Self-Approvals. Memberi role ke diri sendiri tetap tidak bisa.
 
 Setelah Anda mengajukan sesuatu, layar dokumen menampilkan **siapa yang harus menyetujui** (role dan nama orangnya), dan mereka langsung menerima pesan di **lonceng** dengan link ke dokumen itu. Saat diputuskan, Anda menerima pesan **Approved / Returned / Rejected** beserta alasannya. Tidak perlu menebak harus minta ke siapa (D-129).
 

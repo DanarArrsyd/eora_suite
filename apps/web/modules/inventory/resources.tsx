@@ -1,7 +1,7 @@
 import { api, call } from '@eora/features/auth';
 import { DomainStatusBadge, STATUS_CATALOGUE, statusEntry, type FilterField } from '@eora/features/patterns';
 import { PLANT_FILTER } from '@/modules/master/resources';
-import { queryOptions } from '@/modules/master/source';
+import { itemOption, queryOptions } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { ownerFilter, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
 import { unitPrecisionError } from '@/modules/materials/resources';
@@ -53,7 +53,7 @@ const filters = (tx: InventoryTexts): FilterField[] => [
     type: 'entity',
     entity: 'material',
     label: tx.item,
-    loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
+    loadOptions: (_deps, signal) => queryOptions('core.items', itemOption, {}, signal),
   },
   { key: 'itemType', type: 'multiselect', source: 'static', label: tx.itemType, options: optionsOf(tx.itemTypes) },
   {

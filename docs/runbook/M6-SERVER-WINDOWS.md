@@ -235,6 +235,8 @@ docker compose run --rm --entrypoint php db-migrate artisan eora:tenants:sync
 
 Lakukan di luar jam kerja; backup dulu (`bash scripts/server-backup.sh`).
 
+**Cek hasilnya:** `docker compose ps` harus menampilkan `api`, `web` dan empat worker yang baru dibuat dan *healthy*. Kalau umurnya masih lama, build-nya belum selesai walaupun `git log` sudah menunjukkan versi baru. Kalau build berhenti dengan `container eora-api-web-1 is unhealthy`, lihat *Masalah umum* di bawah: buat ulang `api-web`, lalu `docker compose up -d --wait`.
+
 Log setiap container dibatasi 5 file × 10 MB (D-159), jadi log lama hilang sendiri. Untuk menyelidiki masalah, ambil log secepatnya: `docker compose logs --since 24h <service> > log.txt`.
 
 **Update yang membawa login dua langkah (D-158):** admin, CSA, SUP, INV dan QCS langsung diminta mendaftarkan HP saat login pertama setelah update. Beri tahu mereka dulu: siapkan Google / Microsoft Authenticator. `EORA_APP_KEY` di `.env` mengenkripsi kunci authenticator; jangan diganti.

@@ -531,6 +531,15 @@ export const NAV_MODULES: readonly NavModule[] = [
         label: 'Stock',
         items: [
           {
+            id: 'part-stock',
+            live: true,
+            label: 'Part Stock',
+            icon: ListChecks,
+            release: 'R1',
+            permission: 'inventory.stock.view',
+            phase: 'later',
+          },
+          {
             id: 'stock-overview',
             live: true,
             menu: [

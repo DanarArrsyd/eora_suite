@@ -1,6 +1,7 @@
 import { api, call } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge } from '@eora/features/patterns';
+import { partColumns, type PartIdentity } from './part-identity';
 import type { MasterResource, MasterRow } from './types';
 import type { LifecycleStatus } from './version-ui';
 import { versionBulk } from './bulk-config';
@@ -42,21 +43,24 @@ type VersionFacts = {
   retiredAt: string | null;
 };
 
-export type ItemWeightRow = MasterRow & VersionFacts & { itemId: string; itemCode: string; itemName: string; itemType: string; netWeightKg: string | null };
+export type ItemWeightRow = MasterRow &
+  PartIdentity &
+  VersionFacts & { itemId: string; itemCode: string; itemName: string; itemType: string; netWeightKg: string | null };
 
-export type ConversionProfileRow = MasterRow & {
-  itemId: string;
-  itemCode: string;
-  itemName: string;
-  inputItemId: string;
-  inputItemCode: string;
-  inputItemName: string;
-  inputForm: 'COIL' | 'SHEET';
-  status: 'ACTIVE' | 'INACTIVE';
-  versionInUseId: string | null;
-  versionInUseNo: number | null;
-  versionCount: number;
-};
+export type ConversionProfileRow = MasterRow &
+  PartIdentity & {
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    inputItemId: string;
+    inputItemCode: string;
+    inputItemName: string;
+    inputForm: 'COIL' | 'SHEET';
+    status: 'ACTIVE' | 'INACTIVE';
+    versionInUseId: string | null;
+    versionInUseNo: number | null;
+    versionCount: number;
+  };
 
 export type ProfileVersionRow = MasterRow &
   VersionFacts & {
@@ -90,13 +94,14 @@ export const NET_WEIGHTS: MasterResource<ItemWeightRow> = {
   bulk: versionBulk('net weight versions', { submit: 'master.conversion.submit', approve: 'master.conversion.approve' }, 'validate'),
   itemLabel: 'net weight versions',
   singular: 'net weight',
-  searchPlaceholder: 'Search item code or name…',
+  searchPlaceholder: 'Search item, part no. or material…',
   rowLabel: (r) => `${r.itemCode} version ${r.versionNo}`,
   defaultSort: [{ id: 'itemCode', desc: false }],
   filters: [{ key: 'status', type: 'select', source: 'static', label: 'Status', options: CONVERSION_STATUSES }],
   columns: [
     { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
     { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
+    ...partColumns<ItemWeightRow>(),
     {
       id: 'versionNo',
       header: 'Version',
@@ -149,7 +154,7 @@ export const CONVERSION_PROFILES: MasterResource<ConversionProfileRow> = {
   title: 'Conversion profiles',
   itemLabel: 'conversion profiles',
   singular: 'conversion profile',
-  searchPlaceholder: 'Search part or material code…',
+  searchPlaceholder: 'Search part, part no. or material…',
   rowLabel: (r) => `${r.itemCode} from ${r.inputItemCode}`,
   defaultSort: [{ id: 'itemCode', desc: false }],
   filters: [
@@ -167,7 +172,8 @@ export const CONVERSION_PROFILES: MasterResource<ConversionProfileRow> = {
   ],
   columns: [
     { id: 'itemName', header: 'Part name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => r.itemCode },
+    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => r.itemCode },
+    ...partColumns<ConversionProfileRow>().filter((c) => c.id === 'partNo'),
     { id: 'inputItemName', header: 'Material name', textCol: true, cell: (r) => r.inputItemName, title: (r) => r.inputItemName ?? undefined },
     { id: 'inputItemCode', header: 'Material code', sortable: true, cell: (r) => r.inputItemCode },
     { id: 'inputForm', header: 'Form', cell: (r) => label(INPUT_FORMS, r.inputForm) },

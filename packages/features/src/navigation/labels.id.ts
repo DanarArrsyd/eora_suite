@@ -88,6 +88,7 @@ export const NAV_ID: Readonly<Record<string, string>> = {
   'Sampling Plans': 'Rencana Sampling',
   Inventory: 'Persediaan',
   Stock: 'Stok',
+  'Part Stock': 'Stok Part',
   'Stock Overview': 'Ringkasan Stok',
   'Raw Material': 'Bahan Baku',
   'Semi-Finished Material': 'Bahan Setengah Jadi',

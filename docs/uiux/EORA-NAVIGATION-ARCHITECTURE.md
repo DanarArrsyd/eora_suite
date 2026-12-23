@@ -88,7 +88,7 @@ Rule: pages never declare menus; they declare `module`, `item` and breadcrumb on
 | Materials | Receiving → RM Receipts, Incoming Release (R2 screen; V1 = manual release action on RM Receipt, D-062) · Issue & Return → Material Issue, Custody Acceptance (R2), Material Return, Substitution Requests (R2) · Lots → Material Lots, Remnants |
 | Production | Execution → Production Runs, Run Reporting, Downtime (R2) · Output → Production Postings, Rework Orders (R2) · Reconciliation → Run Reconciliation, Measurements |
 | Quality | Inspection → Pending QC Queue, Inspection Lots, Hold Lots (R2) · Master Data → Defect Codes (R2), Sampling Plans (R2) |
-| Inventory | Stock → Stock Overview, Raw Material, Semi-Finished Material, Finished Goods, Material at Production · Ledger → Movement Ledger, Allocations · Control → Stock Count (R2), Adjustments, Reversals, Period Close (R2) |
+| Inventory | Stock → Part Stock (D-171), Stock Overview, Raw Material, Semi-Finished Material, Finished Goods, Material at Production · Ledger → Movement Ledger, Allocations · Control → Stock Count (R2), Adjustments, Reversals, Period Close (R2) |
 | Warehouse | Inbound → FG Receipt, Putaway · Outbound → Handling Units, Picking, Packing (R2) |
 | Delivery | Shipping → Delivery Orders, Shipments, Proof of Delivery (R2) · Monitoring → Outstanding Demand |
 | Maintenance (R2) | Assets → Machines, Dies & Tooling (alias of the Master Data records, D-076 — no second master) · Work → Breakdowns, Preventive Maintenance |

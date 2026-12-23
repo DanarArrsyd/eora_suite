@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Queries;
 
+use App\Modules\Core\Queries\PartIdentity;
 use App\Platform\Export\ExportColumn;
 use App\Platform\Export\Labels;
 use App\Platform\Query\Field;
@@ -50,6 +51,7 @@ final class ConversionProfilesQuery extends QueryDefinition
             new Field('itemId', 'p.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix'),
             new Field('itemName', 'i.name', search: 'contains'),
+            ...PartIdentity::fields('p.item_id'),
             new Field('inputItemId', 'p.input_item_id', Field::UUID, filterable: true),
             new Field('inputItemCode', 'm.code', sortable: true, search: 'prefix'),
             new Field('inputItemName', 'm.name'),
@@ -74,6 +76,8 @@ final class ConversionProfilesQuery extends QueryDefinition
         return [
             new ExportColumn('Part', 'itemCode'),
             new ExportColumn('Part name', 'itemName'),
+            new ExportColumn('Part no.', 'partNo'),
+            new ExportColumn('Material spec', 'spec'),
             new ExportColumn('Material', 'inputItemCode'),
             new ExportColumn('Material name', 'inputItemName'),
             new ExportColumn('Form', 'inputForm', labels: Labels::INPUT_FORMS),

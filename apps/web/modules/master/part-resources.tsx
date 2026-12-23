@@ -4,6 +4,7 @@ import { api, call, failureMessage } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
 import type { MasterGroup } from './master-screen';
+import { partColumns, type PartIdentity } from './part-identity';
 import { STATUS_OPTIONS } from './resources';
 import { queryOptions } from './source';
 import { PartialSave, type FormValues, type MasterResource, type MasterRow } from './types';
@@ -19,24 +20,25 @@ const ORG = { view: 'master.org.view', create: 'master.org.create', label: 'orga
 
 type Status = 'ACTIVE' | 'INACTIVE';
 export type UomRow = MasterRow & { name: string; uomClass: string; decimals: number; status: Status };
-export type ItemRow = MasterRow & {
-  name: string;
-  itemType: string;
-  baseUomId: string;
-  baseUomCode: string;
-  lotControlled: boolean;
-  inspectionRequired: boolean;
-  incomingReleaseRequired: boolean;
-  drawingNo: string | null;
-  drawingRev: string | null;
-  status: 'ACTIVE' | 'INACTIVE' | 'OBSOLETE';
-  specId: string | null;
-  specGrade: string | null;
-  specThicknessMm: string | null;
-  specWidthMm: string | null;
-  specDensityGCm3: string | null;
-  specVersion: number | null;
-};
+export type ItemRow = MasterRow &
+  PartIdentity & {
+    name: string;
+    itemType: string;
+    baseUomId: string;
+    baseUomCode: string;
+    lotControlled: boolean;
+    inspectionRequired: boolean;
+    incomingReleaseRequired: boolean;
+    drawingNo: string | null;
+    drawingRev: string | null;
+    status: 'ACTIVE' | 'INACTIVE' | 'OBSOLETE';
+    specId: string | null;
+    specGrade: string | null;
+    specThicknessMm: string | null;
+    specWidthMm: string | null;
+    specDensityGCm3: string | null;
+    specVersion: number | null;
+  };
 export type ConversionRow = MasterRow & {
   itemId: string;
   itemName: string;
@@ -187,9 +189,10 @@ export const ITEMS: MasterResource<ItemRow> = {
   resource: 'core.items',
   permission: PART,
   title: 'Items',
+  defaultHidden: ['drawing'],
   itemLabel: 'items',
   singular: 'item',
-  searchPlaceholder: 'Search code, name or drawing…',
+  searchPlaceholder: 'Search code, name, part no. or material…',
   rowLabel: (r) => `${r.code} ${r.name}`,
   defaultSort: [{ id: 'code', desc: false }],
   filters: [
@@ -200,6 +203,7 @@ export const ITEMS: MasterResource<ItemRow> = {
   columns: [
     { id: 'name', header: 'Item name', lead: true, textCol: true, sortable: true, cell: (r) => r.name, title: (r) => r.name },
     { id: 'code', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    ...partColumns<ItemRow>(),
     { id: 'itemType', header: 'Type', sortable: true, cell: (r) => label(ITEM_TYPES, r.itemType) },
     { id: 'baseUomCode', header: 'Base unit', sortable: true, cell: (r) => r.baseUomCode },
     { id: 'drawing', header: 'Drawing', cell: (r) => (r.drawingNo ? (r.drawingRev ? `${r.drawingNo} rev ${r.drawingRev}` : r.drawingNo) : '—') },

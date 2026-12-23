@@ -2,7 +2,7 @@ import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, STATUS_CATALOGUE, type FilterField } from '@eora/features/patterns';
 import { DOCUMENT_TYPES } from '@/modules/master/document-types';
 import { PLANT_FILTER } from '@/modules/master/resources';
-import { queryOptions } from '@/modules/master/source';
+import { itemOption, queryOptions } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { formatDay } from '@/components/format';
@@ -83,7 +83,7 @@ const FILTERS: FilterField[] = [
     type: 'entity',
     entity: 'material',
     label: 'Item',
-    loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
+    loadOptions: (_deps, signal) => queryOptions('core.items', itemOption, {}, signal),
   },
   { key: 'docType', type: 'multiselect', source: 'static', label: 'Document type', options: options(DOCUMENT_TYPES) },
   { key: 'movementCode', type: 'multiselect', source: 'static', label: 'Movement', options: options(MOVEMENT_CODES) },
