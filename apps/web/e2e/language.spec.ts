@@ -481,3 +481,122 @@ test('a QC decision in Indonesian: returned goods, the reasons, and an approved 
   await page.getByRole('button', { name: 'Setujui', exact: true }).click();
   await expect(page.getByText('Pelolosan disetujui dan diposting')).toBeVisible();
 });
+
+/* PR-5: FG warehouse, delivery and demand. */
+test('a shipment in Indonesian on a phone: checked, confirmed and posted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, '/auth/me', as(['delivery.shipment.view', 'delivery.shipment.post', 'master.org.view', 'master.part.view']));
+  await mockApi(page, '/query/core.customers?*', rows([{ id: ID(70), code: 'OEM-A', name: 'Sample OEM customer A', status: 'ACTIVE', version: 1 }]));
+  await mockApi(page, '/delivery/staged?*', {
+    status: 200,
+    json: {
+      data: [
+        {
+          scheduleLineId: ID(1),
+          soNo: 'SO-P1-2026-0002',
+          lineNo: 1,
+          scheduleNo: 1,
+          requirementDate: '2026-11-19',
+          customerPoNo: 'PO-7',
+          itemCode: 'BRK-A100',
+          itemName: 'Bracket front A100',
+          stockLineId: ID(101),
+          locationCode: 'STG-01',
+          lotNo: 'L2611-0001',
+          stagedQty: '200',
+          outstandingQty: '300',
+          uomCode: 'PCS',
+          uomDecimals: 0,
+        },
+      ],
+    },
+  });
+  await mockApi(page, '/delivery/shipments', { status: 201, json: { data: { documentId: ID(80), docNo: 'SHP-P1-2026-0001', replayed: false } } });
+  await page.goto('/delivery/shipments?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Customer' }), /OEM-A/);
+  await expect(page.getByRole('heading', { name: 'Di staging untuk OEM-A' })).toBeVisible();
+  await expect(page.getByText('BRK-A100 · tenggat 19 Nov 2026 · PO PO-7')).toBeVisible();
+  const qty = page.getByRole('textbox', { name: 'Kirim SO-P1-2026-0002 1/1 L2611-0001 (PCS)' });
+  await qty.fill('250');
+  await page.getByRole('button', { name: 'Kirim', exact: true }).click();
+  await expect(page.getByText('SO-P1-2026-0002 1/1 L2611-0001: hanya 200 PCS yang di staging untuknya.')).toBeVisible();
+  await qty.fill('150');
+  await page.getByRole('textbox', { name: 'Nomor kendaraan' }).fill('B 1234 XYZ');
+  await page.getByRole('button', { name: 'Kirim', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Kirim 1 baris ke OEM-A dengan B 1234 XYZ?' }).getByRole('button', { name: 'Kirim' }).click();
+  await expect(page.getByText('SHP-P1-2026-0001 dikirim')).toBeVisible();
+  await expectNoOverflow(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('lists in Indonesian: what a shipment carried, and a forecast version', async ({ page }) => {
+  await mockApi(page, '/auth/me', as(['delivery.shipment.view', 'demand.forecast.view']));
+  await mockApi(
+    page,
+    '/query/delivery.shipments?*',
+    rows([
+      {
+        id: ID(1),
+        code: 'SHP-P1-2026-0001',
+        version: 1,
+        status: 'POSTED',
+        plantCode: 'P1',
+        customerCode: 'OEM-A',
+        customerName: 'Sample OEM customer A',
+        vehicleNo: null,
+        driverName: null,
+        lines: 1,
+        orders: null,
+        replacement: true,
+        shipped: 'NUT-M8 no lot 20 PCS (replaces CRT-P1-2026-0001)',
+        note: null,
+        postedByName: 'Delivery',
+        postedAt: '2026-11-14T02:00:00Z',
+      },
+    ]),
+  );
+  await page.goto('/delivery/shipments');
+  await expect(page.getByRole('heading', { level: 1, name: 'Surat Jalan' })).toBeVisible();
+  await expect(page.getByRole('table').getByText('Barang pengganti')).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Lihat SHP-P1-2026-0001/ })
+    .first()
+    .click();
+  await expect(page.getByText('NUT-M8 tanpa lot 20 PCS (mengganti CRT-P1-2026-0001)')).toBeVisible();
+
+  await mockApi(page, '/demand/forecast-versions/*', {
+    status: 200,
+    json: {
+      data: {
+        id: ID(5),
+        code: 'FC-P1-2026-0001',
+        version: 1,
+        status: 'ACTIVE',
+        plantCode: 'P1',
+        customerId: ID(70),
+        customerCode: 'OEM-A',
+        customerName: 'Sample OEM customer A',
+        lines: [
+          {
+            id: ID(6),
+            customerItemId: ID(7),
+            customerPartNo: 'A-100',
+            itemCode: 'BRK-A100',
+            itemName: 'Bracket',
+            uomCode: 'PCS',
+            uomDecimals: 0,
+            weekStart: '2026-11-16',
+            qty: '1200',
+            firmQty: '300',
+            netQty: '900',
+          },
+        ],
+      },
+    },
+  });
+  await page.goto(`/demand/forecast?version=${ID(5)}`);
+  const table = page.getByRole('table', { name: 'Forecast dan permintaan firm per minggu' });
+  await expect(table.getByRole('columnheader', { name: 'Forecast bersih' })).toBeVisible();
+  await expect(table).toContainText('1,200 PCS');
+  await expect(page.getByText('Aktif', { exact: true })).toBeVisible();
+});

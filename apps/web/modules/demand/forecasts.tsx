@@ -26,13 +26,16 @@ import {
   Select,
   todayIn,
   type IsoDate,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { formatQty } from '@/components/format';
+import { optionsOf } from '@/components/text/fields';
+import { demandText, type DemandTexts } from './text';
 
 /*
  * M5 step 2 (doc 34 §1.2, D-122, D-040, BR-DEM-08): Demand → Forecast on the live API. A version per customer and plant
@@ -79,24 +82,20 @@ type ForecastLine = {
 
 type Forecast = ForecastRow & { lines: ForecastLine[] };
 
-const STATUS: Record<VersionStatus, { label: string; tone: 'info' | 'success' | 'neutral' }> = {
-  DRAFT: { label: 'Draft', tone: 'info' },
-  ACTIVE: { label: 'Active', tone: 'success' },
-  SUPERSEDED: { label: 'Superseded', tone: 'neutral' },
-};
-const statusBadge = (s: VersionStatus) => <Badge tone={STATUS[s].tone}>{STATUS[s].label}</Badge>;
+const TONE: Record<VersionStatus, 'info' | 'success' | 'neutral'> = { DRAFT: 'info', ACTIVE: 'success', SUPERSEDED: 'neutral' };
+const statusBadge = (tx: DemandTexts, s: VersionStatus) => <Badge tone={TONE[s]}>{tx.versionStatuses[s]}</Badge>;
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 const BASE = '/demand/forecast';
 
-export const FORECASTS: MasterResource<ForecastRow> = {
+export const forecasts = (tx: DemandTexts): MasterResource<ForecastRow> => ({
   id: 'forecast',
   resource: 'demand.forecast_versions',
-  permission: { view: 'demand.forecast.view', create: 'demand.forecast.create', label: 'forecasts' },
-  title: 'Forecast',
-  itemLabel: 'forecast versions',
-  singular: 'forecast version',
-  createLabel: 'New forecast version',
-  searchPlaceholder: 'Search forecast or customer…',
+  permission: { view: 'demand.forecast.view', create: 'demand.forecast.create', label: tx.forecastsNoun },
+  title: tx.forecast,
+  itemLabel: tx.versionsNoun,
+  singular: tx.versionOne,
+  createLabel: tx.newVersion,
+  searchPlaceholder: tx.searchForecast,
   rowLabel: (r) => `${r.code} ${r.customerCode}`,
   openHref: (r) => `${BASE}?version=${r.id}`,
   defaultSort: [{ id: 'createdAt', desc: true }],
@@ -106,40 +105,40 @@ export const FORECASTS: MasterResource<ForecastRow> = {
       key: 'status',
       type: 'multiselect',
       source: 'static',
-      label: 'Status',
-      options: (Object.keys(STATUS) as VersionStatus[]).map((k) => ({ value: k, label: STATUS[k].label })),
+      label: tx.status,
+      options: optionsOf(tx.versionStatuses),
     },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'Forecast', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'customerName', header: 'Customer name', textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
-    { id: 'customerCode', header: 'Customer code', sortable: true, cell: (r) => r.customerCode },
-    { id: 'lineCount', header: 'Lines', numeric: true, cell: (r) => String(r.lineCount) },
-    { id: 'firstWeek', header: 'Weeks', cell: (r) => (r.firstWeek ? `${r.firstWeek} – ${r.lastWeek}` : '—') },
-    { id: 'createdAt', header: 'Created', sortable: true, cell: (r) => when(r.createdAt) },
-    { id: 'createdByName', header: 'Created by', cell: (r) => r.createdByName ?? '—' },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => statusBadge(r.status) },
+    { id: 'code', header: tx.forecast, lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'customerName', header: tx.customerName, textCol: true, cell: (r) => r.customerName, title: (r) => r.customerName },
+    { id: 'customerCode', header: tx.customerCode, sortable: true, cell: (r) => r.customerCode },
+    { id: 'lineCount', header: tx.lines, numeric: true, cell: (r) => String(r.lineCount) },
+    { id: 'firstWeek', header: tx.weeks, cell: (r) => (r.firstWeek ? `${r.firstWeek} – ${r.lastWeek}` : '—') },
+    { id: 'createdAt', header: tx.created, sortable: true, cell: (r) => when(r.createdAt) },
+    { id: 'createdByName', header: tx.createdBy, cell: (r) => r.createdByName ?? '—' },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => statusBadge(tx, r.status) },
   ],
   fields: [
-    { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants' },
-    { key: 'customerId', label: 'Customer', kind: 'select', required: true, options: 'customers' },
+    { key: 'plantId', label: tx.plant, kind: 'select', required: true, options: 'plants' },
+    { key: 'customerId', label: tx.customer, kind: 'select', required: true, options: 'customers' },
     {
       key: 'copyFromActive',
-      label: 'Start from',
+      label: tx.startFrom,
       kind: 'select',
       required: true,
       options: [
-        { value: 'true', label: 'The active version (its lines)' },
-        { value: 'false', label: 'Empty' },
+        { value: 'true', label: tx.fromActive },
+        { value: 'false', label: tx.fromEmpty },
       ],
     },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
   ],
   blank: { plantId: '', customerId: '', copyFromActive: 'true', note: '' },
   toForm: () => ({}),
-  savedMessage: (result) => `${(result as { data: ForecastRow }).data.code} drafted; enter its weeks next`,
+  savedMessage: (result) => tx.forecastDrafted((result as { data: ForecastRow }).data.code),
   create: (v) =>
     call(() =>
       api.POST('/demand/forecast-versions', {
@@ -147,17 +146,18 @@ export const FORECASTS: MasterResource<ForecastRow> = {
       }),
     ),
   update: () => Promise.reject(new Error('A forecast is changed on its own page.')),
-};
+});
 
 /** Demand → Forecast: the versions, or one version's page with `?version=<id>`. */
 export function ForecastScreen() {
   const version = useSearchParams()?.get('version');
-  return version ? <ForecastPage id={version} /> : <MasterScreen config={FORECASTS} />;
+  return version ? <ForecastPage id={version} /> : <TextScreen texts={demandText} config={forecasts} />;
 }
 
 type Row = { customerItemId: string; weekStart: string; qty: string };
 
 function ForecastPage({ id }: { id: string }) {
+  const tx = useText(demandText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('demand.forecast.view');
@@ -194,11 +194,11 @@ function ForecastPage({ id }: { id: string }) {
     staleTime: 30_000,
   });
 
-  if (me.isPending || (canView && forecast.isPending)) return <LoadingState title="Loading forecast" />;
+  if (me.isPending || (canView && forecast.isPending)) return <LoadingState title={tx.loadingForecast} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="Forecasts are not available for your roles" description="Ask a tenant administrator for a planner role." />
+        <PermissionDeniedState title={tx.forecastDenied} description={tx.askPlanner} />
       </div>
     );
   }
@@ -207,20 +207,20 @@ function ForecastPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {forecast.error instanceof ApiError && forecast.error.status === 404 ? (
           <EmptyState
-            title="Forecast not found in your plants"
+            title={tx.forecastNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to forecasts
+                {tx.backToForecasts}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The forecast could not be loaded"
-            description="Check your connection and try again."
+            title={tx.forecastNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void forecast.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -235,7 +235,7 @@ function ForecastPage({ id }: { id: string }) {
   const save = async () => {
     for (const [i, r] of editing.entries()) {
       if (!r.customerItemId || !r.weekStart || !/^\d+(\.\d{1,6})?$/.test(r.qty) || Number(r.qty) <= 0) {
-        setProblem(`Line ${i + 1}: choose the part and the week and enter a quantity above zero.`);
+        setProblem(tx.lineIncomplete(i + 1));
         return;
       }
     }
@@ -245,28 +245,28 @@ function ForecastPage({ id }: { id: string }) {
       );
       setRows(null);
       setProblem(null);
-      setNotice('Forecast lines saved');
+      setNotice(tx.linesSaved);
       void client.invalidateQueries({ queryKey: ['master'] });
     } catch (e) {
       const errors = e instanceof ApiError ? (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors : undefined;
-      setProblem((errors ? Object.values(errors)[0]?.[0] : undefined) ?? failureMessage(e, 'The lines could not be saved.'));
+      setProblem((errors ? Object.values(errors)[0]?.[0] : undefined) ?? failureMessage(e, tx.linesNotSaved));
     }
   };
 
   return (
     <EnterprisePage
       title={f.code}
-      description={`${f.customerCode} · ${f.customerName} at ${f.plantCode}`}
-      meta={statusBadge(f.status)}
+      description={tx.forecastSummary(f.customerCode, f.customerName, f.plantCode)}
+      meta={statusBadge(tx, f.status)}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push(BASE)}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All forecasts
+            {tx.allForecasts}
           </Button>
           {f.status === 'DRAFT' && canActivate ? (
             <Button variant="primary" disabled={dirty || f.lines.length === 0} onClick={() => setActivating(true)}>
-              Activate
+              {tx.activate}
             </Button>
           ) : null}
         </div>
@@ -279,50 +279,50 @@ function ForecastPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {problem ? (
-        <InlineAlert tone="danger" title="Not saved" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notSaved} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Weeks</CardTitle>
+          <CardTitle>{tx.weeks}</CardTitle>
         </CardHeader>
         <CardContent>
           {draft ? (
             <>
-              <ul aria-label="Forecast lines" className="m-0 flex list-none flex-col gap-3 p-0">
+              <ul aria-label={tx.forecastLines} className="m-0 flex list-none flex-col gap-3 p-0">
                 {editing.map((r, i) => (
                   <li key={i} className="grid grid-cols-[minmax(0,1fr)_200px_140px_auto] items-end gap-3 max-md:grid-cols-1">
-                    <Field label={`Line ${i + 1} customer part`}>
+                    <Field label={tx.linePart(i + 1)}>
                       {(control) => (
                         <Select
                           {...control}
                           value={r.customerItemId}
                           onValueChange={(v) => setRows(editing.map((x, j) => (j === i ? { ...x, customerItemId: v } : x)))}
-                          placeholder={parts.isPending ? 'Loading…' : 'Choose a part'}
+                          placeholder={parts.isPending ? tx.loadingDots : tx.choosePart}
                           options={parts.data ?? []}
                         />
                       )}
                     </Field>
                     <div className="flex flex-col gap-1.5">
                       <span aria-hidden="true" className="text-[13px] font-medium text-ink">
-                        Week of
+                        {tx.weekOf}
                       </span>
                       <DatePicker
-                        label={`Line ${i + 1} week of`}
+                        label={tx.lineWeek(i + 1)}
                         value={r.weekStart as IsoDate | ''}
                         today={today as IsoDate}
                         clearable={false}
                         onChange={(v) => setRows(editing.map((x, j) => (j === i ? { ...x, weekStart: v } : x)))}
                       />
                     </div>
-                    <Field label={`Line ${i + 1} quantity`}>
+                    <Field label={tx.lineQty(i + 1)}>
                       {(control) => (
                         <Input
                           {...control}
@@ -333,17 +333,17 @@ function ForecastPage({ id }: { id: string }) {
                         />
                       )}
                     </Field>
-                    <IconButton aria-label={`Remove line ${i + 1}`} onClick={() => setRows(editing.filter((_, j) => j !== i))}>
+                    <IconButton aria-label={tx.removeLineNo(i + 1)} onClick={() => setRows(editing.filter((_, j) => j !== i))}>
                       <Trash2 aria-hidden="true" className="size-4" />
                     </IconButton>
                   </li>
                 ))}
               </ul>
-              {editing.length === 0 ? <EmptyState title="No weeks yet — add a line per customer part and week" /> : null}
+              {editing.length === 0 ? <EmptyState title={tx.noWeeks} /> : null}
               <div className="mt-4 flex flex-wrap justify-between gap-2">
                 <Button size="sm" onClick={() => setRows([...editing, { customerItemId: '', weekStart: '', qty: '' }])}>
                   <Plus aria-hidden="true" className="size-4" />
-                  Add line
+                  {tx.addLine}
                 </Button>
                 <div className="flex gap-2">
                   {dirty ? (
@@ -353,34 +353,31 @@ function ForecastPage({ id }: { id: string }) {
                         setProblem(null);
                       }}
                     >
-                      Discard changes
+                      {tx.discardChanges}
                     </Button>
                   ) : null}
                   <Button variant="primary" disabled={!dirty} onClick={() => void save()}>
-                    Save lines
+                    {tx.saveLines}
                   </Button>
                 </div>
               </div>
-              <p className="mb-0 text-[13px] text-ink-2">Any day stands for its week (Monday–Sunday); the week is saved by its Monday.</p>
+              <p className="mb-0 text-[13px] text-ink-2">{tx.weekNote}</p>
             </>
           ) : null}
           {!draft || !dirty ? (
             f.lines.length === 0 ? (
               draft ? null : (
-                <EmptyState title="This version has no weeks" />
+                <EmptyState title={tx.versionEmpty} />
               )
             ) : (
-              <table
-                className={draft ? 'mt-4 w-full border-collapse text-[13.5px]' : 'w-full border-collapse text-[13.5px]'}
-                aria-label="Forecast and firm demand per week"
-              >
+              <table className={draft ? 'mt-4 w-full border-collapse text-[13.5px]' : 'w-full border-collapse text-[13.5px]'} aria-label={tx.perWeek}>
                 <thead>
                   <tr className="border-b border-line text-left text-ink-2">
-                    <th className="px-2 py-2 font-medium">Week of</th>
-                    <th className="px-2 py-2 font-medium">Customer part</th>
-                    <th className="px-2 py-2 text-right font-medium">Forecast</th>
-                    <th className="px-2 py-2 text-right font-medium">Firm orders</th>
-                    <th className="px-2 py-2 text-right font-medium">Net forecast</th>
+                    <th className="px-2 py-2 font-medium">{tx.weekOf}</th>
+                    <th className="px-2 py-2 font-medium">{tx.customerPart}</th>
+                    <th className="px-2 py-2 text-right font-medium">{tx.forecast}</th>
+                    <th className="px-2 py-2 text-right font-medium">{tx.firmOrders}</th>
+                    <th className="px-2 py-2 text-right font-medium">{tx.netForecast}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,15 +401,15 @@ function ForecastPage({ id }: { id: string }) {
       <ConfirmDialog
         open={activating}
         onOpenChange={setActivating}
-        title={`Activate ${f.code} for ${f.customerCode} at ${f.plantCode}?`}
-        description="Planning uses it from now on; the active version becomes Superseded."
-        confirmLabel="Activate"
+        title={tx.askActivate(f.code, f.customerCode, f.plantCode)}
+        description={tx.activateNote}
+        confirmLabel={tx.activate}
         onConfirm={async () => {
           await call(() =>
             api.POST('/demand/forecast-versions/{version}/actions/activate', { params: { path: { version: id } }, headers: ifMatch(f.version) }),
           );
           setActivating(false);
-          setNotice(`${f.code} is the active forecast`);
+          setNotice(tx.nowActive(f.code));
           void client.invalidateQueries({ queryKey: ['master'] });
         }}
       />

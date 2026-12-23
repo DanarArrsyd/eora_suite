@@ -23,10 +23,10 @@ import {
   PermissionDeniedState,
   Select,
   Textarea,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
-import { optionsOf } from '@/components/text/fields';
-import { fieldsEn } from '@/components/text/fields.en';
+import { TextScreen } from '@/modules/master/master-screen';
+import { labelOf, optionsOf } from '@/components/text/fields';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
@@ -34,6 +34,7 @@ import { when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { formatDay, formatQty } from '@/components/format';
 import { useSelfApproval } from '@/modules/admin/self-approval';
+import { deliveryText, type DeliveryTexts } from './text';
 
 /*
  * A10 PR-1 (doc 45 §3.1–§3.4a, D-152): Delivery → Customer Returns on the live API. Goods of one shipment come back from
@@ -118,17 +119,14 @@ type Returnable = {
 
 const BASE = '/delivery/customer-returns';
 
-export const REASONS = optionsOf(fieldsEn.returnReasons);
-const reasonLabel = (code: string) => REASONS.find((r) => r.value === code)?.label ?? code;
-
-const OBLIGATION: Record<ObligationStatus, { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }> = {
-  OPEN: { label: 'Open', tone: 'warning' },
-  PARTIALLY_REPLACED: { label: 'Partially replaced', tone: 'info' },
-  REPLACED: { label: 'Replaced', tone: 'success' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-  VOIDED: { label: 'Voided', tone: 'neutral' },
+const OBLIGATION_TONE: Record<ObligationStatus, 'info' | 'warning' | 'success' | 'neutral'> = {
+  OPEN: 'warning',
+  PARTIALLY_REPLACED: 'info',
+  REPLACED: 'success',
+  CANCELLED: 'neutral',
+  VOIDED: 'neutral',
 };
-const obligationBadge = (s: ObligationStatus | null) => (s ? <Badge tone={OBLIGATION[s].tone}>{OBLIGATION[s].label}</Badge> : '—');
+const obligationBadge = (tx: DeliveryTexts, s: ObligationStatus | null) => (s ? <Badge tone={OBLIGATION_TONE[s]}>{tx.obligations[s]}</Badge> : '—');
 
 /** A quantity as an integer at the ledger's scale (numeric 20,6): comparisons without float drift. */
 const scaled = (qty: string): bigint => {
@@ -137,17 +135,17 @@ const scaled = (qty: string): bigint => {
 };
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
-export const CUSTOMER_RETURNS: MasterResource<ReturnRow> = {
+export const customerReturns = (tx: DeliveryTexts): MasterResource<ReturnRow> => ({
   id: 'customer-returns',
   resource: 'delivery.customer_returns',
-  permission: { view: 'delivery.customer_return.view', create: 'delivery.customer_return.post', label: 'customer returns' },
-  title: 'Customer Returns',
-  itemLabel: 'returns',
-  singular: 'return',
-  createLabel: 'Receive return',
+  permission: { view: 'delivery.customer_return.view', create: 'delivery.customer_return.post', label: tx.returnsNoun },
+  title: tx.customerReturns,
+  itemLabel: tx.returns,
+  singular: tx.returnOne,
+  createLabel: tx.receiveReturn,
   createHref: `${BASE}?new=1`,
   openHref: (r) => `${BASE}?return=${r.id}`,
-  searchPlaceholder: 'Search return or item…',
+  searchPlaceholder: tx.searchReturn,
   rowLabel: (r) => `${r.code} ${r.itemCode}`,
   defaultSort: [{ id: 'postedAt', desc: true }],
   filters: [
@@ -156,39 +154,39 @@ export const CUSTOMER_RETURNS: MasterResource<ReturnRow> = {
       key: 'obligationStatus',
       type: 'multiselect',
       source: 'static',
-      label: 'Replacement',
-      options: (Object.keys(OBLIGATION) as ObligationStatus[]).map((k) => ({ value: k, label: OBLIGATION[k].label })),
+      label: tx.replacement,
+      options: optionsOf(tx.obligations),
     },
-    { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: REASONS },
+    { key: 'reasonCode', type: 'multiselect', source: 'static', label: tx.reason, options: optionsOf(tx.returnReasons) },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
-    { id: 'code', header: 'Return', cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
-    { id: 'shipmentCode', header: 'Shipment', cell: (r) => <span className="font-mono">{r.shipmentCode}</span> },
-    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'qty', header: 'Returned', numeric: true, cell: (r) => formatQty(r.qty, r.uomCode) },
-    { id: 'reasonCode', header: 'Reason', cell: (r) => reasonLabel(r.reasonCode), title: (r) => r.reasonNote ?? undefined },
-    { id: 'obligationStatus', header: 'Replacement', cell: (r) => obligationBadge(r.obligationStatus) },
-    { id: 'needDate', header: 'Replace by', sortable: true, cell: (r) => (r.needDate ? formatDay(r.needDate) : '—') },
-    { id: 'status', header: 'Status', cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'postedAt', header: tx.received, lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: tx.returnHeader, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'customerCode', header: tx.customer, cell: (r) => r.customerCode },
+    { id: 'shipmentCode', header: tx.shipment, cell: (r) => <span className="font-mono">{r.shipmentCode}</span> },
+    { id: 'itemName', header: tx.itemName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'qty', header: tx.returned, numeric: true, cell: (r) => formatQty(r.qty, r.uomCode) },
+    { id: 'reasonCode', header: tx.reason, cell: (r) => labelOf(tx.returnReasons, r.reasonCode), title: (r) => r.reasonNote ?? undefined },
+    { id: 'obligationStatus', header: tx.replacement, cell: (r) => obligationBadge(tx, r.obligationStatus) },
+    { id: 'needDate', header: tx.replaceBy, sortable: true, cell: (r) => (r.needDate ? formatDay(r.needDate) : '—') },
+    { id: 'status', header: tx.status, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Returns are received on their own page.')),
-  update: () => Promise.reject(new Error('A posted return is corrected by its reversal.')),
-  readOnly: () => 'A posted return is corrected by its reversal.',
-};
+  update: () => Promise.reject(new Error(tx.returnCorrection)),
+  readOnly: () => tx.returnCorrection,
+});
 
 /** Delivery → Customer Returns: the list, a return with `?return=<id>`, or the receive page with `?new=1`. */
 export function CustomerReturnsScreen() {
   const params = useSearchParams();
   const id = params?.get('return');
   if (id) return <ReturnPage id={id} />;
-  return params?.get('new') ? <ReceivePage /> : <MasterScreen config={CUSTOMER_RETURNS} />;
+  return params?.get('new') ? <ReceivePage /> : <TextScreen texts={deliveryText} config={customerReturns} />;
 }
 
 function refusal(e: unknown, fallback: string): string {
@@ -201,6 +199,7 @@ function refusal(e: unknown, fallback: string): string {
 }
 
 function ReceivePage() {
+  const tx = useText(deliveryText);
   const me = useMe();
   const canPost = (me.data?.permissions ?? []).includes('delivery.customer_return.post');
   const router = useRouter();
@@ -238,14 +237,11 @@ function ReceivePage() {
     enabled: canPost && !!shipmentId,
   });
 
-  if (me.isPending) return <LoadingState title="Loading" />;
+  if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canPost) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Customer returns are not available for your roles"
-          description="Ask a tenant administrator for a delivery or FG warehouse role."
-        />
+        <PermissionDeniedState title={tx.returnsDenied} description={tx.askDeliveryRole} />
       </div>
     );
   }
@@ -258,19 +254,19 @@ function ReceivePage() {
   const item = items.find((i) => i.itemId === itemId);
   const total = chosen.reduce((sum, l) => sum + Number(qty[lotKey(l)]), 0);
   const check = (): string | null => {
-    if (!shipmentId) return 'Choose the shipment the goods came from.';
-    if (!itemId) return 'Choose the returned item.';
-    if (chosen.length === 0) return 'Enter the returned quantity of at least one lot.';
+    if (!shipmentId) return tx.chooseShipmentFrom;
+    if (!itemId) return tx.chooseReturnedItem;
+    if (chosen.length === 0) return tx.enterReturned;
     for (const l of chosen) {
       const q = qty[lotKey(l)]!;
-      const name = l.lotNo ?? 'no lot';
-      if (!/^\d+(\.\d+)?$/.test(q) || scaled(q) <= 0n) return `${name}: enter a quantity above zero.`;
+      const name = l.lotNo ?? tx.noLot;
+      if (!/^\d+(\.\d+)?$/.test(q) || scaled(q) <= 0n) return tx.lotAboveZero(name);
       const precision = unitPrecisionError(q, l.uomCode, l.uomDecimals);
-      if (precision) return `${name}: ${precision}`;
-      if (scaled(q) > scaled(l.returnableQty)) return `${name}: at most ${formatQty(l.returnableQty, l.uomCode)} can still come back from this shipment.`;
+      if (precision) return tx.lotProblem(name, precision);
+      if (scaled(q) > scaled(l.returnableQty)) return tx.atMostBack(name, formatQty(l.returnableQty, l.uomCode));
     }
-    if (!reason) return 'Choose the reason.';
-    if (reason === 'OTHER' && reasonNote.trim().length < 3) return 'Explain it when the reason is Other.';
+    if (!reason) return tx.chooseReasonDot;
+    if (reason === 'OTHER' && reasonNote.trim().length < 3) return tx.explainOther;
     return null;
   };
   const post = async () => {
@@ -295,26 +291,26 @@ function ReceivePage() {
 
   return (
     <EnterprisePage
-      title="Receive return"
+      title={tx.receiveReturn}
       actions={
         <Button onClick={() => router.push(BASE)}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All returns
+          {tx.allReturns}
         </Button>
       }
     >
       {problem ? (
-        <InlineAlert tone="danger" title="Not received" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notReceived} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card className="mb-4">
         <CardHeader>
-          <CardTitle>Return</CardTitle>
+          <CardTitle>{tx.returnHeader}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-            <Field label="Customer" required>
+            <Field label={tx.customer} required>
               {(control) => (
                 <Select
                   {...control}
@@ -325,12 +321,12 @@ function ReceivePage() {
                     setItemId('');
                     setQty({});
                   }}
-                  placeholder={customers.isPending ? 'Loading…' : 'Choose a customer'}
+                  placeholder={customers.isPending ? tx.loadingDots : tx.chooseCustomer}
                   options={(customers.data ?? []).map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }))}
                 />
               )}
             </Field>
-            <Field label="Shipment" required>
+            <Field label={tx.shipment} required>
               {(control) => (
                 <Select
                   {...control}
@@ -341,12 +337,12 @@ function ReceivePage() {
                     setItemId('');
                     setQty({});
                   }}
-                  placeholder={!customerId ? 'Choose the customer first' : shipments.isPending ? 'Loading…' : 'Choose a shipment'}
+                  placeholder={!customerId ? tx.chooseCustomerFirst : shipments.isPending ? tx.loadingDots : tx.chooseShipment}
                   options={(shipments.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${formatDay(s.postedAt.slice(0, 10))}` }))}
                 />
               )}
             </Field>
-            <Field label="Item" required>
+            <Field label={tx.item} required>
               {(control) => (
                 <Select
                   {...control}
@@ -356,25 +352,27 @@ function ReceivePage() {
                     setItemId(v);
                     setQty({});
                   }}
-                  placeholder={!shipmentId ? 'Choose the shipment first' : returnable.isPending ? 'Loading…' : 'Choose the item'}
+                  placeholder={!shipmentId ? tx.chooseShipmentFirst : returnable.isPending ? tx.loadingDots : tx.chooseItem}
                   options={items.map((i) => ({ value: i.itemId, label: `${i.itemCode} · ${i.itemName}` }))}
                 />
               )}
             </Field>
-            <Field label="Reason" required>
-              {(control) => <Select {...control} value={reason} onValueChange={setReason} placeholder="Choose the reason" options={REASONS} />}
+            <Field label={tx.reason} required>
+              {(control) => (
+                <Select {...control} value={reason} onValueChange={setReason} placeholder={tx.chooseTheReason} options={optionsOf(tx.returnReasons)} />
+              )}
             </Field>
-            <Field label="Reason note" required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
+            <Field label={tx.reasonNote} required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
               {(control) => <Textarea {...control} rows={2} maxLength={500} value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} />}
             </Field>
-            <Field label="Customer document">
+            <Field label={tx.customerDocument}>
               {(control) => <Input {...control} maxLength={60} value={customerDocNo} onChange={(e) => setCustomerDocNo(e.target.value)} />}
             </Field>
             <div className="flex flex-col gap-1.5">
               <span aria-hidden="true" className="text-[13px] font-medium text-ink">
-                Replace by
+                {tx.replaceBy}
               </span>
-              <DatePicker label="Replace by" value={needDate} onChange={(v) => setNeedDate(v as IsoDate | '')} placeholder="Today" />
+              <DatePicker label={tx.replaceBy} value={needDate} onChange={(v) => setNeedDate(v as IsoDate | '')} placeholder={tx.today} />
             </div>
           </div>
         </CardContent>
@@ -383,24 +381,24 @@ function ReceivePage() {
       {itemId ? (
         <Card>
           <CardHeader>
-            <CardTitle>Returned lots of {item?.itemCode}</CardTitle>
+            <CardTitle>{tx.returnedLotsOf(item?.itemCode ?? '')}</CardTitle>
           </CardHeader>
           <CardContent>
             {lots.length === 0 ? (
-              <EmptyState title="This shipment delivered nothing more of this item" />
+              <EmptyState title={tx.nothingMore} />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {lots.map((l) => (
                   <li key={lotKey(l)} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px] items-center gap-3 py-3 first:pt-0 max-md:grid-cols-1">
-                    <span className="font-mono text-[13.5px] text-ink">{l.lotNo ?? 'no lot'}</span>
+                    <span className="font-mono text-[13.5px] text-ink">{l.lotNo ?? tx.noLot}</span>
                     <span className="text-[13px] text-ink-2 tabular-nums">
-                      {formatQty(l.shippedQty, l.uomCode)} shipped · {formatQty(l.returnableQty, l.uomCode)} returnable
+                      {tx.shippedReturnable(formatQty(l.shippedQty, l.uomCode), formatQty(l.returnableQty, l.uomCode))}
                     </span>
-                    <Field label={`Returned (${l.uomCode})`}>
+                    <Field label={tx.returnedIn(l.uomCode)}>
                       {(control) => (
                         <Input
                           {...control}
-                          aria-label={`Returned of lot ${l.lotNo ?? 'no lot'} (${l.uomCode})`}
+                          aria-label={tx.returnedOfLot(l.lotNo ?? tx.noLot, l.uomCode)}
                           inputMode="decimal"
                           className="tabular-nums"
                           value={qty[lotKey(l)] ?? ''}
@@ -422,7 +420,7 @@ function ReceivePage() {
                   if (!why) setConfirming(true);
                 }}
               >
-                Receive return
+                {tx.receiveReturn}
               </Button>
             </div>
           </CardContent>
@@ -432,14 +430,14 @@ function ReceivePage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
-        title={`Receive ${total} ${item?.uomCode ?? ''} of ${item?.itemCode ?? 'the item'} back on hold?`}
-        description="It waits at QC on hold; a replacement obligation opens."
-        confirmLabel="Receive return"
+        title={tx.askReceiveBack(total, item?.uomCode ?? '', item?.itemCode ?? tx.theItem)}
+        description={tx.holdNote}
+        confirmLabel={tx.receiveReturn}
         onConfirm={async () => {
           try {
             await post();
           } catch (e) {
-            setProblem(refusal(e, 'The return could not be posted.'));
+            setProblem(refusal(e, tx.couldNotPost));
           }
           setConfirming(false);
         }}
@@ -449,6 +447,7 @@ function ReceivePage() {
 }
 
 function ReturnPage({ id }: { id: string }) {
+  const tx = useText(deliveryText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode decides their own request too
   const selfOk = useSelfApproval();
@@ -472,11 +471,11 @@ function ReturnPage({ id }: { id: string }) {
   });
   const r = query.data?.data;
 
-  if (me.isPending || (canView && query.isPending)) return <LoadingState title="Loading return" />;
+  if (me.isPending || (canView && query.isPending)) return <LoadingState title={tx.loadingReturn} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="Customer returns are not available for your roles" description="Ask a tenant administrator for a delivery role." />
+        <PermissionDeniedState title={tx.returnsDenied} description={tx.askDelivery} />
       </div>
     );
   }
@@ -485,20 +484,20 @@ function ReturnPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {query.error instanceof ApiError && [403, 404].includes(query.error.status) ? (
           <EmptyState
-            title="Return not found in your plants"
+            title={tx.returnNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to returns
+                {tx.backToReturns}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The return could not be loaded"
-            description="Check your connection and try again."
+            title={tx.returnNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void query.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -526,7 +525,7 @@ function ReturnPage({ id }: { id: string }) {
       setNeedDate('');
       void client.invalidateQueries({ queryKey: ['master'] });
     } catch (e) {
-      setProblem(refusal(e, 'The obligation could not be changed.'));
+      setProblem(refusal(e, tx.couldNotChange));
     }
     setAction(null);
   };
@@ -539,45 +538,45 @@ function ReturnPage({ id }: { id: string }) {
       actions={
         <Button onClick={() => router.push(BASE)}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All returns
+          {tx.allReturns}
         </Button>
       }
     >
       {problem ? (
-        <InlineAlert tone="danger" title="Not changed" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notChanged} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card className="mb-4">
         <CardHeader>
-          <CardTitle>Returned goods</CardTitle>
+          <CardTitle>{tx.returnedGoods}</CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="m-0 grid grid-cols-[180px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13.5px] max-md:grid-cols-1">
-            <dt className="text-ink-2">Customer</dt>
+            <dt className="text-ink-2">{tx.customer}</dt>
             <dd className="m-0">{`${r.customerCode} · ${r.customerName}`}</dd>
-            <dt className="text-ink-2">Item</dt>
+            <dt className="text-ink-2">{tx.item}</dt>
             <dd className="m-0">{`${r.itemCode} · ${r.itemName}`}</dd>
-            <dt className="text-ink-2">Reason</dt>
-            <dd className="m-0">{reasonLabel(r.reasonCode) + (r.reasonNote ? ` — ${r.reasonNote}` : '')}</dd>
-            <dt className="text-ink-2">Customer document</dt>
+            <dt className="text-ink-2">{tx.reason}</dt>
+            <dd className="m-0">{labelOf(tx.returnReasons, r.reasonCode) + (r.reasonNote ? ` — ${r.reasonNote}` : '')}</dd>
+            <dt className="text-ink-2">{tx.customerDocument}</dt>
             <dd className="m-0">{r.customerDocNo ?? '—'}</dd>
-            <dt className="text-ink-2">Received</dt>
-            <dd className="m-0">{`${when(r.postedAt)}${r.postedByName ? ` by ${r.postedByName}` : ''}`}</dd>
+            <dt className="text-ink-2">{tx.received}</dt>
+            <dd className="m-0">{`${when(r.postedAt)}${r.postedByName ? tx.byName(r.postedByName) : ''}`}</dd>
           </dl>
-          <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Returned lots table">
-            <table className="w-full border-collapse text-[13.5px]" aria-label="Returned lots">
+          <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label={tx.returnedLotsTable}>
+            <table className="w-full border-collapse text-[13.5px]" aria-label={tx.returnedLots}>
               <thead>
                 <tr className="border-b border-line text-left text-ink-2">
-                  <th className="px-2 py-2 font-medium">Lot</th>
-                  <th className="px-2 py-2 font-medium">Held at</th>
-                  <th className="px-2 py-2 text-right font-medium">Quantity</th>
+                  <th className="px-2 py-2 font-medium">{tx.lot}</th>
+                  <th className="px-2 py-2 font-medium">{tx.heldAt}</th>
+                  <th className="px-2 py-2 text-right font-medium">{tx.quantity}</th>
                 </tr>
               </thead>
               <tbody>
                 {r.lines.map((l, i) => (
                   <tr key={i} className="border-b border-line">
-                    <td className="px-2 py-2 font-mono">{l.lotNo ?? 'no lot'}</td>
+                    <td className="px-2 py-2 font-mono">{l.lotNo ?? tx.noLot}</td>
                     <td className="px-2 py-2">{l.locationCode}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{formatQty(l.qty, r.uomCode)}</td>
                   </tr>
@@ -591,33 +590,33 @@ function ReturnPage({ id }: { id: string }) {
       {o ? (
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle>Replacement</CardTitle>
+            <CardTitle>{tx.replacement}</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
-              {obligationBadge(o.status)}
+              {obligationBadge(tx, o.status)}
               {canShip && !asked && (o.status === 'OPEN' || o.status === 'PARTIALLY_REPLACED') ? (
                 <Button size="sm" onClick={() => router.push(`/delivery/allocation-pick?replacement=${o.id}`)}>
-                  Allocate & pick
+                  {tx.allocateAndPick}
                 </Button>
               ) : null}
             </div>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-[180px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13.5px] max-md:grid-cols-1">
-              <dt className="text-ink-2">Owed</dt>
+              <dt className="text-ink-2">{tx.owed}</dt>
               <dd className="m-0 tabular-nums">{formatQty(o.qty, r.uomCode)}</dd>
-              <dt className="text-ink-2">Replaced</dt>
+              <dt className="text-ink-2">{tx.replaced}</dt>
               <dd className="m-0 tabular-nums">{formatQty(o.replacedQty, r.uomCode)}</dd>
-              <dt className="text-ink-2">Replace by</dt>
+              <dt className="text-ink-2">{tx.replaceBy}</dt>
               <dd className="m-0">{formatDay(o.needDate)}</dd>
               {asked ? (
                 <>
-                  <dt className="text-ink-2">Cancellation asked</dt>
+                  <dt className="text-ink-2">{tx.cancellationAsked}</dt>
                   <dd className="m-0">{`${o.cancelReason ?? ''} — ${o.cancelRequestedByName ?? ''}`}</dd>
                 </>
               ) : null}
               {o.status === 'CANCELLED' ? (
                 <>
-                  <dt className="text-ink-2">Cancelled by</dt>
+                  <dt className="text-ink-2">{tx.cancelledBy}</dt>
                   <dd className="m-0">{o.cancelDecidedByName ?? '—'}</dd>
                 </>
               ) : null}
@@ -626,35 +625,35 @@ function ReturnPage({ id }: { id: string }) {
               <div className="mt-4 grid grid-cols-[220px_auto] items-end gap-3 max-md:grid-cols-1">
                 <div className="flex flex-col gap-1.5">
                   <span aria-hidden="true" className="text-[13px] font-medium text-ink">
-                    New replace-by date
+                    {tx.newReplaceBy}
                   </span>
-                  <DatePicker label="New replace-by date" value={needDate} onChange={(v) => setNeedDate(v as IsoDate | '')} />
+                  <DatePicker label={tx.newReplaceBy} value={needDate} onChange={(v) => setNeedDate(v as IsoDate | '')} />
                 </div>
                 <div>
                   <Button disabled={!needDate} onClick={() => setAction('date')}>
-                    Change date
+                    {tx.changeDate}
                   </Button>
                 </div>
               </div>
             ) : null}
             {open && ((canChange && !asked) || (canDecide && asked && (!mine || selfOk))) ? (
-              <Field label={asked ? 'Reason to refuse' : 'Reason to cancel'} className="mt-4">
+              <Field label={asked ? tx.reasonToRefuse : tx.reasonToCancel} className="mt-4">
                 {(control) => <Textarea {...control} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
               </Field>
             ) : null}
             <div className="mt-3 flex flex-wrap justify-end gap-2">
               {open && canChange && !asked ? (
                 <Button variant="danger-outline" disabled={reason.trim().length < 3} onClick={() => setAction('ask')}>
-                  Ask to cancel
+                  {tx.askToCancel}
                 </Button>
               ) : null}
               {open && canDecide && asked && (!mine || selfOk) ? (
                 <>
                   <Button variant="danger-outline" disabled={reason.trim().length < 3} onClick={() => setAction('reject')}>
-                    Refuse cancellation
+                    {tx.refuseCancellation}
                   </Button>
                   <Button variant="primary" onClick={() => setAction('approve')}>
-                    Cancel obligation
+                    {tx.cancelObligation}
                   </Button>
                 </>
               ) : null}
@@ -668,15 +667,15 @@ function ReturnPage({ id }: { id: string }) {
         onOpenChange={(v) => (v ? undefined : setAction(null))}
         title={
           action === 'date'
-            ? `Replace ${r.code} by ${needDate ? formatDay(needDate) : ''}?`
+            ? tx.askReplaceBy(r.code, needDate ? formatDay(needDate) : '')
             : action === 'ask'
-              ? `Ask to cancel the replacement of ${r.code}?`
+              ? tx.askAskCancel(r.code)
               : action === 'approve'
-                ? `Cancel the replacement of ${r.code}?`
-                : `Refuse to cancel the replacement of ${r.code}?`
+                ? tx.askCancel(r.code)
+                : tx.askRefuse(r.code)
         }
-        description={action === 'approve' ? 'Nothing more is owed to the customer for this return.' : 'The obligation keeps its history.'}
-        confirmLabel={action === 'date' ? 'Change date' : action === 'ask' ? 'Ask to cancel' : action === 'approve' ? 'Cancel obligation' : 'Refuse'}
+        description={action === 'approve' ? tx.nothingOwed : tx.keepsHistory}
+        confirmLabel={action === 'date' ? tx.changeDate : action === 'ask' ? tx.askToCancel : action === 'approve' ? tx.cancelObligation : tx.refuse}
         tone={action === 'approve' || action === 'ask' ? 'danger' : undefined}
         onConfirm={() => run(action!)}
       />

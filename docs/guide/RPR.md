@@ -4,13 +4,17 @@ Memperbaiki barang NG sebelum diperiksa lagi oleh QC.
 
 ## Menu Anda
 
-**Production**
+**Production** (Produksi)
 
-- **Rework Orders** — Order repair: barang yang harus diperbaiki, hasilnya, dan sisanya.
+- **Rework Orders** (Rework Order) — Order repair: barang yang harus diperbaiki, hasilnya, dan sisanya.
 
-**Quality**
+**Quality** (Kualitas)
 
 - **FG Back to Repair** dan **Pending QC Queue** bisa dibuka lewat link atau pencarian, hanya untuk melihat.
+
+**Inventory** (Persediaan)
+
+- **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
 ## Dari mana barangnya
 
@@ -18,11 +22,11 @@ Barang masuk area repair dengan status **Rework** dari empat jalan: NG rework ya
 
 ## Langkah kerja
 
-1. Production → Rework Orders → **New rework order** → pilih **Goods to repair** (part, lot, area) → isi qty → **Create rework order**. Satu barang hanya bisa punya satu order yang terbuka.
-2. Bila muncul *Goods of different origin lie here*, di baris itu ada barang retur dan barang produksi sekaligus: buat order untuk barang retur dulu, lalu order terpisah untuk sisanya.
-3. Setelah diperbaiki, buka order → isi **Good** dan **Rejected** (yang tidak bisa diperbaiki, dengan alasan) → **Post result**. Boleh bertahap; yang belum diisi tetap menunggu.
-4. Barang **Good** kembali ke antrean QC. Barang **Rejected** masuk NG area. Order selesai sendiri (**Completed**) setelah semua pcs diposting.
-5. Kalau sisanya tidak jadi diperbaiki: **Cancel order** dengan alasan. Hasil yang sudah diposting tetap.
+1. Production → Rework Orders → **New rework order** (Tambah rework order) → pilih **Goods to repair** (Barang yang direpair: part, lot, area) → isi qty → **Create rework order** (Buat rework order). Satu barang hanya bisa punya satu order yang terbuka.
+2. Bila muncul *Goods of different origin lie here* (Di sini ada barang dari asal yang berbeda), di baris itu ada barang retur dan barang produksi sekaligus: buat order untuk barang retur dulu, lalu order terpisah untuk sisanya.
+3. Setelah diperbaiki, buka order → isi **Good** dan **Rejected** (yang tidak bisa diperbaiki, dengan alasan) → **Post result** (Posting hasil). Boleh bertahap; yang belum diisi tetap menunggu.
+4. Barang **Good** kembali ke antrean QC. Barang **Rejected** (Reject) masuk NG area. Order selesai sendiri (**Completed** / Selesai) setelah semua pcs diposting.
+5. Kalau sisanya tidak jadi diperbaiki: **Cancel order** (Batalkan rework order) dengan alasan. Hasil yang sudah diposting tetap.
 
 ## Persetujuan
 

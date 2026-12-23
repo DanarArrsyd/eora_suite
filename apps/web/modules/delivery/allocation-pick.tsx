@@ -20,14 +20,16 @@ import {
   LoadingState,
   PermissionDeniedState,
   Select,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { Quantity } from '@/components/quantity';
 import { formatDay } from '@/components/format';
+import { deliveryText, type DeliveryTexts } from './text';
 
 /*
  * M4 step 7a (doc 33 §1.7, D-115, doc 04 rows 2 and 11, BR-FG-02, BR-DEM-10): Delivery → Allocation & Pick on the live
@@ -110,21 +112,21 @@ type Demand = Pick<
   | 'uomDecimals'
   | 'allocations'
   | 'staged'
-> & { name: string; due: string; reference: { label: string; value: string }; open: boolean; cancelAsked: boolean };
+> & { name: string; due: string; reference: string; open: boolean; cancelAsked: boolean };
 
 const ofLine = (l: LineDetail): Demand => ({
   ...l,
   name: `${l.soNo} · ${l.lineNo}/${l.scheduleNo}`,
   due: l.requirementDate,
-  reference: { label: 'Customer PO', value: l.customerPoNo ?? '—' },
+  reference: l.customerPoNo ?? '—',
   open: true,
   cancelAsked: false,
 });
 const ofReplacement = (r: ReplacementDetail): Demand => ({
   ...r,
-  name: `Replacement ${r.returnCode}`,
+  name: r.returnCode,
   due: r.needDate,
-  reference: { label: 'Replaces', value: r.returnCode },
+  reference: r.returnCode,
   open: ['OPEN', 'PARTIALLY_REPLACED'].includes(r.status) && !r.cancelAsked,
 });
 
@@ -142,46 +144,45 @@ const scaled = (qty: string): bigint => {
   return BigInt(whole + fraction.padEnd(6, '0').slice(0, 6));
 };
 const isQty = (q: string) => /^\d+(\.\d+)?$/.test(q) && scaled(q) > 0n;
-const lotOf = (lotNo: string | null) => lotNo ?? 'no lot';
 
-export const OPEN_DEMAND: MasterResource<OpenLine> = {
+export const openDemand = (tx: DeliveryTexts): MasterResource<OpenLine> => ({
   id: 'allocation-pick',
   resource: 'delivery.schedule_lines',
-  permission: { view: 'delivery.shipment.view', create: 'delivery.shipment.create', label: 'deliveries' },
+  permission: { view: 'delivery.shipment.view', create: 'delivery.shipment.create', label: tx.deliveriesNoun },
   noCreate: true,
-  title: 'Allocation & Pick',
-  itemLabel: 'schedule lines',
-  singular: 'schedule line',
-  searchPlaceholder: 'Search sales order…',
-  rowLabel: (r) => `${r.code} line ${r.lineNo}/${r.scheduleNo} ${r.itemCode}`,
+  title: tx.allocationPick,
+  itemLabel: tx.scheduleLines,
+  singular: tx.scheduleLine,
+  searchPlaceholder: tx.searchSalesOrder,
+  rowLabel: (r) => tx.rowName(r.code, r.lineNo, r.scheduleNo, r.itemCode),
   openHref: (r) => `/delivery/allocation-pick?line=${r.id}`,
   defaultSort: [{ id: 'requirementDate', desc: false }],
   filters: [PLANT_FILTER],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'requirementDate', header: 'Due', lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate) },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
+    { id: 'requirementDate', header: tx.due, lead: true, sortable: true, cell: (r) => formatDay(r.requirementDate) },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
     {
       id: 'code',
-      header: 'Sales order',
+      header: tx.salesOrder,
       sortable: true,
       cell: (r) => <span className="font-mono">{`${r.code} · ${r.lineNo}/${r.scheduleNo}`}</span>,
     },
-    { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode },
-    { id: 'itemName', header: 'Part name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Part no.', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'requiredQty', header: 'Required', numeric: true, cell: (r) => <Quantity value={r.requiredQty} uom={r.uomCode} /> },
-    { id: 'allocatedQty', header: 'Allocated', numeric: true, cell: (r) => r.allocatedQty },
-    { id: 'stagedQty', header: 'Staged', numeric: true, cell: (r) => r.stagedQty },
-    { id: 'toAllocateQty', header: 'To allocate', numeric: true, critical: true, cell: (r) => r.toAllocateQty },
+    { id: 'customerCode', header: tx.customer, cell: (r) => r.customerCode },
+    { id: 'itemName', header: tx.partName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.partNo, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'requiredQty', header: tx.required, numeric: true, cell: (r) => <Quantity value={r.requiredQty} uom={r.uomCode} /> },
+    { id: 'allocatedQty', header: tx.allocated, numeric: true, cell: (r) => r.allocatedQty },
+    { id: 'stagedQty', header: tx.staged, numeric: true, cell: (r) => r.stagedQty },
+    { id: 'toAllocateQty', header: tx.toAllocate, numeric: true, critical: true, cell: (r) => r.toAllocateQty },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Demand comes from sales orders.')),
-  update: () => Promise.reject(new Error('Schedule lines are changed on their sales order.')),
-  readOnly: () => 'Schedule lines are changed on their sales order.',
-};
+  update: () => Promise.reject(new Error(tx.scheduleReadOnly)),
+  readOnly: () => tx.scheduleReadOnly,
+});
 
 /** Delivery → Allocation & Pick: open demand, one schedule line with `?line=<id>`, or one replacement with `?replacement=<id>`. */
 export function AllocationPickScreen() {
@@ -189,7 +190,7 @@ export function AllocationPickScreen() {
   const replacement = params?.get('replacement');
   if (replacement) return <DemandPage key={replacement} id={replacement} replacement />;
   const line = params?.get('line');
-  return line ? <DemandPage key={line} id={line} /> : <MasterScreen config={OPEN_DEMAND} />;
+  return line ? <DemandPage key={line} id={line} /> : <TextScreen texts={deliveryText} config={openDemand} />;
 }
 
 function refusal(e: unknown, fallback: string): string {
@@ -202,6 +203,7 @@ function refusal(e: unknown, fallback: string): string {
 }
 
 function DemandPage({ id, replacement = false }: { id: string; replacement?: boolean }) {
+  const tx = useText(deliveryText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('delivery.shipment.view');
@@ -264,12 +266,12 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
     enabled: canPick && !!l,
   });
 
-  const what = replacement ? 'replacement' : 'schedule line';
-  if (me.isPending || (canView && detail.isPending)) return <LoadingState title={`Loading ${what}`} />;
+  const lotOf = (lotNo: string | null) => lotNo ?? tx.noLot;
+  if (me.isPending || (canView && detail.isPending)) return <LoadingState title={replacement ? tx.loadingReplacement : tx.loadingSchedule} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="Delivery is not available for your roles" description="Ask a tenant administrator for a delivery or FG warehouse role." />
+        <PermissionDeniedState title={tx.deliveryDenied} description={tx.askDeliveryRole} />
       </div>
     );
   }
@@ -277,11 +279,11 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
     return (
       <div className="p-6 max-md:p-4">
         <ErrorState
-          title={`The ${what} could not be loaded`}
-          description="It does not exist, is outside the plants you can see, or the connection failed."
+          title={replacement ? tx.replacementNotLoaded : tx.scheduleNotLoaded}
+          description={tx.notReachable}
           action={
             <Button size="sm" onClick={() => router.push('/delivery/allocation-pick')}>
-              Back to open demand
+              {tx.backToOpen}
             </Button>
           }
         />
@@ -297,6 +299,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
   const staging = stagings.find((x) => x.id === stagingId) ?? stagings[0];
   const fgRack = fgRacks.find((x) => x.id === fgId) ?? fgRacks[0];
   const unit = l.uomCode;
+  const name = replacement ? tx.replacementOf(l.name) : l.name;
   const demand = replacement ? { replacementObligationId: l.id } : { scheduleLineId: l.id };
   const done = (message: string) => {
     fresh();
@@ -311,22 +314,23 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
   const check = (kind: 'allocate' | 'pick' | 'unpick'): string | null => {
     const rows =
       kind === 'allocate'
-        ? allocLines.map((p) => ({ name: `${p.locationCode} ${lotOf(p.lotNo)}`, q: alloc[p.stockLineId]!, max: p.availableQty, what: 'available there' }))
+        ? allocLines.map((p) => ({ name: `${p.locationCode} ${lotOf(p.lotNo)}`, q: alloc[p.stockLineId]!, max: p.availableQty, only: tx.onlyAvailableThere }))
         : kind === 'pick'
-          ? pickLines.map((a) => ({ name: `${a.locationCode} ${lotOf(a.lotNo)}`, q: pickQty[a.id]!, max: a.qty, what: 'allocated' }))
-          : backLines.map((s) => ({ name: `${s.locationCode} ${lotOf(s.lotNo)}`, q: backQty[s.stockLineId]!, max: s.qty, what: 'staged for it' }));
-    if (rows.length === 0) return 'Enter the quantity of at least one line.';
+          ? pickLines.map((a) => ({ name: `${a.locationCode} ${lotOf(a.lotNo)}`, q: pickQty[a.id]!, max: a.qty, only: tx.onlyAllocated }))
+          : backLines.map((s) => ({ name: `${s.locationCode} ${lotOf(s.lotNo)}`, q: backQty[s.stockLineId]!, max: s.qty, only: tx.onlyStagedForIt }));
+    if (rows.length === 0) return tx.enterOne;
     let total = 0n;
     for (const r of rows) {
-      if (!isQty(r.q)) return `${r.name}: enter a quantity above zero.`;
+      if (!isQty(r.q)) return tx.lotAboveZero(r.name);
       const precision = unitPrecisionError(r.q, unit, l.uomDecimals);
-      if (precision) return `${r.name}: ${precision}`;
-      if (scaled(r.q) > scaled(r.max)) return `${r.name}: only ${r.max} ${unit} is ${r.what}.`;
+      if (precision) return tx.lotProblem(r.name, precision);
+      if (scaled(r.q) > scaled(r.max)) return r.only(r.name, r.max, unit);
       total += scaled(r.q);
     }
-    if (kind === 'allocate' && total > scaled(l.toAllocateQty)) return `The ${what} needs only ${l.toAllocateQty} ${unit} more.`;
-    if (kind === 'pick' && !staging) return 'The plant has no active staging location.';
-    if (kind === 'unpick' && !fgRack) return 'The plant has no active FG warehouse location.';
+    if (kind === 'allocate' && total > scaled(l.toAllocateQty))
+      return replacement ? tx.replacementNeeds(l.toAllocateQty, unit) : tx.scheduleNeeds(l.toAllocateQty, unit);
+    if (kind === 'pick' && !staging) return tx.noStagingInPlant;
+    if (kind === 'unpick' && !fgRack) return tx.noFgInPlant;
     return null;
   };
   const ask = (kind: 'allocate' | 'pick' | 'unpick') => {
@@ -343,7 +347,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
         }),
       );
       setAllocQty(null);
-      done('Allocated');
+      done(tx.allocatedDone);
     } else if (confirm === 'pick') {
       const r = (await call(() =>
         api.POST('/delivery/picks', {
@@ -352,7 +356,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
         }),
       )) as Posted;
       setPickQty({});
-      done(r.data.replayed ? `${r.data.docNo} was already picked; nothing new was posted` : `${r.data.docNo} picked to ${staging!.code}`);
+      done(r.data.replayed ? tx.alreadyPicked(r.data.docNo) : tx.wasPicked(r.data.docNo, staging!.code));
     } else if (confirm === 'unpick') {
       const r = (await call(() =>
         api.POST('/delivery/unpicks', {
@@ -366,32 +370,32 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
         }),
       )) as Posted;
       setBackQty({});
-      done(r.data.replayed ? `${r.data.docNo} was already put back; nothing new was posted` : `${r.data.docNo} put back into ${fgRack!.code}`);
+      done(r.data.replayed ? tx.alreadyPutBack(r.data.docNo) : tx.wasPutBack(r.data.docNo, fgRack!.code));
     }
   };
 
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Customer', value: `${l.customerCode} · ${l.customerName}` },
-    l.reference,
-    { label: 'Part', value: `${l.itemCode} · ${l.itemName}` },
-    { label: 'Due', value: formatDay(l.due) },
+    { label: tx.customer, value: `${l.customerCode} · ${l.customerName}` },
+    { label: replacement ? tx.replaces : tx.customerPo, value: l.reference },
+    { label: tx.part, value: `${l.itemCode} · ${l.itemName}` },
+    { label: tx.due, value: formatDay(l.due) },
   ];
   const figures: [string, string][] = [
-    ['Required', l.requiredQty],
-    ['Allocated', l.allocatedQty],
-    ['Staged', l.stagedQty],
-    ['Delivered', l.deliveredQty],
-    ['To allocate', l.toAllocateQty],
+    [tx.required, l.requiredQty],
+    [tx.allocated, l.allocatedQty],
+    [tx.staged, l.stagedQty],
+    [tx.delivered, l.deliveredQty],
+    [tx.toAllocate, l.toAllocateQty],
   ];
 
   return (
     <EnterprisePage
-      title={l.name}
-      description={`${l.itemCode} · ${l.customerCode} · due ${formatDay(l.due)} · ${l.plantCode}`}
+      title={name}
+      description={tx.summary(l.itemCode, l.customerCode, formatDay(l.due), l.plantCode)}
       actions={
         <Button onClick={() => router.push('/delivery/allocation-pick')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          Open demand
+          {tx.openDemand}
         </Button>
       }
     >
@@ -402,21 +406,21 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
-      {l.cancelAsked ? <InlineAlert tone="warning" title="A cancellation of this replacement is waiting for its decision" className="mb-4" /> : null}
+      {l.cancelAsked ? <InlineAlert tone="warning" title={tx.cancellationWaits} className="mb-4" /> : null}
       {problem ? (
-        <InlineAlert tone="danger" title="Not done" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notDone} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
 
       <Card className="mb-4">
         <CardContent className="pt-5">
-          <dl className="m-0 grid grid-cols-5 gap-3 max-md:grid-cols-2" aria-label="Quantities">
+          <dl className="m-0 grid grid-cols-5 gap-3 max-md:grid-cols-2" aria-label={tx.quantities}>
             {figures.map(([label, value]) => (
               <div key={label} className="rounded-md border border-line px-3 py-2">
                 <dt className="text-[12.5px] text-ink-2">{label}</dt>
@@ -440,31 +444,27 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
       {canAllocate && l.open && scaled(l.toAllocateQty) > 0n ? (
         <Card className="mb-4">
           <CardHeader>
-            <CardTitle>Allocate</CardTitle>
+            <CardTitle>{tx.allocate}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="m-0 mb-3 text-[13px] text-ink-2">
-              Proposed oldest lot first for the {l.toAllocateQty} {unit} still needed. Change the quantities if needed, then allocate.
-            </p>
+            <p className="m-0 mb-3 text-[13px] text-ink-2">{tx.proposedNote(l.toAllocateQty, unit)}</p>
             {proposal.isPending ? (
-              <LoadingState title="Loading available FG" />
+              <LoadingState title={tx.loadingFg} />
             ) : proposed.length === 0 ? (
-              <EmptyState title="No FG available — receive FG or release it from another line" />
+              <EmptyState title={tx.noFg} />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {proposed.map((p) => (
                   <li key={p.stockLineId} className="grid grid-cols-[minmax(0,1fr)_180px] items-center gap-3 py-3 first:pt-0 max-md:grid-cols-1">
                     <div className="text-[13.5px]">
                       <span className="text-ink">{p.locationCode}</span> · <span className="font-mono text-ink">{lotOf(p.lotNo)}</span>
-                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">
-                        {p.availableQty} {unit} available
-                      </span>
+                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">{tx.qtyAvailable(p.availableQty, unit)}</span>
                     </div>
-                    <Field label={`Allocate (${unit})`}>
+                    <Field label={tx.allocateIn(unit)}>
                       {(control) => (
                         <Input
                           {...control}
-                          aria-label={`Allocate from ${p.locationCode} ${lotOf(p.lotNo)} (${unit})`}
+                          aria-label={tx.allocateFrom(p.locationCode, lotOf(p.lotNo), unit)}
                           inputMode="decimal"
                           className="tabular-nums"
                           value={alloc[p.stockLineId] ?? ''}
@@ -478,7 +478,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
             )}
             <div className="mt-4 flex justify-end">
               <Button variant="primary" disabled={proposed.length === 0} onClick={() => ask('allocate')}>
-                Allocate
+                {tx.allocate}
               </Button>
             </div>
           </CardContent>
@@ -487,22 +487,22 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
 
       <Card className="mb-4">
         <CardHeader>
-          <CardTitle>Allocated</CardTitle>
+          <CardTitle>{tx.allocated}</CardTitle>
         </CardHeader>
         <CardContent>
           {l.allocations.length === 0 ? (
-            <p className="m-0 text-[13px] text-ink-2">Nothing is allocated now.</p>
+            <p className="m-0 text-[13px] text-ink-2">{tx.nothingAllocated}</p>
           ) : (
             <>
               {canPick ? (
                 <div className="mb-3 grid grid-cols-2 gap-4 max-md:grid-cols-1">
-                  <Field label="Pick to" hint="An active staging location of the plant; the first is proposed.">
+                  <Field label={tx.pickTo} hint={tx.pickToHint}>
                     {(control) => (
                       <Select
                         {...control}
                         value={staging?.id ?? ''}
                         onValueChange={setStagingId}
-                        placeholder={stagings.length ? 'Choose staging' : 'No active staging location'}
+                        placeholder={stagings.length ? tx.chooseStaging : tx.noStaging}
                         disabled={stagings.length === 0}
                         options={stagings.map((x) => ({ value: x.id, label: `${x.code} · ${x.name}` }))}
                       />
@@ -515,16 +515,14 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
                   <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_180px_auto] items-center gap-3 py-3 first:pt-0 max-md:grid-cols-1">
                     <div className="text-[13.5px]">
                       <span className="text-ink">{a.locationCode}</span> · <span className="font-mono text-ink">{lotOf(a.lotNo)}</span>
-                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">
-                        {a.qty} {unit} allocated
-                      </span>
+                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">{tx.qtyAllocated(a.qty, unit)}</span>
                     </div>
                     {canPick ? (
-                      <Field label={`Pick (${unit})`}>
+                      <Field label={tx.pickIn(unit)}>
                         {(control) => (
                           <Input
                             {...control}
-                            aria-label={`Pick from ${a.locationCode} ${lotOf(a.lotNo)} (${unit})`}
+                            aria-label={tx.pickFrom(a.locationCode, lotOf(a.lotNo), unit)}
                             inputMode="decimal"
                             className="tabular-nums"
                             value={pickQty[a.id] ?? ''}
@@ -541,11 +539,11 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
                         variant="danger-outline"
                         onClick={() => {
                           setReleasing(a.id);
-                          setReleaseTitle(`Release the allocation of ${lotOf(a.lotNo)} at ${a.locationCode}?`);
+                          setReleaseTitle(tx.askRelease(lotOf(a.lotNo), a.locationCode));
                         }}
-                        aria-label={`Release ${a.locationCode} ${lotOf(a.lotNo)}`}
+                        aria-label={tx.releaseLot(a.locationCode, lotOf(a.lotNo))}
                       >
-                        Release
+                        {tx.release}
                       </Button>
                     ) : (
                       <div />
@@ -556,7 +554,7 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
               {canPick ? (
                 <div className="mt-4 flex justify-end">
                   <Button variant="primary" onClick={() => ask('pick')}>
-                    Pick to staging
+                    {tx.pickToStaging}
                   </Button>
                 </div>
               ) : null}
@@ -567,22 +565,22 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
 
       <Card>
         <CardHeader>
-          <CardTitle>Staged</CardTitle>
+          <CardTitle>{tx.staged}</CardTitle>
         </CardHeader>
         <CardContent>
           {l.staged.length === 0 ? (
-            <p className="m-0 text-[13px] text-ink-2">Nothing is picked.</p>
+            <p className="m-0 text-[13px] text-ink-2">{tx.nothingPicked}</p>
           ) : (
             <>
               {canPick ? (
                 <div className="mb-3 grid grid-cols-2 gap-4 max-md:grid-cols-1">
-                  <Field label="Put back into" hint="An active FG warehouse location; the goods return unallocated.">
+                  <Field label={tx.putBackInto} hint={tx.putBackHint}>
                     {(control) => (
                       <Select
                         {...control}
                         value={fgRack?.id ?? ''}
                         onValueChange={setFgId}
-                        placeholder={fgRacks.length ? 'Choose an FG rack' : 'No active FG location'}
+                        placeholder={fgRacks.length ? tx.chooseFgRack : tx.noFgLocation}
                         disabled={fgRacks.length === 0}
                         options={fgRacks.map((x) => ({ value: x.id, label: `${x.code} · ${x.name}` }))}
                       />
@@ -595,16 +593,14 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
                   <li key={s.stockLineId} className="grid grid-cols-[minmax(0,1fr)_180px] items-center gap-3 py-3 first:pt-0 max-md:grid-cols-1">
                     <div className="text-[13.5px]">
                       <span className="text-ink">{s.locationCode}</span> · <span className="font-mono text-ink">{lotOf(s.lotNo)}</span>
-                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">
-                        {s.qty} {unit} staged
-                      </span>
+                      <span className="ml-2 text-[13px] text-ink-2 tabular-nums">{tx.qtyStaged(s.qty, unit)}</span>
                     </div>
                     {canPick ? (
-                      <Field label={`Put back (${unit})`}>
+                      <Field label={tx.putBackIn(unit)}>
                         {(control) => (
                           <Input
                             {...control}
-                            aria-label={`Put back from ${s.locationCode} ${lotOf(s.lotNo)} (${unit})`}
+                            aria-label={tx.putBackFrom(s.locationCode, lotOf(s.lotNo), unit)}
                             inputMode="decimal"
                             className="tabular-nums"
                             value={backQty[s.stockLineId] ?? ''}
@@ -619,8 +615,8 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
               {canPick ? (
                 <div className="mt-4 flex justify-end">
                   <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => ask('unpick')}>Put back</Button>
-                    <Button onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>Ship</Button>
+                    <Button onClick={() => ask('unpick')}>{tx.putBack}</Button>
+                    <Button onClick={() => router.push(`/delivery/shipments?new=1${replacement ? '&kind=replacement' : ''}`)}>{tx.ship}</Button>
                   </div>
                 </div>
               ) : null}
@@ -634,26 +630,26 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
         onOpenChange={(v) => (v ? undefined : setConfirm(null))}
         title={
           confirm === 'allocate'
-            ? `Allocate ${allocLines.length} lot${allocLines.length === 1 ? '' : 's'} to ${l.name}?`
+            ? tx.askAllocate(allocLines.length, name)
             : confirm === 'pick'
-              ? `Pick ${pickLines.length} lot${pickLines.length === 1 ? '' : 's'} to ${staging?.code ?? 'staging'}?`
+              ? tx.askPick(pickLines.length, staging?.code ?? tx.stagingPlace)
               : confirm
-                ? `Put ${backLines.length} lot${backLines.length === 1 ? '' : 's'} back into ${fgRack?.code ?? 'the FG rack'}?`
+                ? tx.askPutBack(backLines.length, fgRack?.code ?? tx.theFgRack)
                 : ''
         }
         description={
           confirm === 'allocate'
-            ? `${allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', ')} ${unit} reserved for it; on-hand stays.`
+            ? tx.allocateNote(allocLines.map((p) => `${lotOf(p.lotNo)} ${alloc[p.stockLineId]}`).join(', '), unit)
             : confirm === 'pick'
-              ? `${pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', ')} ${unit}; a posted pick is corrected by putting it back.`
-              : `${backLines.map((s) => `${lotOf(s.lotNo)} ${backQty[s.stockLineId]}`).join(', ')} ${unit} back to ${fgRack?.code ?? ''}, unallocated.`
+              ? tx.pickNote(pickLines.map((a) => `${lotOf(a.lotNo)} ${pickQty[a.id]}`).join(', '), unit)
+              : tx.putBackNote(backLines.map((s) => `${lotOf(s.lotNo)} ${backQty[s.stockLineId]}`).join(', '), unit, fgRack?.code ?? '')
         }
-        confirmLabel={confirm === 'allocate' ? 'Allocate' : confirm === 'pick' ? 'Pick to staging' : 'Put back'}
+        confirmLabel={confirm === 'allocate' ? tx.allocate : confirm === 'pick' ? tx.pickToStaging : tx.putBack}
         onConfirm={async () => {
           try {
             await run();
           } catch (e) {
-            setProblem(refusal(e, 'It could not be done.'));
+            setProblem(refusal(e, tx.couldNotDo));
           }
           setConfirm(null);
         }}
@@ -662,18 +658,18 @@ function DemandPage({ id, replacement = false }: { id: string; replacement?: boo
         open={releasing !== null}
         onOpenChange={(v) => (v ? undefined : setReleasing(null))}
         title={releaseTitle}
-        description="The goods become available again; nothing moves."
-        confirmLabel="Release"
+        description={tx.releaseNote}
+        confirmLabel={tx.release}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (reason) => {
           try {
             await call(() =>
               api.POST('/delivery/allocations/{allocation}/release', { params: { path: { allocation: releasing! } }, body: { reason: reason! } }),
             );
-            done('Allocation released');
+            done(tx.allocationReleased);
           } catch (e) {
-            setProblem(refusal(e, 'The allocation could not be released.'));
+            setProblem(refusal(e, tx.couldNotRelease));
           }
           setReleasing(null);
         }}

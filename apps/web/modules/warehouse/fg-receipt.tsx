@@ -6,14 +6,30 @@ import { ArrowLeft } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
 import { ConfirmDialog, DomainStatusBadge, EnterprisePage } from '@eora/features/patterns';
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Field, InlineAlert, Input, LoadingState, PermissionDeniedState, Select } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Field,
+  InlineAlert,
+  Input,
+  LoadingState,
+  PermissionDeniedState,
+  Select,
+  useText,
+} from '@eora/ui';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll } from '@/modules/master/source';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from '@/modules/materials/resources';
 import { formatQty } from '@/components/format';
+import { movedGoods } from '@/components/text/moved-goods';
+import { warehouseText, type WarehouseTexts } from './text';
 
 /*
  * M4 step 6 (doc 33 §1.6, D-114, doc 04 row 10, BR-FG-01): Warehouse → FG Receipt on the live API. The FG warehouse
@@ -51,9 +67,9 @@ type Released = {
 
 type Posted = { data: { documentId: string; docNo: string; replayed: boolean } };
 
-const RECEIPT_STATUS = [
-  { value: 'POSTED', label: 'Posted' },
-  { value: 'REVERSED', label: 'Reversed' },
+const receiptStatus = (tx: WarehouseTexts) => [
+  { value: 'POSTED', label: tx.posted },
+  { value: 'REVERSED', label: tx.reversed },
 ];
 
 /** A quantity as an integer at the ledger's scale (numeric 20,6): comparisons without float drift. */
@@ -62,51 +78,51 @@ const scaled = (qty: string): bigint => {
   return BigInt(whole + fraction.padEnd(6, '0').slice(0, 6));
 };
 
-export const FG_RECEIPTS: MasterResource<ReceiptRow> = {
+export const fgReceipts = (tx: WarehouseTexts): MasterResource<ReceiptRow> => ({
   id: 'fg-receipt',
   resource: 'warehouse.fg_receipts',
-  permission: { view: 'warehouse.fg_receipt.view', create: 'warehouse.fg_receipt.post', label: 'FG receipts' },
-  title: 'FG Receipt',
-  itemLabel: 'receipts',
-  singular: 'receipt',
-  createLabel: 'Receive FG',
+  permission: { view: 'warehouse.fg_receipt.view', create: 'warehouse.fg_receipt.post', label: tx.receiptsNoun },
+  title: tx.fgReceipt,
+  itemLabel: tx.receipts,
+  singular: tx.receiptOne,
+  createLabel: tx.receiveFg,
   createHref: '/warehouse/fg-receipt?new=1',
-  searchPlaceholder: 'Search receipt…',
+  searchPlaceholder: tx.searchReceipt,
   rowLabel: (r) => `${r.code} ${r.locationCode ?? ''}`,
   defaultSort: [{ id: 'postedAt', desc: true }],
-  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RECEIPT_STATUS }],
+  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: receiptStatus(tx) }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'postedAt', header: 'Received', lead: true, sortable: true, cell: (r) => when(r.postedAt) },
-    { id: 'code', header: 'Receipt', cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'locationCode', header: 'FG location', cell: (r) => r.locationCode ?? '—' },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'received', header: 'Received', cell: (r) => r.parts ?? '—', sub: (r) => r.received ?? undefined },
-    { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
-    { id: 'postedByName', header: 'By', cell: (r) => r.postedByName ?? '—' },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'postedAt', header: tx.received, lead: true, sortable: true, cell: (r) => when(r.postedAt) },
+    { id: 'code', header: tx.receipt, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'locationCode', header: tx.fgLocation, cell: (r) => r.locationCode ?? '—' },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'received', header: tx.received, cell: (r) => r.parts ?? '—', sub: (r) => (r.received ? movedGoods(r.received) : undefined) },
+    { id: 'lines', header: tx.lines, numeric: true, cell: (r) => r.lines },
+    { id: 'postedByName', header: tx.by, cell: (r) => r.postedByName ?? '—' },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   facts: (r) => [
-    { label: 'Received', value: when(r.postedAt) },
-    { label: 'Plant', value: r.plantCode },
-    { label: 'FG location', value: r.locationCode ?? '—' },
-    { label: 'Lots', value: r.received ?? '—' },
-    { label: 'Note', value: r.note ?? '—' },
-    { label: 'By', value: r.postedByName ?? '—' },
-    { label: 'Status', value: <DomainStatusBadge domain="document" status={r.status} /> },
+    { label: tx.received, value: when(r.postedAt) },
+    { label: tx.plant, value: r.plantCode },
+    { label: tx.fgLocation, value: r.locationCode ?? '—' },
+    { label: tx.lots, value: r.received ? movedGoods(r.received) : '—' },
+    { label: tx.note, value: r.note ?? '—' },
+    { label: tx.by, value: r.postedByName ?? '—' },
+    { label: tx.status, value: <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Receipts are made on their own page.')),
-  update: () => Promise.reject(new Error('A posted receipt is corrected by its reversal.')),
-  readOnly: () => 'A posted receipt is corrected by its reversal.',
-};
+  update: () => Promise.reject(new Error(tx.correction)),
+  readOnly: () => tx.correction,
+});
 
 /** Warehouse → FG Receipt: the list, or the receive page with `?new=1`. */
 export function FgReceiptScreen() {
   const params = useSearchParams();
-  return params?.get('new') ? <ReceivePage /> : <MasterScreen config={FG_RECEIPTS} />;
+  return params?.get('new') ? <ReceivePage /> : <TextScreen texts={warehouseText} config={fgReceipts} />;
 }
 
 function refusal(e: unknown, fallback: string): string {
@@ -119,6 +135,7 @@ function refusal(e: unknown, fallback: string): string {
 }
 
 function ReceivePage() {
+  const tx = useText(warehouseText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canReceive = permissions.includes('warehouse.fg_receipt.post');
@@ -152,11 +169,11 @@ function ReceivePage() {
     enabled: !!location,
   });
 
-  if (me.isPending || (canReceive && locations.isPending)) return <LoadingState title="Loading" />;
+  if (me.isPending || (canReceive && locations.isPending)) return <LoadingState title={tx.loading} />;
   if (!canReceive) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState title="Receiving FG is not available for your roles" description="Ask a tenant administrator for the FG warehouse role." />
+        <PermissionDeniedState title={tx.denied} description={tx.deniedNote} />
       </div>
     );
   }
@@ -164,15 +181,15 @@ function ReceivePage() {
   const rows = released.data ?? [];
   const chosen = rows.filter((r) => (qty[r.id] ?? '') !== '');
   const check = (): string | null => {
-    if (!location) return 'Choose the FG location to receive into.';
-    if (chosen.length === 0) return 'Enter the counted quantity of at least one lot.';
+    if (!location) return tx.chooseInto;
+    if (chosen.length === 0) return tx.enterOne;
     for (const r of chosen) {
       const q = qty[r.id]!;
       const name = `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''}`;
-      if (!/^\d+(\.\d+)?$/.test(q) || scaled(q) <= 0n) return `${name}: enter a quantity above zero.`;
+      if (!/^\d+(\.\d+)?$/.test(q) || scaled(q) <= 0n) return tx.lotAboveZero(name);
       const precision = unitPrecisionError(q, r.uomCode, r.uomDecimals);
-      if (precision) return `${name}: ${precision}`;
-      if (scaled(q) > scaled(r.qty)) return `${name}: only ${formatQty(r.qty, r.uomCode)} is QC released.`;
+      if (precision) return tx.lotProblem(name, precision);
+      if (scaled(q) > scaled(r.qty)) return tx.onlyReleased(name, formatQty(r.qty, r.uomCode));
     }
     return null;
   };
@@ -193,19 +210,17 @@ function ReceivePage() {
     setQty({});
     setNote('');
     setProblem(null);
-    setNotice(
-      result.data.replayed ? `${result.data.docNo} was already received; nothing new was posted` : `${result.data.docNo} received into ${location!.code}`,
-    );
+    setNotice(result.data.replayed ? tx.alreadyReceived(result.data.docNo) : tx.receivedInto(result.data.docNo, location!.code));
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
   return (
     <EnterprisePage
-      title="Receive FG"
+      title={tx.receiveFg}
       actions={
         <Button onClick={() => router.push('/warehouse/fg-receipt')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All receipts
+          {tx.allReceipts}
         </Button>
       }
     >
@@ -216,25 +231,25 @@ function ReceivePage() {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         >
-          The goods are unrestricted FG stock now, available to allocate and ship.
+          {tx.nowFree}
         </InlineAlert>
       ) : null}
       {problem ? (
-        <InlineAlert tone="danger" title="Not received" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notReceived} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card className="mb-4">
         <CardHeader>
-          <CardTitle>Into</CardTitle>
+          <CardTitle>{tx.into}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-            <Field label="FG location" required hint="An active FG warehouse location; the first is proposed.">
+            <Field label={tx.fgLocation} required hint={tx.intoHint}>
               {(control) => (
                 <Select
                   {...control}
@@ -244,13 +259,13 @@ function ReceivePage() {
                     setQty({});
                     setProblem(null);
                   }}
-                  placeholder={(locations.data ?? []).length ? 'Choose an FG location' : 'No active FG location'}
+                  placeholder={(locations.data ?? []).length ? tx.chooseFgLocation : tx.noFgLocation}
                   disabled={(locations.data ?? []).length === 0}
                   options={(locations.data ?? []).map((l) => ({ value: l.id, label: `${l.plantCode} / ${l.code} · ${l.name}` }))}
                 />
               )}
             </Field>
-            <Field label="Note">{(control) => <Input {...control} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+            <Field label={tx.note}>{(control) => <Input {...control} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
           </div>
         </CardContent>
       </Card>
@@ -258,14 +273,14 @@ function ReceivePage() {
       {location ? (
         <Card>
           <CardHeader>
-            <CardTitle>QC released at {location.plantCode}</CardTitle>
+            <CardTitle>{tx.releasedAt(location.plantCode)}</CardTitle>
           </CardHeader>
           <CardContent>
-            {released.isError ? <InlineAlert tone="danger" title="Released goods could not be loaded" className="mb-3" /> : null}
+            {released.isError ? <InlineAlert tone="danger" title={tx.notLoaded} className="mb-3" /> : null}
             {released.isPending ? (
-              <LoadingState title="Loading released goods" />
+              <LoadingState title={tx.loadingReleased} />
             ) : rows.length === 0 ? (
-              <EmptyState title="Nothing waits to be received" />
+              <EmptyState title={tx.nothingWaits} />
             ) : (
               <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
                 {rows.map((r) => (
@@ -275,13 +290,13 @@ function ReceivePage() {
                       <span className="ml-2 text-[13px] text-ink-2">{r.itemName}</span>
                     </div>
                     <div className="text-[13px] text-ink-2 tabular-nums">
-                      {r.lotNo ? <span className="font-mono text-ink">{r.lotNo}</span> : 'No lot'} · {formatQty(r.qty, r.uomCode)} released
+                      {r.lotNo ? <span className="font-mono text-ink">{r.lotNo}</span> : tx.withoutLot} · {tx.releasedQty(formatQty(r.qty, r.uomCode))}
                     </div>
-                    <Field label={`Receive (${r.uomCode})`}>
+                    <Field label={tx.receiveIn(r.uomCode)}>
                       {(control) => (
                         <Input
                           {...control}
-                          aria-label={`Receive ${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} (${r.uomCode})`}
+                          aria-label={tx.receiveLot(r.itemCode, r.lotNo ? ` ${r.lotNo}` : '', r.uomCode)}
                           inputMode="decimal"
                           className="tabular-nums"
                           value={qty[r.id] ?? ''}
@@ -303,7 +318,7 @@ function ReceivePage() {
                   if (!why) setConfirming(true);
                 }}
               >
-                Receive FG
+                {tx.receiveFg}
               </Button>
             </div>
           </CardContent>
@@ -313,14 +328,14 @@ function ReceivePage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={(v) => (v ? undefined : setConfirming(false))}
-        title={`Receive ${chosen.length} line${chosen.length === 1 ? '' : 's'} into ${location?.code ?? 'the FG location'}?`}
-        description={`${chosen.map((r) => `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} ${qty[r.id]} ${r.uomCode}`).join(', ')}; a posted receipt is corrected only by its reversal.`}
-        confirmLabel="Receive FG"
+        title={tx.askReceive(chosen.length, location?.code ?? tx.theFgLocation)}
+        description={tx.receiptNote(chosen.map((r) => `${r.itemCode}${r.lotNo ? ` ${r.lotNo}` : ''} ${qty[r.id]} ${r.uomCode}`).join(', '))}
+        confirmLabel={tx.receiveFg}
         onConfirm={async () => {
           try {
             await receive();
           } catch (e) {
-            setProblem(refusal(e, 'The receipt could not be posted.'));
+            setProblem(refusal(e, tx.couldNotPost));
           }
           setConfirming(false);
         }}

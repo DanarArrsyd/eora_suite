@@ -301,7 +301,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ### Bagian 3: bahan, stok, reversal, Work Order, MRP
 
-**Persiapan:** akun `mat`, `qci`, `inv`, `ppc`; semuanya memakai bahasa Indonesia. Satu item coil yang wajib diloloskan sebelum dipakai (incoming release). Layar FG, pengiriman dan permintaan masih Inggris sampai bagian berikutnya.
+**Persiapan:** akun `mat`, `qci`, `inv`, `ppc`; semuanya memakai bahasa Indonesia. Satu item coil yang wajib diloloskan sebelum dipakai (incoming release).
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
@@ -324,3 +324,17 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 154 | `rpr`: **Rework Order** → buat rework order dari barang rework langkah 153 → posting hasil repair, sebagian Good dan sebagian Reject. | Barang good menunggu QC akhir; sisa yang harus direpair benar. | |
 | 155 | `qci`: **Tarik FG ke Repair** → minta repair untuk lot di gudang FG. `qcs` menyetujui. | Pesan "Permintaan disetujui: barangnya ada di area repair". | |
 | 156 | Baca istilah di layar ini bersama `prl`, `opr`, `rpr`, `qci`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |
+
+### Bagian 5: gudang FG, pengiriman, permintaan, panduan
+
+**Persiapan:** akun `dlv`, `fgw`, `csa`, `qci`; semuanya memakai bahasa Indonesia. Satu customer dengan part customer, dan satu lot barang jadi yang sudah lolos QC di area QC (jumlah minimal sebesar jadwal kirim di langkah 157).
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 157 | `dlv`: **Sales Order** → buat sales order, tambah baris dengan jadwal kirim, konfirmasi, lalu revisi jadwalnya. | Isian, konfirmasi dan pesannya dimengerti; jadwal lama tercatat Digantikan. | |
+| 158 | `dlv`: **Forecast** → buat versi baru, isi minggu, aktifkan. | Forecast, permintaan firm dan forecast bersih dimengerti. Angkanya sama dengan tampilan English. | |
+| 159 | `fgw`: **Penerimaan FG** → terima lot yang lolos QC. `dlv`: **Alokasi & Pick** → alokasikan ke jadwal kirim langkah 157. `fgw`: pick ke staging. | Arti Alokasikan, Pick, Lepas alokasi dan Kembalikan ke rak jelas. | |
+| 160 | `dlv`: **Surat Jalan** → kirim sebagian, di HP. | Pesan kesalahan bila melebihi yang di staging; setelah itu surat jalan terkirim, tanpa geser ke samping. | |
+| 161 | `dlv`: **Retur Customer** → terima retur dari surat jalan itu, lalu minta pembatalan penggantiannya. `csa` menolak dengan alasan. `qci`: buka **Temuan Customer**. | Status penggantian dan tenggat gantinya dimengerti; retur itu muncul di laporan temuan. | |
+| 162 | Setiap role membuka panduannya (`docs/guide`) sambil melihat menu. | Nama menu di panduan sama dengan di layar, di kedua bahasa. | |
+| 163 | Baca istilah di layar ini bersama `dlv` dan `fgw`. | Istilahnya dimengerti. Catat yang perlu diganti di doc 56 §3. | |
