@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hand, plain, problemOf, scaled, totalOf, type DueLine, type Free } from './lots';
+import { hand, leaving, plain, problemOf, scaled, totalOf, type DueLine, type Free } from './lots';
 
 const line = (id: string, outstandingQty: string, over: Partial<DueLine> = {}): DueLine => ({
   scheduleLineId: id,
@@ -61,6 +61,31 @@ describe('lots for the kanban due', () => {
     expect(taken(lots, 'second')).toEqual({ a: '40' });
     // more by hand than there is leaves nothing to propose there, never a negative quantity
     expect(taken(hand(lines, [rack('a', '60')], {}, { second: { a: '90' } }), 'first')).toEqual({});
+  });
+
+  it('counts a lot typed as zero as not leaving', () => {
+    const l = line('l', '50');
+    const takes = hand([l], [rack('a', '30')], {}, { l: { a: '0' } }).l!;
+    expect([leaving(takes, 0), problemOf(l, takes, undefined, true)]).toEqual([[], null]);
+  });
+
+  it('keeps a chosen lot that is gone in view, and sees two lines overdraw one lot', () => {
+    const [x, y] = [line('x', '50'), line('y', '50')];
+    const gone = hand([x], [rack('b', '10')], {}, { x: { a: '40', b: '10' } }).x!;
+    expect(gone.map((t) => [t.stockLineId, t.qty, !!t.gone])).toEqual([
+      ['b', '10', false],
+      ['a', '40', true],
+    ]);
+    expect(problemOf(x, gone, undefined, true)).toBe('notThere');
+    const both = hand([x, y], [rack('a', '90')], {}, { x: { a: '50' }, y: { a: '50' } });
+    expect([problemOf(x, both.x!, undefined, true), problemOf(y, both.y!, undefined, true)]).toEqual(['notThere', 'notThere']);
+  });
+
+  it('names a delivery spread over more lots than one shipment takes', () => {
+    const l = line('l', '50');
+    const stock = Array.from({ length: 25 }, (_, i) => rack(`r${i}`, '2'));
+    expect(problemOf(l, hand([l], stock, {}, {}).l!, undefined, false)).toBe('tooManyLots');
+    expect(problemOf(l, hand([l], stock, { l: '40' }, {}).l!, '40', false)).toBeNull();
   });
 
   it('ships nothing for an emptied line and names what is wrong', () => {

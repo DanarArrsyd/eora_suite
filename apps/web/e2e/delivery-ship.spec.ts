@@ -143,6 +143,8 @@ test('a refusal names the part, keeps what was entered and shows the stock there
   reply(problem(503, 'RETRYABLE_CONFLICT', 'Busy'));
   await ship();
   await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+  // the answer may be lost although the shipment was posted
+  await expect(page.getByText('The answer did not arrive; the shipment may have been posted.')).toBeVisible();
   restock([rack(101, 1, 'L2612-0001', '40')]);
   reply(problem(422, 'VALIDATION_FAILED', 'The request is not valid', { errors: { 'lines.0.stock.0.qty': ['Only 40 PCS is available for it there.'] } }));
   await ship();
@@ -154,6 +156,20 @@ test('a refusal names the part, keeps what was entered and shows the stock there
   reply(problem(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency key reused'));
   await ship();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('An earlier try was already posted.');
+});
+
+test('a lot typed as zero is left out, and its delivery with it', async ({ page }) => {
+  const { posts } = await setup(page, { customers: [A], lines: LINES.slice(0, 2) });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(URL_A);
+  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-2' }).click();
+  await page.getByRole('textbox', { name: 'Quantity from L2612-0001 at FG-01' }).fill('0');
+  await page.getByRole('textbox', { name: 'Quantity from L2612-0002 at FG-01' }).fill('0');
+  await expect(page.getByText('1 delivery, 80 PCS')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Ship 1 delivery to OEM-A?' }).getByRole('button', { name: 'Ship' }).click();
+  await expect(page.getByText('SHP-P1-2026-0007 shipped')).toBeVisible();
+  expect(posts[0]!.body.lines).toEqual([{ scheduleLineId: ID(1), stock: [{ stockLineId: ID(101), qty: '80' }] }]);
 });
 
 test('goes straight to the only customer; staged goods leave first; a reader ships nothing', async ({ page }) => {

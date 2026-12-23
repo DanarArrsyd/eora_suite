@@ -29,7 +29,7 @@ import {
 } from '@eora/ui';
 import { formatDay, formatNumber, formatQty } from '@/components/format';
 import { deliveryText } from '../text';
-import { hand, plain, problemOf, scaled, totalOf, type ByHand, type Due, type DueLine, type LineProblem, type Take, type Wanted } from './lots';
+import { hand, leaving, plain, problemOf, scaled, totalOf, type ByHand, type Due, type DueLine, type LineProblem, type Take, type Wanted } from './lots';
 
 /*
  * A21 PR-4 (D-171, doc 57 §5): Delivery → Ship. What a customer is owed up to a day, proposed from the oldest FG; the user
@@ -78,6 +78,8 @@ export function ShipScreen() {
     if (!chosen && only) go({ customer: only });
   }, [chosen, only, go]);
   const [shipped, setShipped] = React.useState<string | null>(null);
+  // kept here: when the shipment did post, its customer may be gone from the list, and the form with it
+  const [unsure, setUnsure] = React.useState(false);
 
   if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canView) {
@@ -105,6 +107,18 @@ export function ShipScreen() {
                 {tx.dismiss}
               </Button>
             </span>
+          }
+        />
+      ) : null}
+      {unsure ? (
+        <InlineAlert
+          tone="warning"
+          title={tx.maybeShipped}
+          className="mb-4"
+          action={
+            <Link href="/delivery/shipments" className={buttonVariants({ size: 'sm' })}>
+              {tx.shipments}
+            </Link>
           }
         />
       ) : null}
@@ -161,7 +175,11 @@ export function ShipScreen() {
           plant={plant}
           customer={{ id: customer.id, code: customer.code }}
           canShip={me.data?.permissions.includes('delivery.shipment.post') ?? false}
-          onShipped={setShipped}
+          onShipped={(doc) => {
+            setShipped(doc);
+            setUnsure(false);
+          }}
+          onUnsure={setUnsure}
           onReload={() => void due.refetch()}
         />
       )}
@@ -177,6 +195,7 @@ function DueForm({
   customer,
   canShip,
   onShipped,
+  onUnsure,
   onReload,
 }: {
   due: Due;
@@ -184,6 +203,8 @@ function DueForm({
   customer: { id: string; code: string };
   canShip: boolean;
   onShipped: (doc: string) => void;
+  /** Whether the last try may have been posted although its answer never came. */
+  onUnsure: (unsure: boolean) => void;
   onReload: () => void;
 }) {
   const tx = useText(deliveryText);
@@ -214,7 +235,7 @@ function DueForm({
       ready: plain(takes.reduce((n, t) => n + scaled(t.there), 0n)),
     };
   });
-  const going = rows.filter((r) => r.takes.some((t) => t.qty));
+  const going = rows.filter((r) => leaving(r.takes, r.line.uomDecimals).length > 0);
   const units = [...new Set(going.map((r) => r.line.uomCode))];
   const pieces = units
     .map((u) => formatQty(plain(going.filter((r) => r.line.uomCode === u).reduce((n, r) => n + scaled(totalOf(r.takes, r.line.uomDecimals)), 0n)), u))
@@ -250,7 +271,7 @@ function DueForm({
             note: note.trim() || null,
             lines: going.map((r) => ({
               scheduleLineId: r.line.scheduleLineId,
-              stock: r.takes.filter((t) => t.qty && scaled(t.qty) > 0n).map((t) => ({ stockLineId: t.stockLineId, qty: t.qty })),
+              stock: leaving(r.takes, r.line.uomDecimals).map((t) => ({ stockLineId: t.stockLineId, qty: t.qty })),
             })),
           },
         }),
@@ -265,6 +286,7 @@ function DueForm({
       onShipped(data.docNo);
       void client.invalidateQueries({ queryKey: ['master'] });
     } catch (e) {
+      onUnsure(!(e instanceof ApiError) || e.status >= 500);
       if (e instanceof ApiError && e.code === 'IDEMPOTENCY_KEY_REUSED') {
         // the answer of an earlier try was lost and the entries were changed since: that shipment stands
         key.current = `dir-${crypto.randomUUID()}`;
@@ -390,7 +412,7 @@ function LotsButton({ row, open, setOpen }: { row: RowState } & Pick<RowProps, '
       aria-label={tx.lotsOf(row.line.itemName, row.line.customerPoNo)}
       onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}
     >
-      {tx.lotCount(row.takes.filter((t) => t.qty).length)}
+      {tx.lotCount(leaving(row.takes, row.line.uomDecimals).length)}
       <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform', open[id] && 'rotate-180')} />
     </Button>
   );
@@ -405,8 +427,14 @@ function Lots({ row, canShip, setLot, oldest }: { row: RowState } & Pick<RowProp
         {row.takes.map((t) => (
           <li key={t.stockLineId} className="grid grid-cols-[minmax(0,1fr)_120px] items-center gap-3">
             <span className="min-w-0 text-[13px] text-ink-2 tabular-nums">
-              <span className="font-mono text-ink">{t.lotNo ?? tx.noLot}</span> · {t.locationCode}
-              {t.staged ? ` (${tx.stagedLot})` : ''} · {tx.lotThere(formatNumber(t.there, ''))}
+              {t.gone ? (
+                tx.lotGone
+              ) : (
+                <>
+                  <span className="font-mono text-ink">{t.lotNo ?? tx.noLot}</span> · {t.locationCode}
+                  {t.staged ? ` (${tx.stagedLot})` : ''} · {tx.lotThere(formatNumber(t.there, ''))}
+                </>
+              )}
             </span>
             {canShip ? (
               <Input

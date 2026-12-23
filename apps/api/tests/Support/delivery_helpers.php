@@ -131,6 +131,8 @@ function dlOwnedStock(object $test, array $t, array $f, string $lotNo, string $o
 
         return (string) $db->selectOne("insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id) values (?, ?, ?, 'RECEIPT', ?) returning id", [$t['tenant'], $f['item']['id'], $lotNo, $owner])->id;
     });
+    // the fixture signed in many new users; more of them stay within the invitation limit
+    RateLimiter::clear(md5('invitation-accept'.'invite:ip:'.app(SecurityHasher::class)->hash('127.0.0.1')));
     rtSwitch($test, $t, 'INV');
     $ask = adRequest($test, $f + ['rm1' => null], ['itemId' => $f['item']['id'], 'lotId' => $lot, 'locationId' => $f['fg1'], 'stockStatus' => 'UNRESTRICTED', 'direction' => 'PLUS', 'qty' => '5',
         'reasonCode' => 'FOUND', 'note' => 'Found at stock-taking'], "own-adj-{$lotNo}")->assertCreated()->json('data.documentId');

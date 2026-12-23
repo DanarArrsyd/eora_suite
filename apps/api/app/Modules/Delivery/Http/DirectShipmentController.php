@@ -128,6 +128,9 @@ final class DirectShipmentController
         $asked = array_values($data['lines']);
         $lines = $this->lockedLines($db, $plant, $customer, $asked);
         [$allocations, $balances] = $this->lockedStock($db, $plant, array_keys($lines), $asked);
+        // read after the allocations are held: one released a moment ago no longer counts
+        $committed = array_column($db->select('select s.id, trim_scale(eora_schedule_line_committed(s.tenant_id, s.id))::text as q from delivery_schedule_lines s where s.id = any (?::uuid[])',
+            ['{'.implode(',', array_keys($lines)).'}']), 'q', 'id');
 
         $consumed = $pick = $ship = $free = $new = [];
         foreach ($asked as $i => $l) {
@@ -190,7 +193,7 @@ final class DirectShipmentController
                 throw ValidationException::withMessages(["lines.{$i}.scheduleLineId" => Message::of('ship.needsOnly', ['qty' => self::plain($outstanding), 'unit' => $line->uom])]);
             }
             // held for the line and not on this truck: with it the line would have more than it asks (D-115, tolerance 0)
-            $held = bcsub(self::num((string) $line->committed), self::num((string) $line->delivered), 6);
+            $held = bcsub(self::num($committed[(string) $line->id]), self::num((string) $line->delivered), 6);
             $unused = bcsub($held, bcsub($total, $fresh, 6), 6);
             if (bccomp(bcadd($total, $unused, 6), $outstanding, 6) > 0) {
                 throw ValidationException::withMessages(["lines.{$i}.scheduleLineId" => Message::of('ship.heldElsewhere', ['qty' => self::plain($unused), 'unit' => $line->uom])]);
@@ -249,7 +252,7 @@ final class DirectShipmentController
         $lines = [];
         foreach ($db->select(
             'select s.id, trim_scale(s.required_qty)::text as required, trim_scale('.self::DELIVERED.")::text as delivered,
-                    trim_scale(eora_schedule_line_committed(s.tenant_id, s.id))::text as committed, l.item_id, i.code as item_code, u.code as uom, u.decimals
+                    l.item_id, i.code as item_code, u.code as uom, u.decimals
                from delivery_schedule_lines s join sales_order_lines l on l.id = s.so_line_id join items i on i.id = l.item_id join uoms u on u.id = s.uom_id
               where s.id = any (?::uuid[]) and s.plant_id = ? and l.customer_id = ? and s.status in ('FIRM', 'PARTIALLY_FULFILLED')",
             [$ids, $plant, $customer],

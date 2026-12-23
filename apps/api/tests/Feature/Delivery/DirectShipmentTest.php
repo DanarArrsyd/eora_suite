@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Modules\Delivery\Http\DeliveryController;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Security\SecurityHasher;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\Process\Process;
 use Tests\Support\AccessFixtures;
@@ -166,6 +169,19 @@ it('lets the FG warehouse allocate only what it ships at once (R-9, migration 00
     expect(fn () => rcRun(['actor' => $f['fgw']['id']] + $this->t, fn (EoraPostgresConnection $db) => $db->insert(
         "insert into stock_allocations (tenant_id, balance_id, demand_type, demand_id, qty) values (?, ?, 'SCHEDULE_LINE', ?, 10)", [$this->t['tenant'], $a, $f['schedule']])))
         ->toThrow(PDOException::class, 'allocates only what it ships at once');
+    // nor by the rest of an allocation it made and picked in the same transaction
+    $why = null;
+    try {
+        rcRun(['actor' => $f['fgw']['id']] + $this->t, function (EoraPostgresConnection $db) use ($f, $a) {
+            $own = $db->selectOne("insert into stock_allocations (tenant_id, balance_id, demand_type, demand_id, qty) values (?, ?, 'SCHEDULE_LINE', ?, 10) returning id", [$this->t['tenant'], $a, $f['schedule']])->id;
+            $request = Request::create('/api/v1/delivery/picks', 'POST', ['plantId' => $f['plant'], 'lines' => [['allocationId' => $own, 'qty' => '1']]]);
+            $request->headers->set('Idempotency-Key', 'own-pick-0001');
+            app(DeliveryController::class)->pick($request);
+        });
+    } catch (DomainProblem $e) {
+        $why = $e->detail;
+    }
+    expect($why)->toContain('allocates only what it ships at once');
     $ppc = $f['ppc'];
     expect(fn () => rcRun(['actor' => $ppc['id']] + $this->t, fn (EoraPostgresConnection $db) => $db->insert(
         "insert into stock_allocations (tenant_id, balance_id, demand_type, demand_id, qty) values (?, ?, 'SCHEDULE_LINE', ?, 10)", [$this->t['tenant'], $a, $f['schedule']])))

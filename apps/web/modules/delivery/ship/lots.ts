@@ -31,7 +31,10 @@ export type Due = {
 };
 
 /** A lot a line may take from, with what is there for it, and what it takes. */
-export type Take = { stockLineId: string; staged: boolean; locationCode: string; lotNo: string | null; there: string; qty: string };
+export type Take = { stockLineId: string; staged: boolean; locationCode: string; lotNo: string | null; there: string; qty: string; gone?: true; over?: true };
+
+/** Lots one delivery may take from in a shipment (the server's limit). */
+export const MAX_LOTS = 20;
 
 /** Quantities as integers at the ledger's scale (numeric 20,6), so sums have no float drift. */
 export const scaled = (qty: string): bigint => {
@@ -64,6 +67,8 @@ export function hand(lines: readonly DueLine[], stock: readonly Free[], wanted: 
       if (beyond > 0n && free.has(id)) free.set(id, free.get(id)! - beyond);
     }
   }
+  // lines filled by hand that together take more of a lot than there is
+  const over = new Set([...free].filter(([, n]) => n < 0n).map(([id]) => id));
   const out: Record<string, Take[]> = {};
   for (const line of lines) {
     const chosen = byHand[line.scheduleLineId];
@@ -98,14 +103,24 @@ export function hand(lines: readonly DueLine[], stock: readonly Free[], wanted: 
       ...lot,
       there: plain(held + scaled(stock.find((s) => s.stockLineId === lot.stockLineId)?.freeQty ?? '0')),
       qty: chosen ? (chosen[lot.stockLineId] ?? '') : take > 0n ? plain(take) : '',
+      ...(chosen && over.has(lot.stockLineId) && amount(chosen[lot.stockLineId], line.uomDecimals) > held ? { over: true as const } : {}),
     }));
+    // a lot chosen by hand that someone else took meanwhile stays visible, never dropped in silence
+    for (const [id, text] of Object.entries(chosen ?? {})) {
+      if (!lots.has(id) && amount(text, line.uomDecimals) > 0n) {
+        out[line.scheduleLineId]!.push({ stockLineId: id, staged: false, locationCode: '', lotNo: null, there: '0', qty: text, gone: true });
+      }
+    }
   }
   return out;
 }
 
 export const totalOf = (takes: readonly Take[], decimals: number) => plain(takes.reduce((n, t) => n + amount(t.qty, decimals), 0n));
 
-export type LineProblem = 'notQty' | 'tooMuch' | 'notThere';
+/** The lots that really leave: an empty or zero quantity is no lot. */
+export const leaving = (takes: readonly Take[], decimals: number) => takes.filter((t) => amount(t.qty, decimals) > 0n);
+
+export type LineProblem = 'tooManyLots' | 'notQty' | 'tooMuch' | 'notThere';
 
 /** What keeps a line from being shipped as entered; the server checks it all again. */
 export function problemOf(line: DueLine, takes: readonly Take[], wanted: string | undefined, chosen: boolean): LineProblem | null {
@@ -113,6 +128,7 @@ export function problemOf(line: DueLine, takes: readonly Take[], wanted: string 
   const total = scaled(totalOf(takes, line.uomDecimals));
   const asked = chosen ? total : wanted ? scaled(wanted) : total;
   if (asked > scaled(line.outstandingQty)) return 'tooMuch';
-  if (chosen ? takes.some((t) => amount(t.qty, line.uomDecimals) > scaled(t.there)) : asked > total) return 'notThere';
+  if (chosen ? takes.some((t) => t.over || amount(t.qty, line.uomDecimals) > scaled(t.there)) : asked > total) return 'notThere';
+  if (leaving(takes, line.uomDecimals).length > MAX_LOTS) return 'tooManyLots';
   return null;
 }
