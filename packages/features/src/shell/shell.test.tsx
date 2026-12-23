@@ -191,6 +191,35 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
+  it('signed in, on a phone: an old module address opens the menus of the user, never the whole module (D-126)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ data: [], meta: { actionRequired: 0, unread: 0 } }), { status: 200 })),
+    );
+    pathname = '/inventory';
+    renderShell({
+      user: { name: 'Inventory', email: 'inv@example.test' },
+      tenant: { id: 't1', code: 'demo', name: 'Demo Stamping' },
+      tenants: [{ id: 't1', code: 'demo', name: 'Demo Stamping' }],
+      plants: [{ id: 'p1', code: 'P1', name: 'Plant 1' }],
+      activePlantId: 'p1',
+      permissions: ['inventory.stock.view'],
+      selectTenant: async () => undefined,
+      selectPlant: async () => undefined,
+      selectLocale: async () => undefined,
+      signOut: async () => undefined,
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    const sheet = screen.getByRole('dialog', { name: 'EORA Suite' });
+    expect(
+      within(sheet)
+        .getAllByRole('link')
+        .map((l) => l.getAttribute('href')),
+    ).toEqual(['/daily', '/inventory/part-stock']);
+    vi.unstubAllGlobals();
+  });
+
   it('highlights no module on pages outside module navigation', () => {
     pathname = '/system/ui-kit';
     renderShell();
