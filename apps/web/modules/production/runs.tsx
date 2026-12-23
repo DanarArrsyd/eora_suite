@@ -10,7 +10,6 @@ import {
   Badge,
   Button,
   Card,
-  Checkbox,
   CardContent,
   CardHeader,
   CardTitle,
@@ -37,6 +36,7 @@ import { Quantity } from '@/components/quantity';
 import { formatQty, formatDay } from '@/components/format';
 import { optionsOf } from '@/components/text/fields';
 import { serverReasons } from '@/modules/ppic/server-reasons';
+import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from './scrap-lines';
 import { productionText, type ProductionTexts } from './text';
 
 /*
@@ -378,7 +378,6 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
 }
 
 type Consumption = { key: string; line: string; method: string; qty: string; evidence: string };
-type Scrap = { key: string; itemId: string; qty: string; reasonCode: string; note: string };
 const lineKey = (m: AtWorkCenter) => `${m.itemId}|${m.lotId ?? ''}`;
 
 function RunPage({ id }: { id: string }) {
@@ -427,16 +426,7 @@ function RunPage({ id }: { id: string }) {
     queryFn: ({ signal }) => queryAll<PostingRow>('production.postings', { runId: id }, signal, 'postedAt'),
     enabled: canView && permissions.includes('production.posting.view'),
   });
-  const scrapItems = useQuery({
-    queryKey: ['master', 'core.items', 'scrap'],
-    queryFn: ({ signal }) =>
-      queryAll<{ id: string; code: string; name: string; baseUomCode: string; baseUomDecimals: number }>(
-        'core.items',
-        { itemType: 'SCRAP', status: 'ACTIVE' },
-        signal,
-      ),
-    enabled: canPost,
-  });
+  const scrapItems = useScrapItems(canPost);
   const r = run.data?.data;
 
   if (me.isPending || (canView && run.isPending)) return <LoadingState title={tx.loadingRun} />;
@@ -482,7 +472,6 @@ function RunPage({ id }: { id: string }) {
   };
   const lineOf = (k: string) => r.atWorkCenter.find((m) => lineKey(m) === k);
   const reversed = (postings.data ?? []).filter((p) => p.status === 'REVERSED');
-  const scrapItem = (itemId: string) => scrapItems.data?.find((i) => i.id === itemId);
 
   const reworks = Number(ngRework) > 0 || Number(pairedNgRework) > 0;
   const rejects = Number(ngReject) > 0 || Number(pairedNgReject) > 0;
@@ -522,13 +511,8 @@ function RunPage({ id }: { id: string }) {
     ] as const) {
       if (v && (!/^\d+(\.\d+)?$/.test(v) || unitPrecisionError(v, r.uomCode, r.uomDecimals))) return tx.enterQtyIn(label, r.uomCode);
     }
-    for (const s of scrap) {
-      const item = scrapItem(s.itemId);
-      if (!item) return tx.chooseScrapItems;
-      if (!/^\d+(\.\d+)?$/.test(s.qty) || Number(s.qty) <= 0) return tx.scrapWeight(item.code);
-      if (!s.reasonCode) return tx.chooseReasonOf(item.code);
-      if (s.reasonCode === 'OTHER' && s.note.trim().length < 3) return tx.explainScrap(item.code);
-    }
+    const scrapWrong = scrapProblem(tx, scrap, scrapItems.data);
+    if (scrapWrong) return scrapWrong;
     if (![good, ngRework, ngReject, pairedGood, pairedNgRework, pairedNgReject].some(Number) && scrap.length === 0) return tx.enterMade;
     if (needsDestination && !semiFinishedLocationId) {
       return tx.chooseSemiFinished;
@@ -557,7 +541,7 @@ function RunPage({ id }: { id: string }) {
           ngRejectQty: ngReject || null,
           ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
           ...(rejects && ngLocationId ? { ngLocationId } : {}),
-          scrap: scrap.map((s) => ({ itemId: s.itemId, qty: s.qty, reasonCode: s.reasonCode as 'SKELETON', note: s.note.trim() || null })),
+          scrap: scrapBody(scrap),
           correctsPostingId: corrects || null,
           note: note.trim() || null,
           ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
@@ -836,70 +820,7 @@ function RunPage({ id }: { id: string }) {
                 ) : null}
 
                 <h3 className="m-0 mt-5 text-[13.5px] font-semibold text-ink">{tx.scrap}</h3>
-                {scrap.map((s, i) => (
-                  <div key={s.key} className="mt-3 grid grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3 max-lg:grid-cols-2">
-                    <Field label={tx.scrapItemLine(i + 1)}>
-                      {(control) => (
-                        <Select
-                          {...control}
-                          value={s.itemId}
-                          onValueChange={(v) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, itemId: v } : x)))}
-                          placeholder={scrapItems.isPending ? tx.loadingDots : tx.chooseScrapItem}
-                          options={(scrapItems.data ?? []).map((it) => ({ value: it.id, label: `${it.code} · ${it.name}` }))}
-                        />
-                      )}
-                    </Field>
-                    <Field label={tx.weight(i + 1, scrapItem(s.itemId) ? ` (${scrapItem(s.itemId)!.baseUomCode})` : '')}>
-                      {(control) => (
-                        <Input
-                          {...control}
-                          inputMode="decimal"
-                          className="tabular-nums"
-                          value={s.qty}
-                          onChange={(e) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, qty: e.target.value.trim() } : x)))}
-                        />
-                      )}
-                    </Field>
-                    <Field label={tx.reasonLine(i + 1)}>
-                      {(control) => (
-                        <Select
-                          {...control}
-                          value={s.reasonCode}
-                          onValueChange={(v) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, reasonCode: v } : x)))}
-                          placeholder={tx.choose}
-                          options={optionsOf(tx.scrapReasons)}
-                        />
-                      )}
-                    </Field>
-                    <Field label={tx.scrapNote(i + 1)}>
-                      {(control) => (
-                        <Input
-                          {...control}
-                          maxLength={500}
-                          value={s.note}
-                          onChange={(e) => setScrap((all) => all.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))}
-                        />
-                      )}
-                    </Field>
-                    <Button variant="ghost" aria-label={tx.removeScrapLine(i + 1)} onClick={() => setScrap((all) => all.filter((_, j) => j !== i))}>
-                      <Trash2 aria-hidden="true" className="size-4" />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => setScrap((all) => [...all, { key: crypto.randomUUID(), itemId: '', qty: '', reasonCode: '', note: '' }])}
-                >
-                  <Plus aria-hidden="true" className="size-4" />
-                  {tx.addScrap}
-                </Button>
-                {scrap.length === 0 ? (
-                  <label className="mt-3 flex items-center gap-2 text-[13.5px] text-ink">
-                    <Checkbox checked={noScrap} onChange={(e) => setNoScrap(e.target.checked)} />
-                    {tx.noScrapConfirmed}
-                  </label>
-                ) : null}
+                <ScrapLines lines={scrap} items={scrapItems} onChange={setScrap} noScrap={noScrap} onNoScrap={setNoScrap} />
                 {overAsked ? (
                   <div className="mt-4">
                     <Field label={tx.whyMorePieces} required hint={tx.overReportHint}>

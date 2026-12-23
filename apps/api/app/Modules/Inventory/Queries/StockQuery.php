@@ -86,6 +86,8 @@ final class StockQuery extends QueryDefinition
             new Field('itemType', 'i.item_type', Field::ENUM, filterable: true, options: array_keys(Labels::ITEM_TYPES)),
             new Field('lotId', 'b.lot_id', Field::UUID, filterable: true),
             new Field('lotNo', 'lt.lot_no', sortable: true),
+            // the age of the lot, a split piece as old as its parent: the Production screen proposes the oldest first (D-171)
+            new Field('lotCreatedAt', 'coalesce(plt.created_at, lt.created_at)', Field::INSTANT, sortable: true),
             new Field('supplierLotNo', 'lt.supplier_lot_no'),
             new Field('ownerCustomerId', 'lt.owner_customer_id', Field::UUID, filterable: true),
             new Field('ownerCompanyId', 'lt.owner_company_id', Field::UUID),

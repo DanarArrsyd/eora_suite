@@ -397,3 +397,24 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 192 | Minta reversal surat jalan tadi, setujui dengan orang kedua, lalu buka **Kirim** lagi. | Barangnya di staging dan diusulkan lebih dulu. | |
 | 193 | `fgw` di HP: kirim satu part. | Kartu per part, tidak ada geser ke samping, surat jalan terbit. | |
 | 194 | `ppc`: buka Kanban hari itu. | Terkirim dan sisa sama dengan surat jalan. | |
+
+### Bagian 5: Material Masuk dan Produksi
+
+**Persiapan:** `mat`, `qci`, `prl` dan `opr`; satu bahan coil yang butuh Incoming Release; satu SPK hari ini yang sudah dirilis dengan dua baris; bahannya belum diambil.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 195 | `mat`: Kerja Harian → **Material Masuk** → **Tambah jadwal** untuk kemarin, lalu buka lagi Material Masuk. | Jadwalnya di atas dengan tanda **Telat**. | |
+| 196 | **Terima** → isi berat coil pertama saja, tempat simpan dan lot supplier → **Terima**. | Diterima. Layar tetap terbuka dengan sisa beratnya, lot supplier kosong lagi. | |
+| 197 | Terima coil kedua sebesar sisanya. | Kembali ke daftar; jadwalnya hilang. Dua lot ada di **Menunggu diloloskan**. | |
+| 198 | `qci`: Material Masuk → **Loloskan** satu lot. | Lotnya hilang dari daftar tunggu dan stok RM di Stok Part bertambah sebesar itu. | |
+| 199 | `mat`: Kerja Harian → **Produksi** → **Ambil material** di satu baris. | Lot terlama dan qty yang dibutuhkan sudah terisi. Lot yang belum diloloskan tidak ada di pilihan. | |
+| 200 | Ubah qty sesuai yang diambil → **Ambil material**. | Kolom **Bahan di line** terisi, statusnya **Siap mulai**. Stok RM berkurang tepat sebesar itu. | |
+| 201 | `opr`: buka baris yang sama. | Bisa melihat; tidak ada tombol Mulai atau Simpan hasil. | |
+| 202 | `prl`: baris itu → **Mulai**. Lalu isi sisa bahan lebih besar dari yang ada. | Run terbuka, statusnya **Berjalan**. Sisa yang salah ditandai di kolomnya dan tidak bisa disimpan. | |
+| 203 | Isi sisa yang benar, alat ukur, good, NG repair, NG reject dan scrap → **Simpan hasil**. | Terposting sekali. Hasil dan sisa rencana berubah; barangnya ada di antrean QC dan Repair. | |
+| 204 | Pada baris dengan dua lot di line: isi satu lot penuh (tidak dipakai). | Hanya lot yang dipakai yang berkurang. | |
+| 205 | **Selesai**, lalu buka SPK Line milik PPIC. | Run ditutup. Hasil di SPK sama dengan di Produksi. | |
+| 206 | Biarkan satu run terbuka, buka Produksi besok. | Baris itu masih tampil dengan tanggal asalnya. | |
+| 207 | `mat` dan `prl` di HP: terima satu coil, ambil material, isi hasil. | Kartu per baris, tidak ada geser ke samping, semuanya tersimpan. | |
+| 208 | Buka **Lanjutan** → Bahan dan Produksi. | Jadwal Kedatangan, Penerimaan, Pelolosan, Pengeluaran Bahan, SPK Line, Run dan Posting masih ada dan bisa dibuka. | |

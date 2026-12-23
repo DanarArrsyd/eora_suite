@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183, PR-3 merged #184.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183, PR-3 merged #184, PR-4 merged #185.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
@@ -119,6 +119,24 @@ Di belakangnya alokasi, `PICK` dan `SHIPMENT` tetap tercatat, dalam satu transak
 Dari satu baris SPK yang sudah dirilis: **Ambil material** (MAT) → **Mulai** → **Isi hasil** (Good, NG repair, NG reject, scrap, sisa material).
 
 Pemakaian material **tetap diisi**, karena EORA tidak memotong bahan otomatis dari BOM (BR-CON-05). Layar mengisi lot dan satuannya lebih dulu, sehingga user cukup mengisi sisa timbang atau sisa hitung.
+
+**Catatan pelaksanaan (PR-5), Produksi:**
+
+- Daftar per work center untuk satu tanggal produksi. Tombol di tiap baris menyebut langkah berikutnya menurut izin user: **Ambil material**, **Mulai**, **Isi hasil**, atau **Buka**.
+- MAT dan OPR melihat baris SPK di layar ini tanpa izin SPK Line milik PPIC. Draft tidak tampil. Baris hari sebelumnya tetap tampil selama run-nya belum selesai.
+- **Ambil material** mengusulkan lot terlama sebanyak kebutuhan work order dikurangi yang sudah diambil. Tidak ada usulan bila satuan BOM berbeda dari satuan stok. Bahan customer dan bahan perusahaan tidak dicampur dalam satu usulan (D-135). Usulan mengikuti pemilik bahan yang sudah ada di line. Bila customer memasok bahannya sendiri dan tidak boleh ditambah bahan perusahaan (D-141), bahan perusahaan tidak diusulkan; user masih bisa menambahnya sendiri.
+- **Isi hasil** menampilkan semua lot di line. User mengisi sisanya dan alat ukurnya sekali. Lot yang diisi penuh dianggap tidak dipakai dan tidak ikut diposting. Satuan berat dicatat sebagai ditimbang, satuan lain sebagai dihitung.
+- Satu run tetap menerima satu hasil per shift (BR-OUT-08). Setelah hasil disimpan, layar menawarkan **Selesai**.
+- Bila jawaban server tidak sampai, isian dikunci dan tombol **Coba lagi** mengirim isian yang sama persis, jadi tidak tersimpan dua kali. Sebelum memulai run, layar mengecek dulu apakah baris itu sudah dimulai orang lain.
+- Koreksi, pembatalan run dan "ditimbang yang terpakai" tetap di halaman Run Produksi (Lanjutan). Pengembalian sisa bahan ke gudang tetap di Pengembalian Bahan (Lanjutan).
+- WO yang tidak ada di SPK dikerjakan lewat Lanjutan seperti sebelumnya.
+
+**Catatan pelaksanaan (PR-5), Material Masuk:**
+
+- Tiga bagian: yang akan datang (yang telat ditandai), yang menunggu diloloskan, dan 10 penerimaan terakhir. Setiap role hanya melihat bagian yang boleh ia baca.
+- Penerimaan dari jadwal diisi per lot. Layarnya tetap terbuka dengan sisanya sampai semua coil diterima. Lebih dari jadwal diberi tahu, tidak ditolak, sama seperti layar lama.
+- **Loloskan** di layar ini untuk seluruh lot di satu lokasi; sebagian lot lewat Pelolosan Bahan Masuk.
+- Tambah jadwal dan terima tanpa jadwal memakai formulir yang sudah ada.
 
 ## 7. Keputusan yang diminta (usulan dicetak **tebal**)
 

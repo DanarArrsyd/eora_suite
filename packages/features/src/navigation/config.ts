@@ -314,8 +314,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         label: 'Receiving',
         items: [
           {
-            id: 'inbound-schedule',
+            // A21 (D-171, doc 57 §2): expected deliveries, receipts and incoming release on one page
+            id: 'incoming',
             daily: 'Incoming Material',
+            live: true,
+            menu: ['materials.receipt.create', 'materials.inbound_schedule.create', 'materials.incoming_release.post'],
+            label: 'Incoming Material',
+            icon: PackagePlus,
+            release: 'R1',
+            permission: ['materials.inbound_schedule.view', 'materials.receipt.view', 'materials.incoming_release.view'],
+            phase: 'later',
+          },
+          {
+            id: 'inbound-schedule',
             live: true,
             menu: ['materials.inbound_schedule.create'],
             label: 'Inbound Schedule',
@@ -326,7 +337,6 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'rm-receipts',
-            daily: 'Incoming Material',
             live: true,
             menu: ['materials.receipt.create'],
             label: 'RM Receipts',
@@ -337,7 +347,6 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'incoming-release',
-            daily: 'Incoming Material',
             live: true,
             menu: ['materials.incoming_release.post'],
             label: 'Incoming Release',
@@ -353,7 +362,6 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'material-issue',
-            daily: 'Production',
             live: true,
             menu: ['materials.issue.create'],
             label: 'Material Issue',
@@ -414,8 +422,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         label: 'Execution',
         items: [
           {
-            id: 'spk-line',
+            // A21 (D-171, doc 57 §6): from the released SPK line, take material, start, enter the result
+            id: 'floor',
             daily: 'Production',
+            live: true,
+            menu: ['materials.issue.create', 'production.run.create', 'production.posting.create'],
+            label: 'Production',
+            icon: Factory,
+            release: 'R1',
+            permission: 'production.run.view',
+            phase: 'later',
+          },
+          {
+            id: 'spk-line',
             live: true,
             menu: ['production.run.create'],
             label: 'SPK Line',
@@ -426,7 +445,6 @@ export const NAV_MODULES: readonly NavModule[] = [
           },
           {
             id: 'runs',
-            daily: 'Production',
             live: true,
             menu: ['production.run.create'],
             label: 'Production Runs',
@@ -444,7 +462,6 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'postings',
-            daily: 'Production',
             live: true,
             menu: ['production.posting.create'],
             label: 'Production Postings',

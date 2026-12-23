@@ -3291,6 +3291,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/production/floor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lines production works on at a plant on a day (default: the production day now): every line of the released SPKs of
+         *     that day, and earlier or closed lines that still have a run open. Drafts are the planner's and are not shown. Each line
+         *     comes with its progress and the material of its work order
+         */
+        get: operations["v1.production.floor.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/dispositions": {
         parameters: {
             query?: never;
@@ -52070,6 +52091,164 @@ export interface operations {
                         status: 503;
                         /** @enum {string} */
                         code: "RETRYABLE_CONFLICT";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.production.floor.index": {
+        parameters: {
+            query: {
+                plantId: string;
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            plantToday: string;
+                            date: string;
+                            lines: unknown[];
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                        /** @description Beside each text of `errors`, its key and values; null where it has none. */
+                        errorMessages?: {
+                            [key: string]: ({
+                                key: string;
+                                params: {
+                                    [key: string]: string;
+                                };
+                            } | null)[];
+                        };
+                    };
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 429;
+                        /** @enum {string} */
+                        code: "RATE_LIMITED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */

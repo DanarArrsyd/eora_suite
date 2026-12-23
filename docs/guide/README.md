@@ -16,7 +16,7 @@ Anda hanya melihat bagian yang ada isinya untuk role Anda. Cara tercepat menemuk
 2. **Perencanaan** — PPC menghitung **MPS** (apa yang dibuat per minggu); CSA menyetujui. PPC menjalankan **MRP** (apa yang dibuat dan dibeli) lalu merilis planned order menjadi **Work Order** Draft.
 3. **Rilis WO** — PPC meminta rilis; orang kedua (CSA) merilis. Saat rilis, BOM dan routing yang berlaku disalin ke WO.
 4. **Bahan** — MAT menerima bahan dari supplier, QC melepas bahan yang perlu inspeksi, MAT mengeluarkan bahan ke work center.
-5. **Produksi** — PRL membuka **Production Run**, mencatat hasil (good / NG / scrap) dan konsumsi bahan, lalu menutup run.
+5. **Produksi** — dari baris SPK di layar **Production** (Produksi): MAT mengambil material, PRL memulai, mengisi hasil (good / NG / scrap) dan sisa bahan, lalu menyelesaikannya.
 6. **Kualitas** — QC memutuskan hasil produksi (release / hold / rework / reject). Barang rework diperbaiki tim repair lewat **Rework Order**, lalu diperiksa QC lagi.
 7. **Gudang FG** — FGW menerima barang jadi yang sudah di-release QC ke rak FG.
 8. **Pengiriman** — DLV atau FGW mengirim kanban yang jatuh tempo dari layar **Ship** (Kirim), sekali posting.

@@ -86,7 +86,7 @@ The role templates below are what `eora:tenants:sync` grants; they supersede the
 | `materials.issue` | V: AUD CSA INV MAT PPC PRL · C S: MAT · P: MAT PRL | Issue to a work center (MAT, D-110) |
 | `materials.return` | V: AUD CSA INV MAT OPR PPC PRL · C: OPR PRL · S: PRL · P: MAT | PRL asks, MAT receives measured qty (D-110) |
 | `materials.return_to_sender` | V: AUD CSA INV MAT PPC QCI QCS · C: MAT · A: INV | Defective raw material back to its supplier or owner customer: MAT asks, INV decides, never the requester (A10, doc 45 R-6, D-060) |
-| `production.run / production.posting` | V: AUD CSA INV MAT OPR PPC PRL QCI QCS · C S: OPR PRL · P: PRL | Open/close run, post consumption + output + scrap (PRL, D-111) |
+| `production.run / production.posting` | V: AUD CSA INV MAT OPR PPC PRL QCI QCS · C S: OPR PRL · P: PRL | Open/close run, post consumption + output + scrap (PRL, D-111). V also lists the released SPK lines on the Production page (A21 PR-5): MAT and OPR work from them without `production.spk.view` |
 | `production.rework` | V: AUD CSA INV OPR PPC PRL QCI QCS RPR · C: PRL QCS RPR · P: PRL RPR | Rework orders (C, also cancel) and their results (P); QCS orders but never posts (A17, D-165, doc 54 W-1). RPR also reads parts, organisation, calendar, stock and QC, exports, and may ask a reversal |
 | `quality.fg_recall` | V: AUD CSA DLV FGW INV PPC PRL QCI QCS RPR · C: QCI QCS · A: QCS | FG pulled from the warehouse back to repair: an inspector asks, a quality supervisor decides, never who asked; also its reversal (D-169) (A17, D-165, doc 54 W-11) |
 | `quality.inspection` | V: AUD CSA FGW INV PPC PRL QCI QCS · C S P: QCI QCS | QC disposition of a Pending QC lot; never by its output reporter (SoD-01, D-113) |

@@ -187,7 +187,7 @@ describe('AppShell', () => {
     await user.click(within(modules).getByRole('link', { name: 'Daily Work' }));
     const daily = screen.getByRole('navigation', { name: 'Daily Work menu' });
     expect(within(daily).getByRole('button', { name: 'Production' })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(daily).getByRole('link', { name: 'Production Runs' })).toHaveAttribute('href', '/production/runs');
+    expect(within(daily).getByRole('link', { name: 'Production' })).toHaveAttribute('href', '/production/floor');
     vi.unstubAllGlobals();
   });
 

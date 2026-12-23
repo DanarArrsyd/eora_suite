@@ -10,8 +10,7 @@ Membantu pencatatan produksi di lini.
 
 **Daily Work → Production** (Kerja Harian → Produksi)
 
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Production** (Produksi) — Baris SPK hari itu: ambil material, mulai, isi hasil.
 
 **Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
@@ -24,6 +23,8 @@ Membantu pencatatan produksi di lini.
 
 **Advanced → Production** (Lanjutan → Produksi)
 
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi yang dibuat tanpa work order.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
@@ -32,7 +33,7 @@ Membantu pencatatan produksi di lini.
 
 ## Langkah kerja
 
-1. Daily Work → Production → Production Runs → lihat run yang berjalan. Hasil produksi diposting oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
+1. Daily Work → **Production** (Produksi) → lihat baris SPK hari ini: mesin, rencana, sisa, bahan di line dan statusnya. Hasil produksi diisi oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
 2. Advanced → Inventory → Material at Production → cek bahan yang ada di work center.
 3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO), bisa dari HP:
    1. Pilih **Work center** dan **Part**. Hanya part dengan BOM dan routing yang sudah disetujui yang muncul; bila part Anda tidak ada, hubungi PPC.

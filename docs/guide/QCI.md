@@ -10,12 +10,16 @@ Memeriksa bahan masuk dan hasil produksi.
 
 **Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
-- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+- **Incoming Material** (Material Masuk) — Kedatangan yang ditunggu, bahan yang menunggu diloloskan, dan penerimaan terakhir, dalam satu layar.
 
 **Daily Work → QC** (Kerja Harian → QC)
 
 - **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
 - **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+
+**Advanced → Materials** (Lanjutan → Bahan)
+
+- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
 
 **Advanced → Quality** (Lanjutan → Kualitas)
 
@@ -35,7 +39,7 @@ Memeriksa bahan masuk dan hasil produksi.
 
 ## Langkah kerja
 
-1. Daily Work → Incoming Material → Incoming Release → lepas bahan yang lolos inspeksi masuk.
+1. Daily Work → **Incoming Material** (Material Masuk) → **Waiting for release** (Menunggu diloloskan) → **Release** (Loloskan) untuk bahan yang lolos inspeksi masuk. Sebagian lot saja: **Release part of a lot** (Loloskan sebagian lot).
 2. Daily Work → QC → Pending QC Queue → buka lot → **Release / Hold / Rework / Reject** (Loloskan / Hold / Rework / Reject) dengan qty.
 3. Release di luar kebijakan (mis. dari Reject) → ajukan, disetujui QCS.
 4. Barang retur customer muncul di Pending QC Queue dengan status **Hold**: yang bisa diperbaiki → **Rework**; yang jelek → **Reject**; yang masih bagus → isi qty dan alasan di *Ask a release out of policy* (Minta pelolosan di luar kebijakan) → **Ask release** (Minta pelolosan). Keputusan ini tidak mengubah hasil WO asalnya.
