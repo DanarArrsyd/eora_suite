@@ -49,6 +49,7 @@ final class ProductionFloorController
         $lines = $this->lines($db, $plant, $date);
         $progress = SpkProgress::of($db, SpkProgress::keys($lines));
         $materials = $this->materials($db, $lines);
+        $owners = $this->owners($db, $lines);
 
         return response()->json(['data' => [
             'plantToday' => $today,
@@ -66,6 +67,8 @@ final class ProductionFloorController
                 'pairedItemName' => $l->paired_name === null ? null : (string) $l->paired_name,
                 'uomCode' => (string) $l->uom, 'plannedQty' => (string) $l->planned_qty,
                 'progress' => $progress[(string) $l->line_key]->toArray((string) $l->planned_qty),
+                // whose material may be proposed for it (D-135, D-141 D-3); null leaves it open
+                'materialOwner' => $owners["{$l->work_order_id}|{$l->work_center_id}"] ?? null,
                 'materials' => array_map(static fn (stdClass $m): array => [
                     'itemId' => (string) $m->item_id, 'itemCode' => (string) $m->item_code, 'itemName' => (string) $m->item_name,
                     // needed by the whole work order in the BOM's unit; issued and at the line in the unit stock is kept in
@@ -132,6 +135,49 @@ final class ProductionFloorController
             ['{'.implode(',', array_column($pairs, 0)).'}', '{'.implode(',', array_column($pairs, 1)).'}'],
         ) as $m) {
             $out["{$m->wo}|{$m->wc}"][] = $m;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Whose material goes to each line, by work order and work center. One run uses one owner's material (D-135), so material
+     * already at the line decides. With none there, a customer that supplies one of the materials itself and is not marked
+     * *company may top up* must supply it (D-141 D-3, as MRP and Part Stock count it).
+     *
+     * @param  array<stdClass>  $lines
+     * @return array<string, 'CUSTOMER'|'OWN'>
+     */
+    private function owners(EoraPostgresConnection $db, array $lines): array
+    {
+        if ($lines === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($db->select(
+            "select k.wo, k.wc, there.customer as at_line, exists (
+                      select 1 from work_order_materials m join customers c on c.id = pc.customer_id and not c.company_material_topup
+                       where m.work_order_id = k.wo
+                         and (exists (select 1 from lots l where l.owner_customer_id = c.id and l.item_id = m.component_item_id)
+                           or exists (select 1 from supplier_inbound_lines s where s.owner_customer_id = c.id and s.item_id = m.component_item_id and s.cancelled_at is null))) as supplies
+               from (select distinct * from unnest(?::uuid[], ?::uuid[]) as u (wo, wc)) k
+               join work_orders w on w.id = k.wo
+               left join delivery_schedule_lines ds on ds.id = w.schedule_line_id
+               left join sales_order_lines sl on sl.id = ds.so_line_id left join sales_order_headers sh on sh.id = sl.sales_order_id
+               cross join lateral (select coalesce(w.production_customer_id, sh.customer_id) as customer_id) pc
+               left join lateral (select bool_or(q.customer) as customer from (
+                          select lt.owner_customer_id is not null as customer
+                            from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD' and gl.work_center_id = k.wc
+                            left join lots lt on lt.id = g.lot_id
+                           where g.wo_id = k.wo and g.stock_status = 'UNRESTRICTED'
+                           group by g.item_id, g.lot_id, lt.owner_customer_id having sum(g.qty_signed) > 0) q) there on true",
+            ['{'.implode(',', array_map(static fn (stdClass $l): string => (string) $l->work_order_id, $lines)).'}',
+                '{'.implode(',', array_map(static fn (stdClass $l): string => (string) $l->work_center_id, $lines)).'}'],
+        ) as $r) {
+            $owner = $r->at_line === null ? ($r->supplies ? 'CUSTOMER' : null) : ($r->at_line ? 'CUSTOMER' : 'OWN');
+            if ($owner !== null) {
+                $out["{$r->wo}|{$r->wc}"] = $owner;
+            }
         }
 
         return $out;

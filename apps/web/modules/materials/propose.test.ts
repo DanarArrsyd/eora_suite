@@ -37,4 +37,10 @@ describe('lots proposed for a work order', () => {
     const stock = of({ coil: [rack('company', '500'), rack('theirs', '100', { ownership: 'CUSTOMER' })], nut: [rack('nuts', '99', { uomDecimals: 0 })] });
     expect(proposeIssue([need(), nut], stock)).toEqual({ coil: [{ stockId: 'theirs', qty: '100' }] });
   });
+
+  it('keeps to the owner it is told: of the material at the line, or the customer that company material may not top up', () => {
+    const stock = of({ coil: [rack('company', '500'), rack('theirs', '100', { ownership: 'CUSTOMER' })] });
+    expect(proposeIssue([need()], stock, 'OWN')).toEqual({ coil: [{ stockId: 'company', qty: '384' }] });
+    expect(proposeIssue([need()], of({ coil: [rack('company', '500')] }), 'CUSTOMER')).toEqual({});
+  });
 });

@@ -6,7 +6,16 @@ const ID = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')
 const META = { total: 0, page: { number: 1, size: 20 }, asOf: '2026-12-23T02:00:00Z', timezone: 'Asia/Jakarta' };
 const page1 = (rows: unknown[]) => ({ status: 200, json: { data: rows, meta: { ...META, total: rows.length } } });
 const MAT = ['production.run.view', 'materials.issue.view', 'materials.issue.create', 'materials.issue.post', 'planning.wo.view', 'inventory.stock.view'];
-const PRL = ['production.run.view', 'production.run.post', 'production.posting.view', 'production.posting.post', 'planning.wo.view'];
+// the leader may post an issue but not create one, so taking material is the warehouse's
+const PRL = [
+  'materials.issue.view',
+  'materials.issue.post',
+  'production.run.view',
+  'production.run.post',
+  'production.posting.view',
+  'production.posting.post',
+  'planning.wo.view',
+];
 const SUP = [...new Set([...MAT, ...PRL])];
 
 const coil = (atLineQty: string) => ({
@@ -44,6 +53,7 @@ const LINE = {
   uomCode: 'PCS',
   plannedQty: '1200',
   progress: { doneQty: '0', remainingQty: '1200', openRunId: null as string | null, openRunCode: null as string | null },
+  materialOwner: null,
   materials: [coil('0')],
 };
 const OTHER = {
@@ -120,6 +130,7 @@ async function setup(page: Page, permissions: string[], { lines = [LINE, OTHER] 
     asked: [] as string[],
     posts: [] as { path: string; key: string | undefined; body: unknown }[],
     answers: {} as Record<string, Answer>,
+    startedAs: null as unknown[] | null,
   };
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, user: { ...SESSION.user, locale }, permissions } });
   await page.route(/\/api\/v1\/production\/floor\?/, (route) => {
@@ -142,6 +153,7 @@ async function setup(page: Page, permissions: string[], { lines = [LINE, OTHER] 
   ] as const) {
     await page.route(`**/api/v1/${path}`, (route) => {
       state.posts.push({ path, key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+      if (path === 'production/runs' && state.startedAs) state.lines = state.startedAs;
       const a = state.answers[path] ?? { status: 201, json: { data: json } };
       return route.fulfill({
         status: a.status,
@@ -207,7 +219,7 @@ test('the leader starts, enters what is left and the pieces, and finishes', asyn
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(AT);
   await expect(page.getByText('Start the run first.')).toBeVisible();
-  s.lines = [running];
+  s.startedAs = [running];
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByText('RUN-P1-2026-0007 is running.')).toBeVisible();
   expect(s.posts[0]).toMatchObject({ path: 'production/runs', body: { spkLineId: LINE.id } });
@@ -253,7 +265,7 @@ test('the leader starts, enters what is left and the pieces, and finishes', asyn
   expect(s.posts[2]!.path).toContain('/actions/close');
 });
 
-test('a lost answer is tried again with the same key; a changed entry says the first one stands', async ({ page }) => {
+test('a lost answer freezes the entry; trying again sends the same request with the same key', async ({ page }) => {
   const s = await setup(page, PRL, { lines: [running] });
   s.answers['production/postings'] = { status: 502 };
   await page.goto(AT);
@@ -267,28 +279,82 @@ test('a lost answer is tried again with the same key; a changed entry says the f
     await page.getByRole('button', { name: 'Save result' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Save result' }).click();
   };
+  // it was posted: the material is gone from the line when the page reads it again
+  s.run = { ...RUN, atWorkCenter: [] };
   await send();
   await expect(page.getByText(/The server did not answer/)).toBeVisible();
-  s.answers['production/postings'] = problem(409, 'IDEMPOTENCY_KEY_REUSED', 'Key used for another request');
-  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('901');
-  await send();
-  await expect(page.getByText(/An earlier try was already saved/)).toBeVisible();
-  expect(s.posts[0]!.key).toBe(s.posts[1]!.key);
+  // more pieces than the material allows is a refusal: nothing was posted, the entry may change (BR-OUT-07)
+  s.run = RUN;
+  s.answers['production/postings'] = problem(422, 'VALIDATION_FAILED', 'Check the request', { errors: { overReportReason: ['More than 880 pieces.'] } });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('More than 880 pieces.')).toBeVisible();
+  expect(s.posts[1]).toEqual(s.posts[0]);
   expect((s.posts[0]!.body as { consumptions: unknown[] }).consumptions[1]).toEqual({
     itemId: ID(20),
     lotId: ID(61),
     method: 'UNMEASURED_BY_DIFFERENCE',
     evidence: 'Scale broken',
   });
-  // more pieces than the material allows: the reason is asked, then sent (BR-OUT-07)
-  s.answers['production/postings'] = problem(422, 'VALIDATION_FAILED', 'Check the request', { errors: { overReportReason: ['More than 880 pieces.'] } });
-  await send();
   await page.getByRole('textbox', { name: 'Why more pieces than the material allows' }).fill('Thin coil');
   delete s.answers['production/postings'];
   await send();
   await expect(page.getByText(/PRD-P1-2026-0005 posted/)).toBeVisible();
-  expect(s.posts[3]!.body).toMatchObject({ overReportReason: 'Thin coil' });
-  expect(s.posts[3]!.key).not.toBe(s.posts[0]!.key);
+  expect(s.posts[2]!.body).toMatchObject({ overReportReason: 'Thin coil' });
+});
+
+test('taking material: a lost answer is tried again as it was sent, whatever the stock says meanwhile', async ({ page }) => {
+  const s = await setup(page, MAT);
+  s.answers['inventory/material-issues'] = { status: 502 };
+  await page.goto(AT);
+  await expect(page.getByRole('textbox', { name: 'COIL-12 quantity 1 (KG)' })).toHaveValue('200');
+  // posted: the first coil left its rack and the work order needs no more
+  await mockApi(page, '/query/inventory.stock?*', page1([]));
+  await mockApi(page, `/planning/work-orders/${WO.id}`, {
+    status: 200,
+    json: { data: { ...WO, materials: [{ lineNo: 10, atProductionQty: '384', ...coil('384') }] } },
+  });
+  await page.getByRole('button', { name: 'Take material' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Take material' }).click();
+  await expect(page.getByText(/The server did not answer/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take material' })).toBeDisabled();
+  s.answers['inventory/material-issues'] = { status: 200, json: { data: { documentId: ID(80), docNo: 'ISS-P1-2026-0004', replayed: true } } };
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('ISS-P1-2026-0004 was already issued; nothing new was posted')).toBeVisible();
+  expect(s.posts).toHaveLength(2);
+  expect(s.posts[1]).toEqual(s.posts[0]);
+});
+
+test('company material is not proposed for a customer that supplies its own (D-141)', async ({ page }) => {
+  await setup(page, MAT, { lines: [{ ...LINE, materialOwner: 'CUSTOMER' }] });
+  await page.goto(AT);
+  await expect(page.getByText(/^No lot is proposed/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /COIL-12 quantity/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add COIL-12 lot' }).click();
+  await expect(page.getByRole('textbox', { name: 'COIL-12 quantity 1 (KG)' })).toBeVisible();
+});
+
+test('the leader has no button to take material, and an old page never starts a second run', async ({ page }) => {
+  const s = await setup(page, PRL, { lines: [LINE] });
+  await page.goto('/production/floor');
+  await page.getByRole('button', { name: 'Open BRACKET FRONT M-200' }).click();
+  await expect(page.getByText('The material warehouse takes it to the line.')).toBeVisible();
+  const start = page.getByRole('button', { name: 'Start' });
+  await expect(start).toBeVisible();
+  s.lines = [running]; // someone else started it
+  await start.click();
+  await expect(page.getByText('RUN-P1-2026-0007 was already started on this line')).toBeVisible();
+  expect(s.posts).toHaveLength(0);
+});
+
+test('finishing the run of an earlier day says so, although the line leaves the list', async ({ page }) => {
+  const s = await setup(page, PRL, { lines: [running], run: { ...RUN, postings: 1, goodQty: '5' } });
+  await page.goto(AT);
+  await page.getByRole('button', { name: 'Finish' }).click();
+  s.lines = [];
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Finish' }).click();
+  await expect(page.getByText('RUN-P1-2026-0007 finished')).toBeVisible();
+  await expect(page.getByText('This line is no longer on the list of the day')).toBeVisible();
+  await expect(page.getByText('RUN-P1-2026-0007 finished')).toBeVisible();
 });
 
 test('two parts made together are entered apart', async ({ page }) => {

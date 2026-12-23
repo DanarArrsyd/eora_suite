@@ -124,9 +124,10 @@ Pemakaian material **tetap diisi**, karena EORA tidak memotong bahan otomatis da
 
 - Daftar per work center untuk satu tanggal produksi. Tombol di tiap baris menyebut langkah berikutnya menurut izin user: **Ambil material**, **Mulai**, **Isi hasil**, atau **Buka**.
 - MAT dan OPR melihat baris SPK di layar ini tanpa izin SPK Line milik PPIC. Draft tidak tampil. Baris hari sebelumnya tetap tampil selama run-nya belum selesai.
-- **Ambil material** mengusulkan lot terlama sebanyak kebutuhan work order dikurangi yang sudah diambil. Tidak ada usulan bila satuan BOM berbeda dari satuan stok. Bahan customer dan bahan perusahaan tidak dicampur dalam satu usulan (D-135).
+- **Ambil material** mengusulkan lot terlama sebanyak kebutuhan work order dikurangi yang sudah diambil. Tidak ada usulan bila satuan BOM berbeda dari satuan stok. Bahan customer dan bahan perusahaan tidak dicampur dalam satu usulan (D-135). Usulan mengikuti pemilik bahan yang sudah ada di line. Bila customer memasok bahannya sendiri dan tidak boleh ditambah bahan perusahaan (D-141), bahan perusahaan tidak diusulkan; user masih bisa menambahnya sendiri.
 - **Isi hasil** menampilkan semua lot di line. User mengisi sisanya dan alat ukurnya sekali. Lot yang diisi penuh dianggap tidak dipakai dan tidak ikut diposting. Satuan berat dicatat sebagai ditimbang, satuan lain sebagai dihitung.
 - Satu run tetap menerima satu hasil per shift (BR-OUT-08). Setelah hasil disimpan, layar menawarkan **Selesai**.
+- Bila jawaban server tidak sampai, isian dikunci dan tombol **Coba lagi** mengirim isian yang sama persis, jadi tidak tersimpan dua kali. Sebelum memulai run, layar mengecek dulu apakah baris itu sudah dimulai orang lain.
 - Koreksi, pembatalan run dan "ditimbang yang terpakai" tetap di halaman Run Produksi (Lanjutan). Pengembalian sisa bahan ke gudang tetap di Pengembalian Bahan (Lanjutan).
 - WO yang tidak ada di SPK dikerjakan lewat Lanjutan seperti sebelumnya.
 

@@ -75,6 +75,8 @@ export type FloorLine = {
   uomCode: string;
   plannedQty: string;
   progress: { doneQty: string; remainingQty: string; openRunId: string | null; openRunCode: string | null };
+  /** Whose material may be proposed: of what is at the line, or the customer that must supply it; null leaves it open. */
+  materialOwner: 'OWN' | 'CUSTOMER' | null;
   materials: Material[];
 };
 type Floor = { plantToday: string; date: string; lines: FloorLine[] };
@@ -109,6 +111,13 @@ export function ProductionFloorScreen() {
       ).data,
     enabled: canView && !!plant,
   });
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const said = React.useRef<HTMLDivElement>(null);
+  const tell = (message: string) => {
+    setNotice(message);
+    // the message stands at the top; on a phone the step that caused it is far below
+    requestAnimationFrame(() => said.current?.scrollIntoView({ block: 'nearest' }));
+  };
   const hrefWith = (next: Record<string, string>) => {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries({ date, wc, ...next })) if (v) query.set(k, v);
@@ -117,7 +126,7 @@ export function ProductionFloorScreen() {
   };
 
   if (me.isPending) return <LoadingState title={tx.loading} />;
-  if (!canView) {
+  if (!canView || !plant) {
     return (
       <div className="p-6 max-md:p-4">
         <PermissionDeniedState title={tx.floor.denied} description={tx.runsDeniedNote} />
@@ -135,12 +144,34 @@ export function ProductionFloorScreen() {
       }
     />
   );
+  const told = (
+    <div ref={said} role="status">
+      {notice ? (
+        <InlineAlert
+          tone="success"
+          title={notice}
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => setNotice(null)}>
+              {tx.dismiss}
+            </Button>
+          }
+        />
+      ) : null}
+    </div>
+  );
+  const latest = async () => {
+    const { data, error } = await floor.refetch();
+    if (error) throw error;
+    return data?.lines.find((l) => l.id === lineId);
+  };
   if (lineId) {
     const line = floor.data?.lines.find((l) => l.id === lineId);
     if (floor.isPending) return <LoadingState title={tx.floor.loading} />;
-    if (line) return <LinePage key={line.id} line={line} backHref={hrefWith({})} permissions={permissions} />;
+    if (line) return <LinePage key={line.id} line={line} backHref={hrefWith({})} permissions={permissions} notice={told} tell={tell} latest={latest} />;
     return (
       <div className="p-6 max-md:p-4">
+        {told}
         {floor.data ? (
           <EmptyState
             title={tx.floor.lineGone}
@@ -162,6 +193,7 @@ export function ProductionFloorScreen() {
   const shown = centers.some((c) => c.workCenterId === wc) ? centers.filter((c) => c.workCenterId === wc) : centers;
   return (
     <EnterprisePage title={tx.floor.title}>
+      {told}
       <Card className="mb-4 grid grid-cols-[220px_minmax(0,320px)] gap-4 p-5 max-md:grid-cols-1 max-md:p-4">
         <div className="flex flex-col gap-1.5">
           <span aria-hidden="true" className="text-[13px] font-medium text-ink">
@@ -217,10 +249,13 @@ export function ProductionFloorScreen() {
   );
 }
 
+/** The server asks for both; the production leader holds only `post`. */
+const canTakeMaterial = (permissions: readonly string[]) => permissions.includes('materials.issue.create') && permissions.includes('materials.issue.post');
+
 /** What the reader can do next on a line: the button says it, so the page opens on that step. */
 function nextAct(tx: ProductionTexts, l: FloorLine, permissions: readonly string[]): string {
   const step = stepOf(l);
-  if (step === 'material' && permissions.includes('materials.issue.post')) return tx.floor.takeMaterial;
+  if (step === 'material' && canTakeMaterial(permissions)) return tx.floor.takeMaterial;
   if (step === 'ready' && permissions.includes('production.run.post')) return tx.floor.start;
   if (step === 'running' && permissions.includes('production.posting.post')) return tx.floor.enterResult;
   return tx.floor.look;
@@ -317,15 +352,22 @@ function CenterCard({
   );
 }
 
-function LinePage({ line: l, backHref, permissions }: { line: FloorLine; backHref: string; permissions: readonly string[] }) {
+function LinePage({
+  line: l,
+  backHref,
+  permissions,
+  notice,
+  tell,
+  latest,
+}: {
+  line: FloorLine;
+  backHref: string;
+  permissions: readonly string[];
+  notice: React.ReactNode;
+  tell: (message: string) => void;
+  latest: () => Promise<FloorLine | undefined>;
+}) {
   const tx = useText(productionText);
-  const [notice, setNotice] = React.useState<string | null>(null);
-  const said = React.useRef<HTMLDivElement>(null);
-  const tell = (message: string) => {
-    setNotice(message);
-    // the message stands at the top; on a phone the step that caused it is far below
-    requestAnimationFrame(() => said.current?.scrollIntoView({ block: 'nearest' }));
-  };
   const facts = [
     { label: tx.floor.planned, value: formatQty(l.plannedQty, l.uomCode) },
     { label: tx.made, value: formatQty(l.progress.doneQty, l.uomCode) },
@@ -347,20 +389,7 @@ function LinePage({ line: l, backHref, permissions }: { line: FloorLine; backHre
         </Link>
       }
     >
-      <div ref={said} role="status">
-        {notice ? (
-          <InlineAlert
-            tone="success"
-            title={notice}
-            className="mb-4"
-            action={
-              <Button size="sm" onClick={() => setNotice(null)}>
-                {tx.dismiss}
-              </Button>
-            }
-          />
-        ) : null}
-      </div>
+      {notice}
       <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 max-lg:grid-cols-1">
         <Card className="lg:order-last">
           <CardContent className="pt-5">
@@ -376,7 +405,7 @@ function LinePage({ line: l, backHref, permissions }: { line: FloorLine; backHre
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
           <TakeMaterial line={l} permissions={permissions} onDone={tell} />
-          <Run line={l} permissions={permissions} onDone={tell} />
+          <Run line={l} permissions={permissions} onDone={tell} latest={latest} />
         </div>
       </div>
     </EnterprisePage>
@@ -385,7 +414,7 @@ function LinePage({ line: l, backHref, permissions }: { line: FloorLine; backHre
 
 function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permissions: readonly string[]; onDone: (message: string) => void }) {
   const tx = useText(productionText);
-  const canTake = permissions.includes('materials.issue.post') && permissions.includes('materials.issue.create');
+  const canTake = canTakeMaterial(permissions);
   // nothing at the line yet: taking material is the step to do
   const [open, setOpen] = React.useState(() => canTake && stepOf(l) === 'material');
   const order = useQuery({
@@ -443,7 +472,7 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
           />
         ) : (
           <IssueForm
-            propose
+            propose={{ owner: l.materialOwner }}
             order={order.data.data}
             workCenter={l.workCenterId}
             onIssued={(message) => {
@@ -458,7 +487,18 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
 }
 
 /** Start and result: the run started from the line, and what it made. */
-function Run({ line: l, permissions, onDone }: { line: FloorLine; permissions: readonly string[]; onDone: (message: string) => void }) {
+function Run({
+  line: l,
+  permissions,
+  onDone,
+  latest,
+}: {
+  line: FloorLine;
+  permissions: readonly string[];
+  onDone: (message: string) => void;
+  /** The line as the server has it now; fails when it cannot be read. */
+  latest: () => Promise<FloorLine | undefined>;
+}) {
   const tx = useText(productionText);
   const client = useQueryClient();
   const canRun = permissions.includes('production.run.post');
@@ -477,6 +517,13 @@ function Run({ line: l, permissions, onDone }: { line: FloorLine; permissions: r
     setStarting(true);
     setProblem(null);
     try {
+      // the page may be hours old, or an earlier start may have lost its answer: never a second run on the line
+      const now = await latest();
+      if (!now || now.progress.openRunId) {
+        if (now?.progress.openRunCode) onDone(tx.floor.alreadyRunning(now.progress.openRunCode));
+        setStarting(false);
+        return;
+      }
       const res = (await call(() => api.POST('/production/runs', { body: { spkLineId: l.id } }))) as unknown as { data: { code: string } };
       onDone(tx.floor.wasStarted(res.data.code));
     } catch (e) {

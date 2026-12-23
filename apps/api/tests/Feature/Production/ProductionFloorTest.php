@@ -120,6 +120,60 @@ it('refuses roles without production, another tenant and a bad request', functio
     pfFloor($this, $f)->assertStatus(422)->assertJsonValidationErrors('plantId');
 })->group('integration', 'production');
 
+it('says whose material may be proposed: of what is at the line, else the customer that supplies its own (D-135, D-141)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = pfFixture($this, $t);
+    pfSpk($this, $f, $f['today']);
+    // company coil and nuts were issued to the line
+    expect(pfFloor($this, $f)->json('data.lines.0.materialOwner'))->toBe('OWN');
+
+    // all of it consumed: nothing at the line decides any more
+    signIn($this, $f['prl'], $t);
+    $run = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => pfFloor($this, $f)->json('data.lines.0.id')])->assertCreated()->json('data');
+    prPost($this, $f, $run['id'], ['consumptions' => [
+        ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '0', 'evidence' => 'Scale S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted by hand'],
+    ]])->assertCreated();
+    expect(pfFloor($this, $f)->json('data.lines.0.materialOwner'))->toBeNull();
+
+    // a work order for a customer, on the SPK of the next day
+    $customer = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Sample customer') returning id", [$t['tenant']])->id);
+    rtSwitch($this, $t, 'PPC');
+    $wo = woCreate($this, $f, ['productionCustomerId' => $customer])->assertCreated()->json('data');
+    $sent = woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
+    rtSwitch($this, $t, 'CSA');
+    woAct($this, $wo['id'], 'release', $sent['version'])->assertOk();
+    rtSwitch($this, $t, 'PPC');
+    $tomorrow = rtDayFrom($f['today'], 1);
+    pfSpk($this, ['line' => ['workOrderId' => $wo['id'], 'plannedQty' => '100'] + $f['line']] + $f, $tomorrow);
+    $owner = fn () => collect(pfFloor($this, $f, $tomorrow)->assertOk()->json('data.lines'))->firstWhere('workOrderId', $wo['id'])['materialOwner'];
+    expect($owner())->toBeNull();
+    // it supplies this coil itself: company coil may not top it up until the customer is marked so
+    AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->insert(
+        "insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id) values (?, ?, 'RM-X-0001', 'RECEIPT', ?)", [$t['tenant'], $f['coil']['id'], $customer]));
+    expect($owner())->toBe('CUSTOMER');
+    AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->update('update customers set company_material_topup = true where id = ?', [$customer]));
+    expect($owner())->toBeNull();
+})->group('integration', 'production');
+
+it('keeps a closed SPK while its run is open', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = pfFixture($this, $t);
+    $spk = pfSpk($this, $f, $f['today']);
+    signIn($this, $f['prl'], $t);
+    $run = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $spk['lines'][0]['id']])->assertCreated()->json('data');
+    signIn($this, $f['ppc'], $t);
+    spa($this)->postJson("/api/v1/production/spk/{$spk['id']}/actions/close", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk();
+    expect(pfFloor($this, $f)->json('data.lines.0'))->toMatchArray(['spkStatus' => 'CLOSED'])
+        ->and(pfFloor($this, $f)->json('data.lines.0.progress.openRunId'))->toBe($run['id']);
+    $version = $run['version'];
+    signIn($this, $f['prl'], $t);
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/cancel", ['reason' => 'Not needed'], ['If-Match' => '"'.$version.'"'])->assertOk();
+    expect(pfFloor($this, $f)->json('data.lines'))->toBe([]);
+})->group('integration', 'production');
+
 it('sorts stock by the age of its lots, oldest first', function () {
     $t = TenantFixtures::provision();
     AccessFixtures::roles($t);

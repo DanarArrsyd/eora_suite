@@ -167,6 +167,8 @@ export const id: SameKeys<typeof en> = {
   itemQuantity: (item: string | number, line: string | number, unit: string | number) => `${item} jumlah ${line} (${unit})`,
   removeLine: (item: string | number, line: string | number) => `Hapus baris ${line} ${item}`,
   addLot: (item: string | number) => `Tambah lot ${item}`,
+  nothingProposed:
+    'Tidak ada lot yang diusulkan: kebutuhannya sudah diambil, tidak ada stok dari pemilik yang sesuai, atau satuan di BOM berbeda. Tambah lot sendiri bila perlu.',
   issueNoteHint: 'Boleh kosong, mis. shift atau alasan pengeluaran lebih.',
   loadingWorkOrder: 'Memuat work order',
   chooseReleasedOne: 'Pilih work order yang sudah dirilis',
@@ -312,6 +314,7 @@ export const id: SameKeys<typeof en> = {
     recent: 'Terakhir diterima',
     allReceipts: 'Semua penerimaan',
     nothingReceived: 'Belum ada yang diterima',
+    itemNotLoaded: 'Item tidak bisa dimuat',
     lineGone: 'Kedatangan ini sudah diterima semua atau dibatalkan',
     backToList: 'Kembali ke Material Masuk',
     choosePlace: 'Pilih tempat menyimpannya.',
@@ -322,7 +325,5 @@ export const id: SameKeys<typeof en> = {
     wasReceived: (qty, lot) => `${qty} diterima, lot ${lot}`,
     notReceived: 'Belum diterima',
     couldNotReceive: 'Bahan tidak bisa diterima.',
-    receivedBefore: 'Percobaan sebelumnya ternyata sudah diterima. Cek sisa yang belum datang sebelum menerima lagi.',
-    maybeReceived: 'Jawaban server tidak sampai; bahannya mungkin sudah diterima. Coba lagi tanpa mengubah apa pun: tidak akan diterima dua kali.',
   },
 };

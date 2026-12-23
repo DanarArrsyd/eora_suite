@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { choose, expect, mockApi, problem, SESSION, test, type Page } from './fixtures';
+import { choose, expect, mockApi, SESSION, test, type Page } from './fixtures';
 
 /** A21 PR-5 (D-171, doc 57 §2): expected deliveries, incoming release and receipts on one page. The server is mocked. */
 const ID = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -161,11 +161,12 @@ test('several racks: one is chosen; more than expected is said; a lost answer ke
   s.answer = { status: 502 };
   await send(page);
   await expect(page.getByText(/The server did not answer/)).toBeVisible();
-  s.answer = problem(409, 'IDEMPOTENCY_KEY_REUSED', 'Key used for another request');
-  await page.getByRole('textbox', { name: 'Quantity (KG)' }).fill('9000');
-  await send(page);
-  await expect(page.getByText(/An earlier try was already received/)).toBeVisible();
-  expect(s.posts[0]!.key).toBe(s.posts[1]!.key);
+  await expect(page.getByRole('textbox', { name: 'Quantity (KG)' })).toBeDisabled();
+  // it was received in part of the schedule's figures: the retry is what was sent, not what is expected now
+  s.answer = null;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('9,100.000 KG received, lot RM-DMO-231226-0001')).toBeVisible();
+  expect(s.posts[1]).toEqual(s.posts[0]);
 });
 
 test('QC releases a blocked lot in one confirmation and sees no schedule it may not read', async ({ page }) => {

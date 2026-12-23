@@ -32,6 +32,8 @@ import { when } from '@/modules/master/version-ui';
 import { proposeIssue } from './propose';
 import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
+import { useAttempt } from '@/components/attempt';
+import { LostAnswer } from '@/components/lost-answer';
 import { Quantity } from '@/components/quantity';
 import { labelOf } from '@/components/text/fields';
 import { formatQty, formatDay } from '@/components/format';
@@ -226,6 +228,12 @@ type StockLine = {
   uomDecimals: number;
 };
 type Line = { key: string; stockId: string; qty: string };
+type IssueBody = {
+  workOrderId: string;
+  workCenterId: string;
+  note: string | null;
+  lines: { itemId: string; lotId: string | null; fromLocationId: string; qty: string }[];
+};
 
 function IssuePage({ initialWo }: { initialWo: string }) {
   const tx = useText(materialsText);
@@ -348,12 +356,13 @@ function IssuePage({ initialWo }: { initialWo: string }) {
 export function IssueForm({
   order: o,
   workCenter,
-  propose = false,
+  propose,
   onIssued,
 }: {
   order: WorkOrder;
   workCenter: string;
-  propose?: boolean;
+  /** Propose the oldest lots, of this owner only when one is given (D-135, D-141); without it the user picks every lot. */
+  propose?: { owner: 'OWN' | 'CUSTOMER' | null };
   onIssued: (message: string) => void;
 }) {
   const tx = useText(materialsText);
@@ -363,8 +372,8 @@ export function IssueForm({
   const [note, setNote] = React.useState('');
   const [problem, setProblem] = React.useState<string | null>(null);
   const [confirming, setConfirming] = React.useState(false);
-  // one key per issue attempt: a retried post replays instead of issuing twice (ADR-0014)
-  const key = React.useRef(`iss-${crypto.randomUUID()}`);
+  const [busy, setBusy] = React.useState(false);
+  const attempt = useAttempt<IssueBody>('iss');
   const stock = useQuery({
     queryKey: ['master', 'inventory.stock', 'issue', o.id],
     queryFn: async ({ signal }) => {
@@ -383,7 +392,7 @@ export function IssueForm({
   // customer material serves its own customer only (D-135): other customers' lots are not offered
   const stockOf = (itemId: string) => (stock.data?.[itemId] ?? []).filter((s) => s.ownership !== 'CUSTOMER' || s.ownerCode === o.customerCode);
   const proposed = Object.fromEntries(
-    Object.entries(proposeIssue(o.materials, stockOf)).map(([itemId, ls]) => [itemId, ls.map((l) => ({ key: l.stockId, ...l }))]),
+    Object.entries(proposeIssue(o.materials, stockOf, propose?.owner)).map(([itemId, ls]) => [itemId, ls.map((l) => ({ key: l.stockId, ...l }))]),
   );
   // what the user entered, or the proposal while nothing was
   const lines = entered ?? (propose && stock.data ? proposed : {});
@@ -414,121 +423,132 @@ export function IssueForm({
   };
   const wc = o.workCenters.find((w) => w.id === workCenter);
 
-  const issue = async () => {
-    const result = (await call(() =>
-      api.POST('/inventory/material-issues', {
-        params: { header: { 'Idempotency-Key': key.current } },
-        body: {
-          workOrderId: o.id,
-          workCenterId: workCenter,
-          note: note.trim() || null,
-          lines: chosen.map((l) => {
-            const s = stockOf(l.itemId).find((x) => x.id === l.stockId)!;
-            return { itemId: l.itemId, lotId: s.lotId, fromLocationId: s.locationId, qty: l.qty };
-          }),
-        },
-      }),
-    )) as Posted;
-    key.current = `iss-${crypto.randomUUID()}`;
-    setEntered(null);
-    setNote('');
-    onIssued(result.data.replayed ? tx.alreadyIssued(result.data.docNo) : tx.wasIssued(result.data.docNo, wc?.code ?? tx.theWorkCenter));
+  const request = (): IssueBody => ({
+    workOrderId: o.id,
+    workCenterId: workCenter,
+    note: note.trim() || null,
+    lines: chosen.map((l) => {
+      const s = stockOf(l.itemId).find((x) => x.id === l.stockId)!;
+      return { itemId: l.itemId, lotId: s.lotId, fromLocationId: s.locationId, qty: l.qty };
+    }),
+  });
+  const issue = async (what: IssueBody) => {
+    setBusy(true);
+    setProblem(null);
+    // what was sent stays in the form: the proposal must not change under an answer that never came
+    setEntered(lines);
+    try {
+      const { data } = (await attempt.run(what, (key, body) =>
+        call(() => api.POST('/inventory/material-issues', { params: { header: { 'Idempotency-Key': key } }, body })),
+      )) as Posted;
+      setEntered(null);
+      setNote('');
+      onIssued(data.replayed ? tx.alreadyIssued(data.docNo) : tx.wasIssued(data.docNo, wc?.code ?? tx.theWorkCenter));
+    } catch (e) {
+      setProblem(refusal(e, tx.couldNotIssue));
+    }
+    setBusy(false);
+    // someone else may have taken the lot: show what is there now, keep what was entered
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
-  // on the Production page it stands inside the card of its step
   const body = (
     <>
-      {problem ? (
+      {attempt.lost ? (
+        <LostAnswer busy={busy} onRetry={() => void issue(attempt.lost!)} className="mb-3" />
+      ) : problem ? (
         <InlineAlert tone="danger" title={tx.notIssued} className="mb-3">
           {problem}
         </InlineAlert>
       ) : null}
+      {propose && stock.data && chosen.length === 0 ? <p className="m-0 mb-3 text-[13px] text-ink-2">{tx.nothingProposed}</p> : null}
       {stock.isError ? <InlineAlert tone="danger" title={tx.stockNotLoaded} className="mb-3" /> : null}
-      <ul className="m-0 flex list-none flex-col gap-4 p-0">
-        {o.materials.map((m) => {
-          const options = stockOf(m.itemId).map((s) => ({
-            value: s.id,
-            label: tx.stockOption(s.locationCode, s.lotNo ?? tx.noLot, formatQty(s.availableQty, s.uomCode), ownerLabel(s, tx)),
-          }));
-          const own = lines[m.itemId] ?? [];
-          return (
-            <li key={m.lineNo} className="rounded-md border border-line p-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div>
-                  <span className="font-mono text-[13.5px] font-semibold text-ink">{m.itemCode}</span>
-                  <span className="ml-2 text-[13px] text-ink-2">{m.itemName}</span>
+      <fieldset disabled={busy || attempt.lost !== null} className="m-0 min-w-0 border-0 p-0">
+        <ul className="m-0 flex list-none flex-col gap-4 p-0">
+          {o.materials.map((m) => {
+            const options = stockOf(m.itemId).map((s) => ({
+              value: s.id,
+              label: tx.stockOption(s.locationCode, s.lotNo ?? tx.noLot, formatQty(s.availableQty, s.uomCode), ownerLabel(s, tx)),
+            }));
+            const own = lines[m.itemId] ?? [];
+            return (
+              <li key={m.lineNo} className="rounded-md border border-line p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <div>
+                    <span className="font-mono text-[13.5px] font-semibold text-ink">{m.itemCode}</span>
+                    <span className="ml-2 text-[13px] text-ink-2">{m.itemName}</span>
+                  </div>
+                  <dl className="m-0 flex flex-wrap gap-x-4 text-[13px] tabular-nums">
+                    <div className="flex gap-1">
+                      <dt className="text-ink-2">{tx.required}</dt>
+                      <dd className="m-0 text-ink">{`${formatQty(m.requiredQty, m.uomCode)}`}</dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt className="text-ink-2">{tx.issued}</dt>
+                      <dd className="m-0 text-ink">{`${formatQty(m.issuedQty, m.baseUomCode)}`}</dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt className="text-ink-2">{tx.atProduction}</dt>
+                      <dd className="m-0 text-ink">{`${formatQty(m.atProductionQty, m.baseUomCode)}`}</dd>
+                    </div>
+                  </dl>
                 </div>
-                <dl className="m-0 flex flex-wrap gap-x-4 text-[13px] tabular-nums">
-                  <div className="flex gap-1">
-                    <dt className="text-ink-2">{tx.required}</dt>
-                    <dd className="m-0 text-ink">{`${formatQty(m.requiredQty, m.uomCode)}`}</dd>
+                {own.map((l, i) => (
+                  <div key={l.key} className="mt-3 grid grid-cols-[minmax(0,1fr)_160px_auto] items-end gap-3 max-md:grid-cols-[minmax(0,1fr)_auto]">
+                    <Field label={tx.rackAndLot(i + 1)} className="max-md:col-span-2">
+                      {(control) => (
+                        <Select
+                          {...control}
+                          aria-label={tx.itemRackAndLot(m.itemCode, i + 1)}
+                          value={l.stockId}
+                          onValueChange={(v) => setLine(m.itemId, i, { stockId: v })}
+                          placeholder={options.length ? tx.chooseRackAndLot : tx.noStockInRack}
+                          disabled={options.length === 0}
+                          options={options}
+                        />
+                      )}
+                    </Field>
+                    <Field label={tx.quantityIn(m.baseUomCode)}>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          aria-label={tx.itemQuantity(m.itemCode, i + 1, m.baseUomCode)}
+                          inputMode="decimal"
+                          value={l.qty}
+                          onChange={(e) => setLine(m.itemId, i, { qty: e.target.value.trim() })}
+                          className="tabular-nums"
+                        />
+                      )}
+                    </Field>
+                    <Button variant="ghost" aria-label={tx.removeLine(m.itemCode, i + 1)} onClick={() => removeLine(m.itemId, i)}>
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </Button>
                   </div>
-                  <div className="flex gap-1">
-                    <dt className="text-ink-2">{tx.issued}</dt>
-                    <dd className="m-0 text-ink">{`${formatQty(m.issuedQty, m.baseUomCode)}`}</dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt className="text-ink-2">{tx.atProduction}</dt>
-                    <dd className="m-0 text-ink">{`${formatQty(m.atProductionQty, m.baseUomCode)}`}</dd>
-                  </div>
-                </dl>
-              </div>
-              {own.map((l, i) => (
-                <div key={l.key} className="mt-3 grid grid-cols-[minmax(0,1fr)_160px_auto] items-end gap-3 max-md:grid-cols-[minmax(0,1fr)_auto]">
-                  <Field label={tx.rackAndLot(i + 1)} className="max-md:col-span-2">
-                    {(control) => (
-                      <Select
-                        {...control}
-                        aria-label={tx.itemRackAndLot(m.itemCode, i + 1)}
-                        value={l.stockId}
-                        onValueChange={(v) => setLine(m.itemId, i, { stockId: v })}
-                        placeholder={options.length ? tx.chooseRackAndLot : tx.noStockInRack}
-                        disabled={options.length === 0}
-                        options={options}
-                      />
-                    )}
-                  </Field>
-                  <Field label={tx.quantityIn(m.baseUomCode)}>
-                    {(control) => (
-                      <Input
-                        {...control}
-                        aria-label={tx.itemQuantity(m.itemCode, i + 1, m.baseUomCode)}
-                        inputMode="decimal"
-                        value={l.qty}
-                        onChange={(e) => setLine(m.itemId, i, { qty: e.target.value.trim() })}
-                        className="tabular-nums"
-                      />
-                    )}
-                  </Field>
-                  <Button variant="ghost" aria-label={tx.removeLine(m.itemCode, i + 1)} onClick={() => removeLine(m.itemId, i)}>
-                    <Trash2 aria-hidden="true" className="size-4" />
-                  </Button>
-                </div>
-              ))}
-              <Button size="sm" className="mt-3" onClick={() => addLine(m.itemId)} disabled={stock.isPending}>
-                <Plus aria-hidden="true" className="size-4" />
-                {tx.addLot(m.itemCode)}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      <Field label={tx.note} className="mt-4" hint={tx.issueNoteHint}>
-        {(control) => <Input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
-      </Field>
-      <div className="mt-4 flex justify-end">
-        <Button
-          variant="primary"
-          onClick={() => {
-            const why = check();
-            setProblem(why);
-            if (!why) setConfirming(true);
-          }}
-        >
-          {verb}
-        </Button>
-      </div>
+                ))}
+                <Button size="sm" className="mt-3" onClick={() => addLine(m.itemId)} disabled={stock.isPending}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  {tx.addLot(m.itemCode)}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+        <Field label={tx.note} className="mt-4" hint={tx.issueNoteHint}>
+          {(control) => <Input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+        <div className="mt-4 flex justify-end">
+          <Button
+            variant="primary"
+            onClick={() => {
+              const why = check();
+              setProblem(why);
+              if (!why) setConfirming(true);
+            }}
+          >
+            {verb}
+          </Button>
+        </div>
+      </fieldset>
     </>
   );
   return (
@@ -550,16 +570,7 @@ export function IssueForm({
         description={tx.issueCorrectionOnly}
         confirmLabel={verb}
         onConfirm={async () => {
-          try {
-            await issue();
-            setProblem(null);
-          } catch (e) {
-            setProblem(refusal(e, tx.couldNotIssue));
-            // an earlier try was posted although its answer was lost: a new entry is a new issue
-            if (e instanceof ApiError && e.code === 'IDEMPOTENCY_KEY_REUSED') key.current = `iss-${crypto.randomUUID()}`;
-            // someone else may have taken the lot: show what is there now, keep what was entered
-            void client.invalidateQueries({ queryKey: ['master'] });
-          }
+          await issue(request());
           setConfirming(false);
         }}
       />

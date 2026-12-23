@@ -166,6 +166,8 @@ export const en = {
   itemQuantity: (item: string | number, line: string | number, unit: string | number) => `${item} quantity ${line} (${unit})`,
   removeLine: (item: string | number, line: string | number) => `Remove ${item} line ${line}`,
   addLot: (item: string | number) => `Add ${item} lot`,
+  nothingProposed:
+    'No lot is proposed: the material needed was already taken, there is no stock of the right owner, or the BOM counts in another unit. Add a lot yourself if you need one.',
   issueNoteHint: 'Optional, e.g. the shift or the reason for an over-issue.',
   loadingWorkOrder: 'Loading work order',
   chooseReleasedOne: 'Choose a released work order',
@@ -312,6 +314,7 @@ export const en = {
     recent: 'Last received',
     allReceipts: 'All receipts',
     nothingReceived: 'Nothing was received yet',
+    itemNotLoaded: 'The item could not be loaded',
     lineGone: 'This delivery is fully received or cancelled',
     backToList: 'Back to incoming material',
     choosePlace: 'Choose where it is put away.',
@@ -322,7 +325,5 @@ export const en = {
     wasReceived: (qty: string, lot: string) => `${qty} received, lot ${lot}`,
     notReceived: 'Not received',
     couldNotReceive: 'The material could not be received.',
-    receivedBefore: 'An earlier try was already received. Check what is still expected before you receive more.',
-    maybeReceived: 'The server did not answer; it may already be received. Try again without changing anything: it is never received twice.',
   },
 };

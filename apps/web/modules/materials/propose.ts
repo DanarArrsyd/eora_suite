@@ -8,10 +8,15 @@ export type Taken = { stockId: string; qty: string };
 /**
  * The lots proposed for a work order (D-171, doc 57 §6): of each material what is still to be issued, from the lots in the
  * order given (oldest first). Material of the customer and of the company never go into one run (D-135), so once the
- * customer's own material is there only that is proposed. Without a common unit nothing can be compared: nothing is proposed.
+ * customer's own material is there only that is proposed. `owner` settles it: whose material is already at the line, or the
+ * customer when company material may not top up its part (D-141 D-3). Without a common unit nothing can be compared: nothing is proposed.
  */
-export function proposeIssue(materials: readonly Needed[], lotsOf: (itemId: string) => readonly Rack[]): Record<string, Taken[]> {
-  const customers = materials.some((m) => lotsOf(m.itemId).some((s) => s.ownership === 'CUSTOMER'));
+export function proposeIssue(
+  materials: readonly Needed[],
+  lotsOf: (itemId: string) => readonly Rack[],
+  owner: 'OWN' | 'CUSTOMER' | null = null,
+): Record<string, Taken[]> {
+  const from = owner ?? (materials.some((m) => lotsOf(m.itemId).some((s) => s.ownership === 'CUSTOMER')) ? 'CUSTOMER' : 'OWN');
   const out: Record<string, Taken[]> = {};
   for (const m of materials) {
     if (m.uomCode !== m.baseUomCode) continue;
@@ -20,7 +25,7 @@ export function proposeIssue(materials: readonly Needed[], lotsOf: (itemId: stri
     for (const s of lotsOf(m.itemId)) {
       if (left <= 0n) break;
       const there = scaled(s.availableQty);
-      if (there <= 0n || (customers && s.ownership !== 'CUSTOMER')) continue;
+      if (there <= 0n || (s.ownership ?? 'OWN') !== from) continue;
       // a whole sheet for part of one: the unit's own steps, rounded up
       const step = 10n ** BigInt(6 - Math.min(6, s.uomDecimals));
       const asked = ((left + step - 1n) / step) * step;

@@ -383,6 +383,7 @@ export const en = {
     lotsNotLoaded: 'The lots could not be loaded',
     notStarted: 'Not started',
     wasStarted: (run: string) => `${run} started`,
+    alreadyRunning: (run: string) => `${run} was already started on this line`,
     runningNow: (run: string) => `${run} is running.`,
     runPage: 'Correct or cancel',
     materialFirst: 'No material at the line yet. Take it first.',
@@ -408,8 +409,6 @@ export const en = {
     fixMarked: 'Correct the marked fields first.',
     nothingUsed: 'No material was used. Enter less than what is here for the lot you used.',
     enterScale: 'Enter the scale or counter you measured with.',
-    postedBefore: 'An earlier try was already saved. Check the figures above before you enter another result.',
-    maybePosted: 'The server did not answer; the result may already be saved. Save again without changing anything: it is never saved twice.',
     problems: {
       missing: 'Enter what is left.',
       notQty: 'Enter a number in this unit.',

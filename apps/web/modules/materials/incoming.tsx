@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ApiError, api, call, useMe } from '@eora/features/auth';
+import { api, call, useMe } from '@eora/features/auth';
 import { useMediaQuery } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
 import {
@@ -26,6 +26,9 @@ import {
   todayIn,
   useText,
 } from '@eora/ui';
+import type { paths } from '@eora/api-client';
+import { useAttempt } from '@/components/attempt';
+import { LostAnswer } from '@/components/lost-answer';
 import { formatDay, formatQty } from '@/components/format';
 import { Quantity } from '@/components/quantity';
 import { queryAll, querySource } from '@/modules/master/source';
@@ -43,6 +46,7 @@ import { materialsText } from './text';
 const BASE = '/materials/incoming';
 const RECENT = 10;
 
+type ReceiptBody = NonNullable<paths['/inventory/receipts']['post']['requestBody']>['content']['application/json'];
 type Posted = { data: { docNo: string; lotNo: string | null; replayed: boolean } };
 const OPEN_LINES = ['master', 'materials.inbound_schedule', 'open'] as const;
 
@@ -68,7 +72,7 @@ export function IncomingScreen() {
   });
 
   if (me.isPending) return <LoadingState title={tx.loading} />;
-  if (!sees.due && !sees.blocked && !sees.received) {
+  if (!plant || (!sees.due && !sees.blocked && !sees.received)) {
     return (
       <div className="p-6 max-md:p-4">
         <PermissionDeniedState title={tx.incoming.denied} description={tx.incoming.deniedNote} />
@@ -76,7 +80,7 @@ export function IncomingScreen() {
     );
   }
   const back = () => router.push(BASE);
-  if (receiving && may('materials.receipt.post')) {
+  if (receiving && sees.due && may('materials.receipt.post')) {
     const line = due.data?.find((l) => l.id === receiving);
     if (due.isPending) return <LoadingState title={tx.incoming.loading} />;
     if (line)
@@ -222,8 +226,8 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
   const [received, setReceived] = React.useState<string[]>([]);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [asking, setAsking] = React.useState(false);
-  // one key per attempt: a retry after a lost answer finds the first one instead of receiving twice (ADR-0014)
-  const key = React.useRef(`rcv-${crypto.randomUUID()}`);
+  const [busy, setBusy] = React.useState(false);
+  const attempt = useAttempt<ReceiptBody>('rcv');
   const item = useQuery({
     queryKey: ['master', 'core.items', 'one', l.itemId],
     queryFn: async ({ signal }) => (await queryAll<{ lotControlled: boolean }>('core.items', { id: l.itemId }, signal))[0] ?? null,
@@ -243,29 +247,27 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
     if (!/^\d{1,12}(\.\d{1,6})?$/.test(qty) || Number(qty) <= 0) return tx.aboveZero;
     return unitPrecisionError(qty, l.uomCode, l.uomDecimals) ?? (at ? null : tx.incoming.choosePlace);
   };
-  const receive = async () => {
+  const request = (): ReceiptBody => ({
+    plantId: l.plantId,
+    supplierId: l.supplierId,
+    ownerCustomerId: l.ownerCustomerId,
+    itemId: l.itemId,
+    locationId: at,
+    qty,
+    supplierLotNo: (lots && supplierLot.trim()) || null,
+    inboundLineId: l.id,
+    note: note.trim() || null,
+  });
+  const receive = async (what: ReceiptBody) => {
+    setBusy(true);
+    setProblem(null);
+    setEntered(what.qty);
     try {
-      const { data } = (await call(() =>
-        api.POST('/inventory/receipts', {
-          params: { header: { 'Idempotency-Key': key.current } },
-          body: {
-            plantId: l.plantId,
-            supplierId: l.supplierId,
-            ownerCustomerId: l.ownerCustomerId,
-            itemId: l.itemId,
-            locationId: at,
-            qty,
-            supplierLotNo: (lots && supplierLot.trim()) || null,
-            inboundLineId: l.id,
-            note: note.trim() || null,
-          },
-        }),
+      const { data } = (await attempt.run(what, (key, body) =>
+        call(() => api.POST('/inventory/receipts', { params: { header: { 'Idempotency-Key': key } }, body })),
       )) as Posted;
-      key.current = `rcv-${crypto.randomUUID()}`;
-      const told = data.replayed ? tx.alreadyPosted(data.docNo) : tx.incoming.wasReceived(formatQty(qty, l.uomCode), data.lotNo ?? data.docNo);
-      setProblem(null);
-      setAsking(false);
-      if (Number(qty) >= Number(l.outstandingQty)) {
+      const told = data.replayed ? tx.alreadyPosted(data.docNo) : tx.incoming.wasReceived(formatQty(what.qty, l.uomCode), data.lotNo ?? data.docNo);
+      if (Number(what.qty) >= Number(l.outstandingQty)) {
         void client.invalidateQueries({ queryKey: ['master'] });
         onComplete(told);
         return;
@@ -275,14 +277,10 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
       setSupplierLot('');
       setNote('');
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'IDEMPOTENCY_KEY_REUSED') {
-        // the answer of an earlier try was lost and the entries were changed since: that receipt stands
-        key.current = `rcv-${crypto.randomUUID()}`;
-        setProblem(tx.incoming.receivedBefore);
-      } else setProblem(!(e instanceof ApiError) || e.status >= 500 ? tx.incoming.maybeReceived : refusal(e, tx.incoming.couldNotReceive));
-      setAsking(false);
+      setProblem(refusal(e, tx.incoming.couldNotReceive));
     }
     await client.invalidateQueries({ queryKey: ['master'] });
+    setBusy(false);
   };
 
   const facts = [
@@ -335,7 +333,7 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
               if (!why) setAsking(true);
             }}
           >
-            <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+            <fieldset disabled={busy || attempt.lost !== null} className="m-0 grid min-w-0 grid-cols-2 gap-4 border-0 p-0 max-md:grid-cols-1">
               <Field label={`${tx.quantity} (${l.uomCode})`} required hint={more ? tx.incoming.moreThanExpected : lots ? tx.incoming.oneLot : undefined}>
                 {(control) => (
                   <Input
@@ -368,14 +366,27 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
               <Field label={tx.note}>
                 {(control) => <Input {...control} maxLength={500} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
               </Field>
-            </div>
-            {problem ? (
+            </fieldset>
+            {item.isError ? (
+              <InlineAlert
+                tone="danger"
+                title={tx.incoming.itemNotLoaded}
+                className="mt-4"
+                action={
+                  <Button size="sm" onClick={() => void item.refetch()}>
+                    {tx.tryAgain}
+                  </Button>
+                }
+              />
+            ) : attempt.lost ? (
+              <LostAnswer busy={busy} onRetry={() => void receive(attempt.lost!)} className="mt-4" />
+            ) : problem ? (
               <InlineAlert tone="danger" title={tx.incoming.notReceived} className="mt-4">
                 {problem}
               </InlineAlert>
             ) : null}
             <div className="mt-4 flex justify-end">
-              <Button type="submit" variant="primary" className="max-md:h-11 max-md:w-full" disabled={item.isPending}>
+              <Button type="submit" variant="primary" className="max-md:h-11 max-md:w-full" disabled={!item.isSuccess || busy || attempt.lost !== null}>
                 {tx.receive}
               </Button>
             </div>
@@ -388,7 +399,10 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
         title={tx.askReceive(formatQty(qty, l.uomCode))}
         description={more ? `${tx.incoming.moreThanExpected} ${tx.receiptNote}` : tx.receiptNote}
         confirmLabel={tx.receive}
-        onConfirm={receive}
+        onConfirm={async () => {
+          await receive(request());
+          setAsking(false);
+        }}
       />
     </EnterprisePage>
   );

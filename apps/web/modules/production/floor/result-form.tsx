@@ -5,7 +5,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, call } from '@eora/features/auth';
 import { ConfirmDialog } from '@eora/features/patterns';
 import { Button, Checkbox, Field, InlineAlert, Input, useText } from '@eora/ui';
+import type { paths } from '@eora/api-client';
+import { useAttempt } from '@/components/attempt';
 import { formatQty } from '@/components/format';
+import { LostAnswer } from '@/components/lost-answer';
 import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-location-field';
 import { NgPlaceField, refusal } from '@/modules/quality/repair-parts';
 import type { RunRow } from '../runs';
@@ -22,6 +25,7 @@ export type RunHere = RunRow & {
   atWorkCenter: LotHere[];
   pairedOutput?: { itemCode: string; itemName: string; inspectionRequired: boolean } | null;
 };
+type ResultBody = NonNullable<paths['/production/postings']['post']['requestBody']>['content']['application/json'];
 type Posted = { data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[] } };
 
 export const useRun = (id: string | null) =>
@@ -55,8 +59,8 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
   const [problem, setProblem] = React.useState<string | null>(null);
   const [checked, setChecked] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
-  // one key per attempt: a retry after a lost answer finds the first one instead of posting twice (ADR-0014)
-  const key = React.useRef(`prd-${crypto.randomUUID()}`);
+  const [busy, setBusy] = React.useState(false);
+  const attempt = useAttempt<ResultBody>('prd');
 
   const lots = r.atWorkCenter;
   const entryOf = (m: LotHere) => entries[lotKey(m)] ?? EMPTY_ENTRY;
@@ -83,31 +87,30 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
     return null;
   };
 
-  const post = async () => {
+  const request = (): ResultBody => ({
+    runId: r.id,
+    consumptions: consumptionsOf(lots, entries, evidence),
+    goodQty: pieces.good || null,
+    ngReworkQty: pieces.ngRework || null,
+    ngRejectQty: pieces.ngReject || null,
+    ...(r.pairedOutput
+      ? { pairedGoodQty: pieces.pairedGood || null, pairedNgReworkQty: pieces.pairedNgRework || null, pairedNgRejectQty: pieces.pairedNgReject || null }
+      : {}),
+    ...(needsDestination ? { semiFinishedLocationId } : {}),
+    ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
+    ...(rejects && ngLocationId ? { ngLocationId } : {}),
+    scrap: scrapBody(scrap),
+    note: note.trim() || null,
+    ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
+    ...(overAsked && overReason.trim() ? { overReportReason: overReason.trim() } : {}),
+  });
+  const post = async (what: ResultBody) => {
+    setBusy(true);
+    setProblem(null);
     try {
-      const { data } = (await call(() =>
-        api.POST('/production/postings', {
-          params: { header: { 'Idempotency-Key': key.current } },
-          body: {
-            runId: r.id,
-            consumptions: consumptionsOf(lots, entries, evidence),
-            goodQty: pieces.good || null,
-            ngReworkQty: pieces.ngRework || null,
-            ngRejectQty: pieces.ngReject || null,
-            ...(r.pairedOutput
-              ? { pairedGoodQty: pieces.pairedGood || null, pairedNgReworkQty: pieces.pairedNgRework || null, pairedNgRejectQty: pieces.pairedNgReject || null }
-              : {}),
-            ...(needsDestination ? { semiFinishedLocationId } : {}),
-            ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
-            ...(rejects && ngLocationId ? { ngLocationId } : {}),
-            scrap: scrapBody(scrap),
-            note: note.trim() || null,
-            ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
-            ...(overAsked && overReason.trim() ? { overReportReason: overReason.trim() } : {}),
-          },
-        }),
+      const { data } = (await attempt.run(what, (key, body) =>
+        call(() => api.POST('/production/postings', { params: { header: { 'Idempotency-Key': key } }, body })),
       )) as Posted;
-      key.current = `prd-${crypto.randomUUID()}`;
       const outputs = r.pairedOutput ? data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
       onPosted(
         data.replayed
@@ -116,13 +119,9 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
       );
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors.overReportReason) setOverAsked(true);
-      if (e instanceof ApiError && e.code === 'IDEMPOTENCY_KEY_REUSED') {
-        // the answer of an earlier try was lost and the entries were changed since: that result stands
-        key.current = `prd-${crypto.randomUUID()}`;
-        setProblem(tx.floor.postedBefore);
-      } else setProblem(!(e instanceof ApiError) || e.status >= 500 ? tx.floor.maybePosted : refusal(e, tx.couldNotPost));
+      setProblem(refusal(e, tx.couldNotPost));
     }
-    setAsking(false);
+    setBusy(false);
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
@@ -142,7 +141,8 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
   );
   const heading = 'm-0 text-[13.5px] font-semibold text-ink';
 
-  if (lots.length === 0) return <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p>;
+  // an answer that never came may have used up the material: its retry stays on the page
+  if (lots.length === 0 && !attempt.lost) return <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p>;
   return (
     <form
       aria-label={tx.floor.stepResult}
@@ -155,133 +155,137 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
         if (!why) setAsking(true);
       }}
     >
-      <section>
-        <h3 className={heading}>{tx.floor.materialLeft}</h3>
-        <p className="m-0 mt-1 text-[13px] text-ink-2">{tx.floor.materialLeftNote}</p>
-        <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
-          {lots.map((m) => {
-            const e = entryOf(m);
-            const name = `${m.itemName} ${m.lotNo ?? tx.noLot}`;
-            const w = checked ? wrong(m) : wrong(m) === 'missing' || wrong(m) === 'why' ? null : wrong(m);
-            return (
-              <li
-                key={lotKey(m)}
-                className="grid grid-cols-[minmax(0,1fr)_200px] items-start gap-x-4 gap-y-2 rounded-md border border-line p-3 max-md:grid-cols-1"
-              >
-                <div className="min-w-0">
-                  <p className="m-0 text-[13.5px] font-medium break-words">{m.itemName}</p>
-                  <p className="m-0 mt-0.5 text-[13px] text-ink-2 tabular-nums">
-                    <span className="font-mono">{m.lotNo ?? tx.noLot}</span> · {tx.floor.here(formatQty(m.qty, m.uomCode))}
-                  </p>
-                  <label className="mt-2 flex min-h-6 items-center gap-2 text-[13px] text-ink max-md:min-h-11">
-                    <Checkbox
-                      aria-label={tx.floor.unmeasuredOf(name)}
-                      checked={e.unmeasured}
-                      onChange={(ev) => setEntry(m, { unmeasured: ev.target.checked })}
-                    />
-                    {tx.floor.unmeasured}
-                  </label>
-                </div>
-                {e.unmeasured ? (
-                  <Field label={tx.whyNotMeasured} error={w ? tx.floor.problems[w] : undefined}>
-                    {(control) => (
-                      <Input
-                        {...control}
-                        aria-label={tx.floor.whyOf(name)}
-                        maxLength={200}
-                        value={e.why}
-                        onChange={(ev) => setEntry(m, { why: ev.target.value })}
+      <fieldset disabled={busy || attempt.lost !== null} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+        <section>
+          <h3 className={heading}>{tx.floor.materialLeft}</h3>
+          <p className="m-0 mt-1 text-[13px] text-ink-2">{tx.floor.materialLeftNote}</p>
+          <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
+            {lots.map((m) => {
+              const e = entryOf(m);
+              const name = `${m.itemName} ${m.lotNo ?? tx.noLot}`;
+              const w = checked ? wrong(m) : wrong(m) === 'missing' || wrong(m) === 'why' ? null : wrong(m);
+              return (
+                <li
+                  key={lotKey(m)}
+                  className="grid grid-cols-[minmax(0,1fr)_200px] items-start gap-x-4 gap-y-2 rounded-md border border-line p-3 max-md:grid-cols-1"
+                >
+                  <div className="min-w-0">
+                    <p className="m-0 text-[13.5px] font-medium break-words">{m.itemName}</p>
+                    <p className="m-0 mt-0.5 text-[13px] text-ink-2 tabular-nums">
+                      <span className="font-mono">{m.lotNo ?? tx.noLot}</span> · {tx.floor.here(formatQty(m.qty, m.uomCode))}
+                    </p>
+                    <label className="mt-2 flex min-h-6 items-center gap-2 text-[13px] text-ink max-md:min-h-11">
+                      <Checkbox
+                        aria-label={tx.floor.unmeasuredOf(name)}
+                        checked={e.unmeasured}
+                        onChange={(ev) => setEntry(m, { unmeasured: ev.target.checked })}
                       />
-                    )}
-                  </Field>
-                ) : (
-                  <Field label={`${tx.left} (${m.uomCode})`} error={w ? tx.floor.problems[w] : undefined}>
-                    {(control) => (
-                      <Input
-                        {...control}
-                        aria-label={tx.floor.leftOf(name, m.uomCode)}
-                        inputMode={m.uomDecimals === 0 ? 'numeric' : 'decimal'}
-                        autoComplete="off"
-                        className="text-right tabular-nums"
-                        value={e.left}
-                        onChange={(ev) => setEntry(m, { left: ev.target.value.trim() })}
-                      />
-                    )}
-                  </Field>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {lots.some((m) => entryOf(m).unmeasured) ? (
-          <InlineAlert tone="warning" title={tx.notMeasured} className="mt-3">
-            {tx.notMeasuredNote}
-          </InlineAlert>
-        ) : null}
-        <Field label={tx.floor.scale} hint={tx.floor.scaleHint} className="mt-3 max-w-sm">
-          {(control) => <Input {...control} maxLength={200} value={evidence} onChange={(e) => setEvidence(e.target.value)} />}
-        </Field>
-      </section>
+                      {tx.floor.unmeasured}
+                    </label>
+                  </div>
+                  {e.unmeasured ? (
+                    <Field label={tx.whyNotMeasured} error={w ? tx.floor.problems[w] : undefined}>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          aria-label={tx.floor.whyOf(name)}
+                          maxLength={200}
+                          value={e.why}
+                          onChange={(ev) => setEntry(m, { why: ev.target.value })}
+                        />
+                      )}
+                    </Field>
+                  ) : (
+                    <Field label={`${tx.left} (${m.uomCode})`} error={w ? tx.floor.problems[w] : undefined}>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          aria-label={tx.floor.leftOf(name, m.uomCode)}
+                          inputMode={m.uomDecimals === 0 ? 'numeric' : 'decimal'}
+                          autoComplete="off"
+                          className="text-right tabular-nums"
+                          value={e.left}
+                          onChange={(ev) => setEntry(m, { left: ev.target.value.trim() })}
+                        />
+                      )}
+                    </Field>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {lots.some((m) => entryOf(m).unmeasured) ? (
+            <InlineAlert tone="warning" title={tx.notMeasured} className="mt-3">
+              {tx.notMeasuredNote}
+            </InlineAlert>
+          ) : null}
+          <Field label={tx.floor.scale} hint={tx.floor.scaleHint} className="mt-3 max-w-sm">
+            {(control) => <Input {...control} maxLength={200} value={evidence} onChange={(e) => setEvidence(e.target.value)} />}
+          </Field>
+        </section>
 
-      <section>
-        <h3 className={heading}>{r.pairedOutput ? r.itemName : tx.pieces}</h3>
-        <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-          {piece('good', tx.good)}
-          {piece('ngRework', tx.floor.ngRepair)}
-          {piece('ngReject', tx.ngReject)}
-        </div>
-        {r.pairedOutput ? (
-          <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
-            <legend className="p-0 text-[13.5px] font-semibold text-ink">{r.pairedOutput.itemName}</legend>
-            <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-              {piece('pairedGood', tx.secondGood)}
-              {piece('pairedNgRework', tx.secondRework)}
-              {piece('pairedNgReject', tx.secondReject)}
+        <section>
+          <h3 className={heading}>{r.pairedOutput ? r.itemName : tx.pieces}</h3>
+          <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
+            {piece('good', tx.good)}
+            {piece('ngRework', tx.floor.ngRepair)}
+            {piece('ngReject', tx.ngReject)}
+          </div>
+          {r.pairedOutput ? (
+            <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
+              <legend className="p-0 text-[13.5px] font-semibold text-ink">{r.pairedOutput.itemName}</legend>
+              <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
+                {piece('pairedGood', tx.secondGood)}
+                {piece('pairedNgRework', tx.secondRework)}
+                {piece('pairedNgReject', tx.secondReject)}
+              </div>
+            </fieldset>
+          ) : null}
+          {reworks || rejects ? (
+            <div className="mt-3 grid grid-cols-2 gap-3 empty:hidden max-md:grid-cols-1">
+              {reworks ? (
+                <NgPlaceField
+                  kind="rework"
+                  rejectId={rejects ? ngLocationId : ''}
+                  plantId={r.plantId}
+                  value={reworkLocationId}
+                  onValueChange={setReworkLocationId}
+                />
+              ) : null}
+              {rejects ? <NgPlaceField kind="reject" plantId={r.plantId} value={ngLocationId} onValueChange={setNgLocationId} /> : null}
             </div>
-          </fieldset>
-        ) : null}
-        {reworks || rejects ? (
-          <div className="mt-3 grid grid-cols-2 gap-3 empty:hidden max-md:grid-cols-1">
-            {reworks ? (
-              <NgPlaceField
-                kind="rework"
-                rejectId={rejects ? ngLocationId : ''}
-                plantId={r.plantId}
-                value={reworkLocationId}
-                onValueChange={setReworkLocationId}
-              />
-            ) : null}
-            {rejects ? <NgPlaceField kind="reject" plantId={r.plantId} value={ngLocationId} onValueChange={setNgLocationId} /> : null}
-          </div>
-        ) : null}
-        {needsDestination ? (
-          <div className="mt-3">
-            <SemiFinishedLocationField plantId={r.plantId} value={semiFinishedLocationId} onValueChange={setSemiFinishedLocationId} />
-          </div>
-        ) : null}
-      </section>
+          ) : null}
+          {needsDestination ? (
+            <div className="mt-3">
+              <SemiFinishedLocationField plantId={r.plantId} value={semiFinishedLocationId} onValueChange={setSemiFinishedLocationId} />
+            </div>
+          ) : null}
+        </section>
 
-      <section>
-        <h3 className={heading}>{tx.scrap}</h3>
-        <ScrapLines lines={scrap} items={scrapItems} onChange={setScrap} noScrap={noScrap} onNoScrap={setNoScrap} />
-      </section>
+        <section>
+          <h3 className={heading}>{tx.scrap}</h3>
+          <ScrapLines lines={scrap} items={scrapItems} onChange={setScrap} noScrap={noScrap} onNoScrap={setNoScrap} />
+        </section>
 
-      {overAsked ? (
-        <Field label={tx.whyMorePieces} required hint={tx.overReportHint}>
-          {(control) => <Input {...control} maxLength={500} value={overReason} onChange={(e) => setOverReason(e.target.value)} />}
+        {overAsked ? (
+          <Field label={tx.whyMorePieces} required hint={tx.overReportHint}>
+            {(control) => <Input {...control} maxLength={500} value={overReason} onChange={(e) => setOverReason(e.target.value)} />}
+          </Field>
+        ) : null}
+        <Field label={tx.note} hint={tx.optionalDot}>
+          {(control) => <Input {...control} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
-      ) : null}
-      <Field label={tx.note} hint={tx.optionalDot}>
-        {(control) => <Input {...control} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
-      </Field>
+      </fieldset>
       {/* beside the button: at the top of a long form nobody on a phone would see it */}
-      {problem ? (
+      {attempt.lost ? (
+        <LostAnswer busy={busy} onRetry={() => void post(attempt.lost!)} />
+      ) : problem ? (
         <InlineAlert tone="danger" title={tx.notPosted}>
           {problem}
         </InlineAlert>
       ) : null}
       <div className="flex justify-end">
-        <Button type="submit" variant="primary" className="max-md:h-11 max-md:w-full">
+        <Button type="submit" variant="primary" disabled={busy || attempt.lost !== null} className="max-md:h-11 max-md:w-full">
           {tx.floor.saveResult}
         </Button>
       </div>
@@ -296,7 +300,10 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
         )}
         description={tx.postLines(consumptionsOf(lots, entries, evidence).length, scrap.length)}
         confirmLabel={tx.floor.saveResult}
-        onConfirm={post}
+        onConfirm={async () => {
+          await post(request());
+          setAsking(false);
+        }}
       />
     </form>
   );
