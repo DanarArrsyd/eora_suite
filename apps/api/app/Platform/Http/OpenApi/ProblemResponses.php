@@ -385,6 +385,8 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.traceability.recon-cases.reject' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'],
             412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
         'v1.traceability.recon-settings.update' => self::TENANT_WRITE + self::MASTER_403 + [412 => ['VERSION_CONFLICT'], 422 => ['VALIDATION_FAILED'], 428 => ['PRECONDITION_REQUIRED']],
+        'v1.delivery.due.index' => self::MASTER_403 + self::TENANT_READ + [422 => ['VALIDATION_FAILED']],
+        'v1.delivery.direct-shipments.store' => [409 => [...self::POSTING[409], 'NO_VIRTUAL_LOCATION']] + self::POSTING,
         'v1.delivery.shipments.store' => [409 => [...self::POSTING[409], 'NO_VIRTUAL_LOCATION']] + self::POSTING,
         // A10 (doc 45): customer returns and replacement obligations
         'v1.delivery.shipments.returnable' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION']],
@@ -440,7 +442,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.planning.wo-close-exceptions.approve'];
 
     /** Other writes taking the Idempotency-Key header (ADR-0014), answering with their own body: an allocation (D-115). */
-    private const array KEYED = ['v1.delivery.allocations.store', 'v1.production.unplanned.store', 'v1.production.rework-orders.store'];
+    private const array KEYED = ['v1.delivery.allocations.store', 'v1.delivery.direct-shipments.store', 'v1.production.unplanned.store', 'v1.production.rework-orders.store'];
 
     /** Requests decided by a second person (D-060): the Idempotency-Key header and the submitted request, 201 first time, 200 on replay. */
     private const array REQUESTS = ['v1.inventory.adjustments.store', 'v1.inventory.opening-balances.store', 'v1.inventory.returns-to-sender.store', 'v1.inventory.reversals.store', 'v1.inventory.material-returns.store', 'v1.quality.release-requests.store', 'v1.quality.fg-recalls.store', 'v1.planning.work-orders.close-exceptions.store'];

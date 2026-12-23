@@ -121,3 +121,21 @@ function crHeld(array $t, array $f, string $lot): string
         "select b.id from stock_balances b join locations l on l.id = b.location_id
           where l.location_type = 'QC_AREA' and b.stock_status = 'HOLD' and b.lot_id = ? and b.plant_id = ?", [$lot, $f['plant']])->id);
 }
+
+/** 5 pieces of the fixture's item found at stock-taking in FG-01, in a lot owned by $owner (D-135); returns its stock line. */
+function dlOwnedStock(object $test, array $t, array $f, string $lotNo, string $owner): string
+{
+    $lot = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f, $lotNo, $owner) {
+        $db->statement("insert into locations (tenant_id, plant_id, code, name, location_type) select ?, ?, 'V-ADJ', 'Adjustment', 'V_ADJUSTMENT'
+                         where not exists (select 1 from locations where plant_id = ? and location_type = 'V_ADJUSTMENT')", [$t['tenant'], $f['plant'], $f['plant']]);
+
+        return (string) $db->selectOne("insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id) values (?, ?, ?, 'RECEIPT', ?) returning id", [$t['tenant'], $f['item']['id'], $lotNo, $owner])->id;
+    });
+    rtSwitch($test, $t, 'INV');
+    $ask = adRequest($test, $f + ['rm1' => null], ['itemId' => $f['item']['id'], 'lotId' => $lot, 'locationId' => $f['fg1'], 'stockStatus' => 'UNRESTRICTED', 'direction' => 'PLUS', 'qty' => '5',
+        'reasonCode' => 'FOUND', 'note' => 'Found at stock-taking'], "own-adj-{$lotNo}")->assertCreated()->json('data.documentId');
+    rtSwitch($test, $t, 'CSA');
+    adApprove($test, $ask, "own-ok-{$lotNo}")->assertCreated();
+
+    return ($f['line'])($lot, 'UNRESTRICTED');
+}

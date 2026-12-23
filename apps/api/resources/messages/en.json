@@ -664,6 +664,15 @@
     "ship.qty": {
       "text": "Ship above zero and at most the {qty} {unit} staged for it."
     },
+    "ship.onlyThere": {
+      "text": "Only {qty} {unit} is available for it there."
+    },
+    "ship.needsOnly": {
+      "text": "It needs only {qty} {unit} more."
+    },
+    "ship.heldElsewhere": {
+      "text": "{qty} {unit} is allocated or staged for it in other lots. Ship those lots, or release them in Allocation & Pick first."
+    },
     "allocation.replacementClosed": {
       "title": "Replacement not open",
       "text": "Only an open replacement gets FG allocated."

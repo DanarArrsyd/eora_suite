@@ -714,8 +714,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         label: 'Shipping',
         items: [
           {
-            id: 'allocation-pick',
+            // A21 (D-171, doc 57 §5): the kanban due, allocated, picked and shipped in one act
+            id: 'ship',
             daily: 'Ship',
+            live: true,
+            menu: ['delivery.shipment.post'],
+            label: 'Ship',
+            icon: Truck,
+            release: 'R1',
+            permission: 'delivery.shipment.view',
+            phase: 'later',
+          },
+          {
+            id: 'allocation-pick',
             live: true,
             menu: ['delivery.shipment.create', 'warehouse.fg_receipt.create'],
             label: 'Allocation & Pick',
@@ -727,7 +738,6 @@ export const NAV_MODULES: readonly NavModule[] = [
           { id: 'delivery-orders', label: 'Delivery Orders', icon: FileText, release: 'R1', phase: 'later' },
           {
             id: 'shipments',
-            daily: 'Ship',
             live: true,
             menu: ['delivery.shipment.create'],
             label: 'Shipments',

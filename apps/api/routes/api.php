@@ -7,6 +7,7 @@ use App\Modules\Core\Http\PartnerController;
 use App\Modules\Core\Http\ResourceController;
 use App\Modules\Delivery\Http\CustomerReturnController;
 use App\Modules\Delivery\Http\DeliveryController;
+use App\Modules\Delivery\Http\DirectShipmentController;
 use App\Modules\Demand\Http\ForecastController;
 use App\Modules\Demand\Http\KanbanController;
 use App\Modules\Demand\Http\SalesOrderController;
@@ -384,6 +385,9 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('unpicks', [DeliveryController::class, 'unpick'])->name('unpicks.store');
         Route::get('staged', [DeliveryController::class, 'staged'])->name('staged.index');
         Route::post('shipments', [DeliveryController::class, 'ship'])->name('shipments.store');
+        // A21 PR-4 (D-171, doc 57 §5): what is due, and allocation, pick and shipment in one act
+        Route::get('due', [DirectShipmentController::class, 'due'])->name('due.index');
+        Route::post('direct-shipments', [DirectShipmentController::class, 'store'])->name('direct-shipments.store');
         // A10 (doc 45 §3.1–§3.2, D-152): goods back from the customer and what is owed for them
         Route::get('shipments/{shipment}/returnable', [CustomerReturnController::class, 'returnable'])->name('shipments.returnable');
         Route::post('customer-returns', [CustomerReturnController::class, 'store'])->name('customer-returns.store');
