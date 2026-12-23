@@ -1964,6 +1964,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/demand/kanban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The kanban of a month at a plant, of one customer or of all */
+        get: operations["v1.demand.kanban.index"];
+        put?: never;
+        /**
+         * Save changed cells, all or none. A cell names the quantity it had (`was`) and the quantity it should have (`qty`): one
+         *     already at `qty` stays as it is, so the same request twice gives the same demand; one that is at neither was changed
+         *     by someone else (409). A row is an order line (`lineId`), or a part with its customer PO number (R-7)
+         */
+        post: operations["v1.demand.kanban.save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/list-views": {
         parameters: {
             query?: never;
@@ -31594,6 +31616,434 @@ export interface operations {
                         correlationId?: string;
                         /** @description Short support reference derived from the correlation id. */
                         reference?: string;
+                    };
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 429;
+                        /** @enum {string} */
+                        code: "RATE_LIMITED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description RETRYABLE_CONFLICT */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 503;
+                        /** @enum {string} */
+                        code: "RETRYABLE_CONFLICT";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.demand.kanban.index": {
+        parameters: {
+            query: {
+                plantId: string;
+                customerId?: string | null;
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            month: string;
+                            /** @description the first day that may still change: today at the plant (D-044) */
+                            plantToday: string;
+                            truncated: boolean;
+                            rows: unknown[];
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                        /** @description Beside each text of `errors`, its key and values; null where it has none. */
+                        errorMessages?: {
+                            [key: string]: ({
+                                key: string;
+                                params: {
+                                    [key: string]: string;
+                                };
+                            } | null)[];
+                        };
+                    };
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 429;
+                        /** @enum {string} */
+                        code: "RATE_LIMITED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
+    "v1.demand.kanban.save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    plantId: string;
+                    reason?: string | null;
+                    rows: {
+                        /** Format: uuid */
+                        lineId?: string | null;
+                        /** Format: uuid */
+                        customerItemId?: string | null;
+                        customerPoNo?: string | null;
+                        customerPoLine?: string | null;
+                        cells: {
+                            /** Format: date */
+                            date: string;
+                            was: string;
+                            qty: string;
+                        }[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            added: number;
+                            revised: number;
+                            cancelled: number;
+                            ordersCreated: unknown[];
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description KANBAN_CHANGED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 409;
+                        /** @enum {string} */
+                        code: "KANBAN_CHANGED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description CSRF_TOKEN_MISMATCH */
+            419: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 419;
+                        /** @enum {string} */
+                        code: "CSRF_TOKEN_MISMATCH";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                        /** @description Beside each text of `errors`, its key and values; null where it has none. */
+                        errorMessages?: {
+                            [key: string]: ({
+                                key: string;
+                                params: {
+                                    [key: string]: string;
+                                };
+                            } | null)[];
+                        };
                     };
                 };
             };

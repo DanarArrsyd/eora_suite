@@ -10,7 +10,7 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 **Daily Work → Kanban** (Kerja Harian → Kanban)
 
-- **Sales Orders** (Sales Order) — Order customer dan jadwal kirimnya (hanya lihat; dicatat Delivery).
+- **Kanban** — Tabel kanban customer per part per tanggal, dengan yang sudah terkirim dan sisanya (hanya lihat; diisi Delivery).
 
 **Daily Work → SPK** (Kerja Harian → SPK)
 
@@ -26,6 +26,7 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
+- **Sales Orders** (Sales Order) — Order customer dan jadwal kirimnya (hanya lihat; dicatat Delivery).
 - **Forecast** — Forecast per part customer per minggu (hanya lihat; diaktifkan Delivery).
 
 **Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
@@ -62,7 +63,7 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
 
 ## Langkah kerja
 
-1. Daily Work → Kanban → Sales Orders, dan Advanced → Demand → Forecast → periksa order Confirmed dan forecast Active yang dicatat Delivery.
+1. Daily Work → **Kanban**, dan Advanced → Demand → Forecast → periksa kanban dan forecast Active yang dicatat Delivery.
 2. Daily Work → QC → Pending QC Queue → lihat barang yang masih di QC sebelum menambah produksi.
 3. Master Data → Planning Parameters → lead time dan safety stock per item.
 4. Advanced → PPIC / Planning → Master Production Schedule → **Calculate MPS** → periksa planned order (boleh **Adjust** dengan alasan) → **Submit for approval**.

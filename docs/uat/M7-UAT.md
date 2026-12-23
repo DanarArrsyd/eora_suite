@@ -363,3 +363,21 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 172 | Login `mat`, `opr`, `qci`, `dlv` dan `fgw` bergantian. | Setiap role hanya melihat menu yang izinnya ia punya; pekerjaan hariannya ada di **Kerja Harian**. | |
 | 173 | Buka bookmark atau link lama, mis. `/inventory` dan `/inventory/reversals`. | Halamannya terbuka seperti biasa. | |
 | 174 | Di HP: **Menu** → **Semua modul** → **Lanjutan** → satu kelompok → satu menu. Lalu cari menu lain dengan pencarian. | Halamannya terbuka; tidak ada geser ke samping. | |
+
+### Bagian 3: Kanban
+
+**Persiapan:** `dlv`; satu customer dengan dua part jadi; satu jadwal kirim yang sudah terkirim sebagian; Excel kanban bulan ini (sheet *PO&Kanban*).
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 175 | `dlv`: Kerja Harian → **Kanban** → **Tambah part** → pilih part, nomor PO baru → isi 500 di besok → **Simpan**. | Tersimpan tanpa alasan. Order baru muncul di Lanjutan → Permintaan → Sales Order, status Confirmed. | |
+| 176 | Ubah 500 menjadi 400 → **Simpan** → isi alasan. Buka Sales Order-nya. | Kanban 400. Jadwal lama tetap ada sebagai Superseded. Totalnya 400, bukan 900. | |
+| 177 | Pindahkan 400 ke lusa: kosongkan besok, isi lusa, simpan. | Total tetap 400, di lusa. | |
+| 178 | Pada kanban yang terkirim sebagian: isi di bawah yang terkirim, lalu tepat sebesar yang terkirim. | Yang pertama ditolak dengan angkanya di sel itu. Yang kedua tersimpan, sisa 0. | |
+| 179 | Alokasikan FG ke satu kanban, lalu ubah kanban itu. | Ditolak dengan alasannya; sel lain juga belum tersimpan. | |
+| 180 | **Tempel dari Excel**: salin seluruh sheet, termasuk judulnya. Sertakan satu no. part yang salah. | Pratinjau menunjukkan baris yang salah dan tombolnya mati. Setelah dibetulkan, qty di tabel sama dengan Excel. | |
+| 181 | Tempel Excel yang sama sekali lagi setelah disimpan. | Tidak ada yang berubah. | |
+| 182 | Dua orang membuka kanban yang sama dan mengubah sel yang sama; keduanya menyimpan. | Yang kedua ditolak dan melihat qty terbaru. | |
+| 183 | `ppc`: buka **Kanban**; dari **Stok Part** klik angka Kanban hari ini. | Hanya bisa melihat. Kanban part itu terbuka, dan angkanya sama. | |
+| 184 | `ppc`: SPK → **Generate SPK** untuk tanggal kanban baru. | Qty SPK mengikuti kanban. | |
+| 185 | `dlv` di HP: buka **Kanban**, geser ke besok, isi satu part. | Satu hari per layar, tidak ada geser ke samping, tersimpan. | |

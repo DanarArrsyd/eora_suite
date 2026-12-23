@@ -10,7 +10,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 **Daily Work → Kanban** (Kerja Harian → Kanban)
 
-- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya; revisi jadwal kirim.
+- **Kanban** — Tabel kanban customer per part per tanggal: isi, revisi, atau tempel dari Excel.
 
 **Daily Work → SPK** (Kerja Harian → SPK)
 
@@ -46,6 +46,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
+- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya; revisi jadwal kirim.
 - **Forecast** — Perkiraan kebutuhan per part customer per minggu; versi aktif dipakai MPS.
 
 **Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)

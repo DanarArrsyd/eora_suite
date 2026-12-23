@@ -768,6 +768,38 @@
       "title": "Order status does not allow this",
       "text": "This is possible on a draft or a confirmed order only."
     },
+    "kanban.changed": {
+      "title": "Kanban changed meanwhile",
+      "text": "The kanban of {date} is now {qty}. Load the table again, check it and save once more."
+    },
+    "kanban.lineGone": {
+      "title": "Kanban changed meanwhile",
+      "text": "A row of this table is no longer an open order line. Load the table again."
+    },
+    "kanban.belowDelivered": {
+      "text": "{qty} is already delivered."
+    },
+    "kanban.allocated": {
+      "text": "Finished goods are allocated or picked for this day. Release them first."
+    },
+    "kanban.pastDay": {
+      "text": "Only today ({today}) and later days can change."
+    },
+    "kanban.twice": {
+      "text": "This day is in the request twice for the same part and PO."
+    },
+    "kanban.reason": {
+      "text": "Give the reason for changing a firm kanban."
+    },
+    "kanban.poLineTaken": {
+      "text": "Another part already uses line {line} of PO {po}. Enter this part's own PO line."
+    },
+    "kanban.tooMany": {
+      "text": "Save at most {max} changed days at a time."
+    },
+    "kanban.whichPoLine": {
+      "text": "This part is on several lines of PO {po}. Enter the PO line."
+    },
     "mfa.startAgain": {
       "title": "Start again",
       "text": "This set-up is no longer open. Start again and scan the new code."

@@ -47,7 +47,7 @@ describe('menu sections (D-171, doc 57)', () => {
     const daily = Object.fromEntries(section(NAV_SECTIONS, 'daily').groups.map((g) => [g.label, g.items.map((i) => i.href)]));
     expect(daily).toEqual({
       'Part Stock': ['/inventory/part-stock'],
-      Kanban: ['/demand/sales-orders'],
+      Kanban: ['/demand/kanban'],
       SPK: ['/ppic/spk-line'],
       'Incoming Material': ['/materials/inbound-schedule', '/materials/rm-receipts', '/materials/incoming-release'],
       Production: ['/materials/material-issue', '/production/spk-line', '/production/runs', '/production/postings'],
@@ -56,7 +56,13 @@ describe('menu sections (D-171, doc 57)', () => {
       Ship: ['/delivery/allocation-pick', '/delivery/shipments'],
     });
     const advanced = hrefs([section(NAV_SECTIONS, 'advanced')]);
-    for (const replaced of ['/inventory/stock-overview', '/inventory/material-at-production', '/ppic/daily-recovery', '/ppic/work-orders']) {
+    for (const replaced of [
+      '/demand/sales-orders',
+      '/inventory/stock-overview',
+      '/inventory/material-at-production',
+      '/ppic/daily-recovery',
+      '/ppic/work-orders',
+    ]) {
       expect(advanced).toContain(replaced);
     }
   });

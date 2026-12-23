@@ -10,7 +10,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 **Daily Work → Kanban** (Kerja Harian → Kanban)
 
-- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya; revisi jadwal kirim.
+- **Kanban** — Tabel kanban customer per part per tanggal, dengan yang sudah terkirim dan sisanya (hanya lihat; diisi Delivery).
 
 **Daily Work → SPK** (Kerja Harian → SPK)
 
@@ -44,6 +44,7 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
+- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya; revisi jadwal kirim.
 - **Forecast** — Perkiraan kebutuhan per part customer per minggu; versi aktif dipakai MPS.
 
 **Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)

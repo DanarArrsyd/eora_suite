@@ -45,6 +45,8 @@ final class CustomerItemsQuery extends QueryDefinition
             new Field('itemId', 'ci.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix', searchSql: self::itemMatch('ci.item_id', 'code')),
             new Field('itemName', 'i.name', search: 'contains', searchSql: self::itemMatch('ci.item_id', 'name')),
+            new Field('uomCode', '(select u.code from uoms u where u.id = i.base_uom_id)'),
+            new Field('uomDecimals', '(select u.decimals from uoms u where u.id = i.base_uom_id)', Field::INTEGER),
             new Field('effectiveFrom', 'ci.effective_from::text', sortable: true),
             new Field('effectiveTo', 'ci.effective_to::text'),
             // in effect today in the tenant's time zone (D-044)

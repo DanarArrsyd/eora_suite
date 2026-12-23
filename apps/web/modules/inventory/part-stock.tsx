@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useMe } from '@eora/features/auth';
 import type { EoraColumn } from '@eora/features/patterns';
 import { LoadingState, useText } from '@eora/ui';
@@ -114,7 +115,20 @@ export const partStock = (tx: InventoryTexts, demand: boolean): MasterResource<P
       pcs('inRepair', tx.inRepair),
       { ...pcs('fg', tx.fg, true), critical: true },
       ...(demand
-        ? [pcs('overdue', tx.overdue), pcs('kanbanToday', tx.kanbanToday), pcs('deliveredToday', tx.delivered), pcs('remainingToday', tx.stillToDeliver, true)]
+        ? [
+            pcs('overdue', tx.overdue),
+            {
+              ...pcs('kanbanToday', tx.kanbanToday),
+              // the days of the part are in the Kanban table
+              cell: (r: PartStockRow) => (
+                <Link className="text-link hover:underline" href={`/demand/kanban?q=${encodeURIComponent(r.code)}`}>
+                  <Quantity value={r.kanbanToday} uom={r.uomCode === 'PCS' ? '' : r.uomCode} decimals={r.uomCode === 'PCS' ? 0 : undefined} />
+                </Link>
+              ),
+            },
+            pcs('deliveredToday', tx.delivered),
+            pcs('remainingToday', tx.stillToDeliver, true),
+          ]
         : []),
     ],
     fields: [],

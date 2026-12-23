@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
@@ -68,7 +68,7 @@ OEM  │ DMO001  │ BRACKET FRONT     │ 11111-22J00 │ SPCC270C 1.4x250x1219
 - User yang membaca stok di dua plant tetapi Sales Order hanya di satu plant hanya melihat plant itu di Stok Part; plant lainnya lewat Stock Overview.
 - Bahan milik customer lain tidak ikut dihitung. Bahan yang masih diblokir (menunggu incoming release) belum masuk stok RM.
 - Role tanpa izin Sales Order tidak melihat kolom kanban.
-- **Buka** menuju Stock Overview part itu; rincian jadwal kirim menyusul bersama layar Kanban (PR-3).
+- **Buka** menuju Stock Overview part itu; klik angka **Kanban hari ini** membuka layar Kanban part itu (sejak PR-3).
 
 ## 4. Layar Kanban
 
@@ -83,6 +83,19 @@ DMO001  │ BRACKET FRONT     │ 11111-22J00 │ SPCC270C 1.4x250x1219 │    �
 - Mengubah sel yang sudah Firm = revisi dengan satu alasan per simpan (D-122). Riwayat lama tersimpan. Qty tidak bisa di bawah yang sudah terkirim.
 - Hari yang sudah lewat hanya bisa dilihat. Sel yang barangnya sudah dialokasikan ditolak dengan alasannya.
 - Tempel dari Excel: cocokkan part no, tampilkan pratinjau, lalu simpan semua atau tidak sama sekali. Part no yang tidak dikenal ditunjukkan per baris.
+
+**Catatan pelaksanaan (PR-3):**
+
+- Satu baris = satu line Sales Order: part + nomor PO. Part dengan dua PO punya dua baris, dan nomor PO selalu terlihat di layar lebar.
+- Tambah part atau tempel dengan PO baru membuat Sales Order yang langsung Confirmed. Bila customer sudah punya order dengan nomor PO itu, baris barunya masuk ke order itu. Baris PO boleh kosong; sistem memakai no. part.
+- Alasan diminta bila kanban yang belum terkirim diubah atau dihapus. Menambah kanban di hari yang masih kosong tidak butuh alasan.
+- Qty boleh diturunkan tepat ke yang sudah terkirim; jadwalnya ditutup di qty itu (migrasi `008300`).
+- Memindah kanban ke hari lain = mengosongkan satu sel dan mengisi sel lain. Sistem tidak menebak pasangannya.
+- Bila orang lain mengubah sel yang sama lebih dulu, simpan ditolak dan qty terbarunya ditunjukkan.
+- Tempel mengerti sheet *PO&Kanban* (tanggal di baris judul kedua) dan angka `1,000` atau `1.000`. Sel kosong tidak menghapus kanban; tulis 0 untuk menghapus. Pratinjau menyebutkan keduanya.
+- Baris tanpa kanban di bulan itu tetap tampil selama masih ada sisa kirim atau ada kanban dalam 3 bulan terakhir.
+- Di HP tampil satu hari per layar.
+- Sales Orders pindah ke Lanjutan → Permintaan. Order lama, pembatalan line dan revisi yang memecah jadwal tetap di sana.
 
 ## 5. Layar Kirim
 
@@ -137,7 +150,7 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 **Catatan pelaksanaan (PR-2):**
 
 - Sidebar kiri berisi empat bagian: **Kerja Harian** (Daily Work), **Lanjutan** (Advanced), **Master Data**, **Administrasi**. Yang kosong untuk sebuah role tidak tampil.
-- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban; Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim.
+- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban (sampai PR-3); Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim.
 - Daily Recovery dan Work Orders pindah ke Lanjutan karena Generate SPK menggantikannya. Stock Overview dan Material at Production pindah karena Stok Part menggantikannya untuk pemakaian harian.
 - FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
 - Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.
