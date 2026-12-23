@@ -19,7 +19,7 @@ Anda hanya melihat bagian yang ada isinya untuk role Anda. Cara tercepat menemuk
 5. **Produksi** — PRL membuka **Production Run**, mencatat hasil (good / NG / scrap) dan konsumsi bahan, lalu menutup run.
 6. **Kualitas** — QC memutuskan hasil produksi (release / hold / rework / reject). Barang rework diperbaiki tim repair lewat **Rework Order**, lalu diperiksa QC lagi.
 7. **Gudang FG** — FGW menerima barang jadi yang sudah di-release QC ke rak FG.
-8. **Pengiriman** — DLV mengalokasikan FG ke jadwal kirim, FGW mengambil (pick) ke staging, DLV mengirim (shipment).
+8. **Pengiriman** — DLV atau FGW mengirim kanban yang jatuh tempo dari layar **Ship** (Kirim), sekali posting.
 9. **Kontrol stok** — INV mengurus koreksi stok, reversal, dan tutup buku bulanan.
 
 ## Login dua langkah (kode dari HP)

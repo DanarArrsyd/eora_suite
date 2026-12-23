@@ -94,7 +94,7 @@ Rule: pages never declare menus; they declare `module`, `item` and breadcrumb on
 | Quality | Inspection → Pending QC Queue, Inspection Lots, Hold Lots (R2) · Master Data → Defect Codes (R2), Sampling Plans (R2) |
 | Inventory | Stock → Part Stock (D-171), Stock Overview, Raw Material, Semi-Finished Material, Finished Goods, Material at Production · Ledger → Movement Ledger, Allocations · Control → Stock Count (R2), Adjustments, Reversals, Period Close (R2) |
 | Warehouse | Inbound → FG Receipt, Putaway · Outbound → Handling Units, Picking, Packing (R2) |
-| Delivery | Shipping → Delivery Orders, Shipments, Proof of Delivery (R2) · Monitoring → Outstanding Demand |
+| Delivery | Shipping → Ship (D-171), Allocation & Pick, Delivery Orders, Shipments, Proof of Delivery (R2) · Monitoring → Outstanding Demand |
 | Maintenance (R2) | Assets → Machines, Dies & Tooling (alias of the Master Data records, D-076 — no second master) · Work → Breakdowns, Preventive Maintenance |
 | Traceability | Lot Trace → Backward Trace, Forward Trace, Genealogy Graph (R2) · Reconciliation → Reconciliation Cases |
 | Analytics | Insights → Dashboards (R2), Reports · Data Exchange → Export Center, Import Jobs (R2) |

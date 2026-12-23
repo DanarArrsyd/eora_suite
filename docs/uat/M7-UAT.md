@@ -381,3 +381,19 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 183 | `ppc`: buka **Kanban**; dari **Stok Part** klik angka Kanban hari ini. | Hanya bisa melihat. Kanban part itu terbuka, dan angkanya sama. | |
 | 184 | `ppc`: SPK → **Generate SPK** untuk tanggal kanban baru. | Qty SPK mengikuti kanban. | |
 | 185 | `dlv` di HP: buka **Kanban**, geser ke besok, isi satu part. | Satu hari per layar, tidak ada geser ke samping, tersimpan. | |
+
+### Bagian 4: Kirim
+
+**Persiapan:** `dlv` dan `fgw`; satu customer dengan dua part, satu kanban telat dan satu untuk hari ini; dua lot FG.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 186 | `fgw`: Kerja Harian → **Kirim** → pilih customer. | Yang telat di atas dengan tanda **Telat**. Qty terisi dari lot terlama, dan tidak melebihi FG yang ada. | |
+| 187 | Ubah qty satu part menjadi lebih kecil, isi kendaraan dan sopir → **Kirim**. | Satu surat jalan `SHP-…`. FG di Stok Part berkurang tepat sebesar itu. Sisanya masih jatuh tempo. | |
+| 188 | Buka **Lot** di satu baris, pindahkan qty ke lot lain, kirim. Cek di Surat Jalan. | Lot yang tercatat sama dengan yang diisi. | |
+| 189 | Isi qty lebih dari kanban, lalu lebih dari FG yang ada. | Ditandai di kolomnya dan tidak bisa dikirim. | |
+| 190 | `dlv`: alokasikan sebagian FG lewat Lanjutan → Alokasi & Pick. `fgw`: buka **Kirim**. | Lot yang dialokasikan diusulkan lebih dulu. | |
+| 191 | `dlv` dan `fgw` membuka customer yang sama dan mengirim part yang sama hampir bersamaan. | Yang kedua ditolak bila FG-nya tidak cukup, dan angkanya diperbarui. Total terkirim tidak melebihi FG. | |
+| 192 | Minta reversal surat jalan tadi, setujui dengan orang kedua, lalu buka **Kirim** lagi. | Barangnya di staging dan diusulkan lebih dulu. | |
+| 193 | `fgw` di HP: kirim satu part. | Kartu per part, tidak ada geser ke samping, surat jalan terbit. | |
+| 194 | `ppc`: buka Kanban hari itu. | Terkirim dan sisa sama dengan surat jalan. | |

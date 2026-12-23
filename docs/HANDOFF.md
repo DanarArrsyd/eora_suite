@@ -22,11 +22,11 @@ M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are
 - A21 PR-2 (daily menus first, other pages under Advanced) merged #183 (main `27ed7a14`), frontend and docs only.
 - A21 PR-3 (Kanban table, paste from Excel, migration `008300`) merged #184 (main `97b14602`).
 ## In progress
-- A21 simple workflow (doc 57, D-171), before A8: PR-1 to PR-3 done, PR-4 (Kirim) waits for the owner's go. No open PRs. Branch `docs/handoff-after-a21-pr3` holds this refresh (local commit, not pushed): start PR-4 from it.
+- A21 simple workflow (doc 57, D-171), before A8: PR-1 to PR-3 merged. PR-4 (Ship / Kirim, migration `008400`) is complete on local branch `feat/a21-pr4-ship`; before "Push + PR": full suites and independent review.
 - The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old versions of the spreadsheets are still in the Git history.
 ## Next step
 1. The office PC was updated by the owner on 2026-12-23 to `main` with #180 and #182 (the owner's word; the check results were not sent). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
-2. A21 PR-4 (Kirim: allocate, pick and ship in one step) when the owner says go (doc 57 §5, §9).
+2. A21 PR-4: suites, review, then push and PR on the owner's word; after it PR-5 (Produksi and Material Masuk) and PR-6 (doc 57 §9).
    The office PC needs an update for #183 and #184 (backup, `git pull`, `docker compose up -d --build --wait`, which also runs migration `008300`), then UAT 170–185. A page moves to Advanced by dropping `daily` from its item in `packages/features/src/navigation/config.ts` once its replacement ships. Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
    A8: UAT of the main flow with the owner, on the demo tenant. Then UAT M7 §A14 (steps 134–163), §A15, §A16 and §A17: the new screens were tested with mocked data only.
 3. A20 clean tenant (runbook §13): owner chose code `kmi`, name "PT Kenco Manufactur Indonesia" (2026-12-23) and wants to be told BEFORE the tenant is created; A7 restore and power test, A9 real devices. A14 stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own approved plan.
