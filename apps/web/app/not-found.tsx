@@ -12,8 +12,8 @@ export default function NotFound() {
         title={tx.notFound}
         description={tx.notFoundNote}
         action={
-          <Link href="/ppic" className={buttonVariants({ variant: 'primary' })}>
-            {tx.goToPlanning}
+          <Link href="/daily" className={buttonVariants({ variant: 'primary' })}>
+            {tx.goToMenu}
           </Link>
         }
       />

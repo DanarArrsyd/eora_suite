@@ -114,7 +114,7 @@ for (const next of ['/%09/evil.example/x', '/%0A/evil.example/x', '/%09%5Cevil.e
     await page.getByLabel('E-mail').fill('someone@example.test');
     await page.getByLabel(/^Password/).fill('a long passphrase');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/ppic$/);
+    await expect(page).toHaveURL(/\/daily$/);
     expect(left).toEqual([]);
   });
 }

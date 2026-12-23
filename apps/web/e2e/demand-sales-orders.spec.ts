@@ -219,7 +219,11 @@ test('sales orders: a firm delivery is cancelled only with a reason; a viewer on
   await expect(page.getByRole('heading', { level: 1, name: 'SO-P1-2026-0001' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add line' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add delivery' })).toHaveCount(0);
-  const menu = page.getByRole('navigation', { name: 'Demand menu' });
-  await expect(menu.getByRole('link', { name: 'Sales Orders' })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Forecast' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Daily Work menu' }).getByRole('link', { name: 'Sales Orders' })).toBeVisible();
+  // the forecast is under Advanced, in a group that is closed at first (D-171)
+  await page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'Advanced' }).click();
+  const advanced = page.getByRole('navigation', { name: 'Advanced menu' });
+  await expect(advanced.getByRole('link', { name: 'Forecast' })).toBeHidden();
+  await advanced.getByRole('button', { name: 'Demand' }).click();
+  await expect(advanced.getByRole('link', { name: 'Forecast' })).toBeVisible();
 });

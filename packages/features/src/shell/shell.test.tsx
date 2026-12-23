@@ -143,6 +143,54 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
+  it('signed in: Advanced groups start closed, except the one of the current page (D-171)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ data: [], meta: { actionRequired: 0, unread: 0 } }), { status: 200 })),
+    );
+    pathname = '/inventory/reversals';
+    renderShell({
+      user: { name: 'Supervisor', email: 'sup@example.test' },
+      tenant: { id: 't1', code: 'demo', name: 'Demo Stamping' },
+      tenants: [{ id: 't1', code: 'demo', name: 'Demo Stamping' }],
+      plants: [{ id: 'p1', code: 'P1', name: 'Plant 1' }],
+      activePlantId: 'p1',
+      permissions: [
+        'inventory.reversal.view',
+        'inventory.reversal.approve',
+        'production.unplanned.view',
+        'production.unplanned.review',
+        'production.run.view',
+        'production.run.create',
+      ],
+      selectTenant: async () => undefined,
+      selectPlant: async () => undefined,
+      selectLocale: async () => undefined,
+      signOut: async () => undefined,
+    });
+    const user = userEvent.setup();
+    const modules = screen.getByRole('navigation', { name: 'Modules' });
+    expect(
+      within(modules)
+        .getAllByRole('link')
+        .map((l) => l.getAttribute('aria-label')),
+    ).toEqual(['Daily Work', 'Advanced']);
+    expect(within(modules).getByRole('link', { name: 'Advanced' })).toHaveAttribute('aria-current', 'true');
+    const advanced = screen.getByRole('navigation', { name: 'Advanced menu' });
+    expect(within(advanced).getByRole('link', { name: 'Reversals' })).toHaveAttribute('aria-current', 'page');
+    const production = within(advanced).getByRole('button', { name: 'Production' });
+    expect(production).toHaveAttribute('aria-expanded', 'false');
+    await user.click(production);
+    expect(within(advanced).getByRole('link', { name: 'Unplanned Output' })).toHaveAttribute('href', '/production/unplanned-output');
+    await user.click(production);
+    // the daily menu with the same name is open and keeps its own state
+    await user.click(within(modules).getByRole('link', { name: 'Daily Work' }));
+    const daily = screen.getByRole('navigation', { name: 'Daily Work menu' });
+    expect(within(daily).getByRole('button', { name: 'Production' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(daily).getByRole('link', { name: 'Production Runs' })).toHaveAttribute('href', '/production/runs');
+    vi.unstubAllGlobals();
+  });
+
   it('highlights no module on pages outside module navigation', () => {
     pathname = '/system/ui-kit';
     renderShell();

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { NAV_MODULES } from './config';
 import { NAV_ID } from './labels.id';
 import { localizedModules } from './localize';
+import { NAV_SECTIONS } from './sections';
 import { buildPageIndex, searchPages } from './search';
 import { matchRoute } from './selectors';
 
-const labels = NAV_MODULES.flatMap((m) => [m.label, ...m.groups.flatMap((g) => [g.label, ...g.items.map((i) => i.label)])]);
+const labels = [...NAV_MODULES, ...NAV_SECTIONS].flatMap((m) => [m.label, ...m.groups.flatMap((g) => [g.label, ...g.items.map((i) => i.label)])]);
 
 describe('navigation in Indonesian (A14, doc 56)', () => {
   it('names every module, group and menu, and nothing that is gone', () => {

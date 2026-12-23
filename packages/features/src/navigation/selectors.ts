@@ -32,6 +32,13 @@ export function isMenuItem(item: NavItem, permissions: readonly string[]): boole
   return !item.menu || permissions.includes('core.audit.view') || item.menu.some((p) => permissions.includes(p));
 }
 
+/** The user's own menus: only the items that are a menu of theirs; empty groups and modules are dropped. */
+export function menusOf(modules: readonly NavModule[], permissions: readonly string[]): NavModule[] {
+  return modules
+    .map((m) => ({ ...m, groups: m.groups.map((g) => ({ ...g, items: g.items.filter((i) => isMenuItem(i, permissions)) })).filter((g) => g.items.length > 0) }))
+    .filter((m) => m.groups.length > 0);
+}
+
 /** Modules (with filtered groups/items) visible to the user. Empty groups and modules are dropped. */
 export function visibleModules(modules: readonly NavModule[], opts: VisibilityOptions): NavModule[] {
   return modules
@@ -42,6 +49,11 @@ export function visibleModules(modules: readonly NavModule[], opts: VisibilityOp
 
 export function itemHref(moduleId: string, itemId: string): string {
   return `/${moduleId}/${itemId}`;
+}
+
+/** The address of an item listed in a module or in a menu section (D-171). */
+export function hrefIn(module: Pick<NavModule, 'id'>, item: NavItem): string {
+  return item.href ?? itemHref(module.id, item.id);
 }
 
 export function moduleHref(moduleId: string): string {
