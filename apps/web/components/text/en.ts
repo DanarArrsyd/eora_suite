@@ -20,6 +20,7 @@ export const en = {
   zero: 'zero',
   lostAnswer: 'The server did not answer. It may already be saved.',
   lostAnswerNote: 'Try again sends exactly the same entry. It is never saved twice.',
+  earlierSaved: 'An earlier try was already saved. Check the figures before you enter it again.',
   lostAnswerRetry: 'Try again',
   waitingFor: (roles: string | number) => `Waiting for approval by ${roles}`,
   anApprover: 'an approver',

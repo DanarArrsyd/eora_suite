@@ -23,6 +23,7 @@ export const id: SameKeys<typeof en> = {
   zero: 'nol',
   lostAnswer: 'Jawaban server tidak sampai. Isian ini mungkin sudah tersimpan.',
   lostAnswerNote: 'Coba lagi mengirim isian yang sama persis. Tidak akan tersimpan dua kali.',
+  earlierSaved: 'Percobaan sebelumnya ternyata sudah tersimpan. Cek angkanya sebelum mengisi lagi.',
   lostAnswerRetry: 'Coba lagi',
   waitingFor: (roles: string | number) => `Menunggu persetujuan ${roles}`,
   anApprover: 'penyetuju',

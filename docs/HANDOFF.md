@@ -23,20 +23,23 @@ M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are
 - A21 PR-3 (Kanban table, paste from Excel, migration `008300`) merged #184 (main `97b14602`).
 - A21 PR-4 (Ship / Kirim in one act, migration `008400`) merged #185 (main `ce2f490a`).
 ## In progress
-- A21 simple workflow (doc 57, D-171), before A8: PR-1 to PR-4 done, PR-5 (Produksi and Material Masuk) waits for the owner's go. No open PRs. Branch `docs/handoff-after-a21-pr4` holds this refresh (local commit, not pushed): start PR-5 from it.
+- A21 simple workflow (doc 57, D-171), before A8: PR-1 to PR-4 merged. PR-5 (Production and Incoming Material) is DONE on `feat/a21-pr5-production-incoming` (local commits, NOT pushed): waits for the owner's "Push + PR". No migration (next free number `008500`). Reviewed twice by a subagent, all P1/P2 fixed; the fixes of the second round had no third review.
 - The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old versions of the spreadsheets are still in the Git history.
 ## Next step
 1. The office PC was updated by the owner on 2026-12-23 to `main` with #180 and #182 (the owner's word; the check results were not sent). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
-2. A21 PR-5 (Produksi and Material Masuk, doc 57 §6) when the owner says go; then PR-6 (QC OK to FG, high-risk ledger review).
-   The office PC needs an update for #183 to #185 (backup, `git pull`, `docker compose up -d --build --wait`, which also runs migrations `008300` and `008400`), then UAT 170–194. A page moves to Advanced by dropping `daily` from its item in `packages/features/src/navigation/config.ts` once its replacement ships. Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
+2. A21 PR-5: push and PR on the owner's word, CI, merge; then PR-6 (QC OK to FG, high-risk ledger review).
+   The office PC needs an update for #183 to #185 (backup, `git pull`, `docker compose up -d --build --wait`, which also runs migrations `008300` and `008400`), then UAT 170–208 (195–208 once PR-5 is there). A page moves to Advanced by dropping `daily` from its item in `packages/features/src/navigation/config.ts` once its replacement ships. Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
    A8: UAT of the main flow with the owner, on the demo tenant. Then UAT M7 §A14 (steps 134–163), §A15, §A16 and §A17: the new screens were tested with mocked data only.
 3. A20 clean tenant (runbook §13): owner chose code `kmi`, name "PT Kenco Manufactur Indonesia" (2026-12-23) and wants to be told BEFORE the tenant is created; A7 restore and power test, A9 real devices. A14 stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own approved plan.
 4. Owner data: real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (its effective date 2026-12-21 has passed).
 ## Decisions
 - Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
 - A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
+- Postings from the web use `useAttempt` + `LostAnswer` (`apps/web/components/`): an answer that never came freezes the form and Try again sends the same request with the same key. Use them for every new posting form.
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
 ## Open issues / risks
+- Question for the owner: should the server refuse a second open run on one SPK line (409)? Today only the pages prevent it: Production reads the line again before Start, but two people pressing at the same moment can still open two runs.
+- Question for the owner: company nuts at the line make the Production page propose company coil, also for a customer whose coil may not be topped up (D-141 D-3). One run cannot mix owners (D-135), so such parts need a rule.
 - After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
 - Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1.
 - `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.

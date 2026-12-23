@@ -161,6 +161,8 @@ export function ProductionFloorScreen() {
     </div>
   );
   const latest = async () => {
+    // without a network the read would wait, and the run would start by itself later
+    if (!navigator.onLine) throw new TypeError('offline');
     const { data, error } = await floor.refetch();
     if (error) throw error;
     return data?.lines.find((l) => l.id === lineId);
@@ -240,7 +242,10 @@ export function ProductionFloorScreen() {
               day={floor.data.date}
               lines={lines.filter((l) => l.workCenterId === c.workCenterId)}
               permissions={permissions}
-              open={(l) => router.push(hrefWith({ line: l.id }))}
+              open={(l) => {
+                setNotice(null);
+                router.push(hrefWith({ line: l.id }));
+              }}
             />
           ))}
         </div>
@@ -511,6 +516,7 @@ function Run({
   const [finishing, setFinishing] = React.useState(false);
   // a run takes one result per shift: the form comes back when the user asks for the next shift's
   const [again, setAgain] = React.useState(false);
+  const [unknown, setUnknown] = React.useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: ['master'] });
 
   const start = async () => {
@@ -626,10 +632,11 @@ function Run({
                 r.postings === 0 ? (
                   <p className="m-0 text-[13px] text-ink-2">{tx.floor.leaderPosts}</p>
                 ) : null
-              ) : r.postings === 0 || again ? (
+              ) : r.postings === 0 || again || unknown ? (
                 <ResultForm
                   key={r.id}
                   run={r}
+                  onLost={setUnknown}
                   onPosted={(message) => {
                     setAgain(false);
                     onDone(message);

@@ -6,11 +6,11 @@ import { ApiError, api, call } from '@eora/features/auth';
 import { ConfirmDialog } from '@eora/features/patterns';
 import { Button, Checkbox, Field, InlineAlert, Input, useText } from '@eora/ui';
 import type { paths } from '@eora/api-client';
-import { useAttempt } from '@/components/attempt';
+import { attemptProblem, useAttempt } from '@/components/attempt';
 import { formatQty } from '@/components/format';
 import { LostAnswer } from '@/components/lost-answer';
 import { SemiFinishedLocationField } from '@/modules/materials/semi-finished-location-field';
-import { NgPlaceField, refusal } from '@/modules/quality/repair-parts';
+import { NgPlaceField } from '@/modules/quality/repair-parts';
 import type { RunRow } from '../runs';
 import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from '../scrap-lines';
 import { productionText } from '../text';
@@ -40,7 +40,7 @@ const PIECES = ['good', 'ngRework', 'ngReject', 'pairedGood', 'pairedNgRework', 
 type Pieces = Record<(typeof PIECES)[number], string>;
 const NO_PIECES: Pieces = { good: '', ngRework: '', ngReject: '', pairedGood: '', pairedNgRework: '', pairedNgReject: '' };
 
-export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (message: string) => void }) {
+export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPosted: (message: string) => void; onLost: (lost: boolean) => void }) {
   const tx = useText(productionText);
   const client = useQueryClient();
   const scrapItems = useScrapItems(true);
@@ -61,6 +61,10 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
   const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const attempt = useAttempt<ResultBody>('prd');
+
+  // the page keeps the form while it is not known whether this result was saved
+  const frozen = attempt.lost !== null;
+  React.useEffect(() => onLost(frozen), [frozen, onLost]);
 
   const lots = r.atWorkCenter;
   const entryOf = (m: LotHere) => entries[lotKey(m)] ?? EMPTY_ENTRY;
@@ -119,7 +123,7 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
       );
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors.overReportReason) setOverAsked(true);
-      setProblem(refusal(e, tx.couldNotPost));
+      setProblem(attemptProblem(e, tx.couldNotPost));
     }
     setBusy(false);
     void client.invalidateQueries({ queryKey: ['master'] });
@@ -278,7 +282,7 @@ export function ResultForm({ run: r, onPosted }: { run: RunHere; onPosted: (mess
       </fieldset>
       {/* beside the button: at the top of a long form nobody on a phone would see it */}
       {attempt.lost ? (
-        <LostAnswer busy={busy} onRetry={() => void post(attempt.lost!)} />
+        <LostAnswer busy={busy} detail={problem} onRetry={() => void post(attempt.lost!)} />
       ) : problem ? (
         <InlineAlert tone="danger" title={tx.notPosted}>
           {problem}

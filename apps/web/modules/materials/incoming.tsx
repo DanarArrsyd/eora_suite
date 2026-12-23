@@ -27,7 +27,7 @@ import {
   useText,
 } from '@eora/ui';
 import type { paths } from '@eora/api-client';
-import { useAttempt } from '@/components/attempt';
+import { attemptProblem, useAttempt } from '@/components/attempt';
 import { LostAnswer } from '@/components/lost-answer';
 import { formatDay, formatQty } from '@/components/format';
 import { Quantity } from '@/components/quantity';
@@ -228,6 +228,7 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
   const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const attempt = useAttempt<ReceiptBody>('rcv');
+  const expected = React.useRef('');
   const item = useQuery({
     queryKey: ['master', 'core.items', 'one', l.itemId],
     queryFn: async ({ signal }) => (await queryAll<{ lotControlled: boolean }>('core.items', { id: l.itemId }, signal))[0] ?? null,
@@ -262,25 +263,31 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
     setBusy(true);
     setProblem(null);
     setEntered(what.qty);
+    // a retry completes what was expected when it was sent: the figures may include it by now
+    if (!attempt.lost) expected.current = l.outstandingQty;
+    let done = false;
     try {
       const { data } = (await attempt.run(what, (key, body) =>
         call(() => api.POST('/inventory/receipts', { params: { header: { 'Idempotency-Key': key } }, body })),
       )) as Posted;
       const told = data.replayed ? tx.alreadyPosted(data.docNo) : tx.incoming.wasReceived(formatQty(what.qty, l.uomCode), data.lotNo ?? data.docNo);
-      if (Number(what.qty) >= Number(l.outstandingQty)) {
+      if (Number(what.qty) >= Number(expected.current)) {
         void client.invalidateQueries({ queryKey: ['master'] });
         onComplete(told);
         return;
       }
+      done = true;
       setReceived((all) => [...all, told]);
-      setEntered(null);
       setSupplierLot('');
       setNote('');
     } catch (e) {
-      setProblem(refusal(e, tx.incoming.couldNotReceive));
+      setProblem(attemptProblem(e, tx.incoming.couldNotReceive));
     }
-    await client.invalidateQueries({ queryKey: ['master'] });
-    setBusy(false);
+    // the next lot is entered against what is expected now; the dialog need not wait for it
+    void client.invalidateQueries({ queryKey: ['master'] }).then(() => {
+      if (done) setEntered(null);
+      setBusy(false);
+    });
   };
 
   const facts = [
@@ -367,7 +374,9 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
                 {(control) => <Input {...control} maxLength={500} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
               </Field>
             </fieldset>
-            {item.isError ? (
+            {attempt.lost ? (
+              <LostAnswer busy={busy} detail={problem} onRetry={() => void receive(attempt.lost!)} className="mt-4" />
+            ) : item.isError && !item.data ? (
               <InlineAlert
                 tone="danger"
                 title={tx.incoming.itemNotLoaded}
@@ -378,15 +387,13 @@ function ReceivePage({ line: l, onComplete }: { line: InboundRow; onComplete: (m
                   </Button>
                 }
               />
-            ) : attempt.lost ? (
-              <LostAnswer busy={busy} onRetry={() => void receive(attempt.lost!)} className="mt-4" />
             ) : problem ? (
               <InlineAlert tone="danger" title={tx.incoming.notReceived} className="mt-4">
                 {problem}
               </InlineAlert>
             ) : null}
             <div className="mt-4 flex justify-end">
-              <Button type="submit" variant="primary" className="max-md:h-11 max-md:w-full" disabled={!item.isSuccess || busy || attempt.lost !== null}>
+              <Button type="submit" variant="primary" className="max-md:h-11 max-md:w-full" disabled={!item.data || busy || attempt.lost !== null}>
                 {tx.receive}
               </Button>
             </div>

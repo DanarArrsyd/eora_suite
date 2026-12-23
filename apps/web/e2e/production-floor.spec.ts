@@ -280,9 +280,11 @@ test('a lost answer freezes the entry; trying again sends the same request with 
     await page.getByRole('alertdialog').getByRole('button', { name: 'Save result' }).click();
   };
   // it was posted: the material is gone from the line when the page reads it again
-  s.run = { ...RUN, atWorkCenter: [] };
+  s.run = { ...RUN, atWorkCenter: [], postings: 1, goodQty: '900' };
   await send();
   await expect(page.getByText(/The server did not answer/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
   // more pieces than the material allows is a refusal: nothing was posted, the entry may change (BR-OUT-07)
   s.run = RUN;
   s.answers['production/postings'] = problem(422, 'VALIDATION_FAILED', 'Check the request', { errors: { overReportReason: ['More than 880 pieces.'] } });

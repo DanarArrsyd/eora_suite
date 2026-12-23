@@ -159,6 +159,9 @@ test('several racks: one is chosen; more than expected is said; a lost answer ke
   await page.getByRole('textbox', { name: 'Quantity (KG)' }).fill('9100');
   await expect(page.getByText('This is more than is still expected.')).toBeVisible();
   s.answer = { status: 502 };
+  // the whole server is down: the item cannot be read again either
+  await expect(page.getByRole('textbox', { name: 'Supplier lot or heat number' })).toBeVisible();
+  await mockApi(page, '/query/core.items?*', { status: 502 });
   await send(page);
   await expect(page.getByText(/The server did not answer/)).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Quantity (KG)' })).toBeDisabled();

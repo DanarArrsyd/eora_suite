@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
+import { api, call, failureMessage, useMe } from '@eora/features/auth';
 import { ConfirmDialog, DomainStatusBadge, EnterprisePage } from '@eora/features/patterns';
 import {
   Button,
@@ -32,7 +32,7 @@ import { when } from '@/modules/master/version-ui';
 import { proposeIssue } from './propose';
 import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
-import { useAttempt } from '@/components/attempt';
+import { attemptProblem, useAttempt } from '@/components/attempt';
 import { LostAnswer } from '@/components/lost-answer';
 import { Quantity } from '@/components/quantity';
 import { labelOf } from '@/components/text/fields';
@@ -123,16 +123,6 @@ type AtProductionRow = {
 
 type Posted = { data: { documentId: string; docNo: string; replayed: boolean } };
 type Submitted = { data: { documentId: string; replayed: boolean } };
-
-/** The first field message of a refused request, or its explanation. */
-function refusal(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) {
-    const errors = (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors;
-    const first = errors ? Object.values(errors)[0]?.[0] : undefined;
-    if (first) return first;
-  }
-  return failureMessage(e, fallback);
-}
 
 const issueStatus = (tx: MaterialsTexts) => [
   { value: 'POSTED', label: tx.posted },
@@ -244,6 +234,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   const [woId, setWoId] = React.useState(initialWo);
   const [wcId, setWcId] = React.useState('');
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [lost, setLost] = React.useState(false);
 
   const released = useQuery({
     queryKey: ['master', 'planning.work_orders', 'released'],
@@ -312,6 +303,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                 <Select
                   {...control}
                   value={woId}
+                  disabled={lost}
                   onValueChange={(v) => {
                     setWoId(v);
                     setWcId('');
@@ -327,7 +319,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                   {...control}
                   value={workCenter}
                   onValueChange={setWcId}
-                  disabled={!o}
+                  disabled={!o || lost}
                   placeholder={tx.chooseWorkCenter}
                   options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
@@ -339,7 +331,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
       </Card>
 
       {o ? (
-        <IssueForm key={o.id} order={o} workCenter={workCenter} onIssued={setNotice} />
+        <IssueForm key={o.id} order={o} workCenter={workCenter} onIssued={setNotice} onLost={setLost} />
       ) : woId && order.isPending ? (
         <LoadingState title={tx.loadingWorkOrder} />
       ) : (
@@ -358,12 +350,15 @@ export function IssueForm({
   workCenter,
   propose,
   onIssued,
+  onLost,
 }: {
   order: WorkOrder;
   workCenter: string;
   /** Propose the oldest lots, of this owner only when one is given (D-135, D-141); without it the user picks every lot. */
   propose?: { owner: 'OWN' | 'CUSTOMER' | null };
   onIssued: (message: string) => void;
+  /** Whether it is unknown if the last issue was saved: the order must stay chosen meanwhile. */
+  onLost?: (lost: boolean) => void;
 }) {
   const tx = useText(materialsText);
   const client = useQueryClient();
@@ -374,6 +369,8 @@ export function IssueForm({
   const [confirming, setConfirming] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const attempt = useAttempt<IssueBody>('iss');
+  const frozen = attempt.lost !== null;
+  React.useEffect(() => onLost?.(frozen), [frozen, onLost]);
   const stock = useQuery({
     queryKey: ['master', 'inventory.stock', 'issue', o.id],
     queryFn: async ({ signal }) => {
@@ -445,7 +442,7 @@ export function IssueForm({
       setNote('');
       onIssued(data.replayed ? tx.alreadyIssued(data.docNo) : tx.wasIssued(data.docNo, wc?.code ?? tx.theWorkCenter));
     } catch (e) {
-      setProblem(refusal(e, tx.couldNotIssue));
+      setProblem(attemptProblem(e, tx.couldNotIssue));
     }
     setBusy(false);
     // someone else may have taken the lot: show what is there now, keep what was entered
@@ -455,7 +452,7 @@ export function IssueForm({
   const body = (
     <>
       {attempt.lost ? (
-        <LostAnswer busy={busy} onRetry={() => void issue(attempt.lost!)} className="mb-3" />
+        <LostAnswer busy={busy} detail={problem} onRetry={() => void issue(attempt.lost!)} className="mb-3" />
       ) : problem ? (
         <InlineAlert tone="danger" title={tx.notIssued} className="mb-3">
           {problem}
