@@ -23,8 +23,9 @@ import {
   PermissionDeniedState,
   Select,
   Textarea,
+  useText,
 } from '@eora/ui';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import type { MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
@@ -33,7 +34,8 @@ import { useSelfApproval } from '@/modules/admin/self-approval';
 import { NgPlaceField, refusal, scaled } from '@/modules/quality/repair-parts';
 import { Quantity } from '@/components/quantity';
 import { formatDay, formatQty } from '@/components/format';
-import { METHODS as RUN_METHODS, SCRAP_REASONS } from './runs';
+import { labelOf, optionsOf } from '@/components/text/fields';
+import { productionText, type ProductionTexts } from './text';
 
 /*
  * A15 (doc 49, D-162): Production → Unplanned Output on the live API. A production leader or an operator reports what was
@@ -126,39 +128,24 @@ const VIEW = 'production.unplanned.view';
 const REPORT = 'production.unplanned.report';
 const REVIEW = 'production.unplanned.review';
 
-/** Doc 49 U-6. */
-const REASONS = [
-  { value: 'MATERIAL_REMNANT', label: 'Leftover material' },
-  { value: 'TRIAL_SAMPLE', label: 'Trial or sample' },
-  { value: 'URGENT_CUSTOMER', label: 'Urgent customer request' },
-  { value: 'NG_REPLACEMENT', label: 'NG replacement' },
-  { value: 'OTHER', label: 'Other (explain)' },
-];
-const reasonLabel = (code: string) => REASONS.find((r) => r.value === code)?.label ?? code;
-/** What was used is always measured here: an unmeasured lot stays with the work order it was issued to. */
-const METHODS = RUN_METHODS.filter((m) => m.value !== 'UNMEASURED_BY_DIFFERENCE');
-const REVIEW_BADGE: Record<ReviewStatus, { label: string; tone: 'info' | 'success' | 'warning' }> = {
-  PENDING: { label: 'Waiting for review', tone: 'info' },
-  ACCEPTED: { label: 'Accepted', tone: 'success' },
-  CORRECTION_NEEDED: { label: 'Correction needed', tone: 'warning' },
-};
-const CATEGORY: Record<string, string> = { OUTPUT_GOOD: 'Good', OUTPUT_NG_REWORK: 'NG rework', OUTPUT_NG_REJECT: 'NG reject' };
+const REVIEW_TONE: Record<ReviewStatus, 'info' | 'success' | 'warning'> = { PENDING: 'info', ACCEPTED: 'success', CORRECTION_NEEDED: 'warning' };
 
 function ReviewBadge({ status, overdue }: { status: ReviewStatus; overdue: boolean }) {
-  return overdue ? <Badge tone="danger">Review overdue</Badge> : <Badge tone={REVIEW_BADGE[status].tone}>{REVIEW_BADGE[status].label}</Badge>;
+  const tx = useText(productionText);
+  return overdue ? <Badge tone="danger">{tx.reviewOverdue}</Badge> : <Badge tone={REVIEW_TONE[status]}>{tx.reviews[status]}</Badge>;
 }
 
-export const UNPLANNED_REPORTS: MasterResource<ReportRow> = {
+export const unplannedReports = (tx: ProductionTexts): MasterResource<ReportRow> => ({
   id: 'unplanned-output',
   resource: 'production.unplanned_reports',
-  permission: { view: VIEW, create: REPORT, label: 'unplanned output' },
-  title: 'Unplanned Output',
-  itemLabel: 'reports',
-  singular: 'report',
-  createLabel: 'Report unplanned output',
+  permission: { view: VIEW, create: REPORT, label: tx.unplannedNoun },
+  title: tx.unplannedOutput,
+  itemLabel: tx.reports,
+  singular: tx.reportOne,
+  createLabel: tx.reportUnplanned,
   createHref: `${BASE}?new=1`,
   openHref: (r) => `${BASE}?report=${r.id}`,
-  searchPlaceholder: 'Search report, part or work order…',
+  searchPlaceholder: tx.searchReport,
   rowLabel: (r) => `${r.code} ${r.itemCode}`,
   defaultSort: [{ id: 'reportedAt', desc: true }],
   filters: [
@@ -167,56 +154,58 @@ export const UNPLANNED_REPORTS: MasterResource<ReportRow> = {
       key: 'reviewStatus',
       type: 'multiselect',
       source: 'static',
-      label: 'Review',
-      options: (Object.keys(REVIEW_BADGE) as ReviewStatus[]).map((value) => ({ value, label: REVIEW_BADGE[value].label })),
+      label: tx.review,
+      options: optionsOf(tx.reviews),
     },
-    { key: 'overdue', type: 'select', source: 'static', label: 'Review day', options: [{ value: 'true', label: 'Passed without review' }] },
-    { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: REASONS },
+    { key: 'overdue', type: 'select', source: 'static', label: tx.reviewDay, options: [{ value: 'true', label: tx.passedReview }] },
+    { key: 'reasonCode', type: 'multiselect', source: 'static', label: tx.reason, options: optionsOf(tx.unplannedReasons) },
   ],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
-    { id: 'code', header: 'Report', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'itemName', header: 'Part name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
-    { id: 'itemCode', header: 'Part no.', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'reviewStatus', header: 'Review', sortable: true, critical: true, cell: (r) => <ReviewBadge status={r.reviewStatus} overdue={r.overdue} /> },
-    { id: 'reviewDueDate', header: 'Review by', sortable: true, cell: (r) => formatDay(r.reviewDueDate) },
-    { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
-    { id: 'workCenterCode', header: 'Work center', sortable: true, cell: (r) => r.workCenterCode },
-    { id: 'reasonCode', header: 'Reason', cell: (r) => reasonLabel(r.reasonCode), title: (r) => r.note ?? undefined },
-    { id: 'productionDate', header: 'Production date', sortable: true, cell: (r) => formatDay(r.productionDate) },
-    { id: 'workOrderCode', header: 'Work order', cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
-    { id: 'reportedByName', header: 'Reported by', cell: (r) => r.reportedByName ?? '—', title: (r) => when(r.reportedAt) },
+    { id: 'code', header: tx.report, lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'itemName', header: tx.partName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    { id: 'itemCode', header: tx.partNo, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'reviewStatus', header: tx.review, sortable: true, critical: true, cell: (r) => <ReviewBadge status={r.reviewStatus} overdue={r.overdue} /> },
+    { id: 'reviewDueDate', header: tx.reviewBy, sortable: true, cell: (r) => formatDay(r.reviewDueDate) },
+    { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'workCenterCode', header: tx.workCenter, sortable: true, cell: (r) => r.workCenterCode },
+    { id: 'reasonCode', header: tx.reason, cell: (r) => labelOf(tx.unplannedReasons, r.reasonCode), title: (r) => r.note ?? undefined },
+    { id: 'productionDate', header: tx.productionDate, sortable: true, cell: (r) => formatDay(r.productionDate) },
+    { id: 'workOrderCode', header: tx.workOrder, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'reportedByName', header: tx.reportedByName, cell: (r) => r.reportedByName ?? '—', title: (r) => when(r.reportedAt) },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Output is reported on its own page.')),
-  update: () => Promise.reject(new Error('A report keeps what was reported: it is corrected by reversing its posting.')),
-  readOnly: () => 'A report keeps what was reported: it is corrected by reversing its posting.',
-};
+  update: () => Promise.reject(new Error(tx.reportReadOnly)),
+  readOnly: () => tx.reportReadOnly,
+});
 
 /** Production → Unplanned Output: the list, one report with `?report=<id>`, or the form with `?new=1`. */
 export function UnplannedOutputScreen() {
   const params = useSearchParams();
   const id = params?.get('report');
   if (id) return <ReportPage key={id} id={id} />;
-  return params?.get('new') ? <NewReport /> : <MasterScreen config={UNPLANNED_REPORTS} />;
+  return params?.get('new') ? <NewReport /> : <TextScreen texts={productionText} config={unplannedReports} />;
 }
 
 function BackButton() {
+  const tx = useText(productionText);
   const router = useRouter();
   return (
     <Button onClick={() => router.push(BASE)}>
       <ArrowLeft aria-hidden="true" className="size-4" />
-      All reports
+      {tx.allReports}
     </Button>
   );
 }
 
 function Denied({ title }: { title: string }) {
+  const tx = useText(productionText);
   return (
     <div className="p-6 max-md:p-4">
-      <PermissionDeniedState title={title} description="Ask a tenant administrator for a production or planning role." />
+      <PermissionDeniedState title={title} description={tx.unplannedDeniedNote} />
     </div>
   );
 }
@@ -228,6 +217,7 @@ const NUMBER = /^\d+(\.\d+)?$/;
 const blankUsed = (): Used => ({ key: crypto.randomUUID(), line: '', method: '', qty: '', evidence: '' });
 
 function NewReport() {
+  const tx = useText(productionText);
   const me = useMe();
   const canReport = (me.data?.permissions ?? []).includes(REPORT);
   const router = useRouter();
@@ -260,17 +250,17 @@ function NewReport() {
     enabled: canReport && !!workCenterId,
   });
 
-  if (me.isPending || (canReport && centers.isPending)) return <LoadingState title="Loading" />;
-  if (!canReport) return <Denied title="Reporting unplanned output is not available for your roles" />;
+  if (me.isPending || (canReport && centers.isPending)) return <LoadingState title={tx.loading} />;
+  if (!canReport) return <Denied title={tx.reportingDenied} />;
   if (!centers.data) {
     return (
       <div className="p-6 max-md:p-4">
         <ErrorState
-          title="The form could not be loaded"
-          description="Check your connection and try again."
+          title={tx.formNotLoaded}
+          description={tx.checkConnection}
           action={
             <Button size="sm" onClick={() => void centers.refetch()}>
-              Try again
+              {tx.tryAgain}
             </Button>
           }
         />
@@ -278,6 +268,8 @@ function NewReport() {
     );
   }
 
+  // what was used is always measured here: an unmeasured lot stays with the work order it was issued to
+  const methods = optionsOf(tx.methods).filter((m) => m.value !== 'UNMEASURED_BY_DIFFERENCE');
   // what the chosen work center has; nothing to choose from until it is read
   const ready = !!options.data;
   const o: Options = { ...(options.data ?? { machines: [], materials: [], parts: [], scrapItems: [] }), workCenters: centers.data.workCenters };
@@ -290,61 +282,57 @@ function NewReport() {
   const reworks = [made.rework, made.pairedRework].some((v) => Number(v) > 0);
   const rejects = [made.reject, made.pairedReject].some((v) => Number(v) > 0);
   const pieces: [string, string][] = [
-    ['Good', made.good],
-    ['NG rework', made.rework],
-    ['NG reject', made.reject],
+    [tx.good, made.good],
+    [tx.ngRework, made.rework],
+    [tx.ngReject, made.reject],
     ...(part?.pairedItemCode
       ? ([
-          [`${part.pairedItemCode} good`, made.pairedGood],
-          [`${part.pairedItemCode} NG rework`, made.pairedRework],
-          [`${part.pairedItemCode} NG reject`, made.pairedReject],
+          [tx.goodOf(part.pairedItemCode), made.pairedGood],
+          [tx.reworkOf(part.pairedItemCode), made.pairedRework],
+          [tx.rejectOf(part.pairedItemCode), made.pairedReject],
         ] as [string, string][])
       : []),
   ];
 
   const check = (): string | null => {
-    if (!center || !ready) return 'Choose the work center.';
-    if (!part) return 'Choose the part that was made.';
-    if (!reason) return 'Choose why it was made without a work order.';
-    if (reason === 'OTHER' && note.trim().length < 3) return 'Explain it in the note when the reason is Other.';
-    if (used.length === 0) return 'Enter the material that was used.';
+    if (!center || !ready) return tx.chooseCenterDot;
+    if (!part) return tx.choosePartMade;
+    if (!reason) return tx.chooseWhy;
+    if (reason === 'OTHER' && note.trim().length < 3) return tx.explainInNote;
+    if (used.length === 0) return tx.enterMaterialUsed;
     const seen = new Set<string>();
     for (const [i, u] of used.entries()) {
       const m = lineOf(u.line);
-      if (!m) return `Material ${i + 1}: choose the material and lot.`;
+      if (!m) return tx.chooseMaterialLine(i + 1);
       const label = `${m.itemCode}${m.lotNo ? ` ${m.lotNo}` : ''}`;
-      if (seen.has(u.line)) return `${label}: enter each lot of a work order once.`;
+      if (seen.has(u.line)) return tx.lotOncePerOrder(label);
       seen.add(u.line);
-      if (!u.method) return `${label}: choose how it was measured.`;
-      if (!NUMBER.test(u.qty)) return `${label}: enter the measured quantity.`;
+      if (!u.method) return tx.chooseMeasured(label);
+      if (!NUMBER.test(u.qty)) return tx.enterMeasured(label);
       const precision = unitPrecisionError(u.qty, m.uomCode, m.uomDecimals);
-      if (precision) return `${label}: ${precision}`;
+      if (precision) return tx.itemProblem(label, precision);
       const consumed = u.method === 'WEIGHED_CONSUMED' ? scaled(u.qty) : scaled(m.qty) - scaled(u.qty);
-      if (consumed <= 0n)
-        return u.method === 'WEIGHED_CONSUMED'
-          ? `${label}: enter the used quantity.`
-          : `${label}: what is left must be less than the ${formatQty(m.qty, m.uomCode)} here.`;
-      if (consumed > scaled(m.qty)) return `${label}: only ${formatQty(m.qty, m.uomCode)} of ${m.workOrderCode} is here.`;
-      if (!u.evidence.trim()) return `${label}: enter the evidence (scale, counter).`;
+      if (consumed <= 0n) return u.method === 'WEIGHED_CONSUMED' ? tx.enterUsed(label) : tx.leftLess(label, formatQty(m.qty, m.uomCode));
+      if (consumed > scaled(m.qty)) return tx.onlyOfOrder(label, formatQty(m.qty, m.uomCode), m.workOrderCode);
+      if (!u.evidence.trim()) return tx.enterEvidence(label);
     }
     // one posting has one material owner (D-135): a customer's lot never goes together with company or another customer's material
-    if (new Set(used.map((u) => lineOf(u.line)?.ownerCustomerId ?? '')).size > 1)
-      return 'Material of different owners cannot go into one report. Report each owner on its own.';
+    if (new Set(used.map((u) => lineOf(u.line)?.ownerCustomerId ?? '')).size > 1) return tx.oneOwner;
     for (const [label, v] of pieces) {
       if (!v) continue;
-      if (!NUMBER.test(v)) return `${label}: enter a quantity in ${uom}.`;
+      if (!NUMBER.test(v)) return tx.enterQtyIn(label, uom);
       const precision = unitPrecisionError(v, uom, part.uomDecimals);
-      if (precision) return `${label}: ${precision}`;
+      if (precision) return tx.itemProblem(label, precision);
     }
-    if (!pieces.some(([, v]) => Number(v) > 0)) return 'Enter the pieces made: good or NG.';
+    if (!pieces.some(([, v]) => Number(v) > 0)) return tx.enterPieces;
     for (const s of scrap) {
       const item = scrapItem(s.itemId);
-      if (!item) return 'Choose the scrap item of each scrap line.';
-      if (!NUMBER.test(s.qty) || Number(s.qty) <= 0) return `${item.code}: enter the scrap weight.`;
+      if (!item) return tx.chooseScrapItems;
+      if (!NUMBER.test(s.qty) || Number(s.qty) <= 0) return tx.scrapWeight(item.code);
       const precision = unitPrecisionError(s.qty, item.uomCode, item.uomDecimals);
-      if (precision) return `${item.code}: ${precision}`;
-      if (!s.reasonCode) return `${item.code}: choose the reason.`;
-      if (s.reasonCode === 'OTHER' && s.note.trim().length < 3) return `${item.code}: explain the scrap when the reason is Other.`;
+      if (precision) return tx.itemProblem(item.code, precision);
+      if (!s.reasonCode) return tx.chooseReasonOf(item.code);
+      if (s.reasonCode === 'OTHER' && s.note.trim().length < 3) return tx.explainScrap(item.code);
     }
     return null;
   };
@@ -410,29 +398,29 @@ function NewReport() {
   );
 
   return (
-    <EnterprisePage title="Report unplanned output" actions={<BackButton />}>
+    <EnterprisePage title={tx.reportUnplanned} actions={<BackButton />}>
       {options.isError ? (
         <InlineAlert
           tone="danger"
-          title="What is at this work center could not be loaded"
+          title={tx.hereNotLoaded}
           className="mb-4"
           action={
             <Button size="sm" onClick={() => void options.refetch()}>
-              Try again
+              {tx.tryAgain}
             </Button>
           }
         >
-          {refusal(options.error, 'Check your connection and try again.')}
+          {refusal(options.error, tx.checkConnection)}
         </InlineAlert>
       ) : null}
       <div className="flex max-w-4xl flex-col gap-4">
         <Card>
           <CardHeader>
-            <CardTitle>What was made</CardTitle>
+            <CardTitle>{tx.whatWasMade}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-              <Field label="Work center" required>
+              <Field label={tx.workCenter} required>
                 {(control) => (
                   <Select
                     {...control}
@@ -447,29 +435,24 @@ function NewReport() {
                       setOverAsked(false);
                       setProblem(null);
                     }}
-                    placeholder={o.workCenters.length === 0 ? 'No work center in your plants' : 'Choose the work center'}
+                    placeholder={o.workCenters.length === 0 ? tx.noWorkCenter : tx.chooseCenter}
                     options={o.workCenters.map((w) => ({ value: w.id, label: `${w.code} · ${w.name} · ${w.plantCode}` }))}
                   />
                 )}
               </Field>
-              <Field label="Machine">
+              <Field label={tx.machine}>
                 {(control) => (
                   <Select
                     {...control}
                     value={machineId}
                     onValueChange={setMachineId}
                     disabled={!ready || o.machines.length === 0}
-                    placeholder={ready && o.machines.length === 0 ? 'No machine at this work center' : 'Optional'}
+                    placeholder={ready && o.machines.length === 0 ? tx.noMachine : tx.optional}
                     options={ready ? o.machines.map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` })) : []}
                   />
                 )}
               </Field>
-              <Field
-                label="Part"
-                required
-                hint="Only parts with an approved BOM and routing for this work center. Ask planning when yours is missing."
-                className="col-span-2 max-md:col-span-1"
-              >
+              <Field label={tx.part} required hint={tx.partHint} className="col-span-2 max-md:col-span-1">
                 {(control) => (
                   <Select
                     {...control}
@@ -482,43 +465,39 @@ function NewReport() {
                       setProblem(null);
                     }}
                     disabled={!ready}
-                    placeholder={
-                      !workCenterId
-                        ? 'Choose the work center first'
-                        : !ready
-                          ? 'Loading…'
-                          : o.parts.length === 0
-                            ? 'No part can be reported here'
-                            : 'Choose the part'
-                    }
+                    placeholder={!workCenterId ? tx.chooseCenterFirst : !ready ? tx.loadingDots : o.parts.length === 0 ? tx.noPart : tx.choosePart}
                     options={
-                      ready ? o.parts.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}${p.pairedItemCode ? ` (with ${p.pairedItemCode})` : ''}` })) : []
+                      ready
+                        ? o.parts.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}${p.pairedItemCode ? tx.pairedWith(p.pairedItemCode) : ''}` }))
+                        : []
                     }
                   />
                 )}
               </Field>
-              <Field label="Why without a work order" required>
-                {(control) => <Select {...control} value={reason} onValueChange={setReason} placeholder="Choose the reason" options={REASONS} />}
+              <Field label={tx.whyWithout} required>
+                {(control) => (
+                  <Select {...control} value={reason} onValueChange={setReason} placeholder={tx.chooseTheReason} options={optionsOf(tx.unplannedReasons)} />
+                )}
               </Field>
-              <Field label="Note" required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
+              <Field label={tx.note} required={reason === 'OTHER'} className="col-span-2 max-md:col-span-1">
                 {(control) => <Textarea {...control} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
               </Field>
             </div>
             <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
-              <legend className="p-0 text-[13.5px] font-semibold text-ink">{part?.pairedItemCode ? part.code : 'Pieces'}</legend>
+              <legend className="p-0 text-[13.5px] font-semibold text-ink">{part?.pairedItemCode ? part.code : tx.pieces}</legend>
               <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-                {qtyField('Good', 'good')}
-                {qtyField('NG rework', 'rework')}
-                {qtyField('NG reject', 'reject')}
+                {qtyField(tx.good, 'good')}
+                {qtyField(tx.ngRework, 'rework')}
+                {qtyField(tx.ngReject, 'reject')}
               </div>
             </fieldset>
             {part?.pairedItemCode ? (
               <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
                 <legend className="p-0 text-[13.5px] font-semibold text-ink">{part.pairedItemCode}</legend>
                 <div className="mt-2 grid grid-cols-3 gap-3 max-md:grid-cols-1">
-                  {qtyField(`${part.pairedItemCode} good`, 'pairedGood')}
-                  {qtyField(`${part.pairedItemCode} NG rework`, 'pairedRework')}
-                  {qtyField(`${part.pairedItemCode} NG reject`, 'pairedReject')}
+                  {qtyField(tx.goodOf(part.pairedItemCode), 'pairedGood')}
+                  {qtyField(tx.reworkOf(part.pairedItemCode), 'pairedRework')}
+                  {qtyField(tx.rejectOf(part.pairedItemCode), 'pairedReject')}
                 </div>
               </fieldset>
             ) : null}
@@ -541,16 +520,16 @@ function NewReport() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Material used</CardTitle>
+            <CardTitle>{tx.materialUsed}</CardTitle>
           </CardHeader>
           <CardContent>
             {part && materials.length === 0 ? (
-              <InlineAlert tone="warning" title={`No material of ${part.code} is at this work center`}>
-                Material must be issued to a running work order here before output can be reported.
+              <InlineAlert tone="warning" title={tx.noMaterialOf(part.code)}>
+                {tx.issueFirst}
               </InlineAlert>
             ) : (
               <>
-                <p className="m-0 text-[13px] text-ink-2">Weigh or count it. The rest stays with the work order it was issued to.</p>
+                <p className="m-0 text-[13px] text-ink-2">{tx.weighNote}</p>
                 {used.map((u, i) => {
                   const m = lineOf(u.line);
                   return (
@@ -559,8 +538,8 @@ function NewReport() {
                       className="mt-3 grid grid-cols-2 items-end gap-3 border-t border-line pt-3 first-of-type:border-t-0 first-of-type:pt-0 max-md:grid-cols-1"
                     >
                       <Field
-                        label={`Material and lot ${i + 1}`}
-                        hint={m ? `${formatQty(m.qty, m.uomCode)} here, issued to ${m.workOrderCode}` : undefined}
+                        label={tx.materialAndLot(i + 1)}
+                        hint={m ? tx.hereIssuedTo(formatQty(m.qty, m.uomCode), m.workOrderCode) : undefined}
                         className="col-span-2 max-md:col-span-1"
                       >
                         {(control) => (
@@ -569,20 +548,26 @@ function NewReport() {
                             value={u.line}
                             onValueChange={(v) => patchUsed(i, { line: v })}
                             disabled={!part}
-                            placeholder={part ? 'Choose the material' : 'Choose the part first'}
+                            placeholder={part ? tx.chooseTheMaterial : tx.choosePartFirst}
                             options={materials.map((x) => ({
                               value: materialKey(x),
-                              label: `${x.itemCode} · ${x.lotNo ?? 'no lot'} · ${formatQty(x.qty, x.uomCode)} from ${x.workOrderCode}${x.ownerCode ? ` · owner ${x.ownerCode}` : ''}`,
+                              label: tx.materialFrom(
+                                x.itemCode,
+                                x.lotNo ?? tx.noLot,
+                                formatQty(x.qty, x.uomCode),
+                                x.workOrderCode,
+                                x.ownerCode ? tx.ownerNote(x.ownerCode) : '',
+                              ),
                             }))}
                           />
                         )}
                       </Field>
-                      <Field label={`How measured ${i + 1}`}>
+                      <Field label={tx.howMeasured(i + 1)}>
                         {(control) => (
-                          <Select {...control} value={u.method} onValueChange={(v) => patchUsed(i, { method: v })} placeholder="Choose" options={METHODS} />
+                          <Select {...control} value={u.method} onValueChange={(v) => patchUsed(i, { method: v })} placeholder={tx.choose} options={methods} />
                         )}
                       </Field>
-                      <Field label={`${u.method === 'WEIGHED_CONSUMED' ? 'Used' : u.method ? 'Left' : 'Measured'} ${i + 1}${m ? ` (${m.uomCode})` : ''}`}>
+                      <Field label={`${u.method === 'WEIGHED_CONSUMED' ? tx.used : u.method ? tx.left : tx.measured} ${i + 1}${m ? ` (${m.uomCode})` : ''}`}>
                         {(control) => (
                           <Input
                             {...control}
@@ -593,12 +578,12 @@ function NewReport() {
                           />
                         )}
                       </Field>
-                      <Field label={`Evidence ${i + 1}`} hint="Scale or counter, e.g. Scale S-01.">
+                      <Field label={tx.evidenceLine(i + 1)} hint={tx.evidenceHint}>
                         {(control) => <Input {...control} maxLength={200} value={u.evidence} onChange={(e) => patchUsed(i, { evidence: e.target.value })} />}
                       </Field>
                       {used.length > 1 ? (
                         <div className="flex justify-end">
-                          <Button variant="ghost" aria-label={`Remove material ${i + 1}`} onClick={() => setUsed((all) => all.filter((_, j) => j !== i))}>
+                          <Button variant="ghost" aria-label={tx.removeMaterial(i + 1)} onClick={() => setUsed((all) => all.filter((_, j) => j !== i))}>
                             <Trash2 aria-hidden="true" className="size-4" />
                           </Button>
                         </div>
@@ -608,7 +593,7 @@ function NewReport() {
                 })}
                 <Button size="sm" className="mt-3" disabled={!part || used.length >= 20} onClick={() => setUsed((all) => [...all, blankUsed()])}>
                   <Plus aria-hidden="true" className="size-4" />
-                  Add material
+                  {tx.addMaterial}
                 </Button>
               </>
             )}
@@ -617,23 +602,23 @@ function NewReport() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Scrap</CardTitle>
+            <CardTitle>{tx.scrap}</CardTitle>
           </CardHeader>
           <CardContent>
             {scrap.map((s, i) => (
               <div key={s.key} className="mb-3 grid grid-cols-2 items-end gap-3 border-b border-line pb-3 max-md:grid-cols-1">
-                <Field label={`Scrap item ${i + 1}`}>
+                <Field label={tx.scrapItemLine(i + 1)}>
                   {(control) => (
                     <Select
                       {...control}
                       value={s.itemId}
                       onValueChange={(v) => patchScrap(i, { itemId: v })}
-                      placeholder="Choose scrap item"
+                      placeholder={tx.chooseScrapItem}
                       options={o.scrapItems.map((it) => ({ value: it.id, label: `${it.code} · ${it.name}` }))}
                     />
                   )}
                 </Field>
-                <Field label={`Weight ${i + 1}${scrapItem(s.itemId) ? ` (${scrapItem(s.itemId)!.uomCode})` : ''}`}>
+                <Field label={tx.weight(i + 1, scrapItem(s.itemId) ? ` (${scrapItem(s.itemId)!.uomCode})` : '')}>
                   {(control) => (
                     <Input
                       {...control}
@@ -644,22 +629,22 @@ function NewReport() {
                     />
                   )}
                 </Field>
-                <Field label={`Scrap reason ${i + 1}`}>
+                <Field label={tx.scrapReason(i + 1)}>
                   {(control) => (
                     <Select
                       {...control}
                       value={s.reasonCode}
                       onValueChange={(v) => patchScrap(i, { reasonCode: v })}
-                      placeholder="Choose"
-                      options={SCRAP_REASONS}
+                      placeholder={tx.choose}
+                      options={optionsOf(tx.scrapReasons)}
                     />
                   )}
                 </Field>
-                <Field label={`Scrap note ${i + 1}`}>
+                <Field label={tx.scrapNote(i + 1)}>
                   {(control) => <Input {...control} maxLength={500} value={s.note} onChange={(e) => patchScrap(i, { note: e.target.value })} />}
                 </Field>
                 <div className="col-span-full flex justify-end">
-                  <Button variant="ghost" aria-label={`Remove scrap ${i + 1}`} onClick={() => setScrap((all) => all.filter((_, j) => j !== i))}>
+                  <Button variant="ghost" aria-label={tx.removeScrap(i + 1)} onClick={() => setScrap((all) => all.filter((_, j) => j !== i))}>
                     <Trash2 aria-hidden="true" className="size-4" />
                   </Button>
                 </div>
@@ -671,21 +656,18 @@ function NewReport() {
               onClick={() => setScrap((all) => [...all, { key: crypto.randomUUID(), itemId: '', qty: '', reasonCode: '', note: '' }])}
             >
               <Plus aria-hidden="true" className="size-4" />
-              Add scrap
+              {tx.addScrap}
             </Button>
             {scrap.length === 0 ? (
               <label className="mt-3 flex items-center gap-2 text-[13.5px] text-ink">
                 <Checkbox checked={noScrap} onChange={(e) => setNoScrap(e.target.checked)} />
-                There was no scrap
+                {tx.noScrapCheck}
               </label>
             ) : null}
           </CardContent>
         </Card>
         {overAsked ? (
-          <Field
-            label="Why more pieces than the material allows"
-            hint="Or correct the pieces or the material. With a reason, the posting is marked over-reported and opens a reconciliation case."
-          >
+          <Field label={tx.whyMorePieces} hint={tx.overHint}>
             {(control) => <Input {...control} maxLength={500} value={overReason} onChange={(e) => setOverReason(e.target.value)} />}
           </Field>
         ) : null}
@@ -693,11 +675,11 @@ function NewReport() {
         {problem ? (
           <InlineAlert
             tone="danger"
-            title="Not reported"
+            title={tx.notReported}
             action={
               maybeReported ? (
                 <Button size="sm" onClick={() => router.push(BASE)}>
-                  Open the list
+                  {tx.openList}
                 </Button>
               ) : undefined
             }
@@ -716,7 +698,7 @@ function NewReport() {
               if (!p) setConfirming(true);
             }}
           >
-            Report output
+            {tx.reportOutput}
           </Button>
         </div>
       </div>
@@ -726,14 +708,18 @@ function NewReport() {
         onOpenChange={setConfirming}
         title={
           part
-            ? `Report ${pieces
-                .filter(([, v]) => Number(v) > 0)
-                .map(([label, v]) => `${label} ${v}`)
-                .join(', ')} ${uom} of ${part.code}?`
-            : 'Report this output?'
+            ? tx.askReport(
+                pieces
+                  .filter(([, v]) => Number(v) > 0)
+                  .map(([label, v]) => `${label} ${v}`)
+                  .join(', '),
+                uom,
+                part.code,
+              )
+            : tx.askThisReport
         }
-        description="It is posted now with its own work order. Another person reviews it; a mistake is corrected by a reversal."
-        confirmLabel="Report output"
+        description={tx.reportNote}
+        confirmLabel={tx.reportOutput}
         onConfirm={async () => {
           try {
             await send();
@@ -743,11 +729,7 @@ function NewReport() {
             // an earlier try may have been posted while its answer was lost, and the form changed since
             const reused = e instanceof ApiError && e.problem?.code === 'IDEMPOTENCY_KEY_REUSED';
             setMaybeReported(reused);
-            setProblem(
-              reused
-                ? 'An earlier try of this report may already be posted. Check the list before you report it again.'
-                : refusal(e, 'The output could not be reported. Try again.'),
-            );
+            setProblem(reused ? tx.maybePosted : refusal(e, tx.couldNotReport));
           }
         }}
       />
@@ -756,6 +738,7 @@ function NewReport() {
 }
 
 function ReportPage({ id }: { id: string }) {
+  const tx = useText(productionText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode reviews their own report too
   const selfOk = useSelfApproval();
@@ -773,8 +756,8 @@ function ReportPage({ id }: { id: string }) {
     retry: (count, e) => !(e instanceof ApiError && e.status === 404) && count < 2,
   });
 
-  if (me.isPending || (canView && report.isPending)) return <LoadingState title="Loading report" />;
-  if (!canView) return <Denied title="Unplanned output is not available for your roles" />;
+  if (me.isPending || (canView && report.isPending)) return <LoadingState title={tx.loadingReport} />;
+  if (!canView) return <Denied title={tx.unplannedDenied} />;
   const r = report.data;
   if (!r) {
     const missing = report.error instanceof ApiError && report.error.status === 404;
@@ -782,20 +765,20 @@ function ReportPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Report not found in your plants"
+            title={tx.reportNotFound}
             action={
               <Button size="sm" onClick={() => router.push(BASE)}>
-                Back to reports
+                {tx.backToReports}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The report could not be loaded"
-            description="Check your connection and try again."
+            title={tx.reportNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void report.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -817,30 +800,30 @@ function ReportPage({ id }: { id: string }) {
         }),
       );
     } catch (e) {
-      throw new Error(refusal(e, 'The review could not be saved. Try again.'));
+      throw new Error(refusal(e, tx.reviewNotSaved));
     }
     setAsk(null);
-    setNotice(decision === 'ACCEPTED' ? `${r.reportNo} accepted` : `${r.reportNo} sent back for a correction`);
+    setNotice(decision === 'ACCEPTED' ? tx.wasAccepted(r.reportNo) : tx.sentBack(r.reportNo));
     void client.invalidateQueries({ queryKey: ['master'] });
   };
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Part', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Why', value: reasonLabel(r.reasonCode) },
-    { label: 'Note', value: r.note ?? '—' },
-    { label: 'Work center', value: `${r.plantCode} / ${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''}` },
-    { label: 'Production date', value: formatDay(r.productionDate) },
-    { label: 'Work order', value: <span className="font-mono">{r.woNo}</span> },
+    { label: tx.part, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.why, value: labelOf(tx.unplannedReasons, r.reasonCode) },
+    { label: tx.note, value: r.note ?? '—' },
+    { label: tx.workCenter, value: `${r.plantCode} / ${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''}` },
+    { label: tx.productionDate, value: formatDay(r.productionDate) },
+    { label: tx.workOrder, value: <span className="font-mono">{r.woNo}</span> },
     {
-      label: 'Posting',
+      label: tx.posting,
       value: (
         <span className="inline-flex flex-wrap items-center gap-2">
           <span className="font-mono">{r.postingDocNo ?? '—'}</span>
           {r.postingStatus === 'REVERSED' ? <DomainStatusBadge domain="document" status="REVERSED" /> : null}
-          {r.correctionDocNo ? <span>corrected by {r.correctionDocNo}</span> : null}
+          {r.correctionDocNo ? <span>{tx.correctedByInline(r.correctionDocNo)}</span> : null}
         </span>
       ),
     },
-    { label: 'Reported', value: `${when(r.reportedAt)}${r.reportedByName ? ` · ${r.reportedByName}` : ''}` },
+    { label: tx.reported, value: `${when(r.reportedAt)}${r.reportedByName ? ` · ${r.reportedByName}` : ''}` },
   ];
   const line = (l: { itemCode: string; lotNo: string | null }) => `${l.itemCode}${l.lotNo ? ` · ${l.lotNo}` : ''}`;
   const list = (title: string, rows: { key: string; what: string; qty: string; uom: string }[], none: string) => (
@@ -875,60 +858,56 @@ function ReportPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {r.reviewStatus === 'CORRECTION_NEEDED' && r.correctionDocNo ? (
-        <InlineAlert tone="info" title={`Corrected by ${r.correctionDocNo}`} className="mb-4">
-          {r.workOrderStatus === 'CLOSED'
-            ? 'The figures below are the corrected ones.'
-            : `The figures below are the corrected ones. Planning closes ${r.woNo} next.`}
+        <InlineAlert tone="info" title={tx.correctedBy(r.correctionDocNo)} className="mb-4">
+          {r.workOrderStatus === 'CLOSED' ? tx.correctedFigures : tx.correctedNext(r.woNo)}
         </InlineAlert>
       ) : r.reviewStatus === 'CORRECTION_NEEDED' ? (
-        <InlineAlert tone="warning" title={`Correction needed: ${r.reviewNote ?? ''}`} className="mb-4">
-          {r.postingStatus === 'REVERSED'
-            ? `${r.postingDocNo} is reversed. A production leader posts the right figures on the run, then planning closes the work order.`
-            : `Ask for the reversal of ${r.postingDocNo} in Inventory, Reversals. Then a production leader posts the right figures on the run.`}
+        <InlineAlert tone="warning" title={tx.correctionNeededBecause(r.reviewNote ?? '')} className="mb-4">
+          {r.postingStatus === 'REVERSED' ? tx.reversedNext(r.postingDocNo ?? '—') : tx.askReversalOf(r.postingDocNo ?? '—')}
         </InlineAlert>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 max-lg:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>{r.postingStatus === 'REVERSED' && !r.correctionDocNo ? 'What was reported (reversed)' : 'What was posted'}</CardTitle>
+              <CardTitle>{r.postingStatus === 'REVERSED' && !r.correctionDocNo ? tx.reportedReversed : tx.whatWasPosted}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
               {list(
-                'Pieces',
+                tx.pieces,
                 r.output.map((l) => ({
                   key: `${l.category}${line(l)}`,
-                  what: `${CATEGORY[l.category] ?? l.category} · ${line(l)}`,
+                  what: `${labelOf(tx.outputs, l.category)} · ${line(l)}`,
                   qty: l.qty,
                   uom: l.uomCode,
                 })),
-                'No pieces',
+                tx.noPieces,
               )}
               {list(
-                'Material used',
+                tx.materialUsed,
                 r.material.map((l) => ({
                   key: line(l),
-                  what: `${line(l)}${l.workOrderCode ? `, issued to ${l.workOrderCode}` : ''}`,
+                  what: `${line(l)}${l.workOrderCode ? tx.issuedToOrder(l.workOrderCode) : ''}`,
                   qty: l.qty,
                   uom: l.uomCode,
                 })),
-                'No material',
+                tx.noMaterial,
               )}
               {list(
-                'Scrap',
+                tx.scrap,
                 r.scrap.map((l) => ({ key: line(l), what: line(l), qty: l.qty, uom: l.uomCode })),
-                'No scrap',
+                tx.noScrap,
               )}
               {r.runId && permissions.includes('production.run.view') ? (
                 <div>
                   <Button size="sm" onClick={() => router.push(`/production/runs?run=${r.runId}`)}>
-                    Open run {r.runNo}
+                    {tx.openRunNo(r.runNo ?? '—')}
                   </Button>
                 </div>
               ) : null}
@@ -936,7 +915,7 @@ function ReportPage({ id }: { id: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Report</CardTitle>
+              <CardTitle>{tx.report}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="m-0 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-1">
@@ -952,39 +931,31 @@ function ReportPage({ id }: { id: string }) {
         </div>
         <Card className="self-start">
           <CardHeader>
-            <CardTitle>Review</CardTitle>
+            <CardTitle>{tx.review}</CardTitle>
           </CardHeader>
           <CardContent className="text-[13.5px]">
             {pending ? (
               <>
-                <p className="m-0 text-ink">
-                  {r.overdue ? 'Was due' : 'Due'} {formatDay(r.reviewDueDate)}
-                </p>
-                <p className="m-0 mt-1 text-ink-2">
-                  {canReview
-                    ? 'Check the pieces, the material and the reason. QC does not wait for this.'
-                    : mine
-                      ? 'Planning or another production leader reviews your report.'
-                      : 'Planning or a production leader reviews it.'}
-                </p>
+                <p className="m-0 text-ink">{r.overdue ? tx.wasDue(formatDay(r.reviewDueDate)) : tx.dueOn(formatDay(r.reviewDueDate))}</p>
+                <p className="m-0 mt-1 text-ink-2">{canReview ? tx.checkReview : mine ? tx.yourReportReviewed : tx.reviewedByPlanning}</p>
                 {canReview ? (
                   <div className="mt-4 flex flex-col gap-2">
                     <Button variant="primary" onClick={() => setAsk('accept')}>
-                      Accept
+                      {tx.accept}
                     </Button>
                     <Button variant="danger-outline" onClick={() => setAsk('correct')}>
-                      Correction needed
+                      {tx.correctionNeeded}
                     </Button>
                   </div>
                 ) : null}
               </>
             ) : (
               <dl className="m-0 grid grid-cols-1 gap-y-1">
-                <dt className="text-ink-2">{REVIEW_BADGE[r.reviewStatus].label}</dt>
+                <dt className="text-ink-2">{tx.reviews[r.reviewStatus]}</dt>
                 <dd className="m-0 text-ink">{`${when(r.reviewedAt)}${r.reviewedByName ? ` · ${r.reviewedByName}` : ''}`}</dd>
                 {r.reviewNote ? (
                   <>
-                    <dt className="mt-2 text-ink-2">Note</dt>
+                    <dt className="mt-2 text-ink-2">{tx.note}</dt>
                     <dd className="m-0 text-ink">{r.reviewNote}</dd>
                   </>
                 ) : null}
@@ -997,19 +968,19 @@ function ReportPage({ id }: { id: string }) {
       <ConfirmDialog
         open={ask === 'accept'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Accept ${r.reportNo}?`}
-        description={`This closes ${r.woNo}.`}
-        confirmLabel="Accept"
+        title={tx.askAccept(r.reportNo)}
+        description={tx.acceptNote(r.woNo)}
+        confirmLabel={tx.accept}
         onConfirm={() => review('ACCEPTED', null)}
       />
       <ConfirmDialog
         open={ask === 'correct'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Ask for a correction of ${r.reportNo}?`}
-        description="The reporter sees your note. The posting stays until it is reversed."
-        confirmLabel="Correction needed"
+        title={tx.askCorrection(r.reportNo)}
+        description={tx.correctionNote}
+        confirmLabel={tx.correctionNeeded}
         tone="danger"
-        reason={{ label: 'What needs correcting', minLength: 3 }}
+        reason={{ label: tx.whatToCorrect, minLength: 3 }}
         onConfirm={(why) => review('CORRECTION_NEEDED', why ?? '')}
       />
     </EnterprisePage>

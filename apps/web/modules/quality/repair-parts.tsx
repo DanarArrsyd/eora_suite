@@ -2,22 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
-import { Field, InlineAlert, Select } from '@eora/ui';
+import { Field, InlineAlert, Select, useText } from '@eora/ui';
 import { queryAll } from '@/modules/master/source';
 import { formatQty } from '@/components/format';
+import { qualityText } from './text';
 
 /* Parts shared by the screens around repair (A17, doc 54): QC decisions, production postings, rework orders, FG recalls. */
-
-/** D-113 reasons for hold, rework and reject (tenant configuration later). */
-export const REASONS = [
-  { value: 'DIMENSION', label: 'Dimension out of tolerance' },
-  { value: 'VISUAL', label: 'Visual (scratch, dent)' },
-  { value: 'BURR', label: 'Burr' },
-  { value: 'CRACK', label: 'Crack' },
-  { value: 'MATERIAL', label: 'Material' },
-  { value: 'OTHER', label: 'Other (explain)' },
-];
-export const reasonLabel = (code: string | null) => REASONS.find((r) => r.value === code)?.label ?? code ?? '—';
 
 /** A quantity as an integer at the ledger's scale (numeric 20,6): sums and comparisons without float drift. */
 export const scaled = (qty: string): bigint => {
@@ -49,7 +39,7 @@ export function NgPlaceField({
   value,
   onValueChange,
   rejectId = '',
-  label = kind === 'rework' ? 'Rework goes to' : 'Rejected goes to',
+  label,
   className,
 }: {
   kind: 'rework' | 'reject';
@@ -60,6 +50,7 @@ export function NgPlaceField({
   label?: string;
   className?: string;
 }) {
+  const tx = useText(qualityText);
   const me = useMe();
   const canRead = (me.data?.permissions ?? []).includes('master.org.view');
   const places = useQuery({
@@ -73,13 +64,13 @@ export function NgPlaceField({
   const usual = kind === 'rework' ? (all.find((p) => isRepair(p.code)) ?? all.find((p) => p.id === rejectId) ?? reject) : reject;
   if (all.length === 0 || (all.length === 1 && usual)) return null;
   return (
-    <Field label={label} required={!usual} className={className}>
+    <Field label={label ?? (kind === 'rework' ? tx.reworkGoesTo : tx.rejectedGoesTo)} required={!usual} className={className}>
       {(control) => (
         <Select
           {...control}
           value={value || (usual?.id ?? '')}
           onValueChange={(v) => onValueChange(v === usual?.id ? '' : v)}
-          placeholder="Choose the area"
+          placeholder={tx.chooseArea}
           options={all.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
         />
       )}
@@ -100,16 +91,17 @@ export function useOrigins(lineId: string, enabled: boolean) {
 
 /** Tells apart goods of one line that are handled one group at a time; nothing when the line is all production goods. */
 export function OriginNote({ origins, uom, verb }: { origins: Origins | undefined; uom: string; verb: string }) {
+  const tx = useText(qualityText);
   if (!origins) return null;
   const groups = [
-    [origins.customerReturnQty, 'came back from the customer'],
-    [origins.repairedQty, 'came back from repair'],
-    [origins.productionQty, 'from production'],
+    [origins.customerReturnQty, tx.fromCustomer],
+    [origins.repairedQty, tx.fromRepair],
+    [origins.productionQty, tx.fromProduction],
   ].filter(([qty]) => Number(qty) > 0) as [string, string][];
   if (groups.length === 0 || (groups.length === 1 && Number(origins.productionQty) > 0)) return null;
   return (
-    <InlineAlert tone="info" title={groups.length > 1 ? 'Goods of different origin lie here' : `These goods ${groups[0]![1]}`} className="mb-4">
-      {groups.length > 1 ? `${groups.map(([qty, what]) => `${formatQty(qty, uom)} ${what}`).join(', ')}. ${verb} one group at a time, in this order.` : null}
+    <InlineAlert tone="info" title={groups.length > 1 ? tx.differentOrigins : tx.theseGoods(groups[0]![1])} className="mb-4">
+      {groups.length > 1 ? tx.oneGroup(groups.map(([qty, what]) => `${formatQty(qty, uom)} ${what}`).join(', '), verb) : null}
     </InlineAlert>
   );
 }

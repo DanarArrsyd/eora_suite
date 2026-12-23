@@ -319,3 +319,165 @@ test('an approved reversal says so in Indonesian', async ({ page }) => {
   await page.getByRole('button', { name: 'Setujui', exact: true }).click();
   await expect(page.getByText('Reversal disetujui dan diposting')).toBeVisible();
 });
+
+/* PR-4: production, rework and QC. */
+test('a run in Indonesian on a phone: the consumption is checked, then posted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, '/auth/me', as(['production.run.view', 'production.run.post', 'production.posting.view', 'production.posting.post']));
+  await mockApi(
+    page,
+    '/query/production.postings?*',
+    rows([
+      {
+        id: ID(60),
+        code: 'PRD-P1-2026-0001',
+        version: 1,
+        status: 'POSTED',
+        runId: ID(1),
+        uomCode: 'PCS',
+        productionDate: '2026-11-12',
+        goodQty: '100',
+        ngReworkQty: '0',
+        ngRejectQty: '0',
+        scrapSummary: null,
+        outputLotNo: null,
+        provisional: true,
+        reconCaseCode: 'RC-P1-2026-0001',
+        theoreticalQty: null,
+        gyvStatus: 'NOT_CALCULABLE',
+        umvStatus: 'NOT_CALCULABLE',
+        varianceMissing: 'weighed scrap or "No scrap"',
+        overReported: false,
+        correctsCode: null,
+        postedAt: '2026-11-12T07:00:00Z',
+      },
+    ]),
+  );
+  await mockApi(page, '/query/core.items?*', rows([]));
+  await mockApi(page, '/production/runs/*', {
+    status: 200,
+    json: {
+      data: {
+        id: ID(1),
+        code: 'RUN-P1-2026-0001',
+        version: 1,
+        status: 'OPEN',
+        plantId: ID(2),
+        plantCode: 'P1',
+        workOrderCode: 'WO-P1-2026-0002',
+        itemCode: 'BRK-A100',
+        itemName: 'Bracket front A100',
+        itemType: 'FINISHED',
+        uomCode: 'PCS',
+        uomDecimals: 0,
+        inspectionRequired: true,
+        workCenterCode: 'PRS-200',
+        machineCode: null,
+        goodQty: '100',
+        ngReworkQty: '0',
+        ngRejectQty: '0',
+        postings: 1,
+        openedAt: '2026-11-12T06:00:00Z',
+        atWorkCenter: [
+          { itemId: ID(20), itemCode: 'COIL-SPCC-12', itemName: 'SPCC coil', lotId: ID(30), lotNo: 'L2611-0001', qty: '335.5', uomCode: 'KG', uomDecimals: 3 },
+        ],
+      },
+    },
+  });
+  await mockApi(page, '/production/postings', { status: 201, json: { data: { docNo: 'PRD-P1-2026-0002', replayed: false, lotNo: 'L2611-0009' } } });
+  await page.goto(`/production/runs?run=${ID(1)}`);
+  await expect(page.getByText('Belum ada: scrap yang ditimbang atau "Tidak ada scrap"')).toBeVisible();
+  await expect(page.getByText('Sementara · RC-P1-2026-0001')).toBeVisible();
+  await page.getByRole('button', { name: 'Tambah bahan terpakai' }).click();
+  await choose(page, page.getByRole('combobox', { name: 'Bahan dan lot 1' }), 'COIL-SPCC-12 · L2611-0001 · 335.500 KG di sini');
+  await choose(page, page.getByRole('combobox', { name: 'Cara ukur 1' }), 'Sisanya ditimbang');
+  await page.getByRole('textbox', { name: 'Sisa bahan 1 (KG)' }).fill('400');
+  await page.getByRole('textbox', { name: 'Bukti ukur 1' }).fill('Timbangan S-01');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('950');
+  await page.getByRole('button', { name: 'Posting produksi', exact: true }).click();
+  await expect(page.getByText('COIL-SPCC-12 L2611-0001: sisanya harus kurang dari 335.500 KG yang ada di sini.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Sisa bahan 1 (KG)' }).fill('15');
+  await page.getByRole('button', { name: 'Posting produksi', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Posting good 950, NG 0 PCS untuk RUN-P1-2026-0001?' });
+  await expect(dialog).toContainText('1 baris bahan terpakai; produksi yang sudah diposting hanya bisa dibetulkan lewat reversal.');
+  await dialog.getByRole('button', { name: 'Posting produksi' }).click();
+  await expect(page.getByText('PRD-P1-2026-0002 diposting, lot hasil L2611-0009')).toBeVisible();
+  await expectNoOverflow(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('a QC decision in Indonesian: returned goods, the reasons, and an approved release', async ({ page }) => {
+  await mockApi(
+    page,
+    '/auth/me',
+    as(['quality.inspection.view', 'quality.inspection.post', 'quality.inspection.submit', 'quality.disposition_release.approve']),
+  );
+  const lot = {
+    id: ID(1),
+    code: 'BRK-A100',
+    version: 1,
+    plantId: ID(2),
+    plantCode: 'P1',
+    locationCode: 'QC-IN',
+    locationType: 'QC_AREA',
+    itemCode: 'BRK-A100',
+    itemName: 'Bracket front A100',
+    itemType: 'FINISHED',
+    lotNo: 'L2611-0001',
+    stockStatus: 'PENDING_QC',
+    qty: '20',
+    uomCode: 'PCS',
+    uomDecimals: 0,
+    updatedAt: '2026-11-13T07:37:00Z',
+  };
+  await mockApi(page, '/query/inventory.stock?*', rows([lot]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, {
+    status: 200,
+    json: { data: { customerReturnQty: '0', repairedQty: '5', productionQty: '15' } },
+  });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await expect(page.getByText('5 PCS kembali dari repair, 15 PCS dari produksi. Putuskan satu kelompok per kali, sesuai urutan ini.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Hold (PCS)' }).fill('2');
+  await page.getByRole('button', { name: 'Posting keputusan' }).click();
+  await expect(page.getByText('Hold: pilih alasannya.')).toBeVisible();
+  await choose(page, page.getByRole('combobox', { name: 'Alasan Hold' }), 'Dimensi di luar toleransi');
+  await page.getByRole('textbox', { name: 'Loloskan (PCS)' }).fill('3');
+  await page.getByRole('button', { name: 'Posting keputusan' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Posting Loloskan 3, Hold 2 PCS untuk BRK-A100 · L2611-0001?' })).toBeVisible();
+
+  await mockApi(
+    page,
+    '/query/quality.dispositions?*',
+    rows([
+      {
+        id: ID(80),
+        code: 'BRK-A100',
+        docNo: null,
+        version: 1,
+        status: 'SUBMITTED',
+        outOfPolicy: true,
+        plantCode: 'P1',
+        itemCode: 'BRK-A100',
+        itemName: 'Bracket front A100',
+        lotNo: 'L2611-0001',
+        fromStatus: 'HOLD',
+        releasedQty: '20',
+        holdQty: '0',
+        reworkQty: '0',
+        rejectQty: '0',
+        uomCode: 'PCS',
+        note: 'Diterima customer',
+        reasons: 'Release — Diterima customer',
+        requestedById: ID(72),
+        requestedByName: 'Inspector',
+        at: '2026-11-13T08:00:00Z',
+      },
+    ]),
+  );
+  await mockApi(page, '/quality/release-requests/*/approve', { status: 201, json: { data: { documentId: ID(80), docNo: 'QCD-P1-2026-0002' } } });
+  await page.goto(`/quality/inspection-lots?request=${ID(80)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Permintaan pelolosan BRK-A100' })).toBeVisible();
+  await expect(page.getByText('Lolos — Diterima customer')).toBeVisible();
+  await page.getByRole('button', { name: 'Setujui', exact: true }).click();
+  await expect(page.getByText('Pelolosan disetujui dan diposting')).toBeVisible();
+});
