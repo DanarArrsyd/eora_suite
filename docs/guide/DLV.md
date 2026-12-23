@@ -10,7 +10,7 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 **Daily Work → Kanban** (Kerja Harian → Kanban)
 
-- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya (kanban / delivery schedule); revisi jadwal kirim.
+- **Kanban** — Tabel kanban customer per part per tanggal: isi, revisi, atau tempel dari Excel.
 
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
@@ -19,6 +19,7 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 **Advanced → Demand** (Lanjutan → Permintaan)
 
+- **Sales Orders** (Sales Order) — Sales Order dari PO customer beserta jadwal kirimnya (kanban / delivery schedule); revisi jadwal kirim.
 - **Forecast** — Perkiraan kebutuhan per part customer per minggu; versi aktif dipakai MPS.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
@@ -33,7 +34,13 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 ## Langkah kerja
 
-1. Daily Work → Kanban → Sales Orders → **New sales order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm order** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.
+1. Daily Work → **Kanban** → pilih customer dan bulan → isi qty per tanggal → **Save** (Simpan).
+   - Part baru atau PO baru: **Add part** (Tambah part) → pilih part → isi nomor PO. Cukup sekali; kanban berikutnya memakai baris yang sama.
+   - Dari Excel: **Paste from Excel** (Tempel dari Excel) → tempel sel beserta judul PART NO dan tanggal 1–31 → periksa hasilnya → **Use in the table** (Pakai di tabel) → **Save**. Sel kosong tidak menghapus kanban; tulis 0 untuk menghapus.
+   - Mengubah kanban yang sudah ada meminta satu alasan per simpan. Qty tidak bisa di bawah yang sudah terkirim, dan tanggal yang barangnya sudah dialokasikan harus dilepas dulu.
+   - Hari yang sudah lewat hanya bisa dilihat.
+
+   Order dengan rincian lain: Advanced → Demand → Sales Orders → **New sales order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm order** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.
 2. Advanced → Demand → Forecast → versi baru per customer → isi qty per minggu → **Activate** (Aktifkan). Versi aktif langsung dipakai planner di MPS.
 3. Daily Work → Ship → Allocation & Pick → alokasikan FG ke jadwal kirim (lot terlama dulu).
 4. Setelah FGW pick ke staging: Daily Work → Ship → Shipments → **Ship** (Kirim) → kirim per customer (boleh sebagian).
