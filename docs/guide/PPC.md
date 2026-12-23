@@ -4,38 +4,52 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 
 ## Menu Anda
 
-**Demand** (Permintaan)
+**Daily Work → Part Stock** (Kerja Harian → Stok Part)
+
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
+
+**Daily Work → Kanban** (Kerja Harian → Kanban)
 
 - **Sales Orders** (Sales Order) — Order customer dan jadwal kirimnya (hanya lihat; dicatat Delivery).
-- **Forecast** — Forecast per part customer per minggu (hanya lihat; diaktifkan Delivery).
 
-**PPIC / Planning** (PPIC / Perencanaan)
+**Daily Work → SPK** (Kerja Harian → SPK)
 
-- **Master Production Schedule** (Jadwal Induk Produksi (MPS)) — Rencana produksi per minggu (12 minggu); dihitung, disubmit, disetujui.
-- **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **SPK Line** — SPK per line per hari dari WO yang sudah rilis: mesin, qty, prioritas, shift, beban jam per mesin; rilis ke produksi.
-- **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
-- **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
 
-**Materials** (Bahan)
+**Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
 
 - **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
 
-**Production** (Produksi)
-
-- **Unplanned Output** (Hasil Tanpa WO) — Hasil produksi tanpa work order yang menunggu pemeriksaan Anda.
-
-**Quality** (Kualitas)
+**Daily Work → QC** (Kerja Harian → QC)
 
 - **Pending QC Queue** (Antrean QC) — Barang hasil produksi yang masih menunggu QC (hanya lihat). Belum dihitung sebagai stok tersedia.
 
-**Inventory** (Persediaan)
+**Advanced → Demand** (Lanjutan → Permintaan)
 
-- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
+- **Forecast** — Forecast per part customer per minggu (hanya lihat; diaktifkan Delivery).
+
+**Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
+
+- **Master Production Schedule** (Jadwal Induk Produksi (MPS)) — Rencana produksi per minggu (12 minggu); dihitung, disubmit, disetujui.
+- **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
+- **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
+- **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
+
+**Advanced → Production** (Lanjutan → Produksi)
+
+- **Unplanned Output** (Hasil Tanpa WO) — Hasil produksi tanpa work order yang menunggu pemeriksaan Anda.
+
+**Advanced → Inventory** (Lanjutan → Persediaan)
+
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 
-**Traceability** (Ketertelusuran)
+**Advanced → Delivery** (Lanjutan → Pengiriman)
+
+- **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan tanggal gantinya.
+- **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+
+**Advanced → Traceability** (Lanjutan → Ketertelusuran)
 
 - **Reconciliation Cases** (Kasus Rekonsiliasi) — Kasus selisih bahan dan hasil: penjelasan, bukti, dan keputusannya.
 
@@ -44,29 +58,24 @@ Merencanakan produksi dari order dan forecast yang dicatat Delivery: MPS, MRP, d
 - **Planning Parameters** (Parameter Perencanaan) — Lead time dan safety stock per item dan plant.
 - **Calendars** (Kalender) — Jam shift dan hari kerja plant.
 
-**Delivery** (Pengiriman)
-
-- **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan tanggal gantinya.
-- **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
-
 Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128). Bila ada part, BOM, atau routing baru / berubah, sampaikan ke Supervisor.
 
 ## Langkah kerja
 
-1. Demand → Sales Orders dan Forecast → periksa order Confirmed dan forecast Active yang dicatat Delivery.
-2. Quality → Pending QC Queue → lihat barang yang masih di QC sebelum menambah produksi.
+1. Daily Work → Kanban → Sales Orders, dan Advanced → Demand → Forecast → periksa order Confirmed dan forecast Active yang dicatat Delivery.
+2. Daily Work → QC → Pending QC Queue → lihat barang yang masih di QC sebelum menambah produksi.
 3. Master Data → Planning Parameters → lead time dan safety stock per item.
-4. PPIC → Master Production Schedule → **Calculate MPS** → periksa planned order (boleh **Adjust** dengan alasan) → **Submit for approval**.
+4. Advanced → PPIC / Planning → Master Production Schedule → **Calculate MPS** → periksa planned order (boleh **Adjust** dengan alasan) → **Submit for approval**.
    - Di **Capacity load**, operasi dengan **Standard Good Output** memakai target good dibagi rate per jam, lalu ditambah setup. Contoh 1.200 good pcs pada 600 pcs/jam dengan setup 15 menit membebani work center selama 2,25 jam.
    - MPS menghitung per pemilik (D-156): FG milik customer hanya menutup kebutuhan customer itu; stok Company dipakai bersama (tanggal kirim paling awal dulu). Safety stock hanya dari stok Company. Bila ada stok, WO atau Pending QC milik customer, item menampilkan tabel **Stock per owner**.
-5. Setelah MPS Approved: **Run MRP** → PPIC → MRP Results → lihat kekurangan bahan → centang planned order → **Release to WO**.
+5. Setelah MPS Approved: **Run MRP** → Advanced → PPIC / Planning → MRP Results → lihat kekurangan bahan → centang planned order → **Release to WO**.
    - MRP menghitung per pemilik (D-157). Planned WO dipecah per customer **hanya** bila customer itu mengirim bahan untuk item tersebut (kolom **Customer**); sisanya satu order **Company**.
    - **Material shortages**: **Customer to supply** = bahan customer kurang dan customer tidak ditandai *Company material may top up* (diatur Supervisor di Master Data → Customers); **Company to buy** = dibeli perusahaan.
    - **Release to WO** mengisi **Production customer** WO dari planned order; WO Semi-Finished ikut customer induknya. Bila customer sudah nonaktif, rilis ditolak.
    - Barang pengganti retur customer yang belum dikirim muncul sebagai kebutuhan sendiri di MPS (**Replacement of a return**, nomor `CRT-…`) dan di Daily Recovery, tidak dobel dengan jadwal kirim.
-6. PPIC → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
+6. Advanced → PPIC / Planning → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
    - Isi **Production customer** bila WO memakai bahan milik customer. Bahan customer hanya bisa dipakai untuk WO customer itu. Bila WO untuk delivery, customer-nya harus sama.
-7. Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
+7. Advanced → Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
 
 ## Persetujuan
 
@@ -76,7 +85,7 @@ Kembali ke [Panduan Pengguna](README.md).
 
 ## Daily Recovery Planner (D-134)
 
-1. Buka **PPIC → Daily Recovery Planner**, pilih tanggal target di kiri toolbar.
+1. Buka **Advanced → PPIC / Planning → Daily Recovery Planner**, pilih tanggal target di kiri toolbar.
 2. Tiap baris: kebutuhan kirim customer per part (**Demand to target**) dan **Next step** (mis. Plan needed, Waiting for QC, Material short). Kolom **Supply covering the demand** berisi **FG stock** dan **Pending QC** (Before Check); **QC released** dan **Remaining WO** bisa ditampilkan lewat tombol kolom. Kolom **Work order plan** berisi **Net need** dan **Proposed**; **Material capacity** dan **Planned** juga lewat tombol kolom. Klik nama part (atau **Review**) untuk melihat lot, WO sumber dan hasil produksi hari ini.
    - Filter **Next step** untuk melihat yang perlu dikerjakan saja, misalnya *Plan needed*. Klik judul kolom untuk mengurutkan.
 3. Isi **Minimum work order (pcs)** (default 500), **Pcs per material batch**, **Buffer (pcs)** dan **Shift I–III plan (pcs)**. Tulis **Reason**, lalu **Save shift plan**.
@@ -93,7 +102,7 @@ Catatan:
 
 ## SPK Line (D-138)
 
-1. Buka **PPIC → SPK Line** → **New SPK**: pilih **Line** dan **Production date** (hari ini atau sesudahnya). Satu line hanya punya satu SPK per hari. **Factory reference** boleh diisi nomor di form kertas.
+1. Buka **Daily Work → SPK → SPK Line** → **New SPK**: pilih **Line** dan **Production date** (hari ini atau sesudahnya). Satu line hanya punya satu SPK per hari. **Factory reference** boleh diisi nomor di form kertas.
 2. Di draft: **Add line** → pilih **Work order operation** (hanya WO yang sudah rilis / in progress dengan proses di line ini), **Machine** di line itu, **Shift** (boleh kosong), **Planned qty**, **Priority**. **Setup (min)** diambil dari routing; **QC sample (min)** default 5. Klik **Save SPK**.
 3. Panel **Machine load** menghitung jam per mesin: qty ÷ SPH + setup/60 + QC sample/60, dibandingkan jam per shift line (Work Center → hours per shift). Lewat kapasitas ditandai merah, tapi tetap boleh disimpan. Tanpa SPH tertulis *Not calculable*.
 4. **Release to production**: nomor `SPK-{kode perusahaan}-{DDMMYY}-{urut}` diberikan saat rilis, dan tim produksi menerima notifikasi.
@@ -110,7 +119,7 @@ Bila satu proses membuat dua part sekaligus, rencananya juga satu:
 
 ### Generate SPK (D-139)
 
-1. **PPIC → SPK Line → New SPK → Generate SPK**: pilih **Production date** lalu **Generate SPK** → **Generate**.
+1. **Daily Work → SPK → SPK Line → New SPK → Generate SPK**: pilih **Production date** lalu **Generate SPK** → **Generate**.
 2. Sistem mengambil kekurangan dari **Daily Recovery** tanggal itu (part finished goods), dengan buffer = nilai terbesar antara buffer Daily Recovery dan **safety stock** di Plan Parameters. Kalau rencana shift Daily Recovery sudah disimpan, qty itu yang dipakai.
 3. Untuk kebutuhan itu sistem membuat **WO dengan reason SPK** dan langsung merilisnya atas nama Anda (tanpa orang kedua, tercatat di audit). Material hanya cukup untuk sebagian? WO dibuat sebesar yang cukup, sisanya muncul di **Material short**.
 4. Semua WO finished goods yang sudah rilis dan jatuh tempo sampai tanggal itu dibagi ke **draft SPK per line**: mesin *preferred* dulu, lalu shift lain, lalu mesin alternatif. Proses 20 boleh di hari yang sama setelah proses 10. Part dan proses yang sama di satu mesin hanya kena setup sekali.

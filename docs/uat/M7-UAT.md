@@ -4,6 +4,8 @@
 
 Isi kolom **Hasil** dengan OK / Tidak OK + catatan singkat.
 
+> **Letak menu sejak A21 PR-2 (D-171):** langkah di bawah menulis nama modul lama, mis. *Inventory → Reversals*. Menu harian sekarang ada di **Daily Work** (Kerja Harian); menu lain ada di **Advanced** (Lanjutan) → nama modul itu. **Ctrl K** menemukan semuanya, dan alamat lama tetap jalan.
+
 ## 0. Persiapan
 1. Kode terbaru dan backend (migrate otomatis):
    ```bash
@@ -345,9 +347,19 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 164 | `ppc`: Inventory → **Stok Part** → cari part itu dengan nama, lalu no. part, ID, dan spec bahannya (dengan dan tanpa spasi di sekitar `x`). | Part yang sama ditemukan setiap kali. Nama, no. part, spec dan ID ada di satu baris. | |
+| 164 | `ppc`: Kerja Harian → **Stok Part** → cari part itu dengan nama, lalu no. part, ID, dan spec bahannya (dengan dan tanpa spasi di sekitar `x`). | Part yang sama ditemukan setiap kali. Nama, no. part, spec dan ID ada di satu baris. | |
 | 165 | Cocokkan bahan baku, di produksi, tunggu QC, repair dan FG dengan **Ringkasan Stok**. | Angkanya sama. | |
 | 166 | Lihat Kanban hari ini, Terkirim, Sisa dan Telat; cocokkan dengan **Sales Order**. | Angkanya sama. Filter **Kanban → FG kurang** hanya menampilkan part yang FG-nya kurang. | |
 | 167 | Buka part yang bahannya dipakai part lain, dan pasangan RH/LH. | Stok bahannya sama di setiap part dan diberi tanda **dipakai bersama**. | |
 | 168 | `mat`: buka **Stok Part**. | Kolom kanban tidak ada, karena role ini tidak membaca Sales Order. | |
 | 169 | `sup`: Master Data → Items, Routings, BOMs dan Conversion Data → cari dengan no. part dan spec bahan. | Part ditemukan; kolom **Part no.** dan **Material spec** terisi. Pilihan part di form juga bisa dicari dengan keduanya. | |
+
+### Bagian 2: menu harian dan Lanjutan
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 170 | `sup`: login. | Halaman pertama **Kerja Harian** dengan 8 menu: Stok Part, Kanban, SPK, Material Masuk, Produksi, QC, Repair, Kirim. | |
+| 171 | `sup`: klik **Lanjutan**, buka beberapa kelompok. | Kelompoknya tertutup saat pertama dibuka. Semua menu lama ada: MPS, MRP, Work Order, Ringkasan Stok, Reversal, Tutup Periode, retur, dan pelacakan lot. | |
+| 172 | Login `mat`, `opr`, `qci`, `dlv` dan `fgw` bergantian. | Setiap role hanya melihat menu yang izinnya ia punya; pekerjaan hariannya ada di **Kerja Harian**. | |
+| 173 | Buka bookmark atau link lama, mis. `/inventory` dan `/inventory/reversals`. | Halamannya terbuka seperti biasa. | |
+| 174 | Di HP: **Menu** → **Semua modul** → **Lanjutan** → satu kelompok → satu menu. Lalu cari menu lain dengan pencarian. | Halamannya terbuka; tidak ada geser ke samping. | |

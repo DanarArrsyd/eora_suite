@@ -1,6 +1,6 @@
 # EORA Navigation Architecture
 
-**Status:** DECIDED (D-021, ADR-0010 + Amendment 1 / D-025, D-026) · **Canonical for:** application shell, primary/secondary sidebar, topbar priorities, mobile navigation sheet, navigation badges, navigation configuration, responsive navigation. Principles: [EORA-DESIGN-CONSTITUTION.md](EORA-DESIGN-CONSTITUTION.md). Prototype: `design/mockups/assets/eora-nav.config.js` + `eora-shell.js`.
+**Status:** DECIDED (D-021, ADR-0010 + Amendment 1 / D-025, D-026; menu sections D-171) · **Canonical for:** application shell, primary/secondary sidebar, topbar priorities, mobile navigation sheet, navigation badges, navigation configuration, responsive navigation. Principles: [EORA-DESIGN-CONSTITUTION.md](EORA-DESIGN-CONSTITUTION.md). Prototype: `design/mockups/assets/eora-nav.config.js` + `eora-shell.js`.
 
 ## 1. Reference analysis (owner screenshot, 2026-10-08)
 | Reference pattern | EORA adaptation |
@@ -32,7 +32,7 @@ Not adopted: pink/purple gradient rail, brand mark, yellow location chips, produ
 ```
 
 ## 3. Primary sidebar (`EoraPrimarySidebar`)
-Modules in order: Dashboard · Demand · PPIC / Planning · Materials · Production · Quality · Inventory · Warehouse · Delivery · Maintenance · Traceability · Analytics · Administration (pinned bottom).
+**Signed in (D-171, doc 57):** four sections instead of the modules: **Daily Work** (Kerja Harian) · **Advanced** (Lanjutan) · **Master Data** · **Administration** (pinned bottom). A section shows only when the user has a menu in it (D-126). The order of the modules below stays for the groups of Advanced and for the prototype without a session. Modules in order: Dashboard · Demand · PPIC / Planning · Materials · Production · Quality · Inventory · Warehouse · Delivery · Maintenance · Traceability · Analytics · Administration (pinned bottom).
 - 44 × 44 icon buttons, Lucide 20 px, tooltip on hover **and** focus, accessible name includes attention count.
 - Active module: accent fill. Indicator: **numeric badge** = sum of distinct actionable badge sources inside the module (§10). No badge when nothing needs the user's action. ~~8 px amber dot~~ (superseded by D-025).
 - Keyboard: ↑/↓ move between modules, → moves into the secondary menu, Enter/Space opens module.
@@ -40,6 +40,8 @@ Modules in order: Dashboard · Demand · PPIC / Planning · Materials · Product
 
 ## 4. Secondary sidebar (`EoraSecondarySidebar`)
 - Header: uppercase module title + collapse button. Collapsed state persists per user.
+- **Daily Work** has one group per daily menu, in the order of the flow: Part Stock · Kanban · SPK · Incoming Material · Production · QC · Repair · Ship. A page stays in its daily menu until its replacement ships (doc 57 §9).
+- **Advanced** has one group per module, closed at first; the group of the current page is open (R-6).
 - Groups: collapsible headers (`aria-expanded`), items: icon + label + optional count pill / decision tag.
 - Route-aware: active item derived from current route, not page code.
 - Badges are server-provided **actionable** counts only (§10). Total record counts (e.g. "214 lots") belong in the page's record count, never in navigation.
@@ -77,6 +79,8 @@ type NavItem = {
 type NavGroup = { label: string; items: NavItem[] };
 type NavModule = { id: string; label: string; icon: LucideIconName; permission: string; pinBottom?: boolean; groups: NavGroup[] };
 ```
+An item names its daily menu with `daily`; `sections.ts` arranges the live items into the sections (D-171). Addresses stay `/{module}/{item}`, and `/{module}` still lists the user's pages of that module. A new live page without `daily` lands in Advanced.
+
 Rule: pages never declare menus; they declare `module`, `item` and breadcrumb only.
 
 ## 7. Module menus (V1 scope; R2 = V1 additions)

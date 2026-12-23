@@ -134,6 +134,14 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 5. **PR-5** layar Produksi dan Material Masuk.
 6. **PR-6** QC OK langsung FG dan reversal gabungan (ledger, review risiko tinggi).
 
+**Catatan pelaksanaan (PR-2):**
+
+- Sidebar kiri berisi empat bagian: **Kerja Harian** (Daily Work), **Lanjutan** (Advanced), **Master Data**, **Administrasi**. Yang kosong untuk sebuah role tidak tampil.
+- Sampai penggantinya ada, menu lama tetap di menu hariannya: Sales Orders di Kanban; Inbound Schedule, RM Receipts dan Incoming Release di Material Masuk; Material Issue, SPK Line, Production Runs dan Postings di Produksi; FG Receipt di QC; Allocation & Pick dan Shipments di Kirim.
+- Daily Recovery dan Work Orders pindah ke Lanjutan karena Generate SPK menggantikannya. Stock Overview dan Material at Production pindah karena Stok Part menggantikannya untuk pemakaian harian.
+- FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
+- Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.
+
 Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
 
 **Rollback:** PR-1 sampai PR-5 menambah layar, jadi menu lama bisa ditampilkan lagi. PR-6 dimatikan lewat saklar plant; dokumen yang sudah diposting tetap sah.

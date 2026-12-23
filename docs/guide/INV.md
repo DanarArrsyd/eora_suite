@@ -4,38 +4,59 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 ## Menu Anda
 
-**PPIC / Planning** (PPIC / Perencanaan)
+**Daily Work → Part Stock** (Kerja Harian → Stok Part)
+
+- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
+
+**Daily Work → Incoming Material** (Kerja Harian → Material Masuk)
+
+- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
+- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
+- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
+
+**Daily Work → Production** (Kerja Harian → Produksi)
+
+- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
+- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
+- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+
+**Daily Work → QC** (Kerja Harian → QC)
+
+- **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
+- **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
+
+**Daily Work → Repair** (Kerja Harian → Repair)
+
+- **Rework Orders** (Rework Order) — Order repair dan hasilnya (hanya lihat).
+
+**Daily Work → Ship** (Kerja Harian → Kirim)
+
+- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
+- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
+
+**Advanced → PPIC / Planning** (Lanjutan → PPIC / Perencanaan)
 
 - **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
 - **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
 
-**Materials** (Bahan)
+**Advanced → Materials** (Lanjutan → Bahan)
 
-- **Inbound Schedule** (Jadwal Kedatangan) — Jadwal kedatangan bahan dari supplier.
-- **RM Receipts** (Penerimaan Bahan Baku) — Penerimaan bahan baku dari supplier.
-- **Incoming Release** (Pelolosan Bahan Masuk) — Pelepasan bahan yang menunggu inspeksi masuk.
-- **Material Issue** (Pengeluaran Bahan) — Pengeluaran bahan ke work center untuk WO yang sudah dirilis.
 - **Material Return** (Pengembalian Bahan) — Pengembalian sisa bahan dari produksi ke gudang.
 - **Return to Sender** (Retur ke Pengirim) — Permintaan mengembalikan bahan cacat ke pengirimnya; Anda menyetujui atau menolak.
 - **Material Lots** (Lot Bahan) — Lot bahan per lokasi dan status; split lot (sisa / potongan).
 
-**Production** (Produksi)
+**Advanced → Production** (Lanjutan → Produksi)
 
-- **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
-- **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Laporan hasil produksi tanpa work order dan pemeriksaannya (hanya lihat).
-- **Rework Orders** (Rework Order) — Order repair dan hasilnya (hanya lihat).
 
-**Quality** (Kualitas)
+**Advanced → Quality** (Lanjutan → Kualitas)
 
-- **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
-- **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
 - **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak ke area repair (hanya lihat).
 
-**Inventory** (Persediaan)
+**Advanced → Inventory** (Lanjutan → Persediaan)
 
-- **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG. Cari dengan nama, no. part, ID atau bahan.
 - **Stock Overview** (Ringkasan Stok) — Stok per lokasi, lot, dan status.
 - **Material at Production** (Bahan di Produksi) — Bahan yang ada di work center dan belum dipakai / dikembalikan.
 - **Movement Ledger** (Ledger Pergerakan) — Semua pergerakan stok, terbaru di atas.
@@ -44,18 +65,12 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 - **Reversals** (Reversal) — Membatalkan dokumen yang sudah diposting, disetujui orang kedua.
 - **Period Close** (Tutup Periode) — Tutup / buka kembali periode stok bulanan.
 
-**Warehouse** (Gudang)
+**Advanced → Delivery** (Lanjutan → Pengiriman)
 
-- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
-
-**Delivery** (Pengiriman)
-
-- **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
-- **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
 - **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan kewajiban gantinya (hanya lihat).
 
-**Traceability** (Ketertelusuran)
+**Advanced → Traceability** (Lanjutan → Ketertelusuran)
 
 - **Backward Trace** (Lacak Mundur) — Telusur mundur: lot / pengiriman → bahan asal.
 - **Forward Trace** (Lacak Maju) — Telusur maju: lot bahan → produk dan pengiriman.
@@ -86,14 +101,14 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 ## Langkah kerja
 
-1. Inventory → Stock Overview / Movement Ledger → pantau stok dan pergerakan.
+1. Advanced → Inventory → Stock Overview / Movement Ledger → pantau stok dan pergerakan.
    - Kolom **Owner** menunjukkan **Company** atau kode customer. Pakai filter **Owner** (Company atau satu customer) untuk melihat bahan per pemilik. Pemilik lot tidak bisa diubah; koreksi lewat reversal dokumen asal.
-2. Inventory → Adjustments → ajukan koreksi stok dengan alasan (disetujui CSA).
-   - Saat go-live: Inventory → Opening Balance → **New opening balance**, satu baris per lot / coil / bundel (RM dan blank ke rak RM, FG ke rak FG). Disetujui CSA; lot baru dibuat saat disetujui. Item yang sudah punya transaksi lain di plant itu dikoreksi lewat Adjustments.
-3. Inventory → Reversals → setujui pembatalan dokumen yang diajukan orang lain.
-4. Materials → Return to Sender → buka permintaan MAT → cocokkan barang fisik, qty, dan tujuan → **Approve** atau **Reject** dengan alasan. Setelah disetujui terbit nomor `RTS-…` dan stok berkurang.
-5. Inventory → Period Close → ajukan tutup buku bulanan (disetujui CSA).
-6. PPIC → WO Close Exceptions → setujui sisa bahan dibuang ke scrap.
+2. Advanced → Inventory → Adjustments → ajukan koreksi stok dengan alasan (disetujui CSA).
+   - Saat go-live: Advanced → Inventory → Opening Balance → **New opening balance**, satu baris per lot / coil / bundel (RM dan blank ke rak RM, FG ke rak FG). Disetujui CSA; lot baru dibuat saat disetujui. Item yang sudah punya transaksi lain di plant itu dikoreksi lewat Adjustments.
+3. Advanced → Inventory → Reversals → setujui pembatalan dokumen yang diajukan orang lain.
+4. Advanced → Materials → Return to Sender → buka permintaan MAT → cocokkan barang fisik, qty, dan tujuan → **Approve** atau **Reject** dengan alasan. Setelah disetujui terbit nomor `RTS-…` dan stok berkurang.
+5. Advanced → Inventory → Period Close → ajukan tutup buku bulanan (disetujui CSA).
+6. Advanced → PPIC / Planning → WO Close Exceptions → setujui sisa bahan dibuang ke scrap.
 
 Menu Master Data hanya untuk dilihat; perubahannya oleh **Supervisor** (D-128).
 
