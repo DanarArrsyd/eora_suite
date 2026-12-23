@@ -15,6 +15,8 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 - **MRP Results** (Hasil MRP) — Hasil MRP: planned work order dan daftar kekurangan bahan; rilis planned order ke WO.
 - **Work Orders** (Work Order) — Work order: Draft, minta rilis, rilis (orang kedua), tutup.
 - **WO Close Exceptions** (Pengecualian Tutup WO) — Sisa bahan di produksi yang dibuang ke scrap agar WO bisa ditutup.
+- **SPK Line** — SPK per line per hari: WO, proses, mesin, qty dan prioritas (hanya lihat).
+- **Daily Recovery Planner** (Rencana Recovery Harian) — Rencana produksi harian untuk mengejar jadwal kirim (hanya lihat).
 
 **Materials** (Bahan)
 
@@ -28,11 +30,14 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 - **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Unplanned Output** (Hasil Tanpa WO) — Laporan hasil produksi tanpa work order dan pemeriksaannya (hanya lihat).
+- **Rework Orders** (Rework Order) — Order repair dan hasilnya (hanya lihat).
 
 **Quality** (Kualitas)
 
 - **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
 - **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+- **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak ke area repair (hanya lihat).
 
 **Inventory** (Persediaan)
 

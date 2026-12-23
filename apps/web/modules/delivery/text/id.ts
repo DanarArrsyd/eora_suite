@@ -85,7 +85,7 @@ export const id: SameKeys<typeof en> = {
   putBackIn: (unit: string | number) => `Kembalikan ke rak (${unit})`,
   putBackFrom: (place: string | number, lot: string | number, unit: string | number) => `Kembalikan ke rak dari ${place} ${lot} (${unit})`,
   putBack: 'Kembalikan ke rak',
-  theFgRack: 'rak FG',
+  theFgRack: 'FG',
   allocateNote: (lots: string | number, unit: string | number) => `${lots} ${unit} dipesan untuknya; stok fisik tetap.`,
   pickNote: (lots: string | number, unit: string | number) => `${lots} ${unit}; pick yang sudah diposting dibetulkan dengan mengembalikannya ke rak.`,
   putBackNote: (lots: string | number, unit: string | number, place: string | number) => `${lots} ${unit} kembali ke ${place}, tanpa alokasi.`,

@@ -10,7 +10,7 @@ Memperbaiki barang NG sebelum diperiksa lagi oleh QC.
 
 **Quality** (Kualitas)
 
-- **FG Back to Repair** dan **Pending QC Queue** bisa dibuka lewat link atau pencarian, hanya untuk melihat.
+**FG Back to Repair** (Tarik FG ke Repair) dan **Pending QC Queue** (Antrean QC) bisa dibuka lewat link atau pencarian, hanya untuk melihat.
 
 **Inventory** (Persediaan)
 

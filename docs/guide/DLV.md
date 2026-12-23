@@ -23,7 +23,7 @@ Mencatat permintaan customer (Sales Order, PO, kanban/jadwal kirim, forecast) da
 
 ## Langkah kerja
 
-1. Demand → Sales Orders → **New order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.
+1. Demand → Sales Orders → **New sales order** (Tambah sales order) → pilih customer dan plant → tambah line (part customer, nomor PO dan line PO, jadwal kirim per tanggal) → **Confirm order** (Konfirmasi sales order). Jadwal yang sudah Firm diubah lewat **Revise** (Revisi) dengan alasan; dibatalkan dengan alasan.
 2. Demand → Forecast → versi baru per customer → isi qty per minggu → **Activate** (Aktifkan). Versi aktif langsung dipakai planner di MPS.
 3. Delivery → Allocation & Pick → alokasikan FG ke jadwal kirim (lot terlama dulu).
 4. Setelah FGW pick ke staging: Delivery → Shipments → **Ship** (Kirim) → kirim per customer (boleh sebagian).

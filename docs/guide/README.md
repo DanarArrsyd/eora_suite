@@ -36,7 +36,7 @@ Role yang menyetujui sesuatu atau mengatur akses (CSA, SUP, INV, QCS, TENANT_ADM
 
 Menu akun (kanan atas) → **Language / Bahasa** → **English** atau **Indonesia**. Pilihan tersimpan di akun Anda dan berlaku di semua perangkat. Sebelum login, pilih bahasa di kanan atas halaman login.
 
-**Sudah dua bahasa:** login, menu, filter, tabel, status, lonceng, pesan penolakan di layar lapangan, dan layar kerja OPR, PRL, QCI, QCS, RPR, MAT, FGW dan DLV. **Masih Inggris** di kedua pilihan: SPK Line, MPS, Daily Recovery, Control Tower, Reconciliation Cases, Master Data, Administration, layar kontrol stok lain (ledger, koreksi, saldo awal, tutup buku) dan pesan lonceng yang lama. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
+**Sudah dua bahasa:** login, menu, filter, tabel, status, lonceng, pesan penolakan di layar lapangan, dan layar kerja OPR, PRL, QCI, QCS, RPR, MAT, FGW dan DLV. **Masih Inggris** di kedua pilihan: SPK Line, MPS, Daily Recovery, Control Tower, WO Close Exceptions, Reconciliation Cases, Backward / Forward Trace, Master Data, Administration, layar kontrol stok lain (ledger, koreksi, saldo awal, tutup buku) dan pesan lonceng yang lama. Angka, tanggal, satuan, export dan cetakan sama di kedua bahasa.
 
 **Di panduan role**, nama menu dan tombol ditulis dalam bahasa Inggris, dan nama Indonesianya ada dalam kurung bila berbeda, mis. **RM Receipts** (Penerimaan Bahan Baku). Setelah disebut sekali, nama Inggrisnya saja yang dipakai. Mencari menu dengan Ctrl K menerima kedua nama.
 

@@ -24,11 +24,14 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 - **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
+- **Unplanned Output** (Hasil Tanpa WO) — Laporan hasil produksi tanpa work order dan pemeriksaannya (hanya lihat).
+- **Rework Orders** (Rework Order) — Order repair dan hasilnya (hanya lihat).
 
 **Quality** (Kualitas)
 
 - **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
 - **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
+- **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak ke area repair (hanya lihat).
 
 **Inventory** (Persediaan)
 
@@ -49,6 +52,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 - **Allocation & Pick** (Alokasi & Pick) — Alokasi FG ke jadwal kirim dan pick ke staging.
 - **Shipments** (Surat Jalan) — Pengiriman barang yang sudah di staging ke customer.
 - **Customer Findings** (Temuan Customer) — Laporan temuan customer per part, bulan, dan alasan (bisa diekspor).
+- **Customer Returns** (Retur Customer) — Barang yang dikembalikan customer dan kewajiban gantinya (hanya lihat).
 
 **Traceability** (Ketertelusuran)
 

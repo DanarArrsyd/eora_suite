@@ -13,7 +13,9 @@ describe('role guides (A14, doc 56)', () => {
   it.each(guides)('%s names each menu as the app does, in both languages', (file) => {
     const guide = readFileSync(join(DIR, file), 'utf8');
     const menus = guide.slice(guide.indexOf('## Menu Anda')).split('\n## ')[0]!;
-    const items = menus.split('\n').flatMap((line) => (line.match(ITEM) ? [line.match(ITEM)!] : []));
+    const bullets = menus.split('\n').filter((line) => line.startsWith('- **'));
+    expect(bullets.filter((line) => !ITEM.test(line))).toEqual([]);
+    const items = bullets.map((line) => line.match(ITEM)!);
     expect(items.length).toBeGreaterThan(0);
     for (const [, english, indonesian] of items) {
       expect(NAV_ID, english).toHaveProperty([english!]);
