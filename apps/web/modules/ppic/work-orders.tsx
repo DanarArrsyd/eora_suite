@@ -7,7 +7,21 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api, call, failureMessage, useMe } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
 import { ConfirmDialog, DataTable, DomainStatusBadge, EnterprisePage, type EoraColumn } from '@eora/features/patterns';
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, InlineAlert, LoadingState, PermissionDeniedState } from '@eora/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  InlineAlert,
+  LoadingState,
+  PermissionDeniedState,
+  text,
+  useLocale,
+  useText,
+} from '@eora/ui';
 import { useSelfApproval } from '@/modules/admin/self-approval';
 import { MasterEditor } from '@/modules/master/editor';
 import { ReconciliationCard } from '@/modules/ppic/reconciliation-card';
@@ -15,10 +29,13 @@ import { useFormParam } from '@/modules/master/form-url';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import type { FormValues, MasterResource } from '@/modules/master/types';
+import { recordText } from '@/modules/master/text';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { ApprovalNotice } from '@/components/approval-notice';
 import { Quantity } from '@/components/quantity';
 import { formatDay, formatQty } from '@/components/format';
+import { serverReason } from './server-reasons';
+import { planningText, type PlanningTexts } from './text';
 
 /*
  * M4 step 2 (doc 33 §1.2, D-109, G-MPS-6, BR-PLN-01): PPIC → Work Orders on the live API. A planner drafts a manual WO for
@@ -111,127 +128,127 @@ type WorkOrder = WorkOrderRow & {
 const CLOSABLE: Status[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'PRODUCTION_COMPLETE'];
 
 /** G-MPS-6 planning-exception reasons (D-109). */
-export const WO_REASONS: Option[] = [
-  { value: 'URGENT_ORDER', label: 'Urgent customer order' },
-  { value: 'NO_MPS_YET', label: 'No MPS yet' },
-  { value: 'SAMPLE_TRIAL', label: 'Sample or trial' },
-  { value: 'NG_REPLACEMENT', label: 'Replacement of NG output' },
-  { value: 'OTHER', label: 'Other (explain in the note)' },
+const woReasons = (tx: PlanningTexts): Option[] => [
+  { value: 'URGENT_ORDER', label: tx.urgentOrder },
+  { value: 'NO_MPS_YET', label: tx.noMpsYet },
+  { value: 'SAMPLE_TRIAL', label: tx.sampleTrial },
+  { value: 'NG_REPLACEMENT', label: tx.ngReplacement },
+  { value: 'OTHER', label: tx.otherExplain },
 ];
 /** Reasons a work order shows but nobody chooses: made from the plan, by Generate SPK, or by a report of unplanned output (D-162). */
-const MADE_BY: Option[] = [
-  { value: 'PLANNED', label: 'From the plan (MRP)' },
-  { value: 'SPK', label: 'Generate SPK' },
-  { value: 'UNPLANNED', label: 'Unplanned output' },
+const madeBy = (tx: PlanningTexts): Option[] => [
+  { value: 'PLANNED', label: tx.fromPlanMrp },
+  { value: 'SPK', label: tx.generateSpk },
+  { value: 'UNPLANNED', label: tx.unplannedOutput },
 ];
-const ALL_REASONS = [...WO_REASONS, ...MADE_BY];
-const reason = (code: string) => ALL_REASONS.find((r) => r.value === code)?.label ?? code;
-const STATUS_OPTIONS: Option[] = [
-  { value: 'DRAFT', label: 'Draft' },
-  { value: 'SUBMITTED', label: 'Waiting for release' },
-  { value: 'RELEASED', label: 'Released' },
-  { value: 'IN_PROGRESS', label: 'In production' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+const allReasons = (tx: PlanningTexts) => [...woReasons(tx), ...madeBy(tx)];
+const reason = (tx: PlanningTexts, code: string) => allReasons(tx).find((r) => r.value === code)?.label ?? code;
+const statusOptions = (tx: PlanningTexts): Option[] => [
+  { value: 'DRAFT', label: tx.draft },
+  { value: 'SUBMITTED', label: tx.waitingRelease },
+  { value: 'RELEASED', label: tx.released },
+  { value: 'IN_PROGRESS', label: tx.inProduction },
+  { value: 'CANCELLED', label: tx.cancelled },
 ];
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 const BLANK = { plantId: '', itemId: '', qty: '', dueDate: '', reasonCode: '', note: '', scheduleLineId: '', productionCustomerId: '' };
 
-function fields(minDate?: string): MasterResource<WorkOrderRow>['fields'] {
+function fields(tx: PlanningTexts, minDate?: string): MasterResource<WorkOrderRow>['fields'] {
   return [
-    { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants', createOnly: true },
+    { key: 'plantId', label: tx.plant, kind: 'select', required: true, options: 'plants', createOnly: true },
     {
       key: 'itemId',
-      label: 'Item',
+      label: tx.item,
       kind: 'select',
       required: true,
       options: 'finishedItems',
-      hint: 'A finished or semi-finished item; its approved BOM and routing are copied at release.',
+      hint: tx.itemHint,
     },
     {
       key: 'qty',
-      label: 'Quantity',
+      label: tx.quantity,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: 'In the item’s base unit; it may differ from the delivery it serves.',
+      hint: tx.qtyHint,
     },
     {
       key: 'dueDate',
-      label: 'Due date',
+      label: tx.dueDate,
       kind: 'date',
       required: true,
       // the plant's calendar day once the WO exists; on creation the plant is not chosen yet, so the server checks it
       ...(minDate ? { minDate } : {}),
-      hint: 'Today or later at the plant.',
+      hint: tx.dueHint,
     },
     {
       key: 'productionCustomerId',
-      label: 'Production customer',
+      label: tx.productionCustomer,
       kind: 'select',
       options: 'customers',
-      hint: 'Needed to use customer material. Must match the customer of the delivery.',
+      hint: tx.productionCustomerHint,
     },
-    { key: 'reasonCode', label: 'Reason (outside MPS)', kind: 'select', required: true, options: WO_REASONS },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500, hint: 'Required when the reason is Other.' },
+    { key: 'reasonCode', label: tx.reasonOutsideMps, kind: 'select', required: true, options: woReasons(tx) },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500, hint: tx.noteHint },
     {
       key: 'scheduleLineId',
-      label: 'For delivery (optional)',
+      label: tx.forDeliveryOptional,
       kind: 'select',
       options: 'firmDeliveries',
-      hint: 'A firm delivery of this item at this plant. It does not change the demand.',
+      hint: tx.forDeliveryHint,
     },
   ];
 }
 
-function workOrders(base: string): MasterResource<WorkOrderRow> {
+function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRow> {
   return {
     id: 'work-orders',
     resource: 'planning.work_orders',
-    permission: { view: 'planning.wo.view', create: 'planning.wo.create', label: 'work orders', alsoView: ['planning.wo.approve'] },
-    title: 'Work Orders',
+    permission: { view: 'planning.wo.view', create: 'planning.wo.create', label: tx.workOrdersNoun, alsoView: ['planning.wo.approve'] },
+    title: tx.workOrders,
     // A18 (D-166): many work orders at once; the Supervisor in single-operator mode asks and releases in one step (D-167)
     bulk: {
-      noun: 'work orders',
+      noun: tx.workOrdersNoun,
       actions: [
-        { action: 'submit', label: 'Ask for release', statuses: ['DRAFT'], permission: 'planning.wo.submit' },
-        { action: 'submit_release', label: 'Ask and release', statuses: ['DRAFT'], permission: 'planning.wo.approve', selfApproval: true },
-        { action: 'release', label: 'Release', statuses: ['SUBMITTED'], permission: 'planning.wo.approve' },
-        { action: 'return', label: 'Return', statuses: ['SUBMITTED'], permission: 'planning.wo.approve', reason: true },
-        { action: 'cancel', label: 'Cancel', statuses: ['DRAFT', 'SUBMITTED'], permission: 'planning.wo.create', reason: true, danger: true },
+        { action: 'submit', label: tx.askForRelease, statuses: ['DRAFT'], permission: 'planning.wo.submit' },
+        { action: 'submit_release', label: tx.askAndRelease, statuses: ['DRAFT'], permission: 'planning.wo.approve', selfApproval: true },
+        { action: 'release', label: tx.release, statuses: ['SUBMITTED'], permission: 'planning.wo.approve' },
+        { action: 'return', label: tx.returnIt, statuses: ['SUBMITTED'], permission: 'planning.wo.approve', reason: true },
+        { action: 'cancel', label: tx.cancel, statuses: ['DRAFT', 'SUBMITTED'], permission: 'planning.wo.create', reason: true, danger: true },
       ],
     },
-    itemLabel: 'work orders',
-    singular: 'work order',
-    createLabel: 'New work order',
-    searchPlaceholder: 'Search work order or item…',
+    itemLabel: tx.workOrdersNoun,
+    singular: tx.workOrderOne,
+    createLabel: tx.newWorkOrder,
+    searchPlaceholder: tx.searchWorkOrder,
     rowLabel: (r) => `${r.code} ${r.itemCode}`,
     openHref: (r) => `${base}?order=${r.id}`,
     defaultSort: [{ id: 'createdAt', desc: true }],
     filters: [
       PLANT_FILTER,
-      { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: STATUS_OPTIONS },
-      { key: 'reasonCode', type: 'multiselect', source: 'static', label: 'Reason', options: ALL_REASONS },
+      { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: statusOptions(tx) },
+      { key: 'reasonCode', type: 'multiselect', source: 'static', label: tx.reason, options: allReasons(tx) },
     ],
     filterPermissions: { plantId: 'master.org.view' },
     columns: [
-      { id: 'code', header: 'Work order', lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
-      { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-      { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-      { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-      { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
-      { id: 'dueDate', header: 'Due', sortable: true, cell: (r) => formatDay(r.dueDate) },
+      { id: 'code', header: tx.workOrder, lead: true, sortable: true, cell: (r) => <span className="font-mono">{r.code}</span> },
+      { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+      { id: 'itemName', header: tx.itemName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+      { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+      { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+      { id: 'dueDate', header: tx.due, sortable: true, cell: (r) => formatDay(r.dueDate) },
       {
         id: 'salesOrderCode',
-        header: 'For delivery',
+        header: tx.forDelivery,
         cell: (r) => r.salesOrderCode ?? '—',
       },
-      { id: 'customerCode', header: 'Customer', cell: (r) => r.customerCode ?? '—' },
-      { id: 'scheduleDate', header: 'Delivery date', cell: (r) => (r.scheduleDate ? formatDay(r.scheduleDate) : '—') },
-      { id: 'reasonCode', header: 'Reason', cell: (r) => reason(r.reasonCode) },
+      { id: 'customerCode', header: tx.customer, cell: (r) => r.customerCode ?? '—' },
+      { id: 'scheduleDate', header: tx.deliveryDate, cell: (r) => (r.scheduleDate ? formatDay(r.scheduleDate) : '—') },
+      { id: 'reasonCode', header: tx.reason, cell: (r) => reason(tx, r.reasonCode) },
       {
         id: 'status',
-        header: 'Status',
+        header: tx.status,
         sortable: true,
         cell: (r) => (
           <DomainStatusBadge
@@ -241,12 +258,11 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
         ),
       },
     ],
-    fields: fields(),
+    fields: fields(tx),
     blank: BLANK,
     toForm: () => BLANK,
-    check: async (v): Promise<Record<string, string>> =>
-      v.reasonCode === 'OTHER' && (v.note ?? '').trim().length < 3 ? { note: 'Explain the work order when the reason is Other.' } : {},
-    savedMessage: (result) => `${(result as { data: WorkOrderRow }).data.code} drafted; ask for its release when it is ready`,
+    check: async (v): Promise<Record<string, string>> => (v.reasonCode === 'OTHER' && (v.note ?? '').trim().length < 3 ? { note: tx.explainOther } : {}),
+    savedMessage: (result) => tx.drafted((result as { data: WorkOrderRow }).data.code),
     create: (v) =>
       call(() =>
         api.POST('/planning/work-orders', {
@@ -269,11 +285,14 @@ function workOrders(base: string): MasterResource<WorkOrderRow> {
 /** PPIC → Work Orders: the list, or one WO's page with `?order=<id>`. */
 export function WorkOrdersScreen({ base }: { base: string }) {
   const order = useSearchParams()?.get('order');
-  const config = React.useMemo(() => workOrders(base), [base]);
+  const tx = useText(planningText);
+  const config = React.useMemo(() => workOrders(tx, base), [tx, base]);
   return order ? <WorkOrderPage key={order} id={order} base={base} /> : <MasterScreen config={config} />;
 }
 
 function WorkOrderPage({ id, base }: { id: string; base: string }) {
+  const tx = useText(planningText);
+  const locale = useLocale();
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canView = permissions.includes('planning.wo.view') || permissions.includes('planning.wo.approve');
@@ -312,14 +331,11 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
-  if (me.isPending || (canView && order.isPending)) return <LoadingState title="Loading work order" />;
+  if (me.isPending || (canView && order.isPending)) return <LoadingState title={tx.loadingWorkOrder} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Work orders are not available for your roles"
-          description="Ask a tenant administrator for a role that includes work orders."
-        />
+        <PermissionDeniedState title={tx.denied} description={tx.deniedNote} />
       </div>
     );
   }
@@ -329,20 +345,20 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <div className="p-6 max-md:p-4">
         {missing ? (
           <EmptyState
-            title="Work order not found in your plants"
+            title={tx.notFound}
             action={
               <Button size="sm" onClick={() => router.push(base)}>
-                Back to work orders
+                {tx.backToWorkOrders}
               </Button>
             }
           />
         ) : (
           <ErrorState
-            title="The work order could not be loaded"
-            description="Check your connection and try again."
+            title={tx.notLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void order.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
@@ -361,13 +377,13 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
         ...(body ? { body: body as never } : {}),
       }),
     ).catch((e: unknown) => {
-      throw new Error(failureMessage(e, 'The work order could not be changed.'));
+      throw new Error(failureMessage(e, tx.couldNotChange));
     });
   const editConfig: MasterResource<WorkOrderRow> = {
-    ...workOrders(base),
+    ...workOrders(tx, base),
     // a work order from the plan keeps its item and has no planning-exception reason (D-125)
-    fields: fields(o.plantToday).filter((f) => !f.createOnly && !(o.plannedFrom && (f.key === 'itemId' || f.key === 'reasonCode'))),
-    drawerTitle: () => `Edit ${o.code}`,
+    fields: fields(tx, o.plantToday).filter((f) => !f.createOnly && !(o.plannedFrom && (f.key === 'itemId' || f.key === 'reasonCode'))),
+    drawerTitle: () => tx.editCode(o.code),
     update: (_row: WorkOrderRow, v: FormValues) =>
       call(() =>
         api.PATCH('/planning/work-orders/{order}', {
@@ -398,42 +414,47 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   };
 
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Item', value: `${o.itemCode} · ${o.itemName}` },
-    { label: 'Production customer', value: o.customerCode ?? 'None (company material only)' },
-    { label: 'Quantity', value: <span className="font-semibold tabular-nums">{`${formatQty(o.qty, o.uomCode)}`}</span> },
+    { label: tx.item, value: `${o.itemCode} · ${o.itemName}` },
+    { label: tx.productionCustomer, value: o.customerCode ?? tx.noneCompanyOnly },
+    { label: tx.quantity, value: <span className="font-semibold tabular-nums">{`${formatQty(o.qty, o.uomCode)}`}</span> },
     ...(o.pairedOutput
-      ? [{ label: 'Paired output', value: `${formatQty(o.qty, o.uomCode)} of ${o.pairedOutput.itemCode} · ${o.pairedOutput.pairsPerSheet} of each per cycle` }]
+      ? [{ label: tx.pairedOutput, value: tx.pairedQty(formatQty(o.qty, o.uomCode), o.pairedOutput.itemCode, o.pairedOutput.pairsPerSheet) }]
       : []),
-    { label: 'Due', value: formatDay(o.dueDate) },
-    { label: 'Plant', value: o.plantCode },
-    { label: 'Reason', value: o.plannedFrom ? `From the plan (${o.plannedFrom})` : reason(o.reasonCode) },
-    { label: 'Note', value: o.note ?? '—' },
+    { label: tx.due, value: formatDay(o.dueDate) },
+    { label: tx.plant, value: o.plantCode },
+    { label: tx.reason, value: o.plannedFrom ? tx.fromPlan(o.plannedFrom) : reason(tx, o.reasonCode) },
+    { label: tx.note, value: o.note ?? '—' },
     {
-      label: 'For delivery',
+      label: tx.forDelivery,
       value: o.salesOrderCode ? `${o.salesOrderCode} · ${o.customerCode} · ${formatDay(o.scheduleDate)} · ${formatQty(o.scheduleQty, o.uomCode)}` : '—',
     },
-    { label: 'Created', value: `${when(o.createdAt)}${o.createdByName ? ` · ${o.createdByName}` : ''}` },
-    ...(o.submittedAt ? [{ label: 'Release asked', value: `${when(o.submittedAt)}${o.submittedByName ? ` · ${o.submittedByName}` : ''}` }] : []),
-    ...(o.releasedAt ? [{ label: 'Released', value: `${when(o.releasedAt)}${o.releasedByName ? ` · ${o.releasedByName}` : ''}` }] : []),
+    { label: tx.created, value: `${when(o.createdAt)}${o.createdByName ? ` · ${o.createdByName}` : ''}` },
+    ...(o.submittedAt ? [{ label: tx.releaseAsked, value: `${when(o.submittedAt)}${o.submittedByName ? ` · ${o.submittedByName}` : ''}` }] : []),
+    ...(o.releasedAt ? [{ label: tx.released, value: `${when(o.releasedAt)}${o.releasedByName ? ` · ${o.releasedByName}` : ''}` }] : []),
     ...(o.releasedAt
       ? [
           {
-            label: 'Copied at release',
-            value: `BOM v${o.bomVersionNo} · routing ${o.routingCode} v${o.routingVersionNo}${o.standardYield ? ` · standard yield ${o.standardYield}` : ''}`,
+            label: tx.copiedAtRelease,
+            value: tx.bomAndRouting(
+              String(o.bomVersionNo),
+              o.routingCode ?? '—',
+              String(o.routingVersionNo),
+              o.standardYield ? tx.standardYield(o.standardYield) : '',
+            ),
           },
         ]
       : []),
-    ...(o.status === 'CANCELLED' ? [{ label: 'Cancelled because', value: o.cancelReason ?? '—' }] : []),
-    ...(o.closedAt ? [{ label: 'Closed', value: `${when(o.closedAt)}${o.closedByName ? ` · ${o.closedByName}` : ''}` }] : []),
+    ...(o.status === 'CANCELLED' ? [{ label: tx.cancelledBecause, value: o.cancelReason ?? '—' }] : []),
+    ...(o.closedAt ? [{ label: tx.closed, value: `${when(o.closedAt)}${o.closedByName ? ` · ${o.closedByName}` : ''}` }] : []),
   ];
   const materialColumns: EoraColumn<Material>[] = [
-    { id: 'itemName', header: 'Material name', lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
-    { id: 'itemCode', header: 'Material code', cell: (m) => <span className="font-mono">{m.itemCode}</span> },
-    { id: 'grossQtyPer', header: 'Per piece', numeric: true, cell: (m) => <Quantity value={m.grossQtyPer} uom={m.uomCode} /> },
-    { id: 'requiredQty', header: 'Required', numeric: true, critical: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
-    { id: 'issuedQty', header: 'Issued', numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },
-    { id: 'atProductionQty', header: 'At production', numeric: true, cell: (m) => <Quantity value={m.atProductionQty} uom={m.baseUomCode} /> },
-    { id: 'conversionProfileVersion', header: 'Conversion profile', cell: (m) => (m.conversionProfileVersion ? `v${m.conversionProfileVersion}` : '—') },
+    { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName ?? undefined },
+    { id: 'itemCode', header: tx.materialCode, cell: (m) => <span className="font-mono">{m.itemCode}</span> },
+    { id: 'grossQtyPer', header: tx.perPiece, numeric: true, cell: (m) => <Quantity value={m.grossQtyPer} uom={m.uomCode} /> },
+    { id: 'requiredQty', header: tx.required, numeric: true, critical: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
+    { id: 'issuedQty', header: tx.issued, numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },
+    { id: 'atProductionQty', header: tx.atProduction, numeric: true, cell: (m) => <Quantity value={m.atProductionQty} uom={m.baseUomCode} /> },
+    { id: 'conversionProfileVersion', header: tx.conversionProfile, cell: (m) => (m.conversionProfileVersion ? `v${m.conversionProfileVersion}` : '—') },
   ];
   const status =
     o.status === 'SUBMITTED' || o.status === 'RELEASED' || o.status === 'IN_PROGRESS' || o.status === 'CANCELLED' || o.status === 'CLOSED' ? o.status : 'DRAFT';
@@ -451,7 +472,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
         config={editConfig}
         row={o}
         canEdit={canCreate}
-        back={{ label: `Back to ${o.code}`, href: formUrl.closeHref }}
+        back={{ label: tx.backTo(o.code), href: formUrl.closeHref }}
         onClose={formUrl.close}
         onSaved={(message) => {
           formUrl.close();
@@ -464,54 +485,54 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   return (
     <EnterprisePage
       title={o.code}
-      description={`${o.itemCode} · ${formatQty(o.qty, o.uomCode)} · due ${formatDay(o.dueDate)}`}
+      description={tx.summary(o.itemCode, formatQty(o.qty, o.uomCode), formatDay(o.dueDate))}
       meta={<DomainStatusBadge domain="document" status={status} />}
       actions={
         <div className="flex flex-wrap gap-2">
           {/* back first, destructive next, the main action of the status last (D-154 U-7, U-8) */}
           <Button onClick={() => router.push(base)}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All work orders
+            {tx.allWorkOrders}
           </Button>
           {((o.status === 'DRAFT' || o.status === 'SUBMITTED') && canCreate) || (o.status === 'RELEASED' && canPost) ? (
             <Button variant="danger-outline" onClick={() => setAsk('cancel')}>
-              Cancel work order
+              {tx.cancelWorkOrder}
             </Button>
           ) : null}
           {o.status === 'DRAFT' && canCreate ? (
             <Button onClick={() => formUrl.open('edit')}>
               <Pencil aria-hidden="true" className="size-4" />
-              Edit
+              {tx.edit}
             </Button>
           ) : null}
-          {o.status === 'SUBMITTED' && mine && canSubmit ? <Button onClick={() => setAsk('withdraw')}>Withdraw request</Button> : null}
-          {o.status === 'SUBMITTED' && canApprove && !mine ? <Button onClick={() => setAsk('return')}>Return</Button> : null}
+          {o.status === 'SUBMITTED' && mine && canSubmit ? <Button onClick={() => setAsk('withdraw')}>{tx.withdrawRequest}</Button> : null}
+          {o.status === 'SUBMITTED' && canApprove && !mine ? <Button onClick={() => setAsk('return')}>{tx.returnIt}</Button> : null}
           {(o.status === 'RELEASED' || o.status === 'IN_PROGRESS') && canRun ? (
-            <Button onClick={() => router.push(`/production/runs?wo=${o.id}`)}>Open run</Button>
+            <Button onClick={() => router.push(`/production/runs?wo=${o.id}`)}>{tx.openRun}</Button>
           ) : null}
           {closable && canPost ? (
             <Button onClick={() => setAsk('close')} disabled={blockers.length > 0}>
-              Close work order
+              {tx.closeWorkOrder}
             </Button>
           ) : null}
           {o.status === 'DRAFT' && canSubmit && canApprove && own ? (
             <Button variant="primary" onClick={() => setAsk('both')}>
-              Ask and release
+              {tx.askAndRelease}
             </Button>
           ) : null}
           {o.status === 'DRAFT' && canSubmit ? (
             <Button variant={canApprove && own ? 'secondary' : 'primary'} onClick={() => setAsk('submit')}>
-              Ask for release
+              {tx.askForRelease}
             </Button>
           ) : null}
           {o.status === 'SUBMITTED' && canApprove && (!mine || own) ? (
             <Button variant="primary" onClick={() => setAsk('release')}>
-              Release
+              {tx.release}
             </Button>
           ) : null}
           {(o.status === 'RELEASED' || o.status === 'IN_PROGRESS') && canIssue ? (
             <Button variant="primary" onClick={() => router.push(`/materials/material-issue?wo=${o.id}`)}>
-              Issue material
+              {tx.issueMaterial}
             </Button>
           ) : null}
         </div>
@@ -524,38 +545,38 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {held ? (
-        <InlineAlert tone="warning" title="Asked, but not released" className="mb-4">
+        <InlineAlert tone="warning" title={tx.askedNotReleased} className="mb-4">
           {held}
         </InlineAlert>
       ) : null}
       {o.status === 'DRAFT' && o.returnReason ? (
-        <InlineAlert tone="warning" title="Returned for changes" className="mb-4">
+        <InlineAlert tone="warning" title={tx.returnedForChanges} className="mb-4">
           {o.returnReason}
         </InlineAlert>
       ) : null}
       {o.status === 'SUBMITTED' && mine && !own ? (
-        <InlineAlert tone="info" title="You asked for this release" className="mb-4">
-          Another person releases or returns it.
+        <InlineAlert tone="info" title={tx.youAsked} className="mb-4">
+          {tx.anotherReleases}
         </InlineAlert>
       ) : null}
       <ApprovalNotice kind="work_order" id={o.id} waiting={o.status === 'SUBMITTED'} className="mb-4" />
       <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-lg:grid-cols-1">
         <Card>
           <CardHeader>
-            <CardTitle>Materials</CardTitle>
+            <CardTitle>{tx.materials}</CardTitle>
           </CardHeader>
           <CardContent>
             {o.materials.length === 0 ? (
-              <EmptyState title="Materials are copied at release" />
+              <EmptyState title={tx.materialsAtRelease} />
             ) : (
               <DataTable
-                label={`Materials of ${o.code}`}
+                label={tx.materialsOf(o.code)}
                 columns={materialColumns}
                 rows={o.materials}
                 getRowId={(m) => String(m.lineNo)}
@@ -563,14 +584,14 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
                 status="ready"
                 sort={[]}
                 onSortChange={() => undefined}
-                empty={<EmptyState title="The BOM version has no lines" />}
+                empty={<EmptyState title={tx.noBomLines} />}
               />
             )}
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Work order</CardTitle>
+            <CardTitle>{tx.workOrder}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="m-0 grid grid-cols-1 gap-y-1 text-[13.5px]">
@@ -595,40 +616,38 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-lg:grid-cols-1">
           <Card>
             <CardHeader>
-              <CardTitle>Closing</CardTitle>
+              <CardTitle>{tx.closing}</CardTitle>
             </CardHeader>
             <CardContent>
               {blockers.length === 0 ? (
-                <p className="m-0 text-[13.5px] text-ink">Nothing keeps it open: no open run and no material left at production.</p>
+                <p className="m-0 text-[13.5px] text-ink">{tx.nothingKeepsOpen}</p>
               ) : (
-                <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13.5px] text-ink" aria-label="What keeps it open">
+                <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13.5px] text-ink" aria-label={tx.whatKeepsOpen}>
                   {blockers.map((b) => (
-                    <li key={b}>{b}</li>
+                    <li key={b}>{serverReason(b, locale)}</li>
                   ))}
                 </ul>
               )}
               {atProduction.length > 0 ? (
                 <>
-                  <h3 className="mt-4 mb-1 text-[13px] font-semibold text-ink">Left at production</h3>
+                  <h3 className="mt-4 mb-1 text-[13px] font-semibold text-ink">{tx.leftAtProduction}</h3>
                   <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] text-ink-2 tabular-nums">
                     {atProduction.map((m) => (
                       <li key={`${m.locationCode}|${m.itemCode}|${m.lotNo ?? ''}`}>
-                        {m.locationCode} · <span className="font-mono text-ink">{m.itemCode}</span> · {m.lotNo ?? 'no lot'} · {formatQty(m.qty, m.uomCode)}
+                        {m.locationCode} · <span className="font-mono text-ink">{m.itemCode}</span> · {m.lotNo ?? tx.noLot} · {formatQty(m.qty, m.uomCode)}
                       </li>
                     ))}
                   </ul>
-                  <p className="m-0 mt-3 text-[13px] text-ink-2">
-                    Return it to a raw-material rack (Material Return), or ask a close exception: once approved it moves to the scrap yard.
-                  </p>
+                  <p className="m-0 mt-3 text-[13px] text-ink-2">{tx.returnOrException}</p>
                   {canAskException && !pendingException ? (
                     <div className="mt-3 flex justify-end">
-                      <Button onClick={() => setAsk('exception')}>Ask close exception</Button>
+                      <Button onClick={() => setAsk('exception')}>{tx.askException}</Button>
                     </div>
                   ) : null}
                 </>
               ) : null}
               {exception?.status === 'REJECTED' ? (
-                <InlineAlert tone="warning" title="The last close exception was rejected" className="mt-4">
+                <InlineAlert tone="warning" title={tx.lastExceptionRejected} className="mt-4">
                   {exception.rejectReason ?? '—'}
                 </InlineAlert>
               ) : null}
@@ -636,12 +655,12 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           </Card>
           {pendingException ? (
             <ApprovalPanel
-              label="Exception"
+              label={tx.exception}
               approval={{ kind: 'wo_close_exception', id: exception.id }}
               record={{ status: 'SUBMITTED', preparedByName: exception.requestedByName, approvedByName: null, approvedAt: null }}
               can={{ view: true, create: false, submit: false, approve: canDecideException && (me.data?.user.id !== exception.requestedById || own) }}
-              approvedNote="Posted: the material went to the scrap yard."
-              rejectNote="Nothing moves; the planner sees the reason."
+              approvedNote={tx.exceptionPosted}
+              rejectNote={tx.exceptionRejectNote}
               act={async () => {
                 const posted = await call(() =>
                   api.POST('/planning/wo-close-exceptions/{exception}/approve', {
@@ -656,13 +675,13 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
                   api.POST('/planning/wo-close-exceptions/{exception}/reject', { params: { path: { exception: exception.id } }, body: { reason: why } }),
                 )
               }
-              onDone={(message) => changed(message.replace(/approved$/, 'approved: the material went to the scrap yard'))}
+              onDone={(message) => changed(message === text(recordText).words.approve.did(tx.exception) ? tx.exceptionApproved : message)}
             />
           ) : null}
         </div>
       ) : null}
       {pendingException ? (
-        <InlineAlert tone="info" title="A close exception waits for its decision" className="mt-4">
+        <InlineAlert tone="info" title={tx.exceptionWaits} className="mt-4">
           {exception.reason}
         </InlineAlert>
       ) : null}
@@ -670,89 +689,89 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
       <ConfirmDialog
         open={ask === 'submit'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Ask to release ${o.code}?`}
-        description="A second person decides; it cannot be edited while it waits."
-        confirmLabel="Ask for release"
+        title={tx.askReleaseOf(o.code)}
+        description={tx.askReleaseNote}
+        confirmLabel={tx.askForRelease}
         onConfirm={async () => {
           await act('submit');
           setAsk(null);
-          changed(`Release of ${o.code} asked; it waits for a second person`);
+          changed(tx.releaseAskedFor(o.code));
         }}
       />
       <ConfirmDialog
         open={ask === 'both'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Ask and release ${o.code}: ${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}?`}
-        description="Single-operator mode is on: you release your own work order, marked self-approved. The approved BOM and routing in force today are copied onto it with its materials."
-        confirmLabel="Ask and release"
+        title={tx.askBoth(o.code, formatQty(o.qty, o.uomCode), o.itemCode, formatDay(o.dueDate))}
+        description={tx.askBothNote}
+        confirmLabel={tx.askAndRelease}
         onConfirm={async () => {
           const asked = (await act('submit')) as { data: { version: number } };
           setAsk(null);
           try {
             await act('release', undefined, asked.data.version);
-            changed(`${o.code} released (self-approved)`);
+            changed(tx.releasedSelf(o.code));
           } catch (e) {
-            changed(`Release of ${o.code} asked`);
-            setHeld(e instanceof Error ? e.message : 'Try Release again.');
+            changed(tx.releaseWasAsked(o.code));
+            setHeld(e instanceof Error ? e.message : tx.tryRelease);
           }
         }}
       />
       <ConfirmDialog
         open={ask === 'withdraw'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Withdraw the release request of ${o.code}?`}
-        description="It goes back to draft so you can change it."
-        confirmLabel="Withdraw request"
+        title={tx.askWithdraw(o.code)}
+        description={tx.withdrawNote}
+        confirmLabel={tx.withdrawRequest}
         onConfirm={async () => {
           await act('withdraw');
           setAsk(null);
-          changed('Request withdrawn; the work order is a draft again');
+          changed(tx.withdrawn);
         }}
       />
       <ConfirmDialog
         open={ask === 'release'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Release ${o.code}: ${formatQty(o.qty, o.uomCode)} of ${o.itemCode}, due ${formatDay(o.dueDate)}?`}
-        description="The approved BOM and routing in force today are copied onto it with its materials."
-        confirmLabel="Release"
+        title={tx.askReleaseNow(o.code, formatQty(o.qty, o.uomCode), o.itemCode, formatDay(o.dueDate))}
+        description={tx.releaseNote}
+        confirmLabel={tx.release}
         onConfirm={async () => {
           await act('release');
           setAsk(null);
-          changed(`${o.code} released`);
+          changed(tx.wasReleased(o.code));
         }}
       />
       <ConfirmDialog
         open={ask === 'return'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Return ${o.code} to the planner?`}
-        description="It goes back to draft with your reason."
-        confirmLabel="Return"
-        reason={{ label: 'Reason', minLength: 3 }}
+        title={tx.askReturnTo(o.code)}
+        description={tx.returnNote}
+        confirmLabel={tx.returnIt}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           await act('return', { reason: why ?? '' });
           setAsk(null);
-          changed(`${o.code} returned to the planner`);
+          changed(tx.wasReturned(o.code));
         }}
       />
       <ConfirmDialog
         open={ask === 'close'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Close ${o.code}?`}
-        description="Nothing more is issued or produced for it."
-        confirmLabel="Close work order"
+        title={tx.askClose(o.code)}
+        description={tx.closeNote}
+        confirmLabel={tx.closeWorkOrder}
         onConfirm={async () => {
           await act('close');
           setAsk(null);
-          changed(`${o.code} closed`);
+          changed(tx.wasClosed(o.code));
         }}
       />
       <ConfirmDialog
         open={ask === 'exception'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Ask to close ${o.code} with ${atProduction.map((m) => `${m.itemCode} ${formatQty(m.qty, m.uomCode)}`).join(', ')} to scrap?`}
-        description="Nothing moves until a second person approves it."
-        confirmLabel="Ask close exception"
-        reason={{ label: 'Reason', minLength: 3 }}
+        title={tx.askExceptionFor(o.code, atProduction.map((m) => `${m.itemCode} ${formatQty(m.qty, m.uomCode)}`).join(', '))}
+        description={tx.nothingMovesYet}
+        confirmLabel={tx.askException}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           await call(() =>
             api.POST('/planning/work-orders/{order}/close-exceptions', {
@@ -760,25 +779,25 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
               body: { reason: why ?? '', scrapLocationId: null },
             }),
           ).catch((e: unknown) => {
-            throw new Error(failureMessage(e, 'The close exception could not be asked.'));
+            throw new Error(failureMessage(e, tx.couldNotAskException));
           });
           exceptionKey.current = `wcx-${crypto.randomUUID()}`;
           setAsk(null);
-          changed('Close exception asked; it waits for a second person');
+          changed(tx.exceptionAsked);
         }}
       />
       <ConfirmDialog
         open={ask === 'cancel'}
         onOpenChange={(v) => (v ? undefined : setAsk(null))}
-        title={`Cancel ${o.code}?`}
-        description="It stays as Cancelled with your reason; its number is not reused."
-        confirmLabel="Cancel work order"
+        title={tx.askCancel(o.code)}
+        description={tx.cancelNote}
+        confirmLabel={tx.cancelWorkOrder}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           await act('cancel', { reason: why ?? '' });
           setAsk(null);
-          changed(`${o.code} cancelled`);
+          changed(tx.wasCancelled(o.code));
         }}
       />
     </EnterprisePage>

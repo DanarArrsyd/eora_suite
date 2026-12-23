@@ -23,7 +23,7 @@ import {
   type RowSelection,
   type ListUrlConfig,
 } from '@eora/features/patterns';
-import { Button, EmptyState, InlineAlert, LoadingState, PermissionDeniedState, Tooltip, useText } from '@eora/ui';
+import { Button, EmptyState, InlineAlert, LoadingState, PermissionDeniedState, Tooltip, useText, type Dictionary, type SameKeys } from '@eora/ui';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSavedViews } from '@/components/use-saved-views';
@@ -38,6 +38,18 @@ export const ORG_PERMISSION = { view: 'master.org.view', create: 'master.org.cre
 const EMPTY: never[] = [];
 /** PDF exports wait for the print templates (O-010); lists export Excel (D-092). */
 const EXCEL_ONLY = ['xlsx'] as const;
+
+/** A list whose columns, filters and form speak the language in use (A14): the config is built once per language. */
+export function TextScreen<Row extends MasterRow, T extends object>({
+  texts,
+  config,
+}: {
+  texts: Dictionary<T>;
+  config: (tx: SameKeys<T>) => MasterResource<Row>;
+}) {
+  const tx = useText(texts);
+  return <MasterScreen config={React.useMemo(() => config(tx), [config, tx])} />;
+}
 
 /**
  * Master Data list screen (doc 29 §1, page template §1): one composition of the shared patterns for every resource —

@@ -11,15 +11,23 @@ const ROOT = join(__dirname);
 
 /**
  * A translated screen (A14) names its texts by key (`tx.reject`): the English text is put back in its place on the same
- * line, so every rule below still reads words. The dictionary is the one the screen passes to `useText`.
+ * line, so every rule below still reads words. The dictionaries are the ones the screen imports, and the shared field names.
  */
 function withTexts(path: string, text: string): string {
-  const area = text.match(/import \{ \w+Text \} from '(\.\/text|@\/[\w/-]+\/text)';/)?.[1];
-  if (!area) return text;
-  const dictionary = readFileSync(area.startsWith('.') ? join(path, '..', area, 'en.ts') : join(ROOT, '..', area.slice(2), 'en.ts'), 'utf8');
+  const areas = [...text.matchAll(/import (?:type )?\{ [^}]*\} from '(\.\/text|@\/[\w/-]+\/text)';/g)]
+    .map((m) => m[1]!)
+    // the screen's own texts first: a key may exist in the shared dictionary too
+    .sort((a, b) => Number(b.startsWith('.')) - Number(a.startsWith('.')));
+  if (areas.length === 0) return text;
+  const dictionary = [
+    ...areas.map((area) => (area.startsWith('.') ? join(path, '..', area, 'en.ts') : join(ROOT, '..', area.slice(2), 'en.ts'))),
+    join(ROOT, '../components/text/fields.en.ts'),
+  ]
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
   return text.replace(/\btx\.(\w+)\b/g, (use, key: string) => {
     const value = dictionary.match(new RegExp(`^  ${key}:\\s*(?:\\([^)]*\\) =>\\s*)?(['"\\x60])(.*)\\1,$`, 'm'))?.[2];
-    return value === undefined ? use : `'${value.replace(/\$\{\w+\}/g, 'x').replace(/'/g, '’')}'`;
+    return value === undefined ? use : `'${value.replace(/\$\{[^}]+\}/g, 'x').replace(/'/g, '’')}'`;
   });
 }
 const files: { path: string; text: string }[] = [];
@@ -137,6 +145,10 @@ describe('UI declutter (D-154, doc 46)', () => {
     const screen = files.find((f) => f.path.endsWith('master/version-ui.tsx'))!;
     expect(screen.text).toContain("'Submit for approval'");
     expect(screen.text).not.toContain('tx.reject}');
+    // a config built from the texts, with a shared field name
+    const receipts = files.find((f) => f.path.endsWith('materials/resources.tsx'))!;
+    expect(receipts.text).toContain("title: 'RM Receipts'");
+    expect(receipts.text).toContain("header: 'Item name'");
   });
 
   it('U-4: confirm titles name their object as a question, never "Verb this thing"', () => {
@@ -185,7 +197,8 @@ describe('UI declutter (D-154, doc 46)', () => {
     for (const f of files) {
       for (const m of f.text.matchAll(/\bsub: /g)) {
         const start = m.index + m[0].length;
-        const expr = f.text.slice(start, skipExpression(f.text, start, ',}'));
+        // a word of the dictionary (`tx.customer`) is a label, not the record's value
+        const expr = f.text.slice(start, skipExpression(f.text, start, ',}')).replace(/\btx\.\w+/g, '');
         if (identity.test(expr)) hits.push(where(f, m.index, `sub: ${expr}`));
       }
     }

@@ -1,12 +1,13 @@
 import { api, call } from '@eora/features/auth';
 import type { Option } from '@eora/features/data';
-import { DomainStatusBadge, STATUS_CATALOGUE, type FilterField } from '@eora/features/patterns';
-import { Badge } from '@eora/ui';
+import { DomainStatusBadge, STATUS_CATALOGUE, statusEntry, type FilterField } from '@eora/features/patterns';
+import { Badge, text } from '@eora/ui';
 import { queryAll, queryOptions } from '@/modules/master/source';
 import type { MasterResource, MasterRow } from '@/modules/master/types';
-import { COMPANY_OWNER, OWNER_FILTER, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
+import { COMPANY_OWNER, ownerFilter, ownerFilters, ownerColumn, ownerFact } from '@/modules/inventory/owner';
 import { Quantity } from '@/components/quantity';
 import { formatQty, formatDay } from '@/components/format';
+import { materialsText, type MaterialsTexts } from './text';
 
 /*
  * M3 step 3 (doc 32 §1.3, D-062, D-097): Materials → Receiving on the live API. Both screens post through the inventory
@@ -57,8 +58,8 @@ export type StockRow = {
 
 type Posted = { data: { documentId: string; docNo: string; lotNo: string | null; replayed: boolean } };
 
-const RECEIPT = { view: 'materials.receipt.view', create: 'materials.receipt.post', label: 'raw-material receipts' } as const;
-const RELEASE_VIEW = { view: 'materials.incoming_release.view', create: 'materials.incoming_release.post', label: 'incoming releases' } as const;
+const RECEIPT = { view: 'materials.receipt.view', create: 'materials.receipt.post' } as const;
+const RELEASE_VIEW = { view: 'materials.incoming_release.view', create: 'materials.incoming_release.post' } as const;
 
 const PLANT_FILTER: FilterField = {
   key: 'plantId',
@@ -67,13 +68,13 @@ const PLANT_FILTER: FilterField = {
   label: 'Plant',
   loadOptions: (_deps, signal) => queryOptions('core.plants', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
 };
-const ITEM_FILTER: FilterField = {
+const itemFilter = (tx: MaterialsTexts, only: Record<string, string | string[]> = { itemType: ['RAW', 'CONSUMABLE'] }): FilterField => ({
   key: 'itemId',
   type: 'entity',
   entity: 'material',
-  label: 'Item',
-  loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, { itemType: ['RAW', 'CONSUMABLE'] }, signal),
-};
+  label: tx.item,
+  loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, only, signal),
+});
 
 const idempotent = (key: string) => ({ header: { 'Idempotency-Key': key } });
 
@@ -81,36 +82,35 @@ const idempotent = (key: string) => ({ header: { 'Idempotency-Key': key } });
 export function unitPrecisionError(qty: string, uom: string, decimals: number): string | undefined {
   const fraction = qty.split('.')[1]?.replace(/0+$/, '') ?? '';
   if (fraction.length <= decimals) return undefined;
-  return decimals === 0 ? `Enter a whole number of ${uom}.` : `Enter ${uom} with at most ${decimals} decimals.`;
+  return decimals === 0 ? text(materialsText).unitWhole(uom) : text(materialsText).unitDecimals(uom, decimals);
 }
-const posted = (verb: string) => (result: unknown) => {
+const posted = (done: (doc: string, lot: string) => string, already: (doc: string) => string) => (result: unknown) => {
   const d = (result as Posted).data;
-  const lot = d.lotNo ? `, lot ${d.lotNo}` : '';
-  return d.replayed ? `${d.docNo} was already ${verb}; nothing new was posted` : `${d.docNo} ${verb}${lot}`;
+  return d.replayed ? already(d.docNo) : done(d.docNo, d.lotNo ? `, lot ${d.lotNo}` : '');
 };
 
-export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
+export const rmReceipts = (tx: MaterialsTexts): MasterResource<ReceiptRow> => ({
   id: 'rm-receipts',
   resource: 'inventory.receipts',
-  permission: RECEIPT,
-  appendOnly: 'A posted receipt is never edited. A wrong receipt is corrected by its reversal, approved by a second person.',
-  title: 'RM Receipts',
-  itemLabel: 'receipts',
-  singular: 'receipt',
-  searchPlaceholder: 'Search receipt number or item…',
+  permission: { ...RECEIPT, label: tx.receiptsNoun },
+  appendOnly: tx.receiptAppendOnly,
+  title: tx.rmReceipts,
+  itemLabel: tx.receipts,
+  singular: tx.receiptOne,
+  searchPlaceholder: tx.searchReceipt,
   rowLabel: (r) => r.code,
   defaultSort: [{ id: 'postedAt', desc: true }],
   filters: [
     PLANT_FILTER,
-    ITEM_FILTER,
+    itemFilter(tx),
     {
       key: 'supplierId',
       type: 'select',
       source: 'api',
-      label: 'Supplier',
+      label: tx.supplier,
       loadOptions: (_deps, signal) => queryOptions('core.suppliers', (r) => `${String(r.code)} · ${String(r.name)}`, {}, signal),
     },
-    OWNER_FILTER,
+    ownerFilter(tx),
   ],
   filterPermissions: { owner: 'master.part.view' },
   mapFilters: ownerFilters,
@@ -118,88 +118,88 @@ export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
   columns: [
     {
       id: 'code',
-      header: 'Receipt',
+      header: tx.receipt,
       lead: true,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.code}</span>,
       sub: (r) => formatDay(r.effectiveDate),
     },
-    { id: 'supplierCode', header: 'Supplier', sortable: true, cell: (r) => r.supplierCode ?? '—' },
-    { id: 'supplierName', header: 'Supplier name', cell: (r) => r.supplierName ?? '—' },
-    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Item code', cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'supplierCode', header: tx.supplier, sortable: true, cell: (r) => r.supplierCode ?? '—' },
+    { id: 'supplierName', header: tx.supplierName, cell: (r) => r.supplierName ?? '—' },
+    { id: 'itemName', header: tx.itemName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.itemCode, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
-      header: 'Lot',
-      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot'),
+      header: tx.lot,
+      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot),
     },
-    { id: 'supplierLotNo', header: 'Supplier lot', cell: (r) => r.supplierLotNo ?? '—' },
-    ownerColumn<ReceiptRow>(),
-    { id: 'locationCode', header: 'Location', cell: (r) => r.locationCode },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
-    { id: 'stockStatus', header: 'Received as', cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { id: 'postedAt', header: 'Posted by', sortable: true, cell: (r) => r.postedByName ?? '—' },
+    { id: 'supplierLotNo', header: tx.supplierLot, cell: (r) => r.supplierLotNo ?? '—' },
+    ownerColumn<ReceiptRow>(tx),
+    { id: 'locationCode', header: tx.location, cell: (r) => r.locationCode },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'stockStatus', header: tx.receivedAs, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { id: 'postedAt', header: tx.postedBy, sortable: true, cell: (r) => r.postedByName ?? '—' },
   ],
   fields: [
-    { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants' },
-    { key: 'supplierId', label: 'Supplier', kind: 'select', required: true, options: 'suppliers' },
+    { key: 'plantId', label: tx.plant, kind: 'select', required: true, options: 'plants' },
+    { key: 'supplierId', label: tx.supplier, kind: 'select', required: true, options: 'suppliers' },
     {
       key: 'ownerCustomerId',
-      label: 'Material owner',
+      label: tx.materialOwner,
       kind: 'select',
       required: true,
       options: 'customers',
-      leadOptions: [{ value: COMPANY_OWNER, label: 'Company (purchased material)' }],
-      hint: 'Choose the customer when the customer supplied the material.',
+      leadOptions: [{ value: COMPANY_OWNER, label: tx.companyPurchased }],
+      hint: tx.customerSupplied,
     },
     {
       key: 'itemId',
-      label: 'Item',
+      label: tx.item,
       kind: 'select',
       required: true,
       options: 'receivedItems',
       search: true,
-      hint: 'Raw material or consumables. Type a code or name.',
+      hint: tx.rawOrConsumable,
     },
-    { key: 'locationId', label: 'Put away at', kind: 'select', required: true, options: 'rmLocations', hint: 'A raw-material location of the plant.' },
+    { key: 'locationId', label: tx.putAwayAt, kind: 'select', required: true, options: 'rmLocations', hint: tx.rawMaterialLocation },
     {
       key: 'qty',
-      label: 'Quantity',
+      label: tx.quantity,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: "In the item's base unit, shown after the item.",
+      hint: tx.baseUnitAfterItem,
     },
     {
       key: 'supplierLotNo',
-      label: 'Supplier lot or heat number',
+      label: tx.supplierLotOrHeat,
       kind: 'text',
       maxLength: 60,
-      hint: 'As on the mill certificate. Lot-tracked items only; optional.',
+      hint: tx.asOnCertificate,
     },
     {
       key: 'inboundLineId',
-      label: 'Against inbound line',
+      label: tx.againstInbound,
       kind: 'select',
       options: 'inboundLines',
-      hint: 'Optional: the scheduled delivery of this supplier and item it arrives against.',
+      hint: tx.againstInboundHint,
     },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
   ],
   blank: { ownerCustomerId: COMPANY_OWNER, plantId: '', supplierId: '', itemId: '', locationId: '', qty: '', supplierLotNo: '', inboundLineId: '', note: '' },
   toForm: () => ({}),
   facts: (r) => [
-    { label: 'Received', value: `${formatDay(r.effectiveDate)} · ${r.plantCode}` },
-    ownerFact(r),
-    { label: 'Supplier', value: r.supplierCode ? `${r.supplierCode} · ${r.supplierName ?? ''}` : '—' },
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : 'No lot' },
-    { label: 'Quantity', value: `${formatQty(r.qty, r.uomCode)} at ${r.locationCode}` },
-    { label: 'Received as', value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { label: 'Posted by', value: r.postedByName ?? '—' },
-    ...(r.note ? [{ label: 'Note', value: r.note }] : []),
+    { label: tx.received, value: `${formatDay(r.effectiveDate)} · ${r.plantCode}` },
+    ownerFact(r, tx),
+    { label: tx.supplier, value: r.supplierCode ? `${r.supplierCode} · ${r.supplierName ?? ''}` : '—' },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : tx.withoutLot },
+    { label: tx.quantity, value: tx.qtyAt(formatQty(r.qty, r.uomCode), r.locationCode) },
+    { label: tx.receivedAs, value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { label: tx.postedBy, value: r.postedByName ?? '—' },
+    ...(r.note ? [{ label: tx.note, value: r.note }] : []),
   ],
   check: async (v): Promise<Record<string, string>> => {
     const [item] = await queryAll<{ baseUomCode: string; baseUomDecimals: number; lotControlled: boolean }>('core.items', { id: v.itemId! });
@@ -208,17 +208,16 @@ export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
     const qty = v.qty ? unitPrecisionError(v.qty, item.baseUomCode, item.baseUomDecimals) : undefined;
     if (qty) problems.qty = qty;
     // a supplier lot is kept on the lot: an item without lots has nowhere to keep it
-    if (!item.lotControlled && v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER)
-      problems.ownerCustomerId = 'Customer material needs a lot-tracked item. Choose Company or another item.';
-    if (!item.lotControlled && v.supplierLotNo) problems.supplierLotNo = 'This item is not tracked by lot. Leave the supplier lot or heat number empty.';
+    if (!item.lotControlled && v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER) problems.ownerCustomerId = tx.needsLot;
+    if (!item.lotControlled && v.supplierLotNo) problems.supplierLotNo = tx.noLotTracking;
     return problems;
   },
   confirm: (v) => ({
-    title: v.qty ? `Receive ${v.qty} into stock?` : 'Post the receipt?',
-    description: "It goes into stock now; a wrong receipt is reversed with a second person's approval.",
-    confirmLabel: 'Post receipt',
+    title: v.qty ? tx.askReceive(v.qty) : tx.askPostReceipt,
+    description: tx.receiptNote,
+    confirmLabel: tx.postReceipt,
   }),
-  savedMessage: posted('posted'),
+  savedMessage: posted(tx.wasPosted, tx.alreadyPosted),
   create: (v, ctx) =>
     call(() =>
       api.POST('/inventory/receipts', {
@@ -237,70 +236,70 @@ export const RM_RECEIPTS: MasterResource<ReceiptRow> = {
       }),
     ),
   update: () => Promise.reject(new Error('Receipts are never edited.')),
-};
+});
 
-export const INCOMING_RELEASE: MasterResource<StockRow> = {
+export const incomingRelease = (tx: MaterialsTexts): MasterResource<StockRow> => ({
   id: 'incoming-release',
   resource: 'inventory.stock',
-  permission: RELEASE_VIEW,
+  permission: { ...RELEASE_VIEW, label: tx.releasesNoun },
   noCreate: true,
-  rowAction: { label: 'Release', permission: 'materials.incoming_release.post', deniedReason: 'Your roles do not allow incoming releases.' },
+  rowAction: { label: tx.release, permission: 'materials.incoming_release.post', deniedReason: tx.noReleases },
   fixedFilters: { stockStatus: 'BLOCKED', locationType: 'RM_WAREHOUSE' },
-  title: 'Incoming Release',
-  itemLabel: 'blocked lines',
-  singular: 'blocked line',
-  searchPlaceholder: 'Search item…',
-  rowLabel: (r) => `${r.itemCode} ${r.lotNo ?? 'no lot'} at ${r.locationCode}`,
-  drawerTitle: (r) => `Release ${r.itemCode}${r.lotNo ? ` lot ${r.lotNo}` : ''}`,
+  title: tx.incomingRelease,
+  itemLabel: tx.blockedLines,
+  singular: tx.blockedLine,
+  searchPlaceholder: tx.searchItem,
+  rowLabel: (r) => tx.itemLotAt(r.itemCode, r.lotNo ?? tx.noLot, r.locationCode),
+  drawerTitle: (r) => tx.releaseItem(r.itemCode, r.lotNo ? ` lot ${r.lotNo}` : ''),
   defaultSort: [
     { id: 'itemCode', desc: false },
     { id: 'lotNo', desc: false },
   ],
-  filters: [PLANT_FILTER, ITEM_FILTER],
+  filters: [PLANT_FILTER, itemFilter(tx)],
   columns: [
-    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'itemName', header: tx.itemName, lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
-      header: 'Lot',
+      header: tx.lot,
       sortable: true,
-      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : 'No lot'),
+      cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot),
     },
-    { id: 'supplierLotNo', header: 'Supplier lot', cell: (r) => r.supplierLotNo ?? '—' },
-    { id: 'locationCode', header: 'Location', sortable: true, cell: (r) => r.locationCode },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'warehouseCode', header: 'Warehouse', cell: (r) => r.warehouseCode },
-    { id: 'qty', header: 'Blocked', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'supplierLotNo', header: tx.supplierLot, cell: (r) => r.supplierLotNo ?? '—' },
+    { id: 'locationCode', header: tx.location, sortable: true, cell: (r) => r.locationCode },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'warehouseCode', header: tx.warehouse, cell: (r) => r.warehouseCode },
+    { id: 'qty', header: tx.blocked, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
   ],
   fields: [
     {
       key: 'qty',
-      label: 'Quantity to release',
+      label: tx.qtyToRelease,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: 'All of it, or part when the rest waits.',
+      hint: tx.allOrPart,
     },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500, hint: 'E.g. the inspection report number.' },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500, hint: tx.egInspectionReport },
   ],
   blank: { qty: '', note: '' },
   toForm: (r) => ({ qty: r.qty, note: '' }),
   facts: (r) => [
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : 'No lot' },
-    { label: 'Blocked', value: `${formatQty(r.qty, r.uomCode)} at ${r.plantCode} / ${r.locationCode}` },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: r.lotNo ? `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` : tx.withoutLot },
+    { label: tx.blocked, value: tx.qtyAtPlace(formatQty(r.qty, r.uomCode), r.plantCode, r.locationCode) },
   ],
   check: async (v, r): Promise<Record<string, string>> => {
     const error = r && v.qty ? unitPrecisionError(v.qty, r.uomCode, r.uomDecimals) : undefined;
     return error ? { qty: error } : {};
   },
   confirm: (v, r) => ({
-    title: `Release ${v.qty ?? ''} ${r ? r.uomCode : ''} at ${r?.locationCode ?? 'its location'}?`,
-    description: 'It becomes Unrestricted and can be issued to production.',
-    confirmLabel: 'Release',
+    title: tx.askRelease(v.qty ?? '', r ? r.uomCode : '', r?.locationCode ?? tx.itsLocation),
+    description: tx.releaseNote,
+    confirmLabel: tx.release,
   }),
-  savedMessage: posted('released'),
+  savedMessage: posted(tx.wasReleased, tx.alreadyReleased),
   create: () => Promise.reject(new Error('Releases start from a blocked line.')),
   update: (r, v, ctx) =>
     call(() =>
@@ -309,7 +308,7 @@ export const INCOMING_RELEASE: MasterResource<StockRow> = {
         body: { plantId: r.plantId, itemId: r.itemId, lotId: r.lotId, lines: [{ locationId: r.locationId, qty: v.qty! }], note: v.note || null },
       }),
     ),
-};
+});
 
 /*
  * M3 step 5 (doc 32 §1.5, doc 04 row 7, D-099): Materials → Lots → Material Lots. Lot-tracked stock per place and
@@ -346,30 +345,31 @@ export type LotLineRow = {
 
 type Split = { data: { docNo: string; replayed: boolean; children: { lotNo: string; qty: string }[] } };
 
-const ORIGINS: Option[] = [
-  { value: 'RECEIPT', label: 'Received' },
-  { value: 'SPLIT', label: 'Split' },
-  { value: 'OUTPUT', label: 'Production output' },
+const origins = (tx: MaterialsTexts): Option[] => [
+  { value: 'RECEIPT', label: tx.received },
+  { value: 'SPLIT', label: tx.splitNoun },
+  { value: 'OUTPUT', label: tx.productionOutput },
 ];
-const mm = (key: 'widthMm' | 'lengthMm' | 'thicknessMm', label: string) =>
-  ({ key, label, kind: 'number', decimals: 3, positive: true, hint: 'Millimetres, as measured. Optional.' }) as const;
+const mm = (key: 'widthMm' | 'lengthMm' | 'thicknessMm', label: string, hint: string) =>
+  ({ key, label, kind: 'number', decimals: 3, positive: true, hint }) as const;
 const lotPlace = (r: LotLineRow) => `${r.plantCode} / ${r.warehouseCode ?? (r.workCenterCode ? `work center ${r.workCenterCode}` : '—')}`;
+const STOCK_STATUSES = Object.keys(STATUS_CATALOGUE.stock) as LotLineRow['stockStatus'][];
 // unrestricted stock splits only what is not allocated (BR-INV-08); other statuses split what is there
 const splittable = (r: LotLineRow) => (r.stockStatus === 'UNRESTRICTED' ? r.availableQty : r.qty);
 
-export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
+export const materialLots = (tx: MaterialsTexts): MasterResource<LotLineRow> => ({
   id: 'material-lots',
   resource: 'inventory.stock',
-  permission: { view: 'production.lot_split.view', create: 'production.lot_split.post', label: 'material lots' },
+  permission: { view: 'production.lot_split.view', create: 'production.lot_split.post', label: tx.lotsNoun },
   noCreate: true,
-  rowAction: { label: 'Split', permission: 'production.lot_split.post', deniedReason: 'Your roles do not allow lot splits.' },
+  rowAction: { label: tx.splitNoun, permission: 'production.lot_split.post', deniedReason: tx.noSplits },
   fixedFilters: { lotTracked: 'true' },
-  title: 'Material Lots',
-  itemLabel: 'lot lines',
-  singular: 'lot line',
-  searchPlaceholder: 'Search item…',
-  rowLabel: (r) => `${r.itemCode} ${r.lotNo} at ${r.locationCode} ${STATUS_CATALOGUE.stock[r.stockStatus]?.label ?? r.stockStatus}`,
-  drawerTitle: (r) => `Split lot ${r.lotNo}`,
+  title: tx.materialLots,
+  itemLabel: tx.lotLines,
+  singular: tx.lotLine,
+  searchPlaceholder: tx.searchItem,
+  rowLabel: (r) => tx.itemLotAtStatus(r.itemCode, r.lotNo, r.locationCode, statusEntry('stock', r.stockStatus).label),
+  drawerTitle: (r) => tx.splitLot(r.lotNo),
   defaultSort: [
     { id: 'itemCode', desc: false },
     { id: 'lotNo', desc: false },
@@ -377,64 +377,61 @@ export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
   ],
   filters: [
     PLANT_FILTER,
-    {
-      ...ITEM_FILTER,
-      loadOptions: (_deps, signal) => queryOptions('core.items', (r) => `${String(r.code)} · ${String(r.name)}`, { lotControlled: 'true' }, signal),
-    },
+    itemFilter(tx, { lotControlled: 'true' }),
     {
       key: 'stockStatus',
       type: 'multiselect',
       source: 'static',
-      label: 'Status',
-      options: Object.entries(STATUS_CATALOGUE.stock).map(([value, e]) => ({ value, label: e.label })),
+      label: tx.status,
+      options: STOCK_STATUSES.map((value) => ({ value, label: statusEntry('stock', value).label })),
     },
-    { key: 'lotOrigin', type: 'multiselect', source: 'static', label: 'Origin', options: ORIGINS },
-    OWNER_FILTER,
+    { key: 'lotOrigin', type: 'multiselect', source: 'static', label: tx.origin, options: origins(tx) },
+    ownerFilter(tx),
   ],
   filterPermissions: { plantId: 'master.org.view', itemId: 'master.part.view', owner: 'master.part.view' },
   mapFilters: ownerFilters,
   columns: [
-    { id: 'itemName', header: 'Item name', lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'itemName', header: tx.itemName, lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     {
       id: 'lotNo',
-      header: 'Lot',
+      header: tx.lot,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.lotNo}</span>,
     },
-    { id: 'parentLotNo', header: 'Split from', cell: (r) => r.parentLotNo ?? '—' },
-    { id: 'supplierLotNo', header: 'Supplier lot', cell: (r) => r.supplierLotNo ?? '—' },
-    ownerColumn<LotLineRow>(),
-    { id: 'locationCode', header: 'Location', sortable: true, cell: (r) => r.locationCode },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'store', header: 'Warehouse or work center', cell: (r) => r.warehouseCode ?? r.workCenterCode ?? '—' },
-    { id: 'stockStatus', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { id: 'qty', header: 'On hand', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'parentLotNo', header: tx.splitFrom, cell: (r) => r.parentLotNo ?? '—' },
+    { id: 'supplierLotNo', header: tx.supplierLot, cell: (r) => r.supplierLotNo ?? '—' },
+    ownerColumn<LotLineRow>(tx),
+    { id: 'locationCode', header: tx.location, sortable: true, cell: (r) => r.locationCode },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'store', header: tx.warehouseOrWorkCenter, cell: (r) => r.warehouseCode ?? r.workCenterCode ?? '—' },
+    { id: 'stockStatus', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { id: 'qty', header: tx.onHand, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
   ],
   fields: [
     {
       key: 'atProductionLineId',
-      label: 'Work order (at a work center)',
+      label: tx.workOrderAtWorkCenter,
       kind: 'select',
       options: 'materialAtProduction',
       optionFilter: (row) => ({ locationId: (row as LotLineRow).locationId, lotId: (row as LotLineRow).lotId }),
-      hint: 'Only for material at a work center: whose material is split. Its child lots stay with that work order.',
+      hint: tx.whoseMaterialHint,
     },
-    { key: 'qty', label: 'Child lot quantity', kind: 'number', required: true, decimals: 6, positive: true, hint: 'Measured. The parent lot keeps the rest.' },
-    mm('widthMm', 'Width (mm)'),
-    mm('lengthMm', 'Length (mm)'),
-    mm('thicknessMm', 'Thickness (mm)'),
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+    { key: 'qty', label: tx.childQty, kind: 'number', required: true, decimals: 6, positive: true, hint: tx.measuredParentKeeps },
+    mm('widthMm', tx.width, tx.measuredMm),
+    mm('lengthMm', tx.length, tx.measuredMm),
+    mm('thicknessMm', tx.thickness, tx.measuredMm),
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
   ],
   blank: { atProductionLineId: '', qty: '', widthMm: '', lengthMm: '', thicknessMm: '', note: '' },
   toForm: () => ({ atProductionLineId: '', qty: '', widthMm: '', lengthMm: '', thicknessMm: '', note: '' }),
   facts: (r) => [
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` },
-    ...(r.parentLotNo ? [{ label: 'Split from', value: r.parentLotNo }] : []),
-    { label: 'At', value: `${r.locationCode} · ${lotPlace(r)}` },
-    { label: 'Status', value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
-    { label: 'On hand', value: `${formatQty(r.qty, r.uomCode)}` },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: `${r.lotNo}${r.supplierLotNo ? ` (supplier ${r.supplierLotNo})` : ''}` },
+    ...(r.parentLotNo ? [{ label: tx.splitFrom, value: r.parentLotNo }] : []),
+    { label: tx.at, value: `${r.locationCode} · ${lotPlace(r)}` },
+    { label: tx.status, value: <DomainStatusBadge domain="stock" status={r.stockStatus} /> },
+    { label: tx.onHand, value: `${formatQty(r.qty, r.uomCode)}` },
   ],
   check: async (v, r): Promise<Record<string, string>> => {
     const error = r && v.qty ? unitPrecisionError(v.qty, r.uomCode, r.uomDecimals) : undefined;
@@ -442,30 +439,27 @@ export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
     // material at a work center belongs to a work order (M4-D3): split no more than that order has there
     if (r?.workCenterCode) {
       const line = v.atProductionLineId ? await workOrderLine(v.atProductionLineId) : undefined;
-      if (!line) return { atProductionLineId: 'Material at a work center belongs to a work order: choose whose material is split.' };
-      if (v.qty && Number(v.qty) > Number(line.qty)) return { qty: `${line.workOrderCode} has ${formatQty(line.qty, r.uomCode)} of this lot here.` };
+      if (!line) return { atProductionLineId: tx.chooseWhose };
+      if (v.qty && Number(v.qty) > Number(line.qty)) return { qty: tx.orderHasOfLot(line.workOrderCode, formatQty(line.qty, r.uomCode)) };
       return {};
     }
-    if (v.atProductionLineId) return { atProductionLineId: 'Only material at a work center belongs to a work order. Leave it empty.' };
+    if (v.atProductionLineId) return { atProductionLineId: tx.onlyAtWorkCenter };
     if (r && v.qty && Number(v.qty) > Number(splittable(r))) {
       return {
-        qty:
-          r.stockStatus === 'UNRESTRICTED'
-            ? `Only ${formatQty(r.availableQty, r.uomCode)} is available here; the rest is allocated.`
-            : `Only ${formatQty(r.qty, r.uomCode)} is here.`,
+        qty: r.stockStatus === 'UNRESTRICTED' ? tx.onlyAvailable(formatQty(r.availableQty, r.uomCode)) : tx.onlyHere(formatQty(r.qty, r.uomCode)),
       };
     }
     return {};
   },
   confirm: (v, r) => ({
-    title: `Split ${v.qty ?? ''} ${r?.uomCode ?? ''} off lot ${r?.lotNo ?? ''}?`,
-    description: 'It becomes a new child lot at the same place and status; a posted split is corrected by its reversal.',
-    confirmLabel: 'Split',
+    title: tx.askSplit(v.qty ?? '', r?.uomCode ?? '', r?.lotNo ?? ''),
+    description: tx.splitNote,
+    confirmLabel: tx.splitNoun,
   }),
   savedMessage: (result) => {
     const d = (result as Split).data;
     const children = d.children.map((c) => c.lotNo).join(', ');
-    return d.replayed ? `${d.docNo} was already posted; no new lot was made` : `${d.docNo} split off lot ${children}`;
+    return d.replayed ? tx.alreadySplit(d.docNo) : tx.wasSplit(d.docNo, children);
   },
   create: () => Promise.reject(new Error('Splits start from a lot line.')),
   update: async (r, v, ctx) => {
@@ -486,7 +480,7 @@ export const MATERIAL_LOTS: MasterResource<LotLineRow> = {
       }),
     );
   },
-};
+});
 
 /** A Material at Production line (work order, work center, lot) by its id. */
 async function workOrderLine(id: string): Promise<{ workOrderId: string; workOrderCode: string; qty: string } | undefined> {
@@ -520,94 +514,97 @@ export type InboundRow = MasterRow & {
   createdByName: string | null;
 };
 
-const INBOUND_STATUS: Record<InboundRow['status'], { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }> = {
-  OPEN: { label: 'Open', tone: 'info' },
-  PARTIALLY_RECEIVED: { label: 'Partially received', tone: 'warning' },
-  RECEIVED: { label: 'Received', tone: 'success' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
+const inboundStatus = (tx: MaterialsTexts): Record<InboundRow['status'], { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }> => ({
+  OPEN: { label: tx.open, tone: 'info' },
+  PARTIALLY_RECEIVED: { label: tx.partiallyReceived, tone: 'warning' },
+  RECEIVED: { label: tx.received, tone: 'success' },
+  CANCELLED: { label: tx.cancelled, tone: 'neutral' },
+});
+const inboundBadge = (tx: MaterialsTexts, status: InboundRow['status']) => {
+  const { tone, label } = inboundStatus(tx)[status];
+  return <Badge tone={tone}>{label}</Badge>;
 };
-const inboundBadge = (status: InboundRow['status']) => <Badge tone={INBOUND_STATUS[status].tone}>{INBOUND_STATUS[status].label}</Badge>;
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
 /** Materials → Inbound Schedule (D-087, D-121): what suppliers are expected to deliver; reference data for MPS and receipts. */
-export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
+export const inboundSchedule = (tx: MaterialsTexts): MasterResource<InboundRow> => ({
   id: 'inbound-schedule',
   resource: 'materials.inbound_schedule',
-  permission: { view: 'materials.inbound_schedule.view', create: 'materials.inbound_schedule.create', label: 'the inbound schedule' },
-  title: 'Inbound Schedule',
-  itemLabel: 'inbound lines',
-  singular: 'inbound line',
-  searchPlaceholder: 'Search inbound number, supplier or item…',
+  permission: { view: 'materials.inbound_schedule.view', create: 'materials.inbound_schedule.create', label: tx.scheduleNoun },
+  title: tx.inboundSchedule,
+  itemLabel: tx.inboundLines,
+  singular: tx.inboundLineOne,
+  searchPlaceholder: tx.searchInbound,
   rowLabel: (r) => `${r.code} ${r.itemCode}`,
   defaultSort: [{ id: 'expectedDate', desc: false }],
   filters: [
     PLANT_FILTER,
-    ITEM_FILTER,
+    itemFilter(tx),
     {
       key: 'status',
       type: 'multiselect',
       source: 'static',
-      label: 'Status',
-      options: (Object.keys(INBOUND_STATUS) as InboundRow['status'][]).map((k) => ({ value: k, label: INBOUND_STATUS[k].label })),
+      label: tx.status,
+      options: Object.entries(inboundStatus(tx)).map(([value, { label }]) => ({ value, label })),
     },
   ],
   columns: [
     {
       id: 'expectedDate',
-      header: 'Expected',
+      header: tx.expected,
       lead: true,
       sortable: true,
       cell: (r) => formatDay(r.expectedDate),
     },
-    { id: 'code', header: 'Inbound line', cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'supplierCode', header: 'Supplier', sortable: true, cell: (r) => r.supplierCode },
-    { id: 'supplierName', header: 'Supplier name', cell: (r) => r.supplierName },
-    { id: 'itemName', header: 'Item name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Item code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'ownerCode', header: 'Owner', cell: (r) => r.ownerCode ?? 'Company', title: (r) => r.ownerName ?? undefined },
-    { id: 'qty', header: 'Scheduled', numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'code', header: tx.inboundLine, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'supplierCode', header: tx.supplier, sortable: true, cell: (r) => r.supplierCode },
+    { id: 'supplierName', header: tx.supplierName, cell: (r) => r.supplierName },
+    { id: 'itemName', header: tx.itemName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.itemCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'ownerCode', header: tx.owner, cell: (r) => r.ownerCode ?? tx.company, title: (r) => r.ownerName ?? undefined },
+    { id: 'qty', header: tx.scheduled, numeric: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
     {
       id: 'outstandingQty',
-      header: 'Outstanding',
+      header: tx.outstanding,
       numeric: true,
       critical: true,
       cell: (r) => <Quantity value={r.outstandingQty} uom={r.uomCode} />,
-      sub: (r) => `${r.receivedQty} received`,
+      sub: (r) => tx.receivedQty(r.receivedQty),
     },
-    { id: 'status', header: 'Status', cell: (r) => inboundBadge(r.status) },
+    { id: 'status', header: tx.status, cell: (r) => inboundBadge(tx, r.status) },
   ],
   fields: [
-    { key: 'plantId', label: 'Plant', kind: 'select', required: true, options: 'plants', createOnly: true },
-    { key: 'supplierId', label: 'Supplier', kind: 'select', required: true, options: 'suppliers', createOnly: true },
+    { key: 'plantId', label: tx.plant, kind: 'select', required: true, options: 'plants', createOnly: true },
+    { key: 'supplierId', label: tx.supplier, kind: 'select', required: true, options: 'suppliers', createOnly: true },
     {
       key: 'itemId',
-      label: 'Item',
+      label: tx.item,
       kind: 'select',
       required: true,
       options: 'receivedItems',
       search: true,
       createOnly: true,
-      hint: 'Raw material or consumables. Type a code or name.',
+      hint: tx.rawOrConsumable,
     },
     {
       key: 'ownerCustomerId',
-      label: 'Material owner',
+      label: tx.materialOwner,
       kind: 'select',
       required: true,
       options: 'customers',
-      leadOptions: [{ value: COMPANY_OWNER, label: 'Company (purchased material)' }],
-      hint: 'Choose the customer when the customer supplies this material.',
+      leadOptions: [{ value: COMPANY_OWNER, label: tx.companyPurchased }],
+      hint: tx.customerSupplies,
     },
-    { key: 'qty', label: 'Quantity', kind: 'number', required: true, decimals: 6, positive: true, hint: "In the item's base unit." },
-    { key: 'expectedDate', label: 'Expected on', kind: 'date', required: true },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500 },
+    { key: 'qty', label: tx.quantity, kind: 'number', required: true, decimals: 6, positive: true, hint: tx.baseUnit },
+    { key: 'expectedDate', label: tx.expectedOn, kind: 'date', required: true },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500 },
     {
       key: 'cancelReason',
-      label: 'Cancel the rest — reason',
+      label: tx.cancelRestReason,
       kind: 'text',
       maxLength: 500,
       editOnly: true,
-      hint: 'Fill in only to cancel what is still expected; what was received stays received.',
+      hint: tx.cancelRestHint,
     },
   ],
   blank: { plantId: '', supplierId: '', itemId: '', ownerCustomerId: COMPANY_OWNER, qty: '', expectedDate: '', note: '' },
@@ -619,15 +616,15 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
     cancelReason: '',
   }),
   facts: (r) => [
-    { label: 'Inbound', value: `${r.code} · ${r.plantCode}` },
-    { label: 'Supplier', value: `${r.supplierCode} · ${r.supplierName}` },
-    { label: 'Item', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Owner', value: r.ownerCode ? `${r.ownerCode} (customer)` : 'Company' },
-    { label: 'Received', value: `${r.receivedQty} of ${formatQty(r.qty, r.uomCode)} (${r.receipts} ${r.receipts === 1 ? 'receipt' : 'receipts'})` },
-    { label: 'Status', value: inboundBadge(r.status) },
-    ...(r.cancelReason ? [{ label: 'Cancelled', value: `${r.cancelReason}${r.cancelledByName ? ` — ${r.cancelledByName}` : ''}` }] : []),
+    { label: tx.inbound, value: `${r.code} · ${r.plantCode}` },
+    { label: tx.supplier, value: `${r.supplierCode} · ${r.supplierName}` },
+    { label: tx.item, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.owner, value: r.ownerCode ? `${r.ownerCode} (customer)` : tx.company },
+    { label: tx.received, value: tx.receivedOf(r.receivedQty, formatQty(r.qty, r.uomCode), r.receipts) },
+    { label: tx.status, value: inboundBadge(tx, r.status) },
+    ...(r.cancelReason ? [{ label: tx.cancelled, value: `${r.cancelReason}${r.cancelledByName ? ` — ${r.cancelledByName}` : ''}` }] : []),
   ],
-  readOnly: (r) => (r.status === 'CANCELLED' ? 'A cancelled inbound line is history.' : undefined),
+  readOnly: (r) => (r.status === 'CANCELLED' ? tx.inboundHistory : undefined),
   check: async (v, row): Promise<Record<string, string>> => {
     const [item] = await queryAll<{ baseUomCode: string; baseUomDecimals: number; lotControlled: boolean }>('core.items', { id: row ? row.itemId : v.itemId! });
     if (!item || !v.qty) return {};
@@ -635,25 +632,23 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
     const problems: Record<string, string> = qty ? { qty } : {};
     const owner = v.ownerCustomerId && v.ownerCustomerId !== COMPANY_OWNER ? v.ownerCustomerId : null;
     // customer material lives in lots (D-4): an item without lots cannot carry it
-    if (!item.lotControlled && owner) problems.ownerCustomerId = 'Customer material needs a lot-tracked item. Choose Company or another item.';
-    if (row && row.receipts > 0 && owner !== row.ownerCustomerId)
-      problems.ownerCustomerId = 'Something was received against this line: its owner stays. Cancel the rest and add a new line instead.';
-    if (row && row.receipts > 0 && (v.qty !== row.qty || v.expectedDate !== row.expectedDate))
-      problems.qty = 'Something was received against this line: its quantity and date stay. Cancel the rest and add a new line instead.';
-    if (v.cancelReason && v.cancelReason.trim().length < 3) problems.cancelReason = 'Give the reason in at least 3 characters.';
+    if (!item.lotControlled && owner) problems.ownerCustomerId = tx.needsLot;
+    if (row && row.receipts > 0 && owner !== row.ownerCustomerId) problems.ownerCustomerId = tx.ownerStays;
+    if (row && row.receipts > 0 && (v.qty !== row.qty || v.expectedDate !== row.expectedDate)) problems.qty = tx.qtyStays;
+    if (v.cancelReason && v.cancelReason.trim().length < 3) problems.cancelReason = tx.reasonAtLeast3;
     return problems;
   },
   confirm: (v, row) =>
     row && v.cancelReason
       ? {
-          title: `Cancel the rest of ${row.code}?`,
-          description: 'What is still expected stops counting as supply; what was received stays.',
-          confirmLabel: 'Cancel the rest',
+          title: tx.askCancelRest(row.code),
+          description: tx.cancelRestNote,
+          confirmLabel: tx.cancelRest,
         }
       : {
-          title: row ? `Save ${row.code}?` : 'Add the inbound line?',
-          description: 'Planning counts it as projected supply from the expected day.',
-          confirmLabel: row ? 'Save' : 'Add line',
+          title: row ? tx.askSave(row.code) : tx.askAddLine,
+          description: tx.projectedSupply,
+          confirmLabel: row ? tx.save : tx.addLine,
         },
   create: (v) =>
     call(() =>
@@ -686,4 +681,4 @@ export const INBOUND_SCHEDULE: MasterResource<InboundRow> = {
     if ((v.note || null) !== r.note) body.note = v.note || null;
     return call(() => api.PATCH('/inventory/inbound-lines/{line}', { params: { path: { line: r.id } }, headers: ifMatch(r.version), body: body as never }));
   },
-};
+});

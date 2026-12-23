@@ -20,9 +20,11 @@ import {
   LoadingState,
   PermissionDeniedState,
   Select,
+  useText,
+  text,
 } from '@eora/ui';
 import { MasterEditor } from '@/modules/master/editor';
-import { MasterScreen } from '@/modules/master/master-screen';
+import { TextScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { FormValues, MasterResource } from '@/modules/master/types';
@@ -30,8 +32,10 @@ import { when } from '@/modules/master/version-ui';
 import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
 import { Quantity } from '@/components/quantity';
+import { labelOf } from '@/components/text/fields';
 import { formatQty, formatDay } from '@/components/format';
 import { useSelfApproval } from '@/modules/admin/self-approval';
+import { materialsText, type MaterialsTexts } from './text';
 
 /*
  * M4 step 3 (doc 33 §1.3, D-110, doc 04 rows 3 and 6): Materials → Material Issue and Material Return, Inventory →
@@ -127,56 +131,56 @@ function refusal(e: unknown, fallback: string): string {
   return failureMessage(e, fallback);
 }
 
-const ISSUE_STATUS = [
-  { value: 'POSTED', label: 'Posted' },
-  { value: 'REVERSED', label: 'Reversed' },
+const issueStatus = (tx: MaterialsTexts) => [
+  { value: 'POSTED', label: tx.posted },
+  { value: 'REVERSED', label: tx.reversed },
 ];
 
-export const MATERIAL_ISSUES: MasterResource<IssueRow> = {
+export const materialIssues = (tx: MaterialsTexts): MasterResource<IssueRow> => ({
   id: 'material-issue',
   resource: 'materials.issues',
-  permission: { view: 'materials.issue.view', create: 'materials.issue.post', label: 'material issues' },
-  title: 'Material Issue',
-  itemLabel: 'issues',
-  singular: 'issue',
-  createLabel: 'Issue material',
+  permission: { view: 'materials.issue.view', create: 'materials.issue.post', label: tx.issuesNoun },
+  title: tx.materialIssue,
+  itemLabel: tx.issues,
+  singular: tx.issueOne,
+  createLabel: tx.issueMaterial,
   createHref: '/materials/material-issue?new=1',
-  searchPlaceholder: 'Search issue or work order…',
+  searchPlaceholder: tx.searchIssue,
   rowLabel: (r) => `${r.code} ${r.workOrderCode} ${r.workCenterCode}`,
   openHref: (r) => `/ppic/work-orders?order=${r.workOrderId}`,
   defaultSort: [{ id: 'postedAt', desc: true }],
-  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: ISSUE_STATUS }],
+  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: issueStatus(tx) }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
     {
       id: 'postedAt',
-      header: 'Issued',
+      header: tx.issued,
       lead: true,
       sortable: true,
       cell: (r) => when(r.postedAt),
     },
-    { id: 'code', header: 'Issue', cell: (r) => <span className="font-mono">{r.code}</span> },
-    { id: 'workOrderCode', header: 'Work order', sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
-    { id: 'itemCode', header: 'Part no.', cell: (r) => r.itemCode },
-    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'lines', header: 'Lines', numeric: true, cell: (r) => r.lines },
-    { id: 'postedByName', header: 'By', cell: (r) => r.postedByName ?? '—' },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'code', header: tx.issue, cell: (r) => <span className="font-mono">{r.code}</span> },
+    { id: 'workOrderCode', header: tx.workOrder, sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'itemCode', header: tx.partNo, cell: (r) => r.itemCode },
+    { id: 'workCenterCode', header: tx.workCenter, cell: (r) => r.workCenterCode },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'lines', header: tx.linesHeader, numeric: true, cell: (r) => r.lines },
+    { id: 'postedByName', header: tx.by, cell: (r) => r.postedByName ?? '—' },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Issues are made on their own page.')),
-  update: () => Promise.reject(new Error('A posted issue is corrected by its reversal.')),
-  readOnly: () => 'A posted issue is corrected by its reversal.',
-};
+  update: () => Promise.reject(new Error(tx.issueCorrection)),
+  readOnly: () => tx.issueCorrection,
+});
 
 /** Materials → Material Issue: the list, or the issue page with `?new=1` (optionally `&wo=<id>`). */
 export function MaterialIssueScreen() {
   const params = useSearchParams();
   const wo = params?.get('wo') ?? '';
-  return params?.get('new') || wo ? <IssuePage key={wo} initialWo={wo} /> : <MasterScreen config={MATERIAL_ISSUES} />;
+  return params?.get('new') || wo ? <IssuePage key={wo} initialWo={wo} /> : <TextScreen texts={materialsText} config={materialIssues} />;
 }
 
 type WorkOrder = {
@@ -222,6 +226,7 @@ type StockLine = {
 type Line = { key: string; stockId: string; qty: string };
 
 function IssuePage({ initialWo }: { initialWo: string }) {
+  const tx = useText(materialsText);
   const me = useMe();
   const permissions = me.data?.permissions ?? [];
   const canIssue = permissions.includes('materials.issue.post') && permissions.includes('materials.issue.create');
@@ -270,14 +275,11 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     enabled: !!o && o.materials.length > 0,
   });
 
-  if (me.isPending) return <LoadingState title="Loading" />;
+  if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canIssue) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Issuing material is not available for your roles"
-          description="Ask a tenant administrator for a role that issues material."
-        />
+        <PermissionDeniedState title={tx.issueDenied} description={tx.issueDeniedNote} />
       </div>
     );
   }
@@ -291,21 +293,21 @@ function IssuePage({ initialWo }: { initialWo: string }) {
 
   const chosen = Object.entries(lines).flatMap(([itemId, ls]) => ls.map((l) => ({ itemId, ...l })));
   const check = (): string | null => {
-    if (!o) return 'Choose a released work order.';
-    if (!workCenter) return 'Choose the work center the material goes to.';
-    if (chosen.length === 0) return 'Add at least one lot to issue.';
+    if (!o) return tx.chooseReleased;
+    if (!workCenter) return tx.chooseDestination;
+    if (chosen.length === 0) return tx.addALot;
     const seen = new Set<string>();
     for (const l of chosen) {
       const m = o.materials.find((x) => x.itemId === l.itemId)!;
       const s = stockOf(l.itemId).find((x) => x.id === l.stockId);
-      if (!s) return `Choose the rack and lot for each ${m.itemCode} line.`;
-      if (seen.has(l.stockId)) return `${m.itemCode}: each rack and lot once; enter its quantity on one line.`;
+      if (!s) return tx.chooseRackLot(m.itemCode);
+      if (seen.has(l.stockId)) return tx.lotOnce(m.itemCode);
       seen.add(l.stockId);
-      if (!/^\d+(\.\d+)?$/.test(l.qty) || Number(l.qty) <= 0) return `${m.itemCode}: enter a quantity above zero.`;
+      if (!/^\d+(\.\d+)?$/.test(l.qty) || Number(l.qty) <= 0) return tx.itemAboveZero(m.itemCode);
       const precision = unitPrecisionError(l.qty, s.uomCode, s.uomDecimals);
       if (precision) return `${m.itemCode}: ${precision}`;
       if (Number(l.qty) > Number(s.availableQty))
-        return `${m.itemCode}: only ${formatQty(s.availableQty, s.uomCode)} is available at ${s.locationCode}${s.lotNo ? `, lot ${s.lotNo}` : ''}.`;
+        return tx.onlyAvailableAt(m.itemCode, formatQty(s.availableQty, s.uomCode), s.locationCode, s.lotNo ? `, lot ${s.lotNo}` : '');
     }
     return null;
   };
@@ -329,21 +331,17 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     key.current = `iss-${crypto.randomUUID()}`;
     setLines({});
     setNote('');
-    setNotice(
-      result.data.replayed
-        ? `${result.data.docNo} was already issued; nothing new was posted`
-        : `${result.data.docNo} issued to ${wc?.code ?? 'the work center'}`,
-    );
+    setNotice(result.data.replayed ? tx.alreadyIssued(result.data.docNo) : tx.wasIssued(result.data.docNo, wc?.code ?? tx.theWorkCenter));
     void client.invalidateQueries({ queryKey: ['master'] });
   };
 
   return (
     <EnterprisePage
-      title="Issue material"
+      title={tx.issueMaterial}
       actions={
         <Button onClick={() => router.push('/materials/material-issue')}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          All issues
+          {tx.allIssues}
         </Button>
       }
     >
@@ -354,28 +352,28 @@ function IssuePage({ initialWo }: { initialWo: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         >
-          The material is listed under Material at Production for this work order.
+          {tx.issuedNote}
         </InlineAlert>
       ) : null}
       {problem ? (
-        <InlineAlert tone="danger" title="Not issued" className="mb-4">
+        <InlineAlert tone="danger" title={tx.notIssued} className="mb-4">
           {problem}
         </InlineAlert>
       ) : null}
       <Card className="mb-4">
         <CardHeader>
-          <CardTitle>Work order</CardTitle>
+          <CardTitle>{tx.workOrder}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
             <Field
-              label="Released work order"
+              label={tx.releasedWorkOrder}
               required
-              hint={o ? `${o.itemCode} · ${o.itemName} · ${formatQty(o.qty, o.uomCode)}, due ${formatDay(o.dueDate)}` : undefined}
+              hint={o ? tx.orderHint(o.itemCode, o.itemName, formatQty(o.qty, o.uomCode), formatDay(o.dueDate)) : undefined}
             >
               {(control) => (
                 <Select
@@ -387,40 +385,40 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                     setLines({});
                     setProblem(null);
                   }}
-                  placeholder={released.isPending ? 'Loading…' : 'Choose a work order'}
+                  placeholder={released.isPending ? tx.loadingDots : tx.chooseWorkOrder}
                   options={(released.data ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.itemCode} · ${formatQty(w.qty, w.uomCode)}` }))}
                 />
               )}
             </Field>
-            <Field label="To work center" required hint="Work centers of the work order’s routing, first operation first.">
+            <Field label={tx.toWorkCenter} required hint={tx.routingOrder}>
               {(control) => (
                 <Select
                   {...control}
                   value={workCenter}
                   onValueChange={setWcId}
                   disabled={!o}
-                  placeholder="Choose a work center"
+                  placeholder={tx.chooseWorkCenter}
                   options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
               )}
             </Field>
           </div>
-          {woId && order.isError ? <p className="mt-3 text-[13px] text-stat-err-fg">The work order could not be loaded. Choose it again.</p> : null}
+          {woId && order.isError ? <p className="mt-3 text-[13px] text-stat-err-fg">{tx.orderNotLoaded}</p> : null}
         </CardContent>
       </Card>
 
       {o ? (
         <Card>
           <CardHeader>
-            <CardTitle>Materials of {o.code}</CardTitle>
+            <CardTitle>{tx.materialsOf(o.code)}</CardTitle>
           </CardHeader>
           <CardContent>
-            {stock.isError ? <InlineAlert tone="danger" title="Stock could not be loaded" className="mb-3" /> : null}
+            {stock.isError ? <InlineAlert tone="danger" title={tx.stockNotLoaded} className="mb-3" /> : null}
             <ul className="m-0 flex list-none flex-col gap-4 p-0">
               {o.materials.map((m) => {
                 const options = stockOf(m.itemId).map((s) => ({
                   value: s.id,
-                  label: `${s.locationCode} · ${s.lotNo ?? 'no lot'} · ${formatQty(s.availableQty, s.uomCode)} available · ${ownerLabel(s)}`,
+                  label: tx.stockOption(s.locationCode, s.lotNo ?? tx.noLot, formatQty(s.availableQty, s.uomCode), ownerLabel(s, tx)),
                 }));
                 const own = lines[m.itemId] ?? [];
                 return (
@@ -432,39 +430,39 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                       </div>
                       <dl className="m-0 flex flex-wrap gap-x-4 text-[13px] tabular-nums">
                         <div className="flex gap-1">
-                          <dt className="text-ink-2">Required</dt>
+                          <dt className="text-ink-2">{tx.required}</dt>
                           <dd className="m-0 text-ink">{`${formatQty(m.requiredQty, m.uomCode)}`}</dd>
                         </div>
                         <div className="flex gap-1">
-                          <dt className="text-ink-2">Issued</dt>
+                          <dt className="text-ink-2">{tx.issued}</dt>
                           <dd className="m-0 text-ink">{`${formatQty(m.issuedQty, m.baseUomCode)}`}</dd>
                         </div>
                         <div className="flex gap-1">
-                          <dt className="text-ink-2">At production</dt>
+                          <dt className="text-ink-2">{tx.atProduction}</dt>
                           <dd className="m-0 text-ink">{`${formatQty(m.atProductionQty, m.baseUomCode)}`}</dd>
                         </div>
                       </dl>
                     </div>
                     {own.map((l, i) => (
                       <div key={l.key} className="mt-3 grid grid-cols-[minmax(0,1fr)_160px_auto] items-end gap-3 max-md:grid-cols-[minmax(0,1fr)_auto]">
-                        <Field label={`Rack and lot ${i + 1}`} className="max-md:col-span-2">
+                        <Field label={tx.rackAndLot(i + 1)} className="max-md:col-span-2">
                           {(control) => (
                             <Select
                               {...control}
-                              aria-label={`${m.itemCode} rack and lot ${i + 1}`}
+                              aria-label={tx.itemRackAndLot(m.itemCode, i + 1)}
                               value={l.stockId}
                               onValueChange={(v) => setLine(m.itemId, i, { stockId: v })}
-                              placeholder={options.length ? 'Choose rack and lot' : 'No unrestricted stock in a materials rack'}
+                              placeholder={options.length ? tx.chooseRackAndLot : tx.noStockInRack}
                               disabled={options.length === 0}
                               options={options}
                             />
                           )}
                         </Field>
-                        <Field label={`Quantity (${m.baseUomCode})`}>
+                        <Field label={tx.quantityIn(m.baseUomCode)}>
                           {(control) => (
                             <Input
                               {...control}
-                              aria-label={`${m.itemCode} quantity ${i + 1} (${m.baseUomCode})`}
+                              aria-label={tx.itemQuantity(m.itemCode, i + 1, m.baseUomCode)}
                               inputMode="decimal"
                               value={l.qty}
                               onChange={(e) => setLine(m.itemId, i, { qty: e.target.value.trim() })}
@@ -472,20 +470,20 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                             />
                           )}
                         </Field>
-                        <Button variant="ghost" aria-label={`Remove ${m.itemCode} line ${i + 1}`} onClick={() => removeLine(m.itemId, i)}>
+                        <Button variant="ghost" aria-label={tx.removeLine(m.itemCode, i + 1)} onClick={() => removeLine(m.itemId, i)}>
                           <Trash2 aria-hidden="true" className="size-4" />
                         </Button>
                       </div>
                     ))}
                     <Button size="sm" className="mt-3" onClick={() => addLine(m.itemId)} disabled={stock.isPending}>
                       <Plus aria-hidden="true" className="size-4" />
-                      {`Add ${m.itemCode} lot`}
+                      {tx.addLot(m.itemCode)}
                     </Button>
                   </li>
                 );
               })}
             </ul>
-            <Field label="Note" className="mt-4" hint="Optional, e.g. the shift or the reason for an over-issue.">
+            <Field label={tx.note} className="mt-4" hint={tx.issueNoteHint}>
               {(control) => <Input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             <div className="mt-4 flex justify-end">
@@ -497,29 +495,29 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                   if (!why) setConfirming(true);
                 }}
               >
-                Issue material
+                {tx.issueMaterial}
               </Button>
             </div>
           </CardContent>
         </Card>
       ) : woId && order.isPending ? (
-        <LoadingState title="Loading work order" />
+        <LoadingState title={tx.loadingWorkOrder} />
       ) : (
-        <EmptyState title="Choose a released work order" />
+        <EmptyState title={tx.chooseReleasedOne} />
       )}
 
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Issue ${chosen.length} line${chosen.length === 1 ? '' : 's'} to ${wc?.code ?? 'the work center'} for ${o?.code ?? 'the work order'}?`}
-        description="A posted issue is corrected only by its reversal."
-        confirmLabel="Issue material"
+        title={tx.askIssue(chosen.length, wc?.code ?? tx.theWorkCenter, o?.code ?? tx.theWorkOrder)}
+        description={tx.issueCorrectionOnly}
+        confirmLabel={tx.issueMaterial}
         onConfirm={async () => {
           try {
             await issue();
             setProblem(null);
           } catch (e) {
-            setProblem(refusal(e, 'The material could not be issued.'));
+            setProblem(refusal(e, tx.couldNotIssue));
           }
           setConfirming(false);
         }}
@@ -528,98 +526,96 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   );
 }
 
-const RETURN_STATUS = [
-  { value: 'SUBMITTED', label: 'Waiting for receipt' },
-  { value: 'POSTED', label: 'Received' },
-  { value: 'REJECTED', label: 'Refused' },
-  { value: 'REVERSED', label: 'Reversed' },
+const returnStatus = (tx: MaterialsTexts) => [
+  { value: 'SUBMITTED', label: tx.waitingReceipt },
+  { value: 'POSTED', label: tx.received },
+  { value: 'REJECTED', label: tx.refused },
+  { value: 'REVERSED', label: tx.reversed },
 ];
-const returnLabel = (r: ReturnRow) => r.docNo ?? `${r.itemCode} return request`;
+const returnLabel = (r: ReturnRow) => r.docNo ?? text(materialsText).returnRequest(r.itemCode);
 const BLANK_RETURN = { lineId: '', qty: '', note: '' };
 
 async function atProductionLine(id: string): Promise<AtProductionRow | undefined> {
   return (await queryAll<AtProductionRow>('inventory.material_at_production', { id }, undefined, 'workOrderCode'))[0];
 }
 
-export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
+export const materialReturns = (tx: MaterialsTexts): MasterResource<ReturnRow> => ({
   id: 'material-return',
   resource: 'materials.returns',
-  permission: { view: 'materials.return.view', create: 'materials.return.submit', label: 'material returns' },
-  title: 'Material Return',
-  itemLabel: 'returns',
-  singular: 'return',
-  createLabel: 'Ask for a return',
-  searchPlaceholder: 'Search return, work order or material…',
-  rowLabel: (r) => `${returnLabel(r)} ${r.workOrderCode} ${r.itemCode} ${r.lotNo ?? 'no lot'} ${r.askedQty} ${r.uomCode}`,
+  permission: { view: 'materials.return.view', create: 'materials.return.submit', label: tx.returnsNoun },
+  title: tx.materialReturn,
+  itemLabel: tx.returns,
+  singular: tx.returnOne,
+  createLabel: tx.askForReturnLong,
+  searchPlaceholder: tx.searchReturn,
+  rowLabel: (r) => `${returnLabel(r)} ${r.workOrderCode} ${r.itemCode} ${r.lotNo ?? tx.noLot} ${r.askedQty} ${r.uomCode}`,
   openHref: (r) => `/materials/material-return?request=${r.id}`,
   defaultSort: [{ id: 'submittedAt', desc: true }],
-  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: 'Status', options: RETURN_STATUS }],
+  filters: [PLANT_FILTER, { key: 'status', type: 'multiselect', source: 'static', label: tx.status, options: returnStatus(tx) }],
   filterPermissions: { plantId: 'master.org.view' },
   columns: [
     {
       id: 'submittedAt',
-      header: 'Asked',
+      header: tx.asked,
       lead: true,
       sortable: true,
       cell: (r) => when(r.submittedAt),
     },
-    { id: 'docNo', header: 'Document', cell: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : '—') },
-    { id: 'requestedByName', header: 'Requested by', cell: (r) => r.requestedByName ?? '—' },
+    { id: 'docNo', header: tx.document, cell: (r) => (r.docNo ? <span className="font-mono">{r.docNo}</span> : '—') },
+    { id: 'requestedByName', header: tx.requestedBy, cell: (r) => r.requestedByName ?? '—' },
     {
       id: 'workOrderCode',
-      header: 'Work order',
+      header: tx.workOrder,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.workOrderCode}</span>,
     },
-    { id: 'workCenterCode', header: 'Work center', cell: (r) => r.workCenterCode },
-    { id: 'itemCode', header: 'Material', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'lotNo', header: 'Lot', cell: (r) => r.lotNo ?? 'No lot' },
-    { id: 'askedQty', header: 'Asked', numeric: true, cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} /> },
-    { id: 'receivedQty', header: 'Received', numeric: true, critical: true, cell: (r) => (r.receivedQty ? `${formatQty(r.receivedQty, r.uomCode)}` : '—') },
-    { id: 'status', header: 'Status', sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
+    { id: 'workCenterCode', header: tx.workCenter, cell: (r) => r.workCenterCode },
+    { id: 'itemCode', header: tx.material, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: tx.lot, cell: (r) => r.lotNo ?? tx.withoutLot },
+    { id: 'askedQty', header: tx.asked, numeric: true, cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} /> },
+    { id: 'receivedQty', header: tx.received, numeric: true, critical: true, cell: (r) => (r.receivedQty ? `${formatQty(r.receivedQty, r.uomCode)}` : '—') },
+    { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
   fields: [
     {
       key: 'lineId',
-      label: 'Material at Production',
+      label: tx.materialAtProduction,
       kind: 'select',
       required: true,
       options: 'materialAtProduction',
-      hint: 'Work order, work center, material and lot, with what is there now.',
+      hint: tx.atProductionHint,
     },
     {
       key: 'qty',
-      label: 'Quantity',
+      label: tx.quantity,
       kind: 'number',
       required: true,
       decimals: 6,
       positive: true,
-      hint: 'What you send back, in the material’s unit. Materials weighs or counts it on receipt.',
+      hint: tx.sendBackHint,
     },
-    { key: 'note', label: 'Note', kind: 'text', maxLength: 500, hint: 'Optional, e.g. coil end, job finished.' },
+    { key: 'note', label: tx.note, kind: 'text', maxLength: 500, hint: tx.returnNoteHint },
   ],
   blank: BLANK_RETURN,
   toForm: () => BLANK_RETURN,
   check: async (v): Promise<Record<string, string>> => {
     const line = v.lineId ? await atProductionLine(v.lineId) : undefined;
-    if (!line) return { lineId: 'That material is no longer at the work center. Choose it again.' };
+    if (!line) return { lineId: tx.materialGone };
     const precision = v.qty ? unitPrecisionError(v.qty, line.uomCode, line.uomDecimals) : undefined;
     if (precision) return { qty: precision };
-    if (v.qty && Number(v.qty) > Number(line.qty))
-      return { qty: `${line.workOrderCode} has ${formatQty(line.qty, line.uomCode)} of it at ${line.workCenterCode}.` };
+    if (v.qty && Number(v.qty) > Number(line.qty)) return { qty: tx.orderHasAt(line.workOrderCode, formatQty(line.qty, line.uomCode), line.workCenterCode) };
     return {};
   },
   confirm: (v) => ({
-    title: `Ask to return ${v.qty ?? ''}?`,
-    description: 'Nothing moves until materials receives it.',
-    confirmLabel: 'Ask for return',
+    title: tx.askReturn(v.qty ?? ''),
+    description: tx.nothingMovesYet,
+    confirmLabel: tx.askForReturn,
   }),
-  savedMessage: (result) =>
-    (result as Submitted).data.replayed ? 'This return was already asked; it is waiting for materials' : 'Return asked; it waits for materials to receive it',
-  savedNote: 'It is listed as Waiting for receipt until materials receives or refuses it.',
+  savedMessage: (result) => ((result as Submitted).data.replayed ? tx.alreadyAsked : tx.returnAsked),
+  savedNote: tx.returnListed,
   create: async (v, ctx) => {
     const line = await atProductionLine(v.lineId!);
-    if (!line) throw new Error('That material is no longer at the work center. Choose it again.');
+    if (!line) throw new Error(tx.materialGone);
     return call(() =>
       api.POST('/inventory/material-returns', {
         params: { header: { 'Idempotency-Key': ctx.idempotencyKey } },
@@ -628,15 +624,16 @@ export const MATERIAL_RETURNS: MasterResource<ReturnRow> = {
     );
   },
   update: () => Promise.reject(new Error('A return request is received or refused, never edited.')),
-};
+});
 
 /** Materials → Material Return: the list, or one return's page with `?request=<id>`. */
 export function MaterialReturnScreen() {
   const request = useSearchParams()?.get('request');
-  return request ? <ReturnPage key={request} id={request} /> : <MasterScreen config={MATERIAL_RETURNS} />;
+  return request ? <ReturnPage key={request} id={request} /> : <TextScreen texts={materialsText} config={materialReturns} />;
 }
 
 function ReturnPage({ id }: { id: string }) {
+  const tx = useText(materialsText);
   const me = useMe();
   // D-167: the Supervisor in single-operator mode decides their own request too
   const selfOk = useSelfApproval();
@@ -657,14 +654,11 @@ function ReturnPage({ id }: { id: string }) {
     enabled: canView,
   });
 
-  if (me.isPending || (canView && row.isPending)) return <LoadingState title="Loading return" />;
+  if (me.isPending || (canView && row.isPending)) return <LoadingState title={tx.loadingReturn} />;
   if (!canView) {
     return (
       <div className="p-6 max-md:p-4">
-        <PermissionDeniedState
-          title="Material returns are not available for your roles"
-          description="Ask a tenant administrator for a role that includes material returns."
-        />
+        <PermissionDeniedState title={tx.returnsDenied} description={tx.returnsDeniedNote} />
       </div>
     );
   }
@@ -674,20 +668,20 @@ function ReturnPage({ id }: { id: string }) {
       <div className="p-6 max-md:p-4">
         {row.isError ? (
           <ErrorState
-            title="The return could not be loaded"
-            description="Check your connection and try again."
+            title={tx.returnNotLoaded}
+            description={tx.checkConnection}
             action={
               <Button size="sm" onClick={() => void row.refetch()}>
-                Try again
+                {tx.tryAgain}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Return not found in your plants"
+            title={tx.returnNotFound}
             action={
               <Button size="sm" onClick={() => router.push('/materials/material-return')}>
-                Back to returns
+                {tx.backToReturns}
               </Button>
             }
           />
@@ -702,42 +696,42 @@ function ReturnPage({ id }: { id: string }) {
     void client.invalidateQueries({ queryKey: ['master'] });
   };
   const receiveConfig: MasterResource<ReturnRow> = {
-    ...MATERIAL_RETURNS,
+    ...materialReturns(tx),
     fields: [
       {
         key: 'toLocationId',
-        label: 'Into rack',
+        label: tx.intoRack,
         kind: 'select',
         required: true,
         options: 'rmLocations',
         optionFilter: () => ({ plantId: r.plantId }),
-        hint: 'A materials warehouse location of the plant.',
+        hint: tx.rackHint,
       },
       {
         key: 'qty',
-        label: `Received quantity (${r.uomCode})`,
+        label: tx.receivedQuantity(r.uomCode),
         kind: 'number',
         required: true,
         decimals: r.uomDecimals,
         positive: true,
-        hint: `Weighed or counted. ${formatQty(r.askedQty, r.uomCode)} was asked; both are kept.`,
+        hint: tx.weighedHint(formatQty(r.askedQty, r.uomCode)),
       },
     ],
     toForm: () => ({ toLocationId: '', qty: r.askedQty }),
-    rowAction: { label: 'Receive', permission: 'materials.return.post', deniedReason: 'Your roles do not receive returns.' },
-    drawerTitle: () => `Receive ${returnLabel(r)}`,
+    rowAction: { label: tx.receive, permission: 'materials.return.post', deniedReason: tx.noReceiving },
+    drawerTitle: () => tx.receiveReturn(returnLabel(r)),
     check: async (v): Promise<Record<string, string>> => {
       const precision = v.qty ? unitPrecisionError(v.qty, r.uomCode, r.uomDecimals) : undefined;
       return precision ? { qty: precision } : {};
     },
     confirm: (v) => ({
-      title: `Receive ${v.qty ?? ''} ${r.uomCode} of ${r.itemCode} back to the rack?`,
-      description: 'It becomes Unrestricted stock; a received return is corrected only by its reversal.',
-      confirmLabel: 'Receive',
+      title: tx.askReceiveBack(v.qty ?? '', r.uomCode, r.itemCode),
+      description: tx.receiveNote,
+      confirmLabel: tx.receive,
     }),
     savedMessage: (result) => {
       const d = (result as Posted).data;
-      return d.replayed ? `${d.docNo} was already received; nothing new was posted` : `${d.docNo} received`;
+      return d.replayed ? tx.alreadyReceived(d.docNo) : tx.wasReceived(d.docNo);
     },
     update: (_row: ReturnRow, v: FormValues, ctx) =>
       call(() =>
@@ -748,41 +742,44 @@ function ReturnPage({ id }: { id: string }) {
       ),
   };
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: 'Work order', value: <span className="font-mono">{r.workOrderCode}</span> },
-    { label: 'From', value: `${r.workCenterCode} · ${r.fromLocationCode} · ${r.plantCode}` },
-    { label: 'Material', value: `${r.itemCode} · ${r.itemName}` },
-    { label: 'Lot', value: r.lotNo ?? 'No lot' },
-    { label: 'Asked', value: <span className="tabular-nums">{`${formatQty(r.askedQty, r.uomCode)}`}</span> },
+    { label: tx.workOrder, value: <span className="font-mono">{r.workOrderCode}</span> },
+    { label: tx.from, value: `${r.workCenterCode} · ${r.fromLocationCode} · ${r.plantCode}` },
+    { label: tx.material, value: `${r.itemCode} · ${r.itemName}` },
+    { label: tx.lot, value: r.lotNo ?? tx.withoutLot },
+    { label: tx.asked, value: <span className="tabular-nums">{`${formatQty(r.askedQty, r.uomCode)}`}</span> },
     ...(r.receivedQty
       ? [
-          { label: 'Received', value: <span className="font-semibold tabular-nums">{`${formatQty(r.receivedQty, r.uomCode)} into ${r.toLocationCode}`}</span> },
-          { label: 'Difference', value: <span className="tabular-nums">{`${formatQty(r.differenceQty, r.uomCode)}`}</span> },
+          {
+            label: tx.received,
+            value: <span className="font-semibold tabular-nums">{tx.receivedInto(formatQty(r.receivedQty, r.uomCode), r.toLocationCode ?? '—')}</span>,
+          },
+          { label: tx.difference, value: <span className="tabular-nums">{`${formatQty(r.differenceQty, r.uomCode)}`}</span> },
         ]
       : []),
-    { label: 'Note', value: r.note ?? '—' },
-    { label: 'Asked by', value: `${r.requestedByName ?? '—'} · ${when(r.submittedAt)}` },
-    ...(r.decidedAt ? [{ label: r.status === 'REJECTED' ? 'Refused by' : 'Received by', value: `${r.decidedByName ?? '—'} · ${when(r.decidedAt)}` }] : []),
-    ...(r.status === 'REJECTED' ? [{ label: 'Refused because', value: r.rejectReason ?? '—' }] : []),
+    { label: tx.note, value: r.note ?? '—' },
+    { label: tx.askedBy, value: `${r.requestedByName ?? '—'} · ${when(r.submittedAt)}` },
+    ...(r.decidedAt ? [{ label: r.status === 'REJECTED' ? tx.refusedBy : tx.receivedBy, value: `${r.decidedByName ?? '—'} · ${when(r.decidedAt)}` }] : []),
+    ...(r.status === 'REJECTED' ? [{ label: tx.refusedBecause, value: r.rejectReason ?? '—' }] : []),
   ];
 
   return (
     <EnterprisePage
       title={returnLabel(r)}
-      description={`${formatQty(r.askedQty, r.uomCode)} ${r.itemCode} · from ${r.workCenterCode} · ${r.workOrderCode}`}
+      description={tx.returnSummary(formatQty(r.askedQty, r.uomCode), r.itemCode, r.workCenterCode, r.workOrderCode)}
       meta={<DomainStatusBadge domain="document" status={r.status} />}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push('/materials/material-return')}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            All returns
+            {tx.allReturns}
           </Button>
           {r.status === 'SUBMITTED' && canReceive && (!mine || selfOk) ? (
             <>
               <Button variant="danger-outline" onClick={() => setRefusing(true)}>
-                Refuse
+                {tx.refuse}
               </Button>
               <Button variant="primary" onClick={() => setReceiving(true)}>
-                Receive
+                {tx.receive}
               </Button>
             </>
           ) : null}
@@ -796,19 +793,19 @@ function ReturnPage({ id }: { id: string }) {
           className="mb-4"
           action={
             <Button size="sm" onClick={() => setNotice(null)}>
-              Dismiss
+              {tx.dismiss}
             </Button>
           }
         />
       ) : null}
       {r.status === 'SUBMITTED' && mine && !selfOk ? (
-        <InlineAlert tone="info" title="You asked for this return" className="mb-4">
-          Materials receives it with what it weighs or counts, or refuses it.
+        <InlineAlert tone="info" title={tx.youAsked} className="mb-4">
+          {tx.youAskedNote}
         </InlineAlert>
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Return</CardTitle>
+          <CardTitle>{tx.returnCard}</CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="m-0 grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-1">
@@ -827,7 +824,7 @@ function ReturnPage({ id }: { id: string }) {
         row={r}
         canEdit={canReceive}
         open={receiving}
-        back={{ label: 'Back', href: '' }}
+        back={{ label: tx.back, href: '' }}
         onClose={() => setReceiving(false)}
         onSaved={(message) => {
           setReceiving(false);
@@ -837,40 +834,40 @@ function ReturnPage({ id }: { id: string }) {
       <ConfirmDialog
         open={refusing}
         onOpenChange={setRefusing}
-        title={`Refuse ${returnLabel(r)}?`}
-        description="Nothing moves; production sees your reason and can ask again."
-        confirmLabel="Refuse return"
+        title={tx.askRefuse(returnLabel(r))}
+        description={tx.refuseNote}
+        confirmLabel={tx.refuseReturn}
         tone="danger"
-        reason={{ label: 'Reason', minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3 }}
         onConfirm={async (why) => {
           try {
             await call(() => api.POST('/inventory/material-returns/{return}/refuse', { params: { path: { return: id } }, body: { reason: why ?? '' } }));
           } catch (e) {
-            throw new Error(failureMessage(e, 'The return could not be refused.'));
+            throw new Error(failureMessage(e, tx.couldNotRefuse));
           }
           setRefusing(false);
-          changed(`${returnLabel(r)} refused`);
+          changed(tx.wasRefused(returnLabel(r)));
         }}
       />
     </EnterprisePage>
   );
 }
 
-export const MATERIAL_AT_PRODUCTION: MasterResource<AtProductionRow> = {
+export const materialAtProduction = (tx: MaterialsTexts): MasterResource<AtProductionRow> => ({
   id: 'material-at-production',
   resource: 'inventory.material_at_production',
   permission: {
     view: 'inventory.stock.view',
     create: 'materials.issue.post',
-    label: 'Material at Production',
+    label: tx.materialAtProduction,
     alsoView: ['materials.issue.view', 'materials.return.view'],
   },
   noCreate: true,
-  title: 'Material at Production',
-  itemLabel: 'lines',
-  singular: 'line',
-  searchPlaceholder: 'Search work order or material…',
-  rowLabel: (r) => `${r.workOrderCode} ${r.workCenterCode} ${r.itemCode} ${r.lotNo ?? 'no lot'} ${r.qty} ${r.uomCode}`,
+  title: tx.materialAtProduction,
+  itemLabel: tx.atProductionLines,
+  singular: tx.atProductionLine,
+  searchPlaceholder: tx.searchAtProduction,
+  rowLabel: (r) => `${r.workOrderCode} ${r.workCenterCode} ${r.itemCode} ${r.lotNo ?? tx.noLot} ${r.qty} ${r.uomCode}`,
   openHref: (r) => `/ppic/work-orders?order=${r.workOrderId}`,
   defaultSort: [{ id: 'workCenterCode', desc: false }],
   filters: [PLANT_FILTER],
@@ -878,30 +875,30 @@ export const MATERIAL_AT_PRODUCTION: MasterResource<AtProductionRow> = {
   columns: [
     {
       id: 'workCenterCode',
-      header: 'Work center',
+      header: tx.workCenter,
       lead: true,
       sortable: true,
       cell: (r) => r.workCenterCode,
     },
-    { id: 'plantCode', header: 'Plant', cell: (r) => r.plantCode },
-    { id: 'locationCode', header: 'Location', cell: (r) => r.locationCode },
+    { id: 'plantCode', header: tx.plant, cell: (r) => r.plantCode },
+    { id: 'locationCode', header: tx.location, cell: (r) => r.locationCode },
     {
       id: 'workOrderCode',
-      header: 'Work order',
+      header: tx.workOrder,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.workOrderCode}</span>,
-      sub: (r) => r.workOrderStatus.charAt(0) + r.workOrderStatus.slice(1).toLowerCase().replace(/_/g, ' '),
+      sub: (r) => labelOf(tx.orderStatuses, r.workOrderStatus),
     },
-    { id: 'itemName', header: 'Material name', textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
-    { id: 'itemCode', header: 'Material code', sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
-    { id: 'lotNo', header: 'Lot', sortable: true, cell: (r) => r.lotNo ?? 'No lot' },
-    { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
-    { id: 'lastMovedAt', header: 'Last moved', sortable: true, cell: (r) => when(r.lastMovedAt) },
+    { id: 'itemName', header: tx.materialName, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName ?? undefined },
+    { id: 'itemCode', header: tx.materialCode, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
+    { id: 'lotNo', header: tx.lot, sortable: true, cell: (r) => r.lotNo ?? tx.withoutLot },
+    { id: 'qty', header: tx.quantity, numeric: true, critical: true, cell: (r) => <Quantity value={r.qty} uom={r.uomCode} /> },
+    { id: 'lastMovedAt', header: tx.lastMoved, sortable: true, cell: (r) => when(r.lastMovedAt) },
   ],
   fields: [],
   blank: {},
   toForm: () => ({}),
   create: () => Promise.reject(new Error('Material comes here by an issue.')),
-  update: () => Promise.reject(new Error('Material leaves by a return or a production posting.')),
-  readOnly: () => 'Material leaves by a return or a production posting.',
-};
+  update: () => Promise.reject(new Error(tx.leavesBy)),
+  readOnly: () => tx.leavesBy,
+});

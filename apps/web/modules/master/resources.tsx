@@ -2,6 +2,8 @@ import { api, call } from '@eora/features/auth';
 import { CompanyLogoField } from './company-logo';
 import type { Option } from '@eora/features/data';
 import { DomainStatusBadge, type FilterField } from '@eora/features/patterns';
+import { optionsOf } from '@/components/text/fields';
+import { fieldsEn } from '@/components/text/fields.en';
 import { queryOptions } from './source';
 import type { MasterGroup } from './master-screen';
 import type { FormValues, MasterResource, MasterRow } from './types';
@@ -88,17 +90,9 @@ const WAREHOUSE_TYPES = opts([
   ['GENERAL', 'General'],
 ]);
 /** ADR-0002 §3. Users create physical locations inside a warehouse; Material at Production comes with its work center. */
-const LOCATION_TYPES = opts([
-  ['RM_WAREHOUSE', 'Raw material storage'],
-  ['FG_WAREHOUSE', 'Finished goods storage'],
-  ['QC_AREA', 'QC area'],
-  ['NG_AREA', 'NG area'],
-  ['SCRAP_YARD', 'Scrap yard'],
-  ['STAGING', 'Staging'],
-  ['CUSTODY_TRANSIT', 'Custody transit'],
-]);
+const LOCATION_TYPES = optionsOf(fieldsEn.locationTypes).filter((t) => t.value !== 'MAT_AT_PROD');
 /** Locations that hold stock (ADR-0002 §3): the user-made kinds and Material at Production. */
-export const PHYSICAL_LOCATION_TYPES: Option[] = [...LOCATION_TYPES, { value: 'MAT_AT_PROD', label: 'Material at Production' }];
+export const PHYSICAL_LOCATION_TYPES: Option[] = optionsOf(fieldsEn.locationTypes);
 const ALL_LOCATION_TYPES = [
   ...LOCATION_TYPES,
   ...opts([

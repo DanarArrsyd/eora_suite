@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, mockApi, problem, SESSION, test, type Page } from './fixtures';
+import { choose, expect, mockApi, problem, SESSION, test, type Page } from './fixtures';
 
 /** A14 (doc 56, D-161, D-170): English and Indonesian, per account; before sign-in, per device. */
 const inLanguage = (locale: 'en' | 'id' | null) => ({ ...SESSION, user: { ...SESSION.user, locale } });
@@ -151,4 +151,171 @@ test.describe('a browser in Indonesian', () => {
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('link', { name: 'Antrean QC' })).toBeVisible();
   });
+});
+
+/* PR-3: the materials, stock, work order and MRP screens. */
+const ID = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const as = (permissions: string[]) => ({ status: 200, json: { ...inLanguage('id'), permissions } });
+const rows = (data: unknown[]) => ({
+  status: 200,
+  json: { data, meta: { total: data.length, page: { number: 1, size: 20 }, asOf: '2026-11-15T02:00:00Z', timezone: 'Asia/Jakarta' } },
+});
+
+test('stock in Indonesian: headings, status, a transfer checked and refused on the form', async ({ page }) => {
+  await mockApi(page, '/auth/me', as(['inventory.stock.view', 'materials.transfer.post', 'master.org.view']));
+  await mockApi(page, '/query/core.plants?*', rows([]));
+  await mockApi(
+    page,
+    '/query/core.locations?*',
+    rows([{ id: ID(8), code: 'RM-A02', name: 'Rack A02', plantCode: 'P1', locationType: 'RM_WAREHOUSE', status: 'ACTIVE', version: 1 }]),
+  );
+  await mockApi(
+    page,
+    '/query/inventory.stock?*',
+    rows([
+      {
+        id: ID(1),
+        code: ID(1),
+        version: 1,
+        plantId: ID(2),
+        plantCode: 'P1',
+        warehouseCode: 'RM-WH',
+        workCenterCode: null,
+        locationId: ID(3),
+        locationCode: 'RM-A01',
+        locationType: 'RM_WAREHOUSE',
+        itemId: ID(4),
+        itemCode: 'COIL-SPCC-12',
+        itemName: 'SPCC coil',
+        lotId: null,
+        lotNo: null,
+        ownership: 'OWN',
+        ownerCode: null,
+        supplierLotNo: null,
+        stockStatus: 'UNRESTRICTED',
+        qty: '1250.5',
+        availableQty: '1000',
+        uomCode: 'KG',
+        uomDecimals: 3,
+      },
+    ]),
+  );
+  await page.goto('/inventory/stock-overview');
+  await expect(page.getByRole('heading', { level: 1, name: 'Ringkasan Stok' })).toBeVisible();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader', { name: 'Stok fisik' })).toBeVisible();
+  await expect(table.getByText('Siap pakai')).toBeVisible();
+  await expect(table.getByText('Gudang bahan')).toBeVisible();
+  await expect(table.getByText('Tanpa lot')).toBeVisible();
+  await expect(table).toContainText('1,250.500'); // figures keep one format (D-161)
+
+  await page
+    .getByRole('button', { name: /^Transfer/ })
+    .first()
+    .click();
+  const form = page.getByRole('dialog', { name: 'Transfer COIL-SPCC-12' });
+  await choose(page, form.getByRole('combobox', { name: 'Ke lokasi' }), /RM-A02/);
+  await form.getByLabel('Jumlah').fill('1200');
+  await form.getByRole('button', { name: 'Transfer', exact: true }).click();
+  await expect(form.getByRole('button', { name: 'Di sini hanya tersedia 1,000.000 KG; sisanya sudah dialokasikan.' })).toBeVisible();
+});
+
+test('a work order in Indonesian: what keeps it open and why its reconciliation is not final', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, '/auth/me', as(['planning.wo.view', 'planning.wo.post', 'planning.wo_close_exception.request_correction']));
+  await page.route(/\/api\/v1\/planning\/work-orders\/[^/]+$/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          id: ID(1),
+          code: 'WO-P1-2026-0002',
+          version: 5,
+          status: 'IN_PROGRESS',
+          plantId: ID(2),
+          plantCode: 'P1',
+          itemId: ID(3),
+          itemCode: 'BRK-A100',
+          itemName: 'Bracket front A100',
+          qty: '1000',
+          uomCode: 'PCS',
+          dueDate: '2026-11-25',
+          reasonCode: 'URGENT_ORDER',
+          createdAt: '2026-11-12T07:00:00Z',
+          materials: [],
+          plantToday: '2026-11-15',
+          closeBlockers: ['material is still at production; return it, or ask for a close exception.'],
+          atProduction: [{ locationCode: 'MAP-PRS-200', itemCode: 'COIL-SPCC-12', lotNo: 'L2611-0001', qty: '15', uomCode: 'KG' }],
+        },
+      }),
+    }),
+  );
+  await mockApi(
+    page,
+    '/query/recon.wo_results?*',
+    rows([
+      {
+        id: ID(5),
+        versionNo: 2,
+        postings: 3,
+        uomCode: 'PCS',
+        theoreticalQty: '1010',
+        accountedQty: '1000',
+        goodQty: '990',
+        gyv: '10',
+        gyvPct: '1',
+        gyvStatus: 'PROVISIONAL',
+        gyvBreach: null,
+        pvs: null,
+        pvsPct: null,
+        pvsStatus: 'NOT_CALCULABLE',
+        umvKg: null,
+        umvPct: null,
+        umvStatus: 'NOT_CALCULABLE',
+        umvBreach: null,
+        missing: 'standard yield of the routing; weighed scrap or "No scrap"',
+        notFinalBecause: 'work order not closed',
+        caseCode: null,
+        calculatedByName: null,
+        calculatedAt: '2026-11-15T02:00:00Z',
+      },
+    ]),
+  );
+  await page.goto(`/ppic/work-orders?order=${ID(1)}`);
+  await expect(page.getByText('Masih ada bahan di produksi; kembalikan, atau minta pengecualian tutup.')).toBeVisible();
+  await expect(page.getByText('Pesanan customer mendesak')).toBeVisible();
+  await expect(page.getByText('Belum final: work order belum ditutup.')).toBeVisible();
+  await expect(page.getByText('Belum bisa dihitung tanpa: yield standar di routing; scrap yang ditimbang atau "Tidak ada scrap".')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tutup work order' })).toBeDisabled();
+  await expectNoOverflow(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('an approved reversal says so in Indonesian', async ({ page }) => {
+  await mockApi(page, '/auth/me', as(['inventory.reversal.view', 'inventory.reversal.approve', 'inventory.stock.view']));
+  const request = {
+    id: ID(2),
+    code: null,
+    version: 1,
+    status: 'SUBMITTED',
+    plantId: ID(3),
+    plantCode: 'P1',
+    effectiveDate: '2026-11-07',
+    reason: 'Salah rak',
+    originalId: ID(1),
+    originalCode: 'RCV-P1-2026-0001',
+    originalType: 'RM_RECEIPT',
+    originalDate: '2026-11-06',
+    requestedById: ID(8),
+    requestedByName: 'Materials PIC',
+    submittedAt: '2026-11-07T01:00:00Z',
+  };
+  await mockApi(page, '/query/inventory.reversals?*', rows([request]));
+  await mockApi(page, '/query/inventory.movements?*', rows([]));
+  await mockApi(page, '/inventory/reversals/*/approve', { status: 200, json: { data: { documentId: ID(2), docNo: 'REV-P1-2026-0001', replayed: false } } });
+  await page.goto(`/inventory/reversals?request=${ID(2)}`);
+  await expect(page.getByText('Membatalkan penerimaan RCV-P1-2026-0001: Salah rak')).toBeVisible();
+  await page.getByRole('button', { name: 'Setujui', exact: true }).click();
+  await expect(page.getByText('Reversal disetujui dan diposting')).toBeVisible();
 });
