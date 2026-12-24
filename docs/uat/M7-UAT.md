@@ -348,10 +348,10 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
 | 164 | `ppc`: Kerja Harian → **Stok Part** → cari part itu dengan nama, lalu no. part, ID, dan spec bahannya (dengan dan tanpa spasi di sekitar `x`). | Part yang sama ditemukan setiap kali. Nama, no. part, spec dan ID ada di satu baris. | OK (Claude, server kantor, 2026-12-24) |
-| 165 | Cocokkan bahan baku, di produksi, tunggu QC, repair dan FG dengan **Ringkasan Stok**. | Angkanya sama. | Belum bisa dinilai: tenant hampir tanpa stok, semua angka nol |
-| 166 | Lihat Kanban hari ini, Terkirim, Sisa dan Telat; cocokkan dengan **Sales Order**. | Angkanya sama. Filter **Kanban → FG kurang** hanya menampilkan part yang FG-nya kurang. | Belum: tidak ada kanban hari ini |
-| 167 | Buka part yang bahannya dipakai part lain, dan pasangan RH/LH. | Stok bahannya sama di setiap part dan diberi tanda **dipakai bersama**. | Belum: hanya satu BOM yang disetujui |
-| 168 | `mat`: buka **Stok Part**. | Kolom kanban tidak ada, karena role ini tidak membaca Sales Order. | Belum: perlu login `mat` |
+| 165 | Cocokkan bahan baku, di produksi, tunggu QC, repair dan FG dengan **Ringkasan Stok**. | Angkanya sama. | OK (Claude, demo di Mac, 2026-12-24) |
+| 166 | Lihat Kanban hari ini, Terkirim, Sisa dan Telat; cocokkan dengan **Sales Order**. | Angkanya sama. Filter **Kanban → FG kurang** hanya menampilkan part yang FG-nya kurang. | Sebagian (Claude, demo di Mac): angka sama; tidak ada part yang FG-nya kurang untuk hari ini |
+| 167 | Buka part yang bahannya dipakai part lain, dan pasangan RH/LH. | Stok bahannya sama di setiap part dan diberi tanda **dipakai bersama**. | Belum: hanya satu part demo punya BOM yang disetujui |
+| 168 | `mat`: buka **Stok Part**. | Kolom kanban tidak ada, karena role ini tidak membaca Sales Order. | OK (Claude, demo di Mac, 2026-12-24) |
 | 169 | `sup`: Master Data → Items, Routings, BOMs dan Conversion Data → cari dengan no. part dan spec bahan. | Part ditemukan; kolom **Part no.** dan **Material spec** terisi. Pilihan part di form juga bisa dicari dengan keduanya. | Sebagian: Items, Routings, BOMs OK; Conversion Data masih kosong |
 
 ### Bagian 2: menu harian dan Lanjutan
@@ -360,7 +360,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 |---|---|---|---|
 | 170 | `sup`: login. | Halaman pertama **Kerja Harian** dengan 8 menu: Stok Part, Kanban, SPK, Material Masuk, Produksi, QC, Repair, Kirim. | OK (Claude, server kantor, 2026-12-24) |
 | 171 | `sup`: klik **Lanjutan**, buka beberapa kelompok. | Kelompoknya tertutup saat pertama dibuka. Semua menu lama ada: MPS, MRP, Work Order, Ringkasan Stok, Reversal, Tutup Periode, retur, dan pelacakan lot. | OK (Claude, server kantor, 2026-12-24) |
-| 172 | Login `mat`, `opr`, `qci`, `dlv` dan `fgw` bergantian. | Setiap role hanya melihat menu yang izinnya ia punya; pekerjaan hariannya ada di **Kerja Harian**. | Belum: perlu login tiap role |
+| 172 | Login `mat`, `opr`, `qci`, `dlv` dan `fgw` bergantian. | Setiap role hanya melihat menu yang izinnya ia punya; pekerjaan hariannya ada di **Kerja Harian**. | OK (Claude, demo di Mac, 2026-12-24) |
 | 173 | Buka bookmark atau link lama, mis. `/inventory` dan `/inventory/reversals`. | Halamannya terbuka seperti biasa. | OK (Claude, server kantor, 2026-12-24) |
 | 174 | Di HP: **Menu** → **Semua modul** → **Lanjutan** → satu kelompok → satu menu. Lalu cari menu lain dengan pencarian. | Halamannya terbuka; tidak ada geser ke samping. | OK di layar 375 px tiruan, tanpa pencarian menu; HP asli belum |
 
@@ -370,17 +370,17 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 175 | `dlv`: Kerja Harian → **Kanban** → **Tambah part** → pilih part, nomor PO baru → isi 500 di besok → **Simpan**. | Tersimpan tanpa alasan. Order baru muncul di Lanjutan → Permintaan → Sales Order, status Confirmed. | |
-| 176 | Ubah 500 menjadi 400 → **Simpan** → isi alasan. Buka Sales Order-nya. | Kanban 400. Jadwal lama tetap ada sebagai Superseded. Totalnya 400, bukan 900. | |
-| 177 | Pindahkan 400 ke lusa: kosongkan besok, isi lusa, simpan. | Total tetap 400, di lusa. | |
-| 178 | Pada kanban yang terkirim sebagian: isi di bawah yang terkirim, lalu tepat sebesar yang terkirim. | Yang pertama ditolak dengan angkanya di sel itu. Yang kedua tersimpan, sisa 0. | |
-| 179 | Alokasikan FG ke satu kanban, lalu ubah kanban itu. | Ditolak dengan alasannya; sel lain juga belum tersimpan. | |
-| 180 | **Tempel dari Excel**: salin seluruh sheet, termasuk judulnya. Sertakan satu no. part yang salah. | Pratinjau menunjukkan baris yang salah dan tombolnya mati. Setelah dibetulkan, qty di tabel sama dengan Excel. | |
-| 181 | Tempel Excel yang sama sekali lagi setelah disimpan. | Tidak ada yang berubah. | |
-| 182 | Dua orang membuka kanban yang sama dan mengubah sel yang sama; keduanya menyimpan. | Yang kedua ditolak dan melihat qty terbaru. | |
-| 183 | `ppc`: buka **Kanban**; dari **Stok Part** klik angka Kanban hari ini. | Hanya bisa melihat. Kanban part itu terbuka, dan angkanya sama. | |
-| 184 | `ppc`: SPK → **Generate SPK** untuk tanggal kanban baru. | Qty SPK mengikuti kanban. | |
-| 185 | `dlv` di HP: buka **Kanban**, geser ke besok, isi satu part. | Satu hari per layar, tidak ada geser ke samping, tersimpan. | |
+| 175 | `dlv`: Kerja Harian → **Kanban** → **Tambah part** → pilih part, nomor PO baru → isi 500 di besok → **Simpan**. | Tersimpan tanpa alasan. Order baru muncul di Lanjutan → Permintaan → Sales Order, status Confirmed. | OK (Claude, demo di Mac, 2026-12-24) |
+| 176 | Ubah 500 menjadi 400 → **Simpan** → isi alasan. Buka Sales Order-nya. | Kanban 400. Jadwal lama tetap ada sebagai Superseded. Totalnya 400, bukan 900. | OK (Claude, demo di Mac, 2026-12-24) |
+| 177 | Pindahkan 400 ke lusa: kosongkan besok, isi lusa, simpan. | Total tetap 400, di lusa. | OK (Claude, demo di Mac, 2026-12-24) |
+| 178 | Pada kanban yang terkirim sebagian: isi di bawah yang terkirim, lalu tepat sebesar yang terkirim. | Yang pertama ditolak dengan angkanya di sel itu. Yang kedua tersimpan, sisa 0. | OK (Claude, demo di Mac, 2026-12-24) |
+| 179 | Alokasikan FG ke satu kanban, lalu ubah kanban itu. | Ditolak dengan alasannya; sel lain juga belum tersimpan. | OK (Claude, demo di Mac, 2026-12-24) |
+| 180 | **Tempel dari Excel**: salin seluruh sheet, termasuk judulnya. Sertakan satu no. part yang salah. | Pratinjau menunjukkan baris yang salah dan tombolnya mati. Setelah dibetulkan, qty di tabel sama dengan Excel. | OK (Claude, demo di Mac, 2026-12-24) |
+| 181 | Tempel Excel yang sama sekali lagi setelah disimpan. | Tidak ada yang berubah. | OK (Claude, demo di Mac, 2026-12-24) |
+| 182 | Dua orang membuka kanban yang sama dan mengubah sel yang sama; keduanya menyimpan. | Yang kedua ditolak dan melihat qty terbaru. | OK (Claude, demo di Mac, 2026-12-24) |
+| 183 | `ppc`: buka **Kanban**; dari **Stok Part** klik angka Kanban hari ini. | Hanya bisa melihat. Kanban part itu terbuka, dan angkanya sama. | OK (Claude, demo di Mac, 2026-12-24) |
+| 184 | `ppc`: SPK → **Generate SPK** untuk tanggal kanban baru. | Qty SPK mengikuti kanban. | OK (Claude, demo di Mac, 2026-12-24) |
+| 185 | `dlv` di HP: buka **Kanban**, geser ke besok, isi satu part. | Satu hari per layar, tidak ada geser ke samping, tersimpan. | OK di layar 390 px tiruan (Claude, demo di Mac); HP asli belum |
 
 ### Bagian 4: Kirim
 
@@ -388,15 +388,15 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 186 | `fgw`: Kerja Harian → **Kirim** → pilih customer. | Yang telat di atas dengan tanda **Telat**. Qty terisi dari lot terlama, dan tidak melebihi FG yang ada. | |
-| 187 | Ubah qty satu part menjadi lebih kecil, isi kendaraan dan sopir → **Kirim**. | Satu surat jalan `SHP-…`. FG di Stok Part berkurang tepat sebesar itu. Sisanya masih jatuh tempo. | |
-| 188 | Buka **Lot** di satu baris, pindahkan qty ke lot lain, kirim. Cek di Surat Jalan. | Lot yang tercatat sama dengan yang diisi. | |
-| 189 | Isi qty lebih dari kanban, lalu lebih dari FG yang ada. | Ditandai di kolomnya dan tidak bisa dikirim. | |
-| 190 | `dlv`: alokasikan sebagian FG lewat Lanjutan → Alokasi & Pick. `fgw`: buka **Kirim**. | Lot yang dialokasikan diusulkan lebih dulu. | |
-| 191 | `dlv` dan `fgw` membuka customer yang sama dan mengirim part yang sama hampir bersamaan. | Yang kedua ditolak bila FG-nya tidak cukup, dan angkanya diperbarui. Total terkirim tidak melebihi FG. | |
-| 192 | Minta reversal surat jalan tadi, setujui dengan orang kedua, lalu buka **Kirim** lagi. | Barangnya di staging dan diusulkan lebih dulu. | |
-| 193 | `fgw` di HP: kirim satu part. | Kartu per part, tidak ada geser ke samping, surat jalan terbit. | |
-| 194 | `ppc`: buka Kanban hari itu. | Terkirim dan sisa sama dengan surat jalan. | |
+| 186 | `fgw`: Kerja Harian → **Kirim** → pilih customer. | Yang telat di atas dengan tanda **Telat**. Qty terisi dari lot terlama, dan tidak melebihi FG yang ada. | Sebagian (Claude, demo di Mac): lot terlama OK; tanda Telat belum, kanban lampau tidak bisa dibuat |
+| 187 | Ubah qty satu part menjadi lebih kecil, isi kendaraan dan sopir → **Kirim**. | Satu surat jalan `SHP-…`. FG di Stok Part berkurang tepat sebesar itu. Sisanya masih jatuh tempo. | OK (Claude, demo di Mac, 2026-12-24) |
+| 188 | Buka **Lot** di satu baris, pindahkan qty ke lot lain, kirim. Cek di Surat Jalan. | Lot yang tercatat sama dengan yang diisi. | OK (Claude, demo di Mac, 2026-12-24) |
+| 189 | Isi qty lebih dari kanban, lalu lebih dari FG yang ada. | Ditandai di kolomnya dan tidak bisa dikirim. | OK (Claude, demo di Mac, 2026-12-24) |
+| 190 | `dlv`: alokasikan sebagian FG lewat Lanjutan → Alokasi & Pick. `fgw`: buka **Kirim**. | Lot yang dialokasikan diusulkan lebih dulu. | OK (Claude, demo di Mac, 2026-12-24) |
+| 191 | `dlv` dan `fgw` membuka customer yang sama dan mengirim part yang sama hampir bersamaan. | Yang kedua ditolak bila FG-nya tidak cukup, dan angkanya diperbarui. Total terkirim tidak melebihi FG. | OK (Claude, demo di Mac, 2026-12-24) |
+| 192 | Minta reversal surat jalan tadi, setujui dengan orang kedua, lalu buka **Kirim** lagi. | Barangnya di staging dan diusulkan lebih dulu. | OK (Claude, demo di Mac, 2026-12-24). Lihat temuan T-3 |
+| 193 | `fgw` di HP: kirim satu part. | Kartu per part, tidak ada geser ke samping, surat jalan terbit. | OK di layar 390 px tiruan (Claude, demo di Mac); HP asli belum |
+| 194 | `ppc`: buka Kanban hari itu. | Terkirim dan sisa sama dengan surat jalan. | OK (Claude, demo di Mac, 2026-12-24) |
 
 ### Bagian 5: Material Masuk dan Produksi
 
@@ -404,20 +404,20 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 195 | `mat`: Kerja Harian → **Material Masuk** → **Tambah jadwal** untuk kemarin, lalu buka lagi Material Masuk. | Jadwalnya di atas dengan tanda **Telat**. | |
-| 196 | **Terima** → isi berat coil pertama saja, tempat simpan dan lot supplier → **Terima**. | Diterima. Layar tetap terbuka dengan sisa beratnya, lot supplier kosong lagi. | |
-| 197 | Terima coil kedua sebesar sisanya. | Kembali ke daftar; jadwalnya hilang. Dua lot ada di **Menunggu diloloskan**. | |
-| 198 | `qci`: Material Masuk → **Loloskan** satu lot. | Lotnya hilang dari daftar tunggu dan stok RM di Stok Part bertambah sebesar itu. | |
-| 199 | `mat`: Kerja Harian → **Produksi** → **Ambil material** di satu baris. | Lot terlama dan qty yang dibutuhkan sudah terisi. Lot yang belum diloloskan tidak ada di pilihan. | |
-| 200 | Ubah qty sesuai yang diambil → **Ambil material**. | Kolom **Bahan di line** terisi, statusnya **Siap mulai**. Stok RM berkurang tepat sebesar itu. | |
-| 201 | `opr`: buka baris yang sama. | Bisa melihat; tidak ada tombol Mulai atau Simpan hasil. | |
-| 202 | `prl`: baris itu → **Mulai**. Lalu isi sisa bahan lebih besar dari yang ada. | Run terbuka, statusnya **Berjalan**. Sisa yang salah ditandai di kolomnya dan tidak bisa disimpan. | |
-| 203 | Isi sisa yang benar, alat ukur, good, NG repair, NG reject dan scrap → **Simpan hasil**. | Terposting sekali. Hasil dan sisa rencana berubah; barangnya ada di antrean QC dan Repair. | |
-| 204 | Pada baris dengan dua lot di line: isi satu lot penuh (tidak dipakai). | Hanya lot yang dipakai yang berkurang. | |
-| 205 | **Selesai**, lalu buka SPK Line milik PPIC. | Run ditutup. Hasil di SPK sama dengan di Produksi. | |
-| 206 | Biarkan satu run terbuka, buka Produksi besok. | Baris itu masih tampil dengan tanggal asalnya. | |
-| 207 | `mat` dan `prl` di HP: terima satu coil, ambil material, isi hasil. | Kartu per baris, tidak ada geser ke samping, semuanya tersimpan. | |
-| 208 | Buka **Lanjutan** → Bahan dan Produksi. | Jadwal Kedatangan, Penerimaan, Pelolosan, Pengeluaran Bahan, SPK Line, Run dan Posting masih ada dan bisa dibuka. | |
+| 195 | `mat`: Kerja Harian → **Material Masuk** → **Tambah jadwal** untuk kemarin, lalu buka lagi Material Masuk. | Jadwalnya di atas dengan tanda **Telat**. | OK (Claude, demo di Mac, 2026-12-24) |
+| 196 | **Terima** → isi berat coil pertama saja, tempat simpan dan lot supplier → **Terima**. | Diterima. Layar tetap terbuka dengan sisa beratnya, lot supplier kosong lagi. | OK (Claude, demo di Mac, 2026-12-24) |
+| 197 | Terima coil kedua sebesar sisanya. | Kembali ke daftar; jadwalnya hilang. Dua lot ada di **Menunggu diloloskan**. | OK (Claude, demo di Mac, 2026-12-24) |
+| 198 | `qci`: Material Masuk → **Loloskan** satu lot. | Lotnya hilang dari daftar tunggu dan stok RM di Stok Part bertambah sebesar itu. | OK (Claude, demo di Mac, 2026-12-24) |
+| 199 | `mat`: Kerja Harian → **Produksi** → **Ambil material** di satu baris. | Lot terlama dan qty yang dibutuhkan sudah terisi. Lot yang belum diloloskan tidak ada di pilihan. | OK (Claude, demo di Mac, 2026-12-24) |
+| 200 | Ubah qty sesuai yang diambil → **Ambil material**. | Kolom **Bahan di line** terisi, statusnya **Siap mulai**. Stok RM berkurang tepat sebesar itu. | OK (Claude, demo di Mac, 2026-12-24) |
+| 201 | `opr`: buka baris yang sama. | Bisa melihat; tidak ada tombol Mulai atau Simpan hasil. | OK (Claude, demo di Mac, 2026-12-24) |
+| 202 | `prl`: baris itu → **Mulai**. Lalu isi sisa bahan lebih besar dari yang ada. | Run terbuka, statusnya **Berjalan**. Sisa yang salah ditandai di kolomnya dan tidak bisa disimpan. | OK (Claude, demo di Mac, 2026-12-24) |
+| 203 | Isi sisa yang benar, alat ukur, good, NG repair, NG reject dan scrap → **Simpan hasil**. | Terposting sekali. Hasil dan sisa rencana berubah; barangnya ada di antrean QC dan Repair. | Sebagian (Claude, demo di Mac): good dan NG OK, isian scrap belum |
+| 204 | Pada baris dengan dua lot di line: isi satu lot penuh (tidak dipakai). | Hanya lot yang dipakai yang berkurang. | OK (Claude, demo di Mac, 2026-12-24) |
+| 205 | **Selesai**, lalu buka SPK Line milik PPIC. | Run ditutup. Hasil di SPK sama dengan di Produksi. | OK (Claude, demo di Mac, 2026-12-24). Lihat temuan T-2 |
+| 206 | Biarkan satu run terbuka, buka Produksi besok. | Baris itu masih tampil dengan tanggal asalnya. | OK (Claude, demo di Mac, 2026-12-24) |
+| 207 | `mat` dan `prl` di HP: terima satu coil, ambil material, isi hasil. | Kartu per baris, tidak ada geser ke samping, semuanya tersimpan. | Sebagian (Claude, layar 390 px tiruan): hasil tersimpan; terima dan ambil bahan hanya dilihat, HP asli belum |
+| 208 | Buka **Lanjutan** → Bahan dan Produksi. | Jadwal Kedatangan, Penerimaan, Pelolosan, Pengeluaran Bahan, SPK Line, Run dan Posting masih ada dan bisa dibuka. | OK (Claude, demo di Mac, 2026-12-24) |
 
 ### Bagian 6: QC OK langsung FG
 
@@ -425,16 +425,16 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 209 | `sup`: Master Data → Plants → P1 → **Parts released by QC** = *Go straight into FG stock* → simpan. | Tersimpan. Yang sudah lolos QC sebelumnya tetap menunggu di FG Receipt. | |
-| 210 | `prl`: coba putuskan QC atas hasil yang ia laporkan sendiri. | Ditolak: perlu orang kedua. | |
-| 211 | `qci`: Kerja Harian → QC → lot itu. Isi **Release** 60 dan **Rework** 10 → **Post decision**. | Pesan menyebut `QCD-…` dan `FGR-…`. Di Stok Part: FG bertambah 60, Tunggu QC berkurang 70, repair bertambah 10. | |
-| 212 | Buka Ledger, cari kedua nomor itu. | Dua dokumen terpisah dengan lot dan qty yang sama. | |
-| 213 | `qci`: **Hold** 10, lalu minta release-nya. `qcs`: setujui. | 10 pcs langsung masuk FG. | |
-| 214 | `qci`: Reversal → isi nomor `FGR-…` dari langkah 211. | Satu permintaan; halamannya menyebut QCD dan FGR beserta barisnya. | |
-| 215 | `inv` membuka permintaan itu, lalu `qcs` menyetujuinya. | `inv` tidak bisa memutuskan. Setelah `qcs` setuju: FG berkurang 60, Tunggu QC kembali 70, repair berkurang 10. | |
-| 216 | `qci` release lagi 60. `dlv` mengalokasikan 30 dari lot itu. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | |
-| 217 | `fgw`: kirim part itu dari layar Kirim. | FG yang baru lolos QC diusulkan dan bisa dikirim tanpa FG Receipt. | |
-| 218 | `sup`: ubah semua lokasi FG menjadi Inactive (atau pakai plant tanpa lokasi FG), lalu `qci` release. | Ditolak dengan pesan lokasi FG belum ada; antrean QC tidak berubah. Aktifkan lagi lokasinya. | |
+| 209 | `sup`: Master Data → Plants → P1 → **Parts released by QC** = *Go straight into FG stock* → simpan. | Tersimpan. Yang sudah lolos QC sebelumnya tetap menunggu di FG Receipt. | OK (Claude, demo di Mac, 2026-12-24) |
+| 210 | `prl`: coba putuskan QC atas hasil yang ia laporkan sendiri. | Ditolak: perlu orang kedua. | OK (Claude, demo di Mac, 2026-12-24) |
+| 211 | `qci`: Kerja Harian → QC → lot itu. Isi **Release** 60 dan **Rework** 10 → **Post decision**. | Pesan menyebut `QCD-…` dan `FGR-…`. Di Stok Part: FG bertambah 60, Tunggu QC berkurang 70, repair bertambah 10. | OK (Claude, demo di Mac, 2026-12-24). Lihat temuan T-1 |
+| 212 | Buka Ledger, cari kedua nomor itu. | Dua dokumen terpisah dengan lot dan qty yang sama. | OK (Claude, demo di Mac, 2026-12-24) |
+| 213 | `qci`: **Hold** 10, lalu minta release-nya. `qcs`: setujui. | 10 pcs langsung masuk FG. | OK (Claude, demo di Mac, 2026-12-24) |
+| 214 | `qci`: Reversal → isi nomor `FGR-…` dari langkah 211. | Satu permintaan; halamannya menyebut QCD dan FGR beserta barisnya. | OK (Claude, demo di Mac, 2026-12-24) |
+| 215 | `inv` membuka permintaan itu, lalu `qcs` menyetujuinya. | `inv` tidak bisa memutuskan. Setelah `qcs` setuju: FG berkurang 60, Tunggu QC kembali 70, repair berkurang 10. | OK (Claude, demo di Mac, 2026-12-24) |
+| 216 | `qci` release lagi 60. `dlv` mengalokasikan 30 dari lot itu. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | OK (Claude, demo di Mac, 2026-12-24) |
+| 217 | `fgw`: kirim part itu dari layar Kirim. | FG yang baru lolos QC diusulkan dan bisa dikirim tanpa FG Receipt. | OK (Claude, demo di Mac, 2026-12-24) |
+| 218 | `sup`: ubah semua lokasi FG menjadi Inactive (atau pakai plant tanpa lokasi FG), lalu `qci` release. | Ditolak dengan pesan lokasi FG belum ada; antrean QC tidak berubah. Aktifkan lagi lokasinya. | OK (Claude, demo di Mac, 2026-12-24) |
 
 ### Bagian 7: satu run per baris SPK, dan usulan bahan (D-172)
 
@@ -442,6 +442,17 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 219 | Buka baris SPK yang sama di dua browser, lalu tekan **Mulai** di keduanya hampir bersamaan. | Hanya satu run yang terbuka. Browser kedua menyebut nomor run itu dan menampilkannya sebagai berjalan. | |
-| 220 | Selesaikan atau batalkan run itu, lalu **Mulai** lagi di baris yang sama. | Run baru terbuka. | |
-| 221 | `mat`: ambil nut perusahaan ke line untuk WO customer itu, lalu buka **Ambil material** lagi. | Tidak ada lot yang diusulkan dan layar menyebut alasannya. Coil perusahaan tidak terisi otomatis. | |
+| 219 | Buka baris SPK yang sama di dua browser, lalu tekan **Mulai** di keduanya hampir bersamaan. | Hanya satu run yang terbuka. Browser kedua menyebut nomor run itu dan menampilkannya sebagai berjalan. | OK (Claude, demo di Mac, 2026-12-24) |
+| 220 | Selesaikan atau batalkan run itu, lalu **Mulai** lagi di baris yang sama. | Run baru terbuka. | OK (Claude, demo di Mac, 2026-12-24) |
+| 221 | `mat`: ambil nut perusahaan ke line untuk WO customer itu, lalu buka **Ambil material** lagi. | Tidak ada lot yang diusulkan dan layar menyebut alasannya. Coil perusahaan tidak terisi otomatis. | OK (Claude, demo di Mac, 2026-12-24) |
+
+### Temuan UAT A21 (Claude, tenant demo di Mac, 2026-12-24)
+
+Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Ini tidak menggantikan UAT alur utama oleh owner (doc 44, exit M7 butir 7).
+
+| # | Temuan | Jenis |
+|---|---|---|
+| T-1 | QC memutuskan **seluruh** sisa satu lot: posting berhasil, tetapi pesan sukses dengan nomor QCD/FGR tidak tampil. Layar hanya menulis "Nothing waits here any more". Penyebab: halaman lot mengganti isinya begitu stoknya habis (`apps/web/modules/quality/quality.tsx`, `LotPage`). | Bug |
+| T-2 | SPK dari WO dengan beberapa proses: di layar Produksi, baris Blanking, Forming dan Nut welding tidak menampilkan nama prosesnya. Hasil proses pertama langsung menjadi part jadi yang menunggu QC. Baris proses sesudahnya tetap **Butuh bahan** tanpa usulan lot, dan sisanya tidak pernah berkurang. | Perbaikan layar + keputusan owner |
+| T-3 | Kanban diturunkan menjadi sebesar yang terkirim, lalu surat jalannya di-reversal: kanban ikut turun (contoh 27 menjadi 7) dan barang di staging tidak punya tujuan. Qty harus diisi ulang di Kanban. | Keputusan owner |
+| T-4 | Kirim: dua jadwal untuk part dan PO yang sama punya nama kolom yang sama bagi pembaca layar; tanggalnya tidak disebut. | Kecil (aksesibilitas) |
