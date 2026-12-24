@@ -107,14 +107,17 @@ Destination of `OUTPUT_GOOD`: a stage with a next one → the `MAT_AT_PROD` loca
 **Files:** migration part 4 (`count_differences`; movement code `COUNT_DIFFERENCE`, only in `MAT_RETURN`, only of a stage item, line → `V_ADJUSTMENT`); create `CountDifferences.php`; modify `postRun`, `MaterialFlowController::requestReturn`, `::receive`, `InventoryPostingService::receiveReturn`; test `ProcessStageDifferenceTest.php`.
 
 **Interfaces — produces:**
-- causes `PREVIOUS_COUNT`, `SETUP`, `UNKNOWN` (NG that was forgotten is entered as NG and leaves no difference).
+- causes `NG_NOT_RECORDED`, `PREVIOUS_COUNT`, `SETUP`, `UNKNOWN`, or `null` = not filled in yet. The cause is never required. NG entered with the result leaves no difference.
+- query resource `production.count_differences` (part, process, work order, lot, quantity, cause, who, when; filter `causeMissing`), read with `production.run.view`; `PATCH /production/count-differences/{id}` `{cause, note?}` with If-Match and `production.posting.post`, audited, also after the work order is closed. It never changes stock.
 - posting body `differenceCause`, `differenceNote`; return body `nothingLeft: bool`; receive body `differenceCause`, `differenceNote`.
 - `CountDifferences::record(EoraPostgresConnection $db, string $documentId, string $itemId, ?string $lotId, string $qty, string $cause, ?string $note): void`
 
 - [ ] Failing tests, with doc 58 §4.5 (1000 blanks, 800 good):
-  - left 150 without a cause → 422 `differenceCause` naming 50 pcs; with `UNKNOWN` → posted, blanks 150, one difference of 50.
+  - left 150 without a cause → posted, blanks 150, one difference of 50 with `cause = null`, listed by `causeMissing`; the answer names the 50 pcs.
+  - its cause is filled in later → listed with it, no longer under `causeMissing`, audited, stock unchanged; by another role or tenant → refused; a second writer with an old version → 412.
+  - the work order closes while a cause is missing; the difference stays listed.
   - left 150, good 800, NG reject 50 → posted, no difference.
-  - return with `nothingLeft`, received 150 of 200 with a cause → rack 150, line 0, one difference of 50, the work order closes; without a cause → 422.
+  - return with `nothingLeft`, received 150 of 200, with or without a cause → rack 150, line 0, one difference of 50, the work order closes.
   - a partial return without `nothingLeft` keeps the rest at the line, as today.
   - 250 counted → refused, stock unchanged, the text says to correct the earlier result or adjust the stock (P-17).
   - a replayed request records the difference once; reversing the result or the return removes its difference from the open ones.
