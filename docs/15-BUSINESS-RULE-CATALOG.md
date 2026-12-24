@@ -108,6 +108,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 | BR-OUT-08 | At most one regular Production Posting per (run, production date, shift): unique key `(tenant_id, run_id, production_date, shift_id)` for regular postings; corrections and reversals are exempt and reference the original posting. | Production | DB + SVC | D-058 (D-B2-12) | duplicate-posting test |
 | BR-OUT-09 | A paired output posts measured consumption once — sheets, or a coil (KG) for a progressive die (D-164) — then Good/NG for each of the two items from the WO routing snapshot. Each output item has its own lot and genealogy to the same input lots. Both outputs are semi-finished, or both finished when the shared operation is their only one (D-164 R-3). Output without a work order is reported on the item that has the routing, with the pieces of both. | Production / Inventory | SVC + DB | D-132, D-164 | PairedBlankingTest, PairedCoilTest, FinishedPairTest |
 | BR-OUT-10 | An SPK line, through its revisions, has at most one open run. A second start is refused (`409`, naming the open run) until that run is closed or cancelled. | Production | SVC + DB (guard trigger) | D-172 | `SpkExecutionTest` |
+| BR-OUT-11 | A part with several counted processes: the good output of every process but the last is a semi-finished item of its own (`<part>-<step key>`), put at the line of the next process for the same work order; only the last process makes the part. A process uses no more than is there, and makes no more pieces than it used of the process before it. | Production | SVC + DB (deferred checks) | D-173 | `ProcessStagePostingTest`, `ProcessStageReleaseTest` |
 
 ## Quality & FG (QC / FG)
 | ID | Rule | Owner | Enforce | Source | Test |
@@ -135,6 +136,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 | BR-CNT-01 | Count uses snapshot at cut-off per location; movements after snapshot tracked as deltas *(freeze vs snapshot OPEN O-006)*. | Inventory | SVC | O-006 | count cutoff test |
 | BR-CNT-02 | Blind count option hides book quantity from counter. | Inventory | UI + API field exclusion | O-014 | — |
 | BR-CNT-03 | Counter cannot approve own count variance; adjustment posts via ledger with reason/evidence. | Inventory/Core | POL | doc 05 | SoD test |
+| BR-CNT-04 | A physical count of a process's pieces below the data is taken as it is, at the result or at the return. The difference is recorded by itself with its date; its reason may be filled in later, stays listed until then, and holds up neither a result, a return nor the close. A count above the data adds no stock. | Production/Inventory | SVC + DB | D-173 | `ProcessStageDifferenceTest` |
 
 ## Approval, audit, notification, exchange (APR / AUD / NTF / XCH)
 | ID | Rule | Owner | Enforce | Source | Test |

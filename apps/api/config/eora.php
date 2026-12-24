@@ -78,6 +78,7 @@ use App\Modules\Planning\Queries\WoCloseExceptionsQuery;
 use App\Modules\Planning\Queries\WorkOrdersQuery;
 use App\Modules\Production\Application\SpkReleasedNotifier;
 use App\Modules\Production\Application\UnplannedOutputNotifier;
+use App\Modules\Production\Queries\CountDifferencesQuery;
 use App\Modules\Production\Queries\ProductionPostingsQuery;
 use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Production\Queries\ReworkOrdersQuery;
@@ -108,6 +109,9 @@ return [
     // Two-step sign-in for roles that approve or administer access (A4, D-158). Off only on a development machine or in a
     // test: a production server ignores this setting (App\Platform\Auth\Mfa\Mfa::enforced).
     'mfa_required' => (bool) env('EORA_MFA_REQUIRED', true),
+
+    // A22 (D-173): released work orders keep stock per process. Off until planning (PR-2) and the screens (PR-3) know it.
+    'process_stages' => (bool) env('EORA_PROCESS_STAGES', false),
 
     // Public URL of the web app; invitation links point here (the secret travels in the URL fragment).
     'frontend_url' => env('EORA_FRONTEND_URL', env('APP_URL', 'http://localhost:3100')),
@@ -193,6 +197,8 @@ return [
         'production.postings' => ProductionPostingsQuery::class,
         // A17 (D-165, doc 54): repair before the final QC
         'production.rework_orders' => ReworkOrdersQuery::class,
+        // A22 (D-173): pieces of a process a count did not find
+        'production.count_differences' => CountDifferencesQuery::class,
         // A15 (D-162, doc 49): output reported without a work order
         'production.unplanned_reports' => UnplannedReportsQuery::class,
         'recon.cases' => ReconCasesQuery::class,

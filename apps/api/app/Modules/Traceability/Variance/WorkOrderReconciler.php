@@ -7,6 +7,7 @@ namespace App\Modules\Traceability\Variance;
 use App\Modules\Traceability\Application\ReconCases;
 use App\Platform\Database\EoraPostgresConnection;
 use LogicException;
+use stdClass;
 
 /**
  * Reconciliation of a work order (M5 step 9a, doc 02 engine, ADR-0005, D-144 B-3/B-4/B-6, D-145 C-4/C-5, BR-REC-01/03).
@@ -44,11 +45,12 @@ final class WorkOrderReconciler
         foreach ($db->select(
             "select d.id, lv.no_scrap, lv.reason from inventory_documents d join production_runs r on r.id = d.source_id
                left join lateral (select v.inputs->>'noScrap' as no_scrap, v.over_report_reason as reason,
-                                         'NOT_CALCULABLE' in (v.gyv_status, v.pvs_status, v.umv_status) as stale
+                                         -- what is worked out per work order is never found per process: it is no reason to calculate again
+                                         exists (select 1 from jsonb_each(v.missing) k cross join lateral jsonb_array_elements_text(k.value) as r (reason) where r.reason <> ?) as stale
                                     from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING' order by v.version_no desc limit 1) lv on true
               where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and r.work_order_id = ? and (lv.stale is null or lv.stale)
               order by d.posted_at",
-            [$workOrder],
+            [VarianceCalculator::PER_ORDER, $workOrder],
         ) as $redo) {
             $this->postings->recordPosting($db, (string) $redo->id, $redo->no_scrap === 'true', $redo->reason === null ? null : (string) $redo->reason);
         }
@@ -82,6 +84,10 @@ final class WorkOrderReconciler
         }
         if ($postings === []) {
             $missing = ['gyv' => ['production posted'], 'pvs' => ['production posted'], 'umv' => ['production posted']];
+        }
+        $stages = $db->selectOne('select 1 as ok from work_order_stages where work_order_id = ? limit 1', [$workOrder]) !== null;
+        if ($stages) {
+            [$sum, $missing] = $this->acrossProcesses($db, $wo, $postings, $sum, $missing);
         }
         $missing = array_filter(array_map(static fn (array $l) => array_values(array_unique($l)), $missing));
         if (isset($missing['gyv']) && ! isset($missing['pvs'])) {
@@ -215,6 +221,83 @@ final class WorkOrderReconciler
         }
 
         return $id;
+    }
+
+    /**
+     * The work order as a whole when it has several processes (D-173, doc 58 P-11): the pieces that came into it — what its
+     * material allows and what it took from a rack, less what it sent back — against the last process's Good and every NG.
+     * What one process used and the next did not find is counted once; kilograms leave out the pieces in between.
+     *
+     * @param  array<stdClass>  $postings
+     * @param  array<string, numeric-string>  $sum
+     * @param  array<string, array<mixed>>  $missing
+     * @return array{array<string, numeric-string>, array<string, array<mixed>>}
+     */
+    private function acrossProcesses(EoraPostgresConnection $db, stdClass $wo, array $postings, array $sum, array $missing): array
+    {
+        $own = static fn (array $list): array => array_values(array_filter($list, static fn (mixed $m): bool => $m !== VarianceCalculator::PER_ORDER));
+        $missing['pvs'] = $own($missing['pvs']);
+        $missing['umv'] = $own($missing['umv']);
+        $first = $db->selectOne(
+            "select coalesce(sum(coalesce(v.t, 0)) filter (where v.formula_code <> 'STAGE_V1'), 0)::text as t, coalesce(sum(coalesce(v.t_raw, 0)) filter (where v.formula_code <> 'STAGE_V1'), 0)::text as t_raw,
+                    coalesce(sum(coalesce(v.t, 0) - v.accounted), 0)::text as gone
+               from unnest(?::uuid[]) as p (id) join variance_results v on v.id = p.id",
+            ['{'.implode(',', array_map(static fn (stdClass $p): string => (string) $p->id, $postings)).'}'],
+        );
+        // pieces of a process that came to the line or left it other than by a result: from a rack and back, scrapped with the
+        // close, found by a count (more or less than the data), and repaired. Repaired ones are in the pieces already (their
+        // NG left, the next process uses them) and come back in kilograms only
+        $moved = '0';
+        $movedKg = '0';
+        foreach ($db->select(
+            "select m.item_id, i.code, trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'WO_CLOSE_SCRAP', 'ADJ_PLUS')), 0))::text as net,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code in ('COUNT_DIFFERENCE', 'ADJ_MINUS')), 0))::text as gone,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN'), 0))::text as repaired
+               from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'MAT_AT_PROD' join items i on i.id = m.item_id
+              where m.wo_id = ? and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'WO_CLOSE_SCRAP', 'ADJ_PLUS', 'ADJ_MINUS', 'COUNT_DIFFERENCE', 'REWORK_IN')
+                and m.item_id in (select s.output_item_id from work_order_stages s where s.work_order_id = ?) group by m.item_id, i.code",
+            [$wo->id, $wo->id],
+        ) as $x) {
+            $net = self::n($x->net);
+            $weighed = bcadd($net, self::n($x->repaired), 6);
+            $moved = bcadd($moved, $net, 6);
+            $first->gone = bcsub(self::n($first->gone), self::n($x->gone), 6);
+            if (bccomp($weighed, '0', 6) !== 0) {
+                $kg = $this->postings->weight($db, (string) $x->item_id, $this->today($db, (string) $wo->plant_id))?->kg;
+                if ($kg === null) {
+                    $missing['umv'][] = "net weight of {$x->code}";
+                } else {
+                    $movedKg = bcadd($movedKg, bcmul($weighed, self::n($kg), 6), 6);
+                }
+            }
+        }
+        $sum['t'] = bcadd(self::n($first->t), $moved, 0);
+        $sum['tRaw'] = bcadd(self::n($first->t_raw), $moved, 6);
+        $sum['accounted'] = bcsub($sum['t'], self::n($first->gone), 6);
+        $sum['good'] = self::n($db->selectOne(
+            "select coalesce(sum(m.qty_signed), 0)::text as q from inventory_movements m join inventory_documents d on d.id = m.document_id and d.status = 'POSTED'
+               join production_runs r on r.id = d.source_id join locations l on l.id = m.location_id and l.location_type not like 'V\\_%'
+              where r.work_order_id = ? and d.doc_type = 'PRODUCTION_POSTING' and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0 and m.item_id = ?",
+            [$wo->id, $wo->item_id],
+        )->q);
+        if ($missing['umv'] === []) {
+            $pieces = '0';
+            $sum['ckg'] = $movedKg;
+            $sum['scrap'] = '0';
+            foreach ($postings as $p) {
+                $sum['ckg'] = bcadd($sum['ckg'], self::n($p->ckg), 6);
+                $sum['scrap'] = bcadd($sum['scrap'], self::n($p->scrap_kg), 6);
+                $pieces = bcadd($pieces, self::n($p->pieces_kg), 6);
+            }
+            $sum['umv'] = bcsub(bcsub($sum['ckg'], $pieces, 6), $sum['scrap'], 6);
+        }
+
+        return [$sum, $missing];
+    }
+
+    private function today(EoraPostgresConnection $db, string $plant): string
+    {
+        return (string) $db->selectOne('select eora_plant_calendar_date(?)::text as d', [$plant])->d;
     }
 
     /**

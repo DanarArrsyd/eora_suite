@@ -44,7 +44,8 @@ final class MaterialReturnsQuery extends QueryDefinition
                  join uoms u on u.tenant_id = i.tenant_id and u.id = i.base_uom_id
                  left join lots lt on lt.tenant_id = d.tenant_id and lt.id = ({$a} ->> 'lotId')::uuid
                  left join lateral (select m.qty_signed, m.location_id from inventory_movements m
-                                     where m.tenant_id = d.tenant_id and m.document_id = d.id and m.qty_signed > 0 limit 1) r on true
+                                     where m.tenant_id = d.tenant_id and m.document_id = d.id and m.qty_signed > 0
+                                       and m.movement_code = 'RETURN_FROM_PROD') r on true
                  left join locations lr on lr.tenant_id = d.tenant_id and lr.id = r.location_id
                  left join users ur on ur.id = d.requested_by
                  left join users ud on ud.id = d.decided_by";
@@ -79,6 +80,8 @@ final class MaterialReturnsQuery extends QueryDefinition
     {
         $a = self::ASKED;
         $asked = "({$a} ->> 'qty')::numeric";
+        // none of the pieces may have been found
+        $received = "case when d.status in ('POSTED', 'REVERSED') then coalesce(r.qty_signed, 0) end";
 
         return [
             new Field('id', 'd.id', Field::UUID, filterable: true),
@@ -99,9 +102,12 @@ final class MaterialReturnsQuery extends QueryDefinition
             new Field('lotId', 'lt.id', Field::UUID),
             new Field('lotNo', 'lt.lot_no'),
             new Field('askedQty', "trim_scale({$asked})::text"),
-            new Field('receivedQty', 'trim_scale(r.qty_signed)::text'),
+            // counted to the end (D-173): what is not found of `countedAgainstQty` is taken off the line when it is received
+            new Field('nothingLeft', "coalesce(({$a} ->> 'nothingLeft')::boolean, false)", Field::BOOLEAN),
+            new Field('countedAgainstQty', "trim_scale(({$a} ->> 'there')::numeric)::text"),
+            new Field('receivedQty', "trim_scale({$received})::text"),
             // received less asked (negative: less came back than was asked)
-            new Field('differenceQty', "trim_scale(r.qty_signed - {$asked})::text"),
+            new Field('differenceQty', "trim_scale({$received} - {$asked})::text"),
             new Field('uomCode', 'u.code'),
             new Field('uomDecimals', 'u.decimals', Field::INTEGER),
             new Field('toLocationCode', 'lr.code'),
@@ -137,6 +143,7 @@ final class MaterialReturnsQuery extends QueryDefinition
             new ExportColumn('Lot', 'lotNo'),
             new ExportColumn('Asked', 'askedQty', ExportColumn::DECIMAL),
             new ExportColumn('Received', 'receivedQty', ExportColumn::DECIMAL),
+            new ExportColumn('Counted to the end', 'nothingLeft'),
             new ExportColumn('Difference', 'differenceQty', ExportColumn::DECIMAL),
             new ExportColumn('Unit', 'uomCode'),
             new ExportColumn('Received into', 'toLocationCode'),

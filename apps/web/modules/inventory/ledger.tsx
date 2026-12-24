@@ -51,6 +51,7 @@ export const MOVEMENT_CODES: Record<string, string> = {
   ADJ_MINUS: 'Adjustment minus',
   ISSUE_TO_PROD: 'Issue to production',
   RETURN_FROM_PROD: 'Return from production',
+  COUNT_DIFFERENCE: 'Count difference',
   CONSUME: 'Consumed',
   OUTPUT_GOOD: 'Output good',
   OUTPUT_NG_REWORK: 'Output NG rework',

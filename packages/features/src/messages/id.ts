@@ -45,6 +45,19 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'material.noLot': { text: 'Bahan ini tidak dilacak per lot. Kosongkan lotnya.' },
   'location.materials': { text: 'Pilih lokasi gudang bahan di plant ini.' },
   'location.materialsActive': { text: 'Pilih lokasi gudang bahan yang aktif di plant ini.' },
+  'count.more': {
+    text: '{workOrder} punya {qty} {unit} hasil proses ini di sini. Kalau hitungan lebih banyak, koreksi hasil sebelumnya atau ajukan penyesuaian stok.',
+  },
+  'stage.noMaterial': {
+    title: 'Proses pertama belum punya bahan',
+    text: '{process} adalah proses pertama tapi tidak memakai bahan. Tetapkan bahan bakunya ke proses ini di peta BOM-routing, lalu rilis work order.',
+  },
+  'return.piecesOnly': { text: 'Hanya hasil proses yang bisa dihitung habis seperti ini. Bahan dikembalikan sesuai timbangan; sisanya tetap di line.' },
+  'return.countOutdated': {
+    title: 'Hitungan sudah tidak berlaku',
+    text: 'Barang di line berubah setelah dihitung produksi. Tolak pengembalian ini dan minta hitungan baru.',
+  },
+  'return.aboveZero': { text: 'Isi qty di atas nol.' },
   'return.onlyThere': { text: '{workOrder} hanya punya {qty} {unit} di work center ini.' },
   'return.decided': { title: 'Sudah diputuskan', text: 'Pengembalian ini sudah diterima atau ditolak.' },
   'workOrder.unknown': { text: 'Work order tidak dikenal.' },
@@ -169,6 +182,25 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'run.closedCorrection': { title: 'Run tidak terbuka', text: 'Run yang sudah ditutup hanya menerima koreksi dari posting yang di-reversal.' },
   'run.openOnly': { title: 'Run tidak terbuka', text: 'Produksi hanya bisa diposting ke run yang terbuka.' },
   'run.corrects': { text: 'Koreksi harus menggantikan posting run ini yang sudah di-reversal.' },
+  'stage.unknown': { text: 'Pilih proses work order ini di work center ini.' },
+  'stage.choose': { text: 'Work order ini punya beberapa proses di work center ini: {processes}. Pilih salah satu.' },
+  'stage.notCounted': {
+    title: 'Proses tanpa hasil sendiri',
+    text: 'Proses ini tidak dihitung; hasilnya diisi di {process}. Mulai run di sana.',
+  },
+  'stage.otherInput': { text: '{process} tidak memakai bahan ini. Bahan ini untuk proses lain di work order ini.' },
+  'stage.needsInput': { text: '{process} mengerjakan hasil proses sebelumnya. Isi sisanya.' },
+  'stage.moreThanInput': {
+    text: 'Hasilnya {made} pcs, padahal barang dari proses sebelumnya yang terpakai hanya {used} pcs. Periksa hitungannya, atau koreksi hasil proses sebelumnya.',
+  },
+  'stage.codeTaken': {
+    title: 'Kode item sudah dipakai',
+    text: 'Proses ini akan membuat item {code}, tetapi kode itu sudah dipakai item lain. Ganti step key-nya, atau ganti nama item itu.',
+  },
+  'stage.codeTooLong': {
+    title: 'Kode item terlalu panjang',
+    text: 'Proses ini akan membuat item {code}; kode paling panjang 40 karakter. Pakai step key yang lebih pendek.',
+  },
   'plant.noLocation': { title: 'Plant belum lengkap', text: 'Plant ini belum punya lokasi {type|locationType}. Hubungi administrator.' },
   'location.ofType': { text: 'Pilih lokasi {type|locationType} yang aktif di plant ini.' },
   'location.ofKind': { text: 'Pilih lokasi {kind|locationKind} yang aktif di plant ini.' },

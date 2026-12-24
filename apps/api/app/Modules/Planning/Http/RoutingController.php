@@ -7,6 +7,7 @@ namespace App\Modules\Planning\Http;
 use App\Modules\Planning\Queries\ProcessTypesQuery;
 use App\Modules\Planning\Queries\RoutingsQuery;
 use App\Modules\Planning\Queries\RoutingVersionsQuery;
+use App\Modules\Planning\Routing\StageItems;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\SelfApproval;
 use App\Platform\Approvals\Approvals;
@@ -45,6 +46,7 @@ final class RoutingController
         private readonly Authorizer $authorizer,
         private readonly AuditRecorder $audit,
         private readonly QueryRunner $rows,
+        private readonly StageItems $stages,
     ) {}
 
     /** Create a process type (tenant-wide catalogue). */
@@ -335,6 +337,9 @@ final class RoutingController
         if ($db->selectOne('select 1 as ok from routing_operations where routing_version_id = ?', [$id]) === null) {
             $problems['operations'] = 'Add at least one operation before submitting.';
         }
+        if (StageItems::enabled() && $ver->paired_item_id === null) {
+            $problems += self::stageProblems($db, $id);
+        }
         if ($ver->effective_from < $this->today($db)) {
             $problems['effectiveFrom'] = 'The version would take effect in the past. Choose today or a later day.';
         }
@@ -394,9 +399,43 @@ final class RoutingController
                 default => $e,
             };
         }
+        if (StageItems::enabled()) {
+            $this->stages->ensure($db, $id);
+        }
         app(Approvals::class)->decided($db, 'routing_version', $id, 'approved');
 
         return $this->respondVersion($db, $id);
+    }
+
+    /**
+     * What keeps the processes of a version from having their own stock (D-173): each counted process needs a name of its
+     * own, and pieces that are not counted are reported by the next process at the same work center.
+     *
+     * @return array<string, string>
+     */
+    private static function stageProblems(EoraPostgresConnection $db, string $version): array
+    {
+        $ops = $db->select('select op_seq, step_key, work_center_id, is_count_point from routing_operations where routing_version_id = ? order by op_seq', [$version]);
+        $problems = [];
+        $keys = [];
+        foreach ($ops as $i => $op) {
+            $next = $ops[$i + 1] ?? null;
+            $key = $op->step_key ?? 'OP'.$op->op_seq;
+            if (isset($keys[$key])) {
+                $problems["operations.{$i}.stepKey"] = "Step key {$key} is used twice. Each process needs its own.";
+            }
+            $keys[$key] = true;
+            if ($op->is_count_point) {
+                continue;
+            }
+            if ($next === null) {
+                $problems["operations.{$i}.isCountPoint"] = 'The last process is always counted: it makes the part.';
+            } elseif ($next->work_center_id !== $op->work_center_id) {
+                $problems["operations.{$i}.isCountPoint"] = 'A process that is not counted needs the next one at the same work center.';
+            }
+        }
+
+        return $problems;
     }
 
     /** @param  array<string, mixed>  $op */

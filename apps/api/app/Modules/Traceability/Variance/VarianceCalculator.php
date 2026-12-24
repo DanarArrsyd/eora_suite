@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Traceability\Variance;
 
+use App\Modules\Production\Application\WorkOrderStages;
 use App\Platform\Database\EoraPostgresConnection;
 use LogicException;
 use stdClass;
@@ -19,6 +20,12 @@ use stdClass;
  */
 final class VarianceCalculator
 {
+    /** A result of one process says nothing of these two: yield and kilograms are of the whole part (D-173, doc 58 P-11). */
+    public const string PER_ORDER = 'worked out for the whole work order, as the part has several processes';
+
+    /** Pieces of a process: as many come out as went in. */
+    private const string PIECES = 'STAGE_V1';
+
     /**
      * T of consumed materials for the WO item on a date. Lines without a profile are other components (e.g. weld nuts):
      * they do not count; with no profile at all T is not calculable. Each profiled material is a required component of
@@ -42,8 +49,17 @@ final class VarianceCalculator
         $materials = [];
         $missing = [];
         $without = [];
+        $used = null;
         foreach ($lines as $line) {
             $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
+            if (self::madeByProcess($db, $workOrder, $line['item'])) {
+                $pieces = self::n($line['qty']);
+                $whole = bcadd($pieces, '0', 0);
+                $used = $pieces;
+                $materials[] = ['itemCode' => $m->code, 'qty' => $pieces, 'uom' => $m->uom, 'formula' => self::PIECES, 'profileVersion' => null, 'inputs' => [], 'sides' => 1, 'setupTakenEarlier' => false, 't' => $whole];
+
+                continue;
+            }
             $v = $this->profile($db, $workOrder, (string) $wo->item_id, $line['item'], $date);
             if ($v === null) {
                 $without[] = (string) $m->code;
@@ -83,6 +99,10 @@ final class VarianceCalculator
             $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
                 'inputs' => $cp, 'sides' => (int) $sides, 'setupTakenEarlier' => $setupTaken, 't' => $whole];
         }
+        if ($used !== null) {
+            // the pieces of the process before decide, whatever its other materials allow (D-173)
+            return ['t' => bcadd($used, '0', 0), 'tRaw' => $used, 'formula' => self::PIECES, 'profileVersionId' => null, 'materials' => $materials, 'missing' => []];
+        }
         if ($materials === [] && $missing === []) {
             $missing[] = $without === [] ? 'material consumed' : 'validated conversion profile of '.$wo->code.' from '.implode(', ', array_unique($without));
         }
@@ -95,7 +115,8 @@ final class VarianceCalculator
     /**
      * Ckg of UMV (ADR-0005): the mass of every consumed line, independent of nesting / pitch theory. KG is its own mass; a
      * sheet weighs through its profile's sheet size; any other unit through the item's validated net weight in force. A
-     * line whose mass cannot be found makes UMV not calculable — it is never left out of the balance.
+     * line whose mass cannot be found makes UMV not calculable — it is never left out of the balance. Pieces of an earlier
+     * process are: their mass came in with the raw material, in this work order or as what it took from a rack (D-173).
      *
      * @param  list<array{item: string, qty: string}>  $lines
      * @return array{kg: ?numeric-string, parts: list<array<string, mixed>>, missing: list<string>}
@@ -106,6 +127,11 @@ final class VarianceCalculator
         $parts = [];
         $missing = [];
         foreach ($lines as $line) {
+            if (self::madeByProcess($db, $workOrder, $line['item'])) {
+                $parts[] = ['itemCode' => null, 'qty' => self::n($line['qty']), 'uom' => null, 'kg' => null, 'basis' => 'pieces of the process before'];
+
+                continue;
+            }
             $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
             $qty = self::n($line['qty']);
             $basis = 'KG';
@@ -135,6 +161,11 @@ final class VarianceCalculator
         }
 
         return ['kg' => $missing === [] ? $kg : null, 'parts' => $parts, 'missing' => $missing];
+    }
+
+    private static function madeByProcess(EoraPostgresConnection $db, string $workOrder, string $item): bool
+    {
+        return $db->selectOne('select 1 as ok from work_order_stages where work_order_id = ? and output_item_id = ?', [$workOrder, $item]) !== null;
     }
 
     /** The conversion profile version of (WO item ← material): the one the WO froze at release (BR-PLN-01) first, else the one in force. */
@@ -168,7 +199,7 @@ final class VarianceCalculator
     }
 
     /** The validated net weight of an item in force on a date. */
-    private function weight(EoraPostgresConnection $db, string $item, string $date): ?stdClass
+    public function weight(EoraPostgresConnection $db, string $item, string $date): ?stdClass
     {
         return $db->selectOne(
             "select net_weight_kg::text as kg, version_no from item_weights where item_id = ? and status = 'VALIDATED'
@@ -202,6 +233,9 @@ final class VarianceCalculator
                 and l.location_type not like 'V\\_%' group by m.item_id, i.code order by i.code",
             [$document],
         );
+        $stage = WorkOrderStages::ofRun($db, (string) $d->run_id);
+        // one counted process makes the part from the raw material by itself: its result says everything
+        $several = $stage !== null && ($stage->inputItemId !== null || $stage->outputItemId !== null);
         $accounted = '0';
         $good = '0';
         $piecesKg = '0';
@@ -210,13 +244,17 @@ final class VarianceCalculator
         foreach ($outputs as $o) {
             $accounted = bcadd($accounted, self::n($o->total), 6);
             $good = bcadd($good, self::n($o->good ?? '0'), 6);
+            // good pieces of a process stay in the work order; only its NG leaves it (D-173)
+            $leaves = $stage?->outputItemId === (string) $o->item_id ? bcsub(self::n($o->total), self::n($o->good ?? '0'), 6) : self::n($o->total);
             $w = $o->item_id === $d->item_id && $d->item_weight_id !== null
                 ? $db->selectOne('select net_weight_kg::text as kg, version_no from item_weights where id = ?', [$d->item_weight_id])
                 : $this->weight($db, (string) $o->item_id, $day);
-            if ($w?->kg === null) {
-                $umvMissing[] = "net weight of {$o->code}";
-            } else {
-                $piecesKg = bcadd($piecesKg, bcmul(self::n($o->total), self::n($w->kg), 6), 6);
+            if (bccomp($leaves, '0', 6) > 0) {
+                if ($w?->kg === null) {
+                    $umvMissing[] = "net weight of {$o->code}";
+                } else {
+                    $piecesKg = bcadd($piecesKg, bcmul($leaves, self::n($w->kg), 6), 6);
+                }
             }
             $out[] = ['itemCode' => $o->code, 'pieces' => $o->total, 'good' => $o->good ?? '0', 'netWeightKg' => $w?->kg, 'weightVersion' => $w?->version_no];
         }
@@ -246,14 +284,16 @@ final class VarianceCalculator
             $r['t_raw'] = $theory['tRaw'];
             $r['t'] = $theory['t'];
             [$r['gyv'], $r['gyv_pct']] = VarianceFormulas::gyv($theory['t'], $accounted);
-            if ($d->standard_yield === null) {
+            if ($several) {
+                $missing['pvs'] = [self::PER_ORDER];
+            } elseif ($d->standard_yield === null) {
                 $missing['pvs'] = ['standard yield of the routing'];
             } else {
                 [$r['e_raw'], $r['e'], $r['pvs'], $r['pvs_pct']] = VarianceFormulas::pvs($theory['t'], self::n($d->standard_yield), $good);
             }
         }
         // UMV stands on measured mass, not on nesting / pitch theory (ADR-0005): its own inputs only
-        $umvMissing = array_values(array_unique([...$mass['missing'], ...$umvMissing]));
+        $umvMissing = array_values(array_unique([...$mass['missing'], ...$umvMissing, ...($several ? [self::PER_ORDER] : [])]));
         if ($umvMissing === [] && $mass['kg'] !== null) {
             [$r['umv'], $r['umv_pct']] = VarianceFormulas::umv($mass['kg'], $piecesKg, $scrapKg);
         } else {

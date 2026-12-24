@@ -11,6 +11,7 @@ use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Http\PostingRequests;
 use App\Modules\Inventory\Http\ReceiptController;
+use App\Modules\Production\Application\WorkOrderStages;
 use App\Modules\Quality\Http\QualityController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
@@ -26,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use stdClass;
 
 /**
@@ -201,7 +203,10 @@ final class ReworkOrderController
         $item = (string) $o->item_id;
         $legs = [new PostingLeg('REWORK_OUT', (string) $o->location_id, $item, $o->lot_id, 'REWORK', '-'.$total)];
         if (bccomp($good, '0', 6) > 0) {
-            $legs[] = new PostingLeg('REWORK_IN', $this->qcArea($db, $plant, $data['qcLocationId'] ?? null), $item, $o->lot_id, 'PENDING_QC', $good);
+            [$to, $wo] = $this->backToProcess($db, $o) ?? [null, null];
+            $legs[] = $to === null
+                ? new PostingLeg('REWORK_IN', $this->qcArea($db, $plant, $data['qcLocationId'] ?? null), $item, $o->lot_id, 'PENDING_QC', $good)
+                : new PostingLeg('REWORK_IN', $to, $item, $o->lot_id, 'UNRESTRICTED', $good, woId: $wo);
         }
         if (bccomp($reject, '0', 6) > 0) {
             $legs[] = new PostingLeg('REWORK_IN', NgPlaces::reject($db, $plant, $data['ngLocationId'] ?? null), $item, $o->lot_id, 'REJECTED', $reject,
@@ -220,6 +225,38 @@ final class ReworkOrderController
                     $this->audit->record($db, 'rework_order.completed', 'rework_order', (string) $o->id, $before, $this->row($db, (string) $o->id), [], $plant);
                 }
             }));
+    }
+
+    /**
+     * Repaired pieces of a process go back to it, not to final QC (D-173 (4)): to the line of the process that works on
+     * them while their work order runs, else to a materials rack. Null for anything else.
+     *
+     * @return ?array{string, ?string} the location and the work order
+     */
+    private function backToProcess(EoraPostgresConnection $db, stdClass $o): ?array
+    {
+        if ($db->selectOne('select 1 as ok from item_stages where stage_item_id = ?', [$o->item_id]) === null) {
+            return null;
+        }
+        // the run that made the lot, or the lot it was split from
+        $wo = $db->selectOne(
+            "with recursive line(id) as (select ?::uuid union select l.parent_lot_id from lots l join line on l.id = line.id where l.parent_lot_id is not null)
+             select r.work_order_id as id from inventory_movements m join line on line.id = m.lot_id join inventory_documents d on d.id = m.document_id and d.doc_type = 'PRODUCTION_POSTING'
+               join production_runs r on r.id = d.source_id where m.item_id = ? and m.movement_code = 'OUTPUT_NG_REWORK' limit 1",
+            [$o->lot_id, $o->item_id],
+        );
+        // held until the posting commits, so it does not close in between
+        $running = $wo === null ? null : $db->selectOne("select id from work_orders where id = ? and status in ('RELEASED', 'IN_PROGRESS') for share", [$wo->id]);
+        $stage = $running === null ? null : WorkOrderStages::using($db, (string) $running->id, (string) $o->item_id);
+        if ($running !== null && $stage !== null) {
+            $line = $db->selectOne("select id from locations where plant_id = ? and location_type = 'MAT_AT_PROD' and work_center_id = ?", [$o->plant_id, $stage->workCenterId]);
+
+            return [(string) ($line ?? throw new LogicException('A work center has its line location.'))->id, (string) $running->id];
+        }
+        $rack = $db->selectOne("select id from locations where plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE' order by code limit 1 for share", [$o->plant_id])
+            ?? throw ValidationException::withMessages(['goodQty' => Message::of('location.ofType', ['type' => 'RM_WAREHOUSE'])]);
+
+        return [(string) $rack->id, null];
     }
 
     /** Give up what is left of an open rework order, with the reason (If-Match). */
@@ -290,10 +327,11 @@ final class ReworkOrderController
         );
         $results = $db->select(
             "select d.id, d.doc_no, d.status, d.production_date::text as production_date, d.posted_at, up.display_name as posted_by, d.note,
-                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status = 'PENDING_QC'), 0))::text as good,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status in ('PENDING_QC', 'UNRESTRICTED')), 0))::text as good,
+                    max(l.code) filter (where m.movement_code = 'REWORK_IN' and m.stock_status in ('PENDING_QC', 'UNRESTRICTED')) as good_to,
                     trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status = 'REJECTED'), 0))::text as reject,
                     max(m.reason_code) as reason_code, max(m.reason_note) as reason_note
-               from inventory_documents d join inventory_movements m on m.document_id = d.id left join users up on up.id = d.posted_by
+               from inventory_documents d join inventory_movements m on m.document_id = d.id join locations l on l.id = m.location_id left join users up on up.id = d.posted_by
               where d.doc_type = 'REWORK_POSTING' and d.source_type = 'rework_order' and d.source_id = ? group by d.id, up.display_name order by d.posted_at, d.doc_no",
             [$id],
         );
@@ -313,7 +351,8 @@ final class ReworkOrderController
             'version' => (int) $o->version,
             'results' => array_map(static fn (stdClass $r) => [
                 'documentId' => (string) $r->id, 'code' => (string) $r->doc_no, 'status' => (string) $r->status, 'productionDate' => (string) $r->production_date,
-                'goodQty' => (string) $r->good, 'rejectQty' => (string) $r->reject, 'rejectReasonCode' => $r->reason_code === null ? null : (string) $r->reason_code,
+                // final QC, or for pieces of a process the line that uses them or a materials rack (D-173)
+                'goodQty' => (string) $r->good, 'goodLocationCode' => $r->good_to === null ? null : (string) $r->good_to, 'rejectQty' => (string) $r->reject, 'rejectReasonCode' => $r->reason_code === null ? null : (string) $r->reason_code,
                 'rejectNote' => $r->reason_note === null ? null : (string) $r->reason_note, 'note' => $r->note === null ? null : (string) $r->note,
                 'postedByName' => $r->posted_by === null ? null : (string) $r->posted_by, 'postedAt' => (string) $r->posted_at,
             ], $results),
@@ -323,6 +362,6 @@ final class ReworkOrderController
     /** @return numeric-string */
     private static function num(string $value): string
     {
-        return is_numeric($value) ? $value : throw new \LogicException("Not a quantity: {$value}");
+        return is_numeric($value) ? $value : throw new LogicException("Not a quantity: {$value}");
     }
 }

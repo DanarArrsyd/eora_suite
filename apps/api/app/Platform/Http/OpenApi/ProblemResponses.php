@@ -157,7 +157,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.planning.routing-versions.reject' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.planning.routing-versions.reopen' => self::TENANT_WRITE + self::MASTER_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION']],
         // maker ≠ checker and the plant scope are decided by lifecycle_api.approve_routing_version
-        'v1.planning.routing-versions.approve' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
+        'v1.planning.routing-versions.approve' => self::TENANT_WRITE + self::SCOPED_403 + [404 => ['NOT_FOUND'], 409 => ['INVALID_STATE_TRANSITION', 'STAGE_ITEM_CODE_TAKEN'], 422 => ['VALIDATION_FAILED']],
         // BOMs (doc 29 §1.4, D-078) and BOM–routing maps (D-079)
         'v1.planning.bom-versions.store' => self::TENANT_WRITE + self::MASTER_403 + [409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.planning.bom-versions.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
@@ -243,7 +243,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.planning.work-orders.submit' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.planning.work-orders.withdraw' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.planning.work-orders.return' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
-        'v1.planning.work-orders.release' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION', 'WO_MASTER_MISSING']],
+        'v1.planning.work-orders.release' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION', 'WO_MASTER_MISSING', 'STAGE_ITEM_CODE_TAKEN']],
         'v1.planning.work-orders.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-117: close by a planner (nothing left at production, no open run); the exception asked by PPC, decided by CSA/INV
         'v1.planning.work-orders.close' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
@@ -322,6 +322,8 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.runs.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.runs.close' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.production.runs.cancel' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
+        // the reason of a count difference, filled in later (D-173)
+        'v1.production.count-differences.update' => self::MASTER_EDIT,
         'v1.production.spk.store' => self::TENANT_WRITE + self::MASTER_403 + [409 => ['SPK_EXISTS'], 422 => ['VALIDATION_FAILED']],
         'v1.production.spk.generate' => self::TENANT_WRITE + self::MASTER_403 + [422 => ['VALIDATION_FAILED']],
         'v1.production.spk.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
@@ -408,7 +410,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             400 => ['IDEMPOTENCY_KEY_REQUIRED'], 409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS'], 422 => ['VALIDATION_FAILED'],
         ],
         'v1.inventory.material-returns.receive' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
-            409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
+            409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'COUNT_OUTDATED']] + self::POSTING,
         'v1.inventory.material-returns.refuse' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         'v1.exchange.exports.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
