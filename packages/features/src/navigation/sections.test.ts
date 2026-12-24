@@ -51,7 +51,7 @@ describe('menu sections (D-171, doc 57)', () => {
       SPK: ['/ppic/spk-line'],
       'Incoming Material': ['/materials/incoming'],
       Production: ['/production/floor'],
-      QC: ['/quality/pending-qc', '/quality/inspection-lots', '/warehouse/fg-receipt'],
+      QC: ['/quality/pending-qc', '/quality/inspection-lots'],
       Repair: ['/production/rework-orders'],
       Ship: ['/delivery/ship'],
     });
@@ -71,6 +71,7 @@ describe('menu sections (D-171, doc 57)', () => {
       '/production/spk-line',
       '/production/runs',
       '/production/postings',
+      '/warehouse/fg-receipt',
     ]) {
       expect(advanced).toContain(replaced);
     }

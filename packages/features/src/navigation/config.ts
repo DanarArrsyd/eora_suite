@@ -699,7 +699,6 @@ export const NAV_MODULES: readonly NavModule[] = [
         items: [
           {
             id: 'fg-receipt',
-            daily: 'QC',
             live: true,
             menu: ['warehouse.fg_receipt.create'],
             label: 'FG Receipt',

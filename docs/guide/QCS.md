@@ -50,7 +50,7 @@ Mengawasi keputusan QC dan menyetujui release di luar kebijakan.
 1. Daily Work → QC → Pending QC Queue / Dispositions → keputusan QC seperti QCI.
 2. Daily Work → QC → Dispositions → setujui release di luar kebijakan yang diajukan orang lain, termasuk barang retur customer yang masih bagus atau sudah direpair.
 3. Advanced → Quality → FG Back to Repair → buka permintaan → **Approve** (Setujui) atau **Reject** (Tolak) dengan alasan. Bila stoknya sudah dialokasikan ke delivery sejak diminta, persetujuan ditolak.
-4. Pembatalan (reversal) keputusan QC dan penarikan FG juga Anda yang memutuskan: Advanced → Inventory → Reversals. Penarikan tidak bisa dibatalkan setelah barangnya direpair atau dipindah.
+4. Pembatalan (reversal) keputusan QC dan penarikan FG juga Anda yang memutuskan: Advanced → Inventory → Reversals. Bila keputusan itu langsung masuk FG, penerimaan FG-nya ikut dibatalkan. Penarikan tidak bisa dibatalkan setelah barangnya direpair atau dipindah.
 5. Master Data → Conversion Data → setujui versi berat / konversi.
 
 ## Persetujuan

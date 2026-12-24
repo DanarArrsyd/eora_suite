@@ -78,7 +78,13 @@ export function NgPlaceField({
   );
 }
 
-export type Origins = { customerReturnQty: string; repairedQty: string; productionQty: string };
+export type Origins = {
+  customerReturnQty: string;
+  repairedQty: string;
+  productionQty: string;
+  /** Released, these goods become FG stock at once (D-171: finished parts of a plant that switched it on). */
+  releaseToFg?: boolean;
+};
 
 /** What of a stock line in quality is still to handle, by origin (doc 54 W-4); the server enforces the order. */
 export function useOrigins(lineId: string, enabled: boolean) {

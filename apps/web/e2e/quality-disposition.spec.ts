@@ -103,6 +103,26 @@ test('pending QC: the inspector releases, holds and rejects parts of a lot; the 
   });
 });
 
+test('a plant that receives at once: the inspector sees that a release goes into FG, and the receipt it made (D-171)', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(QCI));
+  await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '950')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, {
+    status: 200,
+    json: { data: { customerReturnQty: '0', repairedQty: '0', productionQty: '950', releaseToFg: true } },
+  });
+  await mockApi(page, '/quality/dispositions', {
+    status: 201,
+    json: { data: { documentId: ID(50), docNo: 'QCD-P1-2026-0001', replayed: false, fgReceiptId: ID(51), fgReceiptNo: 'FGR-P1-2026-0009' } },
+  });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await expect(page.getByText('goes into FG stock')).toBeVisible();
+  await expect(page.getByText('stays at the QC area, released')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Release (PCS)' }).fill('950');
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('QCD-P1-2026-0001 posted; the released pieces are in FG stock (FGR-P1-2026-0009)')).toBeVisible();
+});
+
 test('a held quantity: rework or reject in policy; its release is asked of a second person', async ({ page }) => {
   const asked: unknown[] = [];
   await mockApi(page, '/auth/me', ME(QCI));

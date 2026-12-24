@@ -184,6 +184,14 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 - FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
 - Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.
 
+**Catatan pelaksanaan (PR-6):**
+
+- Saklarnya ada di Master Data → Plants → **Parts released by QC**, default menunggu FG Receipt. **Harus dinyalakan sekali per plant** sebelum QC OK langsung menjadi FG.
+- Barang masuk ke lokasi FG aktif pertama menurut kode. Bila plant belum punya lokasi FG aktif, keputusan QC ditolak dan tidak ada yang tercatat.
+- Berlaku untuk keputusan inspector dan release yang disetujui orang kedua, juga untuk barang retur atau hasil repair yang lolos. Keputusan campuran (mis. release dan repair) hanya memasukkan yang lolos.
+- Yang sudah lolos QC sebelum saklar dinyalakan, dan part tanpa inspeksi, tetap lewat FG Receipt. Menu itu pindah ke Lanjutan → Gudang.
+- Reversal boleh diminta dari nomor QCD atau FGR; keduanya selalu dibatalkan bersama. Yang memutuskan **QCS**, sama dengan reversal keputusan QC (D-113). Ditolak sejak diminta bila barangnya sudah dipindah, dialokasikan atau dikirim.
+
 Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
 
 **Rollback:** PR-1 sampai PR-5 menambah layar, jadi menu lama bisa ditampilkan lagi. PR-6 dimatikan lewat saklar plant; dokumen yang sudah diposting tetap sah.

@@ -87,6 +87,7 @@ export const id: SameKeys<typeof en> = {
   youRequested: 'Anda yang meminta reversal ini',
   anotherDecides: 'Orang lain yang menyetujui atau menolaknya.',
   request: 'Permintaan',
+  undoneToo: 'Ikut dibatalkan',
   legsUndone: 'Baris yang dibatalkan',
   legsHidden: 'Barisnya tidak bisa ditampilkan',
   legsHiddenNote: 'Role Anda tidak bisa membaca stok, jadi reversal ini diputuskan oleh orang yang bisa melihat isinya.',

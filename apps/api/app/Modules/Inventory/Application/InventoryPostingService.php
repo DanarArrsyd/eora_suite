@@ -394,16 +394,65 @@ final class InventoryPostingService
         if ($previous !== null) {
             return ['documentId' => $previous, 'replayed' => true];
         }
-        $original = $db->selectOne('select id, plant_id, doc_type, status, doc_no, effective_date::text as effective_date from inventory_documents where id = ? for share', [$documentId])
-            ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found');
+        $original = $this->reversible($db, $documentId);
+        // D-171 R-3: an FG receipt that a QC release made and that release are one act: asked for either, both are undone
+        if ($original->doc_type === 'FG_RECEIPT' && $original->source_type === ReleaseToFg::SOURCE) {
+            $original = $this->reversible($db, (string) $original->source_id);
+        }
+        $receipt = $original->doc_type === 'QC_DISPOSITION' ? ReleaseToFg::receiptOf($db, (string) $original->id) : null;
         if ($original->doc_type === 'REVERSAL' || $original->status !== 'POSTED') {
             throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of($original->doc_type === 'REVERSAL' ? 'reversal.ofReversal' : 'reversal.onlyPosted'));
         }
-        if ($db->selectOne("select 1 as pending from inventory_documents where reverses_document_id = ? and status <> 'REJECTED'", [$documentId]) !== null) {
+        if ($db->selectOne("select 1 as pending from inventory_documents where reverses_document_id = ? and status <> 'REJECTED'", [$original->id]) !== null) {
             throw DomainProblem::because(409, 'REVERSAL_PENDING', Message::of('reversal.pending', ['document' => $original->doc_no]));
         }
         self::requireReturnsReversible($db, $original);
         self::requireQualityStockThere($db, $original);
+        if ($receipt !== null) {
+            self::requireStillInFg($db, $receipt['id']);
+        }
+        $id = $this->insertReversal($db, $original, $key, $hash, $reason, $evidence, null);
+        if ($receipt !== null) {
+            $this->insertReversal($db, $this->reversible($db, $receipt['id']), 'rev-fg-'.$id, $hash, $reason, $evidence, $id);
+            // the database checks that both halves are asked together
+            $db->statement('set constraints all immediate');
+            $db->statement('set constraints all deferred');
+        }
+        self::tellDeciders($db, 'REVERSAL', $id);
+
+        return ['documentId' => $id, 'replayed' => false];
+    }
+
+    private function reversible(EoraPostgresConnection $db, string $documentId): stdClass
+    {
+        return $db->selectOne('select id, plant_id, doc_type, status, doc_no, effective_date::text as effective_date, source_type, source_id from inventory_documents where id = ? for share', [$documentId])
+            ?? throw new DomainProblem(404, 'NOT_FOUND', 'Not found');
+    }
+
+    /** D-171 R-3: what the receipt put in the FG warehouse is still there and not allocated; approved, the ledger checks it again. */
+    private static function requireStillInFg(EoraPostgresConnection $db, string $receipt): void
+    {
+        $gone = $db->selectOne(
+            "select 1 as gone from inventory_movements m
+               left join stock_balances b on b.plant_id = m.plant_id and b.location_id = m.location_id and b.item_id = m.item_id and b.lot_id is not distinct from m.lot_id
+                and b.stock_status = m.stock_status and b.ownership = m.ownership and b.uom_id = m.uom_id
+              where m.document_id = ? and m.stock_status = 'UNRESTRICTED' and m.qty_signed > 0
+                and coalesce(b.qty, 0) - coalesce((select sum(a.qty) from stock_allocations a where a.balance_id = b.id and a.status = 'ACTIVE'), 0) < m.qty_signed limit 1",
+            [$receipt],
+        );
+        if ($gone !== null) {
+            throw DomainProblem::because(409, 'REVERSAL_BLOCKED_BY_DOWNSTREAM', Message::of('reversal.stockMoved'));
+        }
+    }
+
+    /**
+     * The request itself: every leg of $original negated, in the open period or as a closed-period correction.
+     *
+     * @param  ?string  $with  the reversal it is decided with (the receipt of a QC release); null for a request of its own
+     */
+    private function insertReversal(EoraPostgresConnection $db, stdClass $original, string $key, string $hash, string $reason, ?string $evidence, ?string $with): string
+    {
+        $documentId = (string) $original->id;
         $legs = array_map(static fn (stdClass $m) => [
             'movementCode' => $m->movement_code, 'locationId' => $m->location_id, 'itemId' => $m->item_id, 'lotId' => $m->lot_id,
             'stockStatus' => $m->stock_status, 'qty' => $m->qty, 'reversesMovementId' => $m->id, 'woId' => $m->wo_id, 'scheduleLineId' => $m->schedule_line_id,
@@ -425,11 +474,11 @@ final class InventoryPostingService
         try {
             $id = (string) $db->selectOne(
                 "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, note, request, reverses_document_id,
-                                                  correction_of_document_id, original_effective_date, reason_code, idempotency_key)
-                 values ((select c.tenant from ctx_api.context() c), ?, 'REVERSAL', 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?::jsonb, ?, ?, ?::date, ?, ?)
+                                                  correction_of_document_id, original_effective_date, reason_code, idempotency_key, source_type, source_id)
+                 values ((select c.tenant from ctx_api.context() c), ?, 'REVERSAL', 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?::jsonb, ?, ?, ?::date, ?, ?, ?, ?)
                  returning id",
                 [$plant, $day, $reason, json_encode($request, JSON_THROW_ON_ERROR), $documentId, $closed ? $documentId : null,
-                    $closed ? $original->effective_date : null, $closed ? 'CLOSED_PERIOD' : null, $key],
+                    $closed ? $original->effective_date : null, $closed ? 'CLOSED_PERIOD' : null, $key, $with === null ? null : 'reversal', $with],
             )->id;
         } catch (QueryException $e) {
             // the database's one-reversal-per-document index: another request won the race
@@ -441,9 +490,7 @@ final class InventoryPostingService
             (array) $db->selectOne('select * from inventory_documents where id = ?', [$id]), ['docType' => 'REVERSAL', 'reverses' => $original->doc_no], $plant);
         $this->outbox->publish($db, 'inventory.request_submitted', 'inventory_document', $id, ['docType' => 'REVERSAL', 'plantId' => $plant]);
 
-        self::tellDeciders($db, 'REVERSAL', $id);
-
-        return ['documentId' => $id, 'replayed' => false];
+        return $id;
     }
 
     /**
@@ -484,6 +531,49 @@ final class InventoryPostingService
         if ($previous !== null) {
             return $previous;
         }
+        self::requireOwnDecision($db, $requestId);
+        // D-171 R-3: the FG receipt of a QC release is undone first, so its goods are released stock again when the release is
+        $half = $this->reversedWith($db, $requestId);
+        if ($half !== null) {
+            $release = $db->selectOne('select o.id, o.doc_type, o.doc_no from inventory_documents r join inventory_documents o on o.id = r.reverses_document_id where r.id = ? for update of r', [$requestId]);
+            self::requireQualityStockThere($db, $release);
+            $this->decide($db, $half, 'rev-fg-approve-'.$half, hash('sha256', 'approve:'.$half), null);
+        }
+        $result = $this->decide($db, $requestId, $key, $hash, $prepare);
+        try {
+            $db->statement('set constraints all immediate');
+        } catch (QueryException $e) {
+            throw $this->refusal($e) ?? $e;
+        }
+        self::tellRequester($db, $this->docType($db, $requestId), $requestId, 'approved');
+
+        return $result;
+    }
+
+    /** The reversal decided together with $requestId: that of the FG receipt its QC release made (D-171 R-3). */
+    private function reversedWith(EoraPostgresConnection $db, string $requestId): ?string
+    {
+        $id = $db->selectOne("select id from inventory_documents where doc_type = 'REVERSAL' and source_type = 'reversal' and source_id = ? and status = 'SUBMITTED'", [$requestId])?->id;
+
+        return $id === null ? null : (string) $id;
+    }
+
+    /** A reversal asked together with another one is decided there, never on its own (the database holds it too). */
+    private static function requireOwnDecision(EoraPostgresConnection $db, string $requestId): void
+    {
+        if ($db->selectOne("select 1 as half from inventory_documents where id = ? and doc_type = 'REVERSAL' and source_type = 'reversal'", [$requestId]) !== null) {
+            throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('reversal.withRelease'));
+        }
+    }
+
+    private function docType(EoraPostgresConnection $db, string $id): string
+    {
+        return (string) $db->selectOne('select doc_type from inventory_documents where id = ?', [$id])?->doc_type;
+    }
+
+    /** Posts one submitted request; the caller runs the commit checks. @see approve() */
+    private function decide(EoraPostgresConnection $db, string $requestId, string $key, string $hash, ?Closure $prepare): PostingResult
+    {
         $doc = $this->decidable($db, $requestId) ?? throw new LogicException('An approval decides a submitted request.');
         if (isset(self::RECEIVED[$doc->doc_type])) {
             throw new LogicException('A return is received with what was measured, not approved.');
@@ -530,7 +620,6 @@ final class InventoryPostingService
                         ['reversedDocumentId' => $reversed], (string) $reopened->plant_id);
                 }
             }
-            $db->statement('set constraints all immediate');
         } catch (QueryException $e) {
             throw $this->refusal($e) ?? $e;
         } catch (DomainProblem $e) {
@@ -540,8 +629,6 @@ final class InventoryPostingService
             }
             throw $e;
         }
-
-        self::tellRequester($db, (string) $doc->doc_type, $requestId, 'approved');
 
         return $result;
     }
@@ -619,9 +706,24 @@ final class InventoryPostingService
     /** Rejects a submitted request with the reason (D-060); nothing moves. Rejecting it again changes nothing. */
     public function reject(EoraPostgresConnection $db, string $requestId, string $reason): void
     {
+        self::requireOwnDecision($db, $requestId);
+        $half = $this->reversedWith($db, $requestId);
+        $docType = $this->refuse($db, $requestId, $reason);
+        if ($docType === null) {
+            return;
+        }
+        if ($half !== null) {
+            $this->refuse($db, $half, $reason);
+        }
+        self::tellRequester($db, $docType, $requestId, 'rejected', $reason);
+    }
+
+    /** Rejects one submitted request; its document type, null when it was rejected before. */
+    private function refuse(EoraPostgresConnection $db, string $requestId, string $reason): ?string
+    {
         $doc = $this->decidable($db, $requestId, rejecting: true);
         if ($doc === null) {
-            return;
+            return null;
         }
         $db->update(
             "update inventory_documents set status = 'REJECTED', decided_by = (select c.actor from ctx_api.context() c), decided_at = now(), reject_reason = ? where id = ?",
@@ -630,7 +732,8 @@ final class InventoryPostingService
         $this->audit->record($db, 'inventory_document.rejected', 'inventory_document', $requestId, (array) $doc,
             (array) $db->selectOne('select * from inventory_documents where id = ?', [$requestId]), ['reason' => $reason], (string) $doc->plant_id);
         $this->outbox->publish($db, 'inventory.request_rejected', 'inventory_document', $requestId, ['docType' => $doc->doc_type, 'plantId' => $doc->plant_id]);
-        self::tellRequester($db, (string) $doc->doc_type, $requestId, 'rejected', $reason);
+
+        return (string) $doc->doc_type;
     }
 
     /** D-129: a request that waits for a second person reaches everyone who may decide it. */

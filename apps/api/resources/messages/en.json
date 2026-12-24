@@ -184,6 +184,10 @@
       "title": "Stock has moved on",
       "text": "The stock this document moved is no longer all there (used, moved or allocated since). Reverse what came after it first."
     },
+    "reversal.withRelease": {
+      "title": "Decided with the QC release",
+      "text": "This receipt was made by a QC release. Decide the reversal of that release: it undoes both."
+    },
     "reversal.returnedFirst": {
       "title": "Returned goods first",
       "text": "Goods of {document} came back on {return}. Reverse the customer return first."
@@ -558,6 +562,10 @@
     },
     "qc.whereReceived": {
       "text": "Choose where the released semi-finished lot is received."
+    },
+    "qc.noFgLocation": {
+      "title": "No FG location",
+      "text": "Released parts go straight to FG in this plant, but it has no active FG warehouse location. Nothing was decided."
     },
     "location.fgWarehouse": {
       "text": "Choose an active FG warehouse location of this plant."

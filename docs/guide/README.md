@@ -120,7 +120,7 @@ Role **Approver (APR)** dan **Module Admin (MAD)** belum punya izin (D-068); aku
 
 - **Material at Production** (Bahan di Produksi) — bahan yang sudah dikeluarkan ke work center dan belum dipakai / dikembalikan (bukan "WIP").
 - **Pending QC** (Menunggu QC) — hasil produksi yang menunggu keputusan QC; belum dihitung sebagai stok FG.
-- **QC Released** (Lolos QC) — sudah lolos QC, masih di area QC; baru jadi stok FG setelah FG Receipt.
+- **QC Released** (Lolos QC) — sudah lolos QC, masih di area QC; baru jadi stok FG setelah FG Receipt. Di plant yang memilih *Parts released by QC: Go straight into FG stock*, release QC langsung menjadi stok FG.
 - **Firm** — jadwal kirim yang sudah pasti dari Sales Order; **net forecast** (Forecast bersih) — forecast yang belum tertutup order firm.
 - **Reversal** — cara membetulkan dokumen yang sudah diposting (tidak pernah dihapus).
 

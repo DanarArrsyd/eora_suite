@@ -8,13 +8,13 @@ Mengurus gudang barang jadi: menerima FG dan menyiapkan pengiriman.
 
 - **Part Stock** (Stok Part) — Satu baris per part: spec bahan, bahan baku, di produksi, tunggu QC, repair dan FG, dengan kanban hari ini dan sisanya. Cari dengan nama, no. part, ID atau bahan.
 
-**Daily Work → QC** (Kerja Harian → QC)
-
-- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
-
 **Daily Work → Ship** (Kerja Harian → Kirim)
 
 - **Ship** (Kirim) — Kirim kanban yang jatuh tempo sekali posting: pilih customer, cek qty dan lot, isi kendaraan.
+
+**Advanced → Warehouse** (Lanjutan → Gudang)
+
+- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 
@@ -29,7 +29,7 @@ Mengurus gudang barang jadi: menerima FG dan menyiapkan pengiriman.
 
 ## Langkah kerja
 
-1. Daily Work → QC → FG Receipt → terima barang yang sudah QC release dari area QC ke rak FG (qty yang dihitung).
+1. Bila plant memilih release QC langsung masuk FG, barangnya sudah menjadi stok FG di lokasi FG pertama; tidak perlu diterima lagi. Selain itu (dan untuk part tanpa inspeksi): Advanced → Warehouse → FG Receipt → terima barang yang sudah QC release dari area QC ke rak FG (qty yang dihitung).
 2. Daily Work → **Ship** (Kirim) → pilih customer → betulkan qty sesuai barang yang naik mobil → isi kendaraan dan sopir → **Ship**. Alokasi, pick dan surat jalan tercatat sekaligus.
    - Lot yang naik berbeda dari usulan: buka **Lots** (Lot) di baris itu, isi qty per lot.
    - Pesan "sudah dialokasikan di lot lain": kirim lot itu, atau minta DLV melepas alokasinya.

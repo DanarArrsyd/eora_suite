@@ -96,6 +96,8 @@ final class DispositionsQuery extends QueryDefinition
         return [
             new Field('id', 'd.id', Field::UUID, filterable: true),
             new Field('code', "coalesce(d.doc_no, 'Release request')", sortable: true),
+            // D-171: the FG receipt a release made at once
+            new Field('fgReceiptNo', "(select f.doc_no from inventory_documents f where f.tenant_id = d.tenant_id and f.doc_type = 'FG_RECEIPT' and f.source_type = 'qc_disposition' and f.source_id = d.id)"),
             new Field('docNo', 'd.doc_no', search: 'prefix'),
             new Field('status', 'd.status', Field::ENUM, sortable: true, filterable: true, options: self::STATUSES),
             new Field('outOfPolicy', '(d.requested_by is not null)', Field::BOOLEAN, filterable: true),

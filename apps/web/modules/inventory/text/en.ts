@@ -85,6 +85,7 @@ export const en = {
   youRequested: 'You requested this reversal',
   anotherDecides: 'Another person approves or rejects it.',
   request: 'Request',
+  undoneToo: 'Undone with it',
   legsUndone: 'Legs undone',
   legsHidden: 'The legs cannot be shown',
   legsHiddenNote: 'Your roles cannot read stock, so this reversal is decided by someone who can see what it undoes.',

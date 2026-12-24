@@ -76,6 +76,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
     title: 'Stoknya sudah bergerak',
     text: 'Stok dari dokumen ini sudah tidak lengkap (dipakai, dipindah atau dialokasikan). Reversal dulu dokumen setelahnya.',
   },
+  'reversal.withRelease': {
+    title: 'Diputuskan bersama release QC',
+    text: 'Penerimaan ini dibuat oleh release QC. Putuskan reversal release-nya: keduanya dibatalkan sekaligus.',
+  },
   'reversal.returnedFirst': { title: 'Retur dulu', text: 'Barang {document} sudah kembali lewat {return}. Reversal dulu retur customernya.' },
   'reversal.replacementUnderWay': {
     title: 'Penggantian sedang berjalan',
@@ -238,6 +242,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'qc.ownOutput': { title: 'Perlu orang kedua', text: 'Anda yang melaporkan hasil lot ini, jadi keputusan QC-nya harus dari orang lain.' },
   'qc.ownRepair': { title: 'Perlu orang kedua', text: 'Anda yang merepair barang lot ini, jadi pelolosannya harus dari orang lain.' },
   'qc.whereReceived': { text: 'Pilih tempat lot setengah jadi yang lolos diterima.' },
+  'qc.noFgLocation': {
+    title: 'Lokasi FG belum ada',
+    text: 'Di plant ini part yang lolos QC langsung masuk FG, tetapi belum ada lokasi gudang FG yang aktif. Belum ada yang diputuskan.',
+  },
   'location.fgWarehouse': { text: 'Pilih lokasi gudang FG yang aktif di plant ini.' },
   'fgReceipt.goods': { text: 'Pilih barang jadi yang lolos QC di area QC plant ini.' },
   'fgReceipt.qty': { text: 'Isi jumlah yang dihitung, lebih dari nol.' },

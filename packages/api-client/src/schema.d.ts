@@ -43023,6 +43023,8 @@ export interface operations {
                     name: string;
                     /** @description D-139: proposed SPK overtime per machine and day above this is flagged; null clears it (no limit) */
                     spkOtLimitHours?: number | null;
+                    /** @description D-171: finished parts released by QC become FG stock at once, without the FG warehouse's receipt */
+                    qcOkToFg?: boolean;
                 };
             };
         };
@@ -52433,7 +52435,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY */
+            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY, NO_FG_LOCATION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52446,7 +52448,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY";
+                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY" | "NO_FG_LOCATION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
@@ -53077,7 +53079,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY, INVALID_STATE_TRANSITION */
+            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY, INVALID_STATE_TRANSITION, NO_FG_LOCATION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53090,7 +53092,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY" | "INVALID_STATE_TRANSITION";
+                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY" | "INVALID_STATE_TRANSITION" | "NO_FG_LOCATION";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
@@ -53535,6 +53537,8 @@ export interface operations {
                             customerReturnQty: string | "0";
                             repairedQty: string | "0";
                             productionQty: string | "0";
+                            /** @description D-171: what is released here becomes FG stock at once */
+                            releaseToFg: boolean;
                         };
                     };
                 };
@@ -59249,7 +59253,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INVALID_STATE_TRANSITION, REVERSAL_PENDING */
+            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INVALID_STATE_TRANSITION, REVERSAL_PENDING, REVERSAL_BLOCKED_BY_DOWNSTREAM */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -59262,7 +59266,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INVALID_STATE_TRANSITION" | "REVERSAL_PENDING";
+                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INVALID_STATE_TRANSITION" | "REVERSAL_PENDING" | "REVERSAL_BLOCKED_BY_DOWNSTREAM";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */

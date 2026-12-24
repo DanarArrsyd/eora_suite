@@ -84,6 +84,8 @@ type DispositionRow = {
   lotNo: string | null;
   fromStatus: string;
   releasedQty: string;
+  /** The FG receipt the release made at once (D-171). */
+  fgReceiptNo?: string | null;
   holdQty: string;
   reworkQty: string;
   rejectQty: string;
@@ -327,12 +329,18 @@ function LotPage({ id }: { id: string }) {
           })),
         },
       }),
-    )) as { data: { docNo: string; replayed: boolean } };
+    )) as { data: { docNo: string; replayed: boolean; fgReceiptNo?: string | null } };
     key.current = `qcd-${crypto.randomUUID()}`;
     setDecisions({ RELEASE: BLANK_DECISION, HOLD: BLANK_DECISION, REWORK: BLANK_DECISION, REJECT: BLANK_DECISION });
     setReworkLocationId('');
     setNgLocationId('');
-    setNotice(posted.data.replayed ? tx.alreadyPosted(posted.data.docNo) : tx.wasPosted(posted.data.docNo));
+    setNotice(
+      posted.data.replayed
+        ? tx.alreadyPosted(posted.data.docNo)
+        : posted.data.fgReceiptNo
+          ? tx.wasReceived(posted.data.docNo, posted.data.fgReceiptNo)
+          : tx.wasPosted(posted.data.docNo),
+    );
     setProblem(null);
     void client.invalidateQueries({ queryKey: ['master'] });
   };
@@ -413,7 +421,10 @@ function LotPage({ id }: { id: string }) {
                     className="m-0 grid min-w-0 grid-cols-[minmax(0,180px)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-0 px-0 py-3 first:pt-0 max-md:grid-cols-1"
                   >
                     <legend className="col-span-full float-left m-0 w-full p-0 text-[13.5px] font-semibold text-ink">
-                      {o.label} <span className="font-normal text-ink-2">· {o.value === 'RELEASE' && semiFinished ? tx.materialsLocation : o.place}</span>
+                      {o.label}{' '}
+                      <span className="font-normal text-ink-2">
+                        · {o.value !== 'RELEASE' ? o.place : semiFinished ? tx.materialsLocation : origins.data?.releaseToFg ? tx.goesFg : o.place}
+                      </span>
                     </legend>
                     <Field label={`${o.label} (${r.uomCode})`}>
                       {(control) => (
@@ -619,6 +630,7 @@ function DispositionPage({ id }: { id: string }) {
     ...(Number(r.releasedQty) > 0
       ? [{ label: r.status === 'SUBMITTED' || r.status === 'REJECTED' ? tx.releaseAskedLabel : tx.released, value: `${formatQty(r.releasedQty, r.uomCode)}` }]
       : []),
+    ...(r.fgReceiptNo ? [{ label: tx.fgReceipt, value: <span className="font-mono">{r.fgReceiptNo}</span> }] : []),
     ...(Number(r.holdQty) > 0 ? [{ label: tx.hold, value: `${formatQty(r.holdQty, r.uomCode)}` }] : []),
     ...(Number(r.reworkQty) > 0 ? [{ label: tx.rework, value: `${formatQty(r.reworkQty, r.uomCode)}` }] : []),
     ...(Number(r.rejectQty) > 0 ? [{ label: tx.reject, value: `${formatQty(r.rejectQty, r.uomCode)}` }] : []),
