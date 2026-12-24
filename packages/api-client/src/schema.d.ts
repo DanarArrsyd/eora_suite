@@ -972,6 +972,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/production/count-differences/{difference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fill in or correct the cause (`production.posting.post`, If-Match) */
+        patch: operations["v1.production.count-differences.update"];
+        trace?: never;
+    };
     "/delivery/shipments/{shipment}/returnable": {
         parameters: {
             query?: never;
@@ -17858,6 +17875,316 @@ export interface operations {
             };
         };
     };
+    "v1.production.count-differences.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                difference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    cause: "NG_NOT_RECORDED" | "PREVIOUS_COUNT" | "SETUP" | "UNKNOWN";
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description UNAUTHENTICATED, SESSION_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 401;
+                        /** @enum {string} */
+                        code: "UNAUTHENTICATED" | "SESSION_EXPIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description FORBIDDEN, SCOPE_FORBIDDEN, MFA_ENROLLMENT_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 403;
+                        /** @enum {string} */
+                        code: "FORBIDDEN" | "SCOPE_FORBIDDEN" | "MFA_ENROLLMENT_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 404;
+                        /** @enum {string} */
+                        code: "NOT_FOUND";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VERSION_CONFLICT */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 412;
+                        /** @enum {string} */
+                        code: "VERSION_CONFLICT";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description CSRF_TOKEN_MISMATCH */
+            419: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 419;
+                        /** @enum {string} */
+                        code: "CSRF_TOKEN_MISMATCH";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 422;
+                        /** @enum {string} */
+                        code: "VALIDATION_FAILED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                        errors?: {
+                            [key: string]: string[];
+                        };
+                        /** @description Beside each text of `errors`, its key and values; null where it has none. */
+                        errorMessages?: {
+                            [key: string]: ({
+                                key: string;
+                                params: {
+                                    [key: string]: string;
+                                };
+                            } | null)[];
+                        };
+                    };
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 428;
+                        /** @enum {string} */
+                        code: "PRECONDITION_REQUIRED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 429;
+                        /** @enum {string} */
+                        code: "RATE_LIMITED";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+            /** @description RETRYABLE_CONFLICT */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Format: uri */
+                        type: string;
+                        title: string;
+                        /** @enum {integer} */
+                        status: 503;
+                        /** @enum {string} */
+                        code: "RETRYABLE_CONFLICT";
+                        /** @description Safe to show; never names permissions, scopes or other tenants. */
+                        detail?: string;
+                        /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
+                        message?: {
+                            key: string;
+                            params: {
+                                [key: string]: string;
+                            };
+                        };
+                        correlationId?: string;
+                        /** @description Short support reference derived from the correlation id. */
+                        reference?: string;
+                    };
+                };
+            };
+        };
+    };
     "v1.delivery.shipments.returnable": {
         parameters: {
             query?: never;
@@ -34099,6 +34426,8 @@ export interface operations {
                     /** Format: uuid */
                     lotId?: string | null;
                     qty: string;
+                    /** @description D-173 (7): this is all there is; what the data has more is a count difference. Pieces of a process only */
+                    nothingLeft?: boolean | null;
                     note?: string | null;
                 };
             };
@@ -34406,6 +34735,12 @@ export interface operations {
                     /** Format: uuid */
                     toLocationId: string;
                     qty: string;
+                    /**
+                     * @description D-173 (7): why pieces were not found; may stay empty and be filled in later
+                     * @enum {string|null}
+                     */
+                    differenceCause?: "NG_NOT_RECORDED" | "PREVIOUS_COUNT" | "SETUP" | "UNKNOWN" | null;
+                    differenceNote?: string | null;
                 };
             };
         };
@@ -34568,7 +34903,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY, INVALID_STATE_TRANSITION */
+            /** @description IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, INSUFFICIENT_STOCK, INSUFFICIENT_AVAILABLE, PERIOD_CLOSED, STOCK_BUSY, INVALID_STATE_TRANSITION, COUNT_OUTDATED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34581,7 +34916,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY" | "INVALID_STATE_TRANSITION";
+                        code: "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "INSUFFICIENT_STOCK" | "INSUFFICIENT_AVAILABLE" | "PERIOD_CLOSED" | "STOCK_BUSY" | "INVALID_STATE_TRANSITION" | "COUNT_OUTDATED";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
@@ -50704,6 +51039,11 @@ export interface operations {
                     workCenterId?: string;
                     /** Format: uuid */
                     machineId?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description D-173: which process, when the work order has several at the work center
+                     */
+                    stageId?: string | null;
                     note?: string | null;
                 };
             };
@@ -51814,6 +52154,12 @@ export interface operations {
                     overReportReason?: string | null;
                     /** @description D-144 B-5: the leader confirms that the run made no process scrap */
                     noScrap?: boolean | null;
+                    /**
+                     * @description D-173 (7): why pieces of the process before were not found; may stay empty and be filled in later
+                     * @enum {string|null}
+                     */
+                    differenceCause?: "NG_NOT_RECORDED" | "PREVIOUS_COUNT" | "SETUP" | "UNKNOWN" | null;
+                    differenceNote?: string | null;
                 };
             };
         };
@@ -64523,7 +64869,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description INVALID_STATE_TRANSITION */
+            /** @description INVALID_STATE_TRANSITION, STAGE_ITEM_CODE_TAKEN */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64536,7 +64882,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "INVALID_STATE_TRANSITION";
+                        code: "INVALID_STATE_TRANSITION" | "STAGE_ITEM_CODE_TAKEN";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */
