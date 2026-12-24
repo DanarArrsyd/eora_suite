@@ -123,6 +123,27 @@ test('a plant that receives at once: the inspector sees that a release goes into
   await expect(page.getByText('QCD-P1-2026-0001 posted; the released pieces are in FG stock (FGR-P1-2026-0009)')).toBeVisible();
 });
 
+test('a release never promises a place the server did not tell, and says when it still waits for the FG receipt', async ({ page }) => {
+  let origins: { status: number; json?: unknown } = { status: 500 };
+  await mockApi(page, '/auth/me', ME(QCI));
+  await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '950')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, () => origins);
+  await mockApi(page, '/quality/dispositions', {
+    status: 201,
+    json: { data: { documentId: ID(50), docNo: 'QCD-P1-2026-0001', replayed: false, fgReceiptNo: null } },
+  });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await expect(page.getByText('where it goes is not known yet')).toBeVisible();
+  await expect(page.getByText(/nor where a release goes/)).toBeVisible({ timeout: 20_000 });
+  origins = ORIGINS('0', '0', '950');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('stays at the QC area until the FG receipt')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Release (PCS)' }).fill('60');
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText('QCD-P1-2026-0001 posted; the released pieces wait at the QC area for the FG receipt')).toBeVisible();
+});
+
 test('a held quantity: rework or reject in policy; its release is asked of a second person', async ({ page }) => {
   const asked: unknown[] = [];
   await mockApi(page, '/auth/me', ME(QCI));

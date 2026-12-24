@@ -63,7 +63,7 @@ export const id: SameKeys<typeof en> = {
   evidenceHint: 'Wajib untuk dokumen bulan yang sudah ditutup (koreksi): mis. nomor laporan atau lembar hitung.',
   sayWhyWrong: 'Tulis apa yang salah di dokumen ini.',
   askReversal: 'Minta reversal untuk seluruh dokumen?',
-  askReversalNote: 'Semua barisnya baru dibatalkan setelah disetujui orang kedua.',
+  askReversalNote: 'Semua barisnya baru dibatalkan setelah disetujui orang kedua. Release QC dan Penerimaan FG yang dibuatnya selalu dibatalkan bersama.',
   requestReversal: 'Minta reversal',
   alreadySent: 'Permintaan ini sudah dikirim dan menunggu persetujuan',
   reversalRequested: 'Reversal diminta; menunggu persetujuan orang kedua',

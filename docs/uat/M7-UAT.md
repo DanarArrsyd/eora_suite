@@ -432,6 +432,6 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 213 | `qci`: **Hold** 10, lalu minta release-nya. `qcs`: setujui. | 10 pcs langsung masuk FG. | |
 | 214 | `qci`: Reversal → isi nomor `FGR-…` dari langkah 211. | Satu permintaan; halamannya menyebut QCD dan FGR beserta barisnya. | |
 | 215 | `inv` membuka permintaan itu, lalu `qcs` menyetujuinya. | `inv` tidak bisa memutuskan. Setelah `qcs` setuju: FG berkurang 60, Tunggu QC kembali 70, repair berkurang 10. | |
-| 216 | `qci` release lagi 60. `dlv` mengalokasikan sebagian. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | |
+| 216 | `qci` release lagi 60. `dlv` mengalokasikan 30 dari lot itu. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | |
 | 217 | `fgw`: kirim part itu dari layar Kirim. | FG yang baru lolos QC diusulkan dan bisa dikirim tanpa FG Receipt. | |
 | 218 | `sup`: ubah semua lokasi FG menjadi Inactive (atau pakai plant tanpa lokasi FG), lalu `qci` release. | Ditolak dengan pesan lokasi FG belum ada; antrean QC tidak berubah. Aktifkan lagi lokasinya. | |

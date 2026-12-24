@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Platform\Access\SelfApprovalsQuery;
 use App\Platform\Database\EoraPostgresConnection;
 use Illuminate\Database\QueryException;
 use Tests\Support\AccessFixtures;
@@ -150,7 +151,7 @@ it('undoes both with one request, asked for either document and decided by a qua
     expect(prStock($t, $f['item']['id'])['FG-01 / UNRESTRICTED'])->toBe('90');
 })->with(['the release' => 'documentId', 'the receipt' => 'fgReceiptId'])->group('integration', 'quality');
 
-it('rejects both at once, and refuses the reversal of goods that are allocated, when asked and when approved', function () {
+it('rejects both at once, and refuses the reversal of goods that were moved, when asked and when approved', function () {
     $t = TenantFixtures::provision();
     AccessFixtures::roles($t);
     $f = rfFixture($this, $t);
@@ -203,4 +204,73 @@ it('holds the two halves together in the database', function () {
     expect(fn () => asApp($t, $inv['id'], $reject($half)))->toThrow(QueryException::class, 'quality supervisor');
     expect(fn () => asApp($t, $qcs['id'], $reject($half)))->toThrow(PDOException::class, 'decided together');
     expect(fn () => asApp($t, $qcs['id'], $reject($request)))->toThrow(PDOException::class, 'decided together');
+})->group('integration', 'quality');
+
+it('refuses the reversal once the goods are allocated to a delivery, when asked and when approved (R-3)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = rfFixture($this, $t);
+    $posted = qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '60']])->assertCreated()->json('data');
+    [$customer, $part, $stock] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f) {
+        $customer = (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Sample customer') returning id", [$t['tenant']])->id;
+
+        return [$customer, (string) $db->selectOne("insert into customer_items (tenant_id, customer_id, item_id, customer_part_no, effective_from) values (?, ?, ?, 'X-100', '2026-01-01') returning id", [$t['tenant'], $customer, $f['item']['id']])->id,
+            (string) $db->selectOne("select id from stock_balances where location_id = ? and stock_status = 'UNRESTRICTED'", [$f['fg']])->id];
+    });
+    $request = rfReverse($this, $posted['documentId'])->assertCreated()->json('data.documentId');
+
+    rtSwitch($this, $t, 'DLV');
+    $so = spa($this)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $customer])->assertCreated()->json('data');
+    $so = spa($this)->json('PUT', "/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [['customerItemId' => $part, 'customerPoNo' => 'PO-1', 'customerPoLine' => '10',
+        'schedules' => [['requirementDate' => rtDayFrom($f['today'], 3), 'qty' => '10']]]]], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    $so = spa($this)->json('POST', "/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    dlAllocate($this, ['schedule' => $so['lines'][0]['schedules'][0]['id']], [['stockLineId' => $stock, 'qty' => '10']], 'rf-alloc-001')->assertCreated();
+
+    // all 60 are still in the rack; 10 of them are promised
+    rtSwitch($this, $t, 'QCS');
+    rfApprove($this, $request)->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
+    spa($this)->postJson("/api/v1/inventory/reversals/{$request}/reject", ['reason' => 'Promised meanwhile'])->assertNoContent();
+    signIn($this, $f['qci'], $t);
+    rfReverse($this, $posted['fgReceiptId'], 'rf-reverse-21')->assertStatus(409)->assertJsonPath('code', 'REVERSAL_BLOCKED_BY_DOWNSTREAM');
+    expect(prStock($t, $f['item']['id'])['FG-01 / UNRESTRICTED'])->toBe('60')
+        ->and(rfDocs($t, 'QC_DISPOSITION', 'FG_RECEIPT'))->toBe(['QC_DISPOSITION POSTED', 'FG_RECEIPT POSTED']);
+})->group('integration', 'quality');
+
+it('lets the Supervisor in single-operator mode undo their own release; each decision is listed once, with a link that opens (D-167)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = rfFixture($this, $t);
+    rtSwitch($this, $t, 'SUP');
+    spa($this)->putJson('/api/v1/core/single-operator-mode', ['enabled' => true, 'reason' => 'Owner runs the system alone'])->assertOk();
+    $posted = qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '60']])->assertCreated()->json('data');
+    $first = rfReverse($this, $posted['documentId'])->assertCreated()->json('data.documentId');
+    spa($this)->postJson("/api/v1/inventory/reversals/{$first}/reject", ['reason' => 'Changed my mind'])->assertNoContent();
+    $second = rfReverse($this, $posted['documentId'], 'rf-reverse-31')->assertCreated()->json('data.documentId');
+    rfApprove($this, $second)->assertCreated();
+    expect(prStock($t, $f['item']['id'])['QC-01 / PENDING_QC'])->toBe('90');
+    $query = new SelfApprovalsQuery;
+    $links = array_column(spa($this)->getJson('/api/v1/query/'.$query->resource())->assertOk()->json('data'), 'link');
+    $expected = ["/inventory/reversals?request={$first}", "/inventory/reversals?request={$second}"];
+    expect(array_values(array_filter($links, static fn (?string $l) => str_contains((string) $l, 'reversals'))))->toEqualCanonicalizing($expected);
+})->group('integration', 'quality');
+
+it('receives a released part without lots too, and undoes it', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = prFixture($this, $t);
+    AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f) {
+        $db->update('update items set inspection_required = true, lot_controlled = false where id = ?', [$f['item']['id']]);
+        $db->update('update plants set qc_ok_to_fg = true where id = ?', [$f['plant']]);
+        $db->insert("insert into locations (tenant_id, plant_id, warehouse_id, code, name, location_type) values (?, ?, (select id from warehouses where plant_id = ? and code = 'RM'), 'FG-01', 'FG rack', 'FG_WAREHOUSE')", [$t['tenant'], $f['plant'], $f['plant']]);
+    });
+    $run = prOpen($this, $f)->assertCreated()->json('data');
+    prPost($this, $f, $run['id'])->assertCreated();
+    rtSwitch($this, $t, 'QCI');
+    $pending = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("select id from stock_balances where item_id = ? and stock_status = 'PENDING_QC'", [$f['item']['id']])->id);
+    $posted = qcDispose($this, $pending, [['outcome' => 'RELEASE', 'qty' => '40']])->assertCreated()->json('data');
+    expect(prStock($t, $f['item']['id'])['FG-01 / UNRESTRICTED'])->toBe('40');
+    $request = rfReverse($this, $posted['fgReceiptId'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'QCS');
+    rfApprove($this, $request)->assertCreated();
+    expect(prStock($t, $f['item']['id']))->not->toHaveKey('FG-01 / UNRESTRICTED')->and(prStock($t, $f['item']['id'])['QC-01 / PENDING_QC'])->toBe('90');
 })->group('integration', 'quality');

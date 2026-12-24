@@ -61,7 +61,7 @@ export const en = {
   evidenceHint: 'Required for a document of a closed month (a correction): e.g. the report or count sheet number.',
   sayWhyWrong: 'Say why the document is wrong.',
   askReversal: 'Request a reversal of the whole document?',
-  askReversalNote: 'Every leg is undone only after a second person approves it.',
+  askReversalNote: 'Every leg is undone only after a second person approves it. A QC release and the FG receipt it made are always undone together.',
   requestReversal: 'Request reversal',
   alreadySent: 'This request was already sent; it is waiting for approval',
   reversalRequested: 'Reversal requested; it waits for a second person to approve it',

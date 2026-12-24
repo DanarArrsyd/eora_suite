@@ -190,7 +190,7 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 - Barang masuk ke lokasi FG aktif pertama menurut kode. Bila plant belum punya lokasi FG aktif, keputusan QC ditolak dan tidak ada yang tercatat.
 - Berlaku untuk keputusan inspector dan release yang disetujui orang kedua, juga untuk barang retur atau hasil repair yang lolos. Keputusan campuran (mis. release dan repair) hanya memasukkan yang lolos.
 - Yang sudah lolos QC sebelum saklar dinyalakan, dan part tanpa inspeksi, tetap lewat FG Receipt. Menu itu pindah ke Lanjutan → Gudang.
-- Reversal boleh diminta dari nomor QCD atau FGR; keduanya selalu dibatalkan bersama. Yang memutuskan **QCS**, sama dengan reversal keputusan QC (D-113). Ditolak sejak diminta bila barangnya sudah dipindah, dialokasikan atau dikirim.
+- Reversal boleh diminta dari nomor QCD atau FGR; keduanya selalu dibatalkan bersama. Yang memutuskan **QCS**, sama dengan reversal keputusan QC (D-113). Ditolak sejak diminta bila barangnya sudah dipindah, dialokasikan atau dikirim. Yang dihitung adalah stok bebas lot itu di lokasi FG-nya, sama dengan reversal FG Receipt biasa: bila lot yang sama punya stok lain di sana, stok itu ikut dihitung.
 
 Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
 

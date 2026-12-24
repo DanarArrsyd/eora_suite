@@ -51,7 +51,7 @@ return new class extends Migration
             $fn$;
 
             -- what is received is what was released, no more and no less
-            CREATE FUNCTION eora_check_released_receipt() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_check_released_receipt() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             BEGIN
               IF EXISTS (
                 SELECT 1 FROM (
@@ -74,7 +74,7 @@ return new class extends Migration
             CREATE CONSTRAINT TRIGGER check_released_receipt AFTER INSERT ON inventory_documents DEFERRABLE INITIALLY DEFERRED
               FOR EACH ROW WHEN (NEW.doc_type = 'FG_RECEIPT' AND NEW.source_type = 'qc_disposition') EXECUTE FUNCTION eora_check_released_receipt();
 
-            CREATE FUNCTION eora_guard_released_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_guard_released_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             DECLARE
               disposition uuid := (SELECT o.source_id FROM public.inventory_documents o
                                     WHERE o.tenant_id = NEW.tenant_id AND o.id = NEW.reverses_document_id AND o.doc_type = 'FG_RECEIPT' AND o.source_type = 'qc_disposition');
@@ -112,7 +112,7 @@ return new class extends Migration
               FOR EACH ROW WHEN (NEW.doc_type = 'REVERSAL') EXECUTE FUNCTION eora_guard_released_reversal();
 
             -- both halves share one fate when the transaction ends
-            CREATE FUNCTION eora_check_released_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_check_released_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             BEGIN
               IF (SELECT r.status FROM public.inventory_documents r WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.source_id)
                  IS DISTINCT FROM (SELECT x.status FROM public.inventory_documents x WHERE x.tenant_id = NEW.tenant_id AND x.id = NEW.id) THEN
@@ -125,7 +125,7 @@ return new class extends Migration
               FOR EACH ROW WHEN (NEW.doc_type = 'REVERSAL' AND NEW.source_type = 'reversal') EXECUTE FUNCTION eora_check_released_reversal();
 
             -- the other direction: a disposition's reversal never leaves its receipt's reversal behind
-            CREATE FUNCTION eora_check_disposition_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+            CREATE OR REPLACE FUNCTION eora_check_disposition_reversal() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
             BEGIN
               IF EXISTS (
                 SELECT 1 FROM public.inventory_documents f
