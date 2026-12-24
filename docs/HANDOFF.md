@@ -22,6 +22,7 @@ M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are
 - A21 PR-2 (daily menus first, other pages under Advanced) merged #183 (main `27ed7a14`), frontend and docs only.
 - A21 PR-3 (Kanban table, paste from Excel, migration `008300`) merged #184 (main `97b14602`).
 - A21 PR-4 (Ship / Kirim in one act, migration `008400`) merged #185 (main `ce2f490a`).
+- A21 PR-5 (Production and Incoming Material) merged #186 (main `8230615a`); PR-6 (QC OK to FG at once, migration `008500`) merged #187 (main `160407ca`).
 ## In progress
 - A21 simple workflow (doc 57, D-171) is COMPLETE in code: PR-1 to PR-6 merged (PR-6, QC OK to FG at once, #187, main `160407ca`, migration `008500`). No open PRs. Next free migration `008600`. Branch `docs/handoff-after-a21-pr6` holds this refresh (local commit, not pushed): start the next work from it.
 - The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old versions of the spreadsheets are still in the Git history.
