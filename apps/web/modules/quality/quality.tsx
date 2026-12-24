@@ -258,9 +258,23 @@ function LotPage({ id }: { id: string }) {
       </div>
     );
   }
+  const posted = notice ? (
+    <InlineAlert
+      tone="success"
+      title={notice}
+      className="mb-4"
+      action={
+        <Button size="sm" onClick={() => setNotice(null)}>
+          {tx.dismiss}
+        </Button>
+      }
+    />
+  ) : null;
   if (line.isError || !r || !['PENDING_QC', 'HOLD', 'REJECTED'].includes(r.stockStatus)) {
     return (
       <div className="p-6 max-md:p-4">
+        {/* deciding all that waited takes the lot off the page, never the number of what was posted */}
+        {posted}
         {line.isError ? (
           <ErrorState
             title={tx.lotNotLoaded}
@@ -322,7 +336,7 @@ function LotPage({ id }: { id: string }) {
     return null;
   };
   const decide = async () => {
-    const posted = (await call(() =>
+    const { data } = (await call(() =>
       api.POST('/quality/dispositions', {
         params: { header: { 'Idempotency-Key': key.current } },
         body: {
@@ -346,7 +360,7 @@ function LotPage({ id }: { id: string }) {
     setDecisions({ RELEASE: BLANK_DECISION, HOLD: BLANK_DECISION, REWORK: BLANK_DECISION, REJECT: BLANK_DECISION });
     setReworkLocationId('');
     setNgLocationId('');
-    const { docNo, replayed, fgReceiptNo } = posted.data;
+    const { docNo, replayed, fgReceiptNo } = data;
     setNotice(
       (replayed ? tx.alreadyPosted(docNo) : tx.wasPosted(docNo)) + (fgReceiptNo ? tx.nowInFg(fgReceiptNo) : released && finished ? tx.waitsForReceipt : ''),
     );
@@ -380,18 +394,7 @@ function LotPage({ id }: { id: string }) {
         </Button>
       }
     >
-      {notice ? (
-        <InlineAlert
-          tone="success"
-          title={notice}
-          className="mb-4"
-          action={
-            <Button size="sm" onClick={() => setNotice(null)}>
-              {tx.dismiss}
-            </Button>
-          }
-        />
-      ) : null}
+      {posted}
       {problem ? (
         <InlineAlert tone="danger" title={tx.notSent} className="mb-4">
           {problem}

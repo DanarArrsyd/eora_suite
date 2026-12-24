@@ -452,7 +452,7 @@ Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Ini tidak
 
 | # | Temuan | Jenis |
 |---|---|---|
-| T-1 | QC memutuskan **seluruh** sisa satu lot: posting berhasil, tetapi pesan sukses dengan nomor QCD/FGR tidak tampil. Layar hanya menulis "Nothing waits here any more". Penyebab: halaman lot mengganti isinya begitu stoknya habis (`apps/web/modules/quality/quality.tsx`, `LotPage`). | Bug |
-| T-2 | SPK dari WO dengan beberapa proses: di layar Produksi, baris Blanking, Forming dan Nut welding tidak menampilkan nama prosesnya. Hasil proses pertama langsung menjadi part jadi yang menunggu QC. Baris proses sesudahnya tetap **Butuh bahan** tanpa usulan lot, dan sisanya tidak pernah berkurang. | Perbaikan layar + keputusan owner |
+| T-1 | QC memutuskan **seluruh** sisa satu lot: posting berhasil, tetapi pesan sukses dengan nomor QCD/FGR tidak tampil. Layar hanya menulis "Nothing waits here any more". Penyebab: halaman lot mengganti isinya begitu stoknya habis (`apps/web/modules/quality/quality.tsx`, `LotPage`). | Bug. **Diperbaiki 2026-12-24**: pesannya tetap tampil |
+| T-2 | SPK dari WO dengan beberapa proses: di layar Produksi, baris Blanking, Forming dan Nut welding tidak menampilkan nama prosesnya. Hasil proses pertama langsung menjadi part jadi yang menunggu QC. Baris proses sesudahnya tetap **Butuh bahan** tanpa usulan lot, dan sisanya tidak pernah berkurang. | Nama proses **sudah tampil 2026-12-24** (kolom Proses). Aturan hasil per proses menunggu keputusan owner |
 | T-3 | Kanban diturunkan menjadi sebesar yang terkirim, lalu surat jalannya di-reversal: kanban ikut turun (contoh 27 menjadi 7) dan barang di staging tidak punya tujuan. Qty harus diisi ulang di Kanban. | Keputusan owner |
-| T-4 | Kirim: dua jadwal untuk part dan PO yang sama punya nama kolom yang sama bagi pembaca layar; tanggalnya tidak disebut. | Kecil (aksesibilitas) |
+| T-4 | Kirim: dua jadwal untuk part dan PO yang sama punya nama kolom yang sama bagi pembaca layar; tanggalnya tidak disebut. | Kecil (aksesibilitas). **Diperbaiki 2026-12-24**: tanggalnya disebut |

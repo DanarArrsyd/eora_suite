@@ -7,6 +7,7 @@ export const en = {
   scrap: 'Scrap',
   productionDate: 'Production date',
   machine: 'Machine',
+  process: 'Process',
   posting: 'Posting',
   cancelledBecause: 'Cancelled because',
   notPosted: 'Not posted',

@@ -9,6 +9,7 @@ export const id: SameKeys<typeof en> = {
   scrap: 'Scrap',
   productionDate: 'Tanggal produksi',
   machine: 'Mesin',
+  process: 'Proses',
   posting: 'Posting',
   cancelledBecause: 'Dibatalkan karena',
   notPosted: 'Belum diposting',
