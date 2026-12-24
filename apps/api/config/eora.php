@@ -109,6 +109,9 @@ return [
     // test: a production server ignores this setting (App\Platform\Auth\Mfa\Mfa::enforced).
     'mfa_required' => (bool) env('EORA_MFA_REQUIRED', true),
 
+    // A22 (D-173): released work orders keep stock per process. Off until planning (PR-2) and the screens (PR-3) know it.
+    'process_stages' => (bool) env('EORA_PROCESS_STAGES', false),
+
     // Public URL of the web app; invitation links point here (the secret travels in the URL fragment).
     'frontend_url' => env('EORA_FRONTEND_URL', env('APP_URL', 'http://localhost:3100')),
 

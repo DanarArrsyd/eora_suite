@@ -13,6 +13,8 @@ use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Http\ReceiptController;
+use App\Modules\Production\Application\Stage;
+use App\Modules\Production\Application\WorkOrderStages;
 use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Traceability\Application\ReconCases;
 use App\Modules\Traceability\Variance\VarianceCalculator;
@@ -90,6 +92,8 @@ final class ProductionController
             'workOrderId' => ['required_without:spkLineId', 'uuid'],
             'workCenterId' => ['required_without:spkLineId', 'uuid'],
             'machineId' => ['nullable', 'uuid'],
+            // D-173: which process, when the work order has several at the work center
+            'stageId' => ['nullable', 'uuid', 'prohibits:spkLineId'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
         $db = $this->db();
@@ -97,7 +101,7 @@ final class ProductionController
         if (isset($data['spkLineId'])) {
             // held until the run commits: a revision of the SPK is never released past a run being started from it
             $spkLine = $db->selectOne(
-                'select l.id, l.line_key, l.work_order_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
+                'select l.id, l.line_key, l.work_order_id, l.routing_operation_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
                   where l.id = ? for share of h',
                 [strtolower($data['spkLineId'])],
             ) ?? throw ValidationException::withMessages(['spkLineId' => Message::of('run.unknownSpkLine')]);
@@ -136,9 +140,33 @@ final class ProductionController
             throw ValidationException::withMessages(['machineId' => Message::of('machine.active')]);
         }
 
-        $id = $this->startRun($db, $wo, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine);
+        $stage = $this->stageToRun($db, $wo, $wc, $spkLine, isset($data['stageId']) ? strtolower($data['stageId']) : null);
+        $id = $this->startRun($db, $wo, $wc, $machine, self::optionalText($data['note'] ?? null), $spkLine, $stage?->id);
 
         return $this->respondRun($db, $id, 201);
+    }
+
+    /** The process a run works on (D-173): the SPK line's, the only one at the work center, or the one asked for. */
+    private function stageToRun(EoraPostgresConnection $db, stdClass $wo, string $wc, ?stdClass $spkLine, ?string $asked): ?Stage
+    {
+        if ($spkLine !== null) {
+            $stage = WorkOrderStages::reporting($db, (string) $wo->id, (string) $spkLine->routing_operation_id);
+            if ($stage !== null && $stage->operationId !== (string) $spkLine->routing_operation_id) {
+                throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('stage.notCounted', ['process' => $stage->processName]));
+            }
+
+            return $stage;
+        }
+        $here = WorkOrderStages::at($db, (string) $wo->id, $wc);
+        if ($asked !== null) {
+            return array_values(array_filter($here, static fn (Stage $s): bool => $s->id === $asked))[0]
+                ?? throw ValidationException::withMessages(['stageId' => Message::of('stage.unknown')]);
+        }
+        if (count($here) > 1) {
+            throw ValidationException::withMessages(['stageId' => Message::of('stage.choose', ['processes' => implode(', ', array_map(static fn (Stage $s): string => $s->processName, $here))])]);
+        }
+
+        return $here[0] ?? null;
     }
 
     /**
@@ -146,7 +174,7 @@ final class ProductionController
      * are the caller's); the first run puts the work order into production (D-111). Also used by the unplanned output
      * report (D-162).
      */
-    public function startRun(EoraPostgresConnection $db, stdClass $wo, string $wc, ?string $machine, ?string $note, ?stdClass $spkLine = null): string
+    public function startRun(EoraPostgresConnection $db, stdClass $wo, string $wc, ?string $machine, ?string $note, ?stdClass $spkLine = null, ?string $stageId = null): string
     {
         $year = (int) substr($this->calendar->resolve($db, (string) $wo->plant_id, new DateTimeImmutable)->calendarDate, 0, 4);
         $number = (int) $db->selectOne(
@@ -155,9 +183,9 @@ final class ProductionController
             [$wo->plant_id, $year],
         )->last_no;
         $id = (string) $db->selectOne(
-            'insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, note, spk_line_id)
-             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, ?) returning id',
-            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, $note, $spkLine?->id],
+            'insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, note, spk_line_id, stage_id)
+             values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, ?, ?) returning id',
+            [$wo->plant_id, sprintf('RUN-%s-%d-%04d', $wo->plant_code, $year, $number), $wo->id, $wc, $machine, $note, $spkLine?->id, $stageId],
         )->id;
         $this->audit->record($db, 'production_run.opened', 'production_run', $id, null, $this->state($db, 'production_runs', $id), [], (string) $wo->plant_id);
         // D-111: the first run puts the work order into production
@@ -264,6 +292,72 @@ final class ProductionController
         return $this->posted($db, $this->postRun($db, $r, $data, $key));
     }
 
+    private function outputItem(EoraPostgresConnection $db, string $item): stdClass
+    {
+        return $db->selectOne(
+            'select i.id as item_id, i.item_type, i.lot_controlled, i.inspection_required, i.base_uom_id, u.decimals, u.code as uom
+               from items i join uoms u on u.id = i.base_uom_id where i.id = ?',
+            [$item],
+        ) ?? throw new LogicException('The item a run makes is not visible.');
+    }
+
+    /**
+     * A process consumes its own materials and what the process before it made, and nothing of another one's although it
+     * lies at the same work center (D-173 (2)).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function checkStage(EoraPostgresConnection $db, ?Stage $stage, array $data): void
+    {
+        if ($stage === null) {
+            return;
+        }
+        $inputs = WorkOrderStages::inputs($db, $stage);
+        $usesInput = false;
+        foreach (array_values($data['consumptions']) as $i => $line) {
+            $item = strtolower((string) $line['itemId']);
+            if (! isset($inputs[$item])) {
+                throw ValidationException::withMessages(["consumptions.{$i}.itemId" => Message::of('stage.otherInput', ['process' => $stage->processName])]);
+            }
+            $usesInput = $usesInput || $item === $stage->inputItemId;
+        }
+        if ($stage->inputItemId !== null && ! $usesInput) {
+            throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsInput', ['process' => $stage->processName])]);
+        }
+    }
+
+    /**
+     * No more pieces than were used of the process before (D-173 (2)); there is no reason that explains it away.
+     *
+     * @param  list<PostingLeg>  $legs
+     * @param  numeric-string  $used
+     */
+    private function checkPieces(array $legs, string $used): void
+    {
+        $made = self::pieces($legs);
+        if (bccomp($made, $used, 6) > 0) {
+            throw ValidationException::withMessages(['goodQty' => Message::of('stage.moreThanInput', ['made' => $this->plain($made), 'used' => $this->plain($used)])]);
+        }
+    }
+
+    /**
+     * Good and NG pieces of a posting's legs.
+     *
+     * @param  list<PostingLeg>  $legs
+     * @return numeric-string
+     */
+    private static function pieces(array $legs): string
+    {
+        $sum = '0';
+        foreach ($legs as $leg) {
+            if (in_array($leg->movementCode, ['OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT'], true) && ! str_starts_with($leg->qty, '-')) {
+                $sum = bcadd($sum, self::num($leg->qty), 6);
+            }
+        }
+
+        return $sum;
+    }
+
     /** A run with what a posting needs of it: its work order, item, unit, plant and Material at Production location. */
     public function runForPosting(EoraPostgresConnection $db, string $runId): stdClass
     {
@@ -316,13 +410,17 @@ final class ProductionController
 
             return (string) ($row ?? throw ValidationException::withMessages([$field => Message::of('location.ofType', ['type' => $type])]))->id;
         };
+        // D-173: a process with a next one makes its semi-finished item, straight to that one's line for the same work order
+        $stage = WorkOrderStages::ofRun($db, (string) $r->id);
+        $this->checkStage($db, $stage, $data);
+        $toNext = null;
         $items = ['' => $r];
+        if ($stage?->outputItemId !== null) {
+            $items = ['' => $this->outputItem($db, $stage->outputItemId)];
+            $toNext = (string) $db->selectOne("select id from locations where plant_id = ? and location_type = 'MAT_AT_PROD' and work_center_id = ?", [$plant, $stage->nextWorkCenterId])->id;
+        }
         if ($r->paired_item_id !== null) {
-            $items['paired'] = $db->selectOne(
-                'select i.id as item_id, i.item_type, i.lot_controlled, i.inspection_required, i.base_uom_id, u.decimals, u.code as uom
-                   from items i join uoms u on u.id = i.base_uom_id where i.id = ?',
-                [$r->paired_item_id],
-            );
+            $items['paired'] = $this->outputItem($db, (string) $r->paired_item_id);
         } elseif (isset($data['pairedGoodQty']) || isset($data['pairedNgReworkQty']) || isset($data['pairedNgRejectQty'])) {
             throw ValidationException::withMessages(['pairedGoodQty' => Message::of('output.onlyOne')]);
         }
@@ -373,7 +471,10 @@ final class ProductionController
                 if ($code === 'OUTPUT_GOOD') {
                     $inspect = (bool) $item->inspection_required;
                     $pendingQc = $pendingQc || $inspect;
-                    if ($semiFinished && ! $inspect) {
+                    if ($toNext !== null) {
+                        $status = 'UNRESTRICTED';
+                        $to = $toNext;
+                    } elseif ($semiFinished && ! $inspect) {
                         $destination = $data['semiFinishedLocationId'] ?? throw ValidationException::withMessages([
                             'semiFinishedLocationId' => Message::of('output.whereReceived'),
                         ]);
@@ -391,7 +492,7 @@ final class ProductionController
                         : NgPlaces::reject($db, $plant, $data['ngLocationId'] ?? null);
                 }
                 $legs[] = new PostingLeg($code, $produced, (string) $item->item_id, $outputLot, $status, '-'.$qty);
-                $legs[] = new PostingLeg($code, $to, (string) $item->item_id, $outputLot, $status, $qty);
+                $legs[] = new PostingLeg($code, $to, (string) $item->item_id, $outputLot, $status, $qty, woId: $code === 'OUTPUT_GOOD' && $toNext !== null ? (string) $r->work_order_id : null);
             }
         }
         if ($legs === [] && $scrap === []) {
@@ -481,13 +582,12 @@ final class ProductionController
             $legs[] = new PostingLeg('OUTPUT_SCRAP', (string) $scrapYard, (string) $item->id, $scrapLot, 'UNRESTRICTED', $s['qty'], reasonCode: $s['reasonCode'], reasonNote: $note);
         }
 
-        // BR-OUT-07 (D-144 B-2): more pieces than the consumed material allows need a reason; the posting then goes through
-        $reported = '0';
-        foreach ($legs as $leg) {
-            if (in_array($leg->movementCode, ['OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT'], true) && ! str_starts_with($leg->qty, '-')) {
-                $reported = bcadd($reported, self::num($leg->qty), 6);
-            }
+        if ($stage?->inputItemId !== null) {
+            $this->checkPieces($legs, $usedByItem[$stage->inputItemId] ?? '0');
         }
+
+        // BR-OUT-07 (D-144 B-2): more pieces than the consumed material allows need a reason; the posting then goes through
+        $reported = self::pieces($legs);
         $day = $this->calendar->resolve($db, $plant, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
         $theory = $this->variance->theoretical($db, (string) $r->work_order_id, $day,
             array_map(static fn (string $item, string $qty) => ['item' => $item, 'qty' => $qty], array_keys($usedByItem), array_values($usedByItem)), (string) $r->id);
@@ -588,7 +688,12 @@ final class ProductionController
                from production_runs r join locations ml on ml.plant_id = r.plant_id and ml.location_type = 'MAT_AT_PROD' and ml.work_center_id = r.work_center_id
                join inventory_movements m on m.wo_id = r.work_order_id and m.location_id = ml.id and m.stock_status = 'UNRESTRICTED'
                join items i on i.id = m.item_id join uoms u on u.id = i.base_uom_id left join lots l on l.id = m.lot_id
-              where r.id = ? group by m.item_id, i.code, i.name, m.lot_id, l.lot_no, u.code, u.decimals having sum(m.qty_signed) <> 0 order by i.code, l.lot_no",
+               left join work_order_stages st on st.id = r.stage_id left join work_order_stages prev on prev.work_order_id = st.work_order_id and prev.stage_no = st.stage_no - 1
+              where r.id = ?
+                -- D-173: of several processes at one line, only what this one consumes
+                and (r.stage_id is null or m.item_id = prev.output_item_id
+                     or exists (select 1 from work_order_materials wm where wm.stage_id = r.stage_id and wm.component_item_id = m.item_id))
+              group by m.item_id, i.code, i.name, m.lot_id, l.lot_no, u.code, u.decimals having sum(m.qty_signed) <> 0 order by i.code, l.lot_no",
             [$id],
         ));
         $pair = $db->selectOne(
@@ -597,6 +702,10 @@ final class ProductionController
             [$id],
         );
         $row['pairedOutput'] = $pair === null ? null : ['itemId' => $pair->id, 'itemCode' => $pair->code, 'itemName' => $pair->name, 'inspectionRequired' => (bool) $pair->inspection_required];
+        $stage = WorkOrderStages::ofRun($db, $id);
+        $made = $stage?->outputItemId === null ? null : $db->selectOne('select code, name from items where id = ?', [$stage->outputItemId]);
+        $row['stage'] = $stage === null ? null : ['id' => $stage->id, 'no' => $stage->no, 'processName' => $stage->processName, 'last' => $stage->outputItemId === null,
+            'outputItemId' => $stage->outputItemId, 'outputItemCode' => $made?->code, 'outputItemName' => $made?->name];
         $row['plantToday'] = $this->calendar->resolve($db, (string) $row['plantId'], new DateTimeImmutable)->productionDate;
 
         return Concurrency::withVersion(response()->json(['data' => $row], $status), (int) $row['version']);

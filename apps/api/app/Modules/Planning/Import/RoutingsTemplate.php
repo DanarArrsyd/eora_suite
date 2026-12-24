@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Planning\Import;
 
+use App\Modules\Planning\Routing\StageItems;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Import\GroupRefused;
 use App\Platform\Import\ImportColumn;
@@ -135,9 +136,37 @@ final class RoutingsTemplate extends EngineeringTemplate
         return $errors === [] ? RowRules::collect([RowRules::once($seen, 'op', $group.'/'.(int) $row['Op seq'], $rowNo, "Op seq {$row['Op seq']} of routing {$code}")]) : $errors;
     }
 
+    /** What the submit of a routing would refuse later is said by row now (D-173): the names and counts of its processes. */
     public function finalize(EoraPostgresConnection $db, array $rows): array
     {
-        return [];
+        if (! StageItems::enabled()) {
+            return [];
+        }
+        $problems = [];
+        foreach (self::groups($rows, static fn (array $r) => strtoupper($r['Plant code']).'/'.strtoupper($r['Item code']).'/'.strtoupper($r['Routing code'])) as $group) {
+            uasort($group, static fn (array $a, array $b) => (int) $a['Op seq'] <=> (int) $b['Op seq']);
+            $rowNos = array_keys($group);
+            $keys = [];
+            foreach ($rowNos as $i => $rowNo) {
+                $row = $group[$rowNo];
+                $next = isset($rowNos[$i + 1]) ? $group[$rowNos[$i + 1]] : null;
+                $key = strtoupper($row['Step key']) ?: 'OP'.(int) $row['Op seq'];
+                if (isset($keys[$key])) {
+                    $problems[$rowNo][] = "Step key {$key} is used twice in this routing. Each process needs its own.";
+                }
+                $keys[$key] = true;
+                if (RowRules::isYes($row['Count point'], true)) {
+                    continue;
+                }
+                if ($next === null) {
+                    $problems[$rowNo][] = 'Count point: the last process is always counted.';
+                } elseif (strtoupper($next['Work center']) !== strtoupper($row['Work center'])) {
+                    $problems[$rowNo][] = 'Count point NO needs the next process at the same work center.';
+                }
+            }
+        }
+
+        return $problems;
     }
 
     public function commitAll(EoraPostgresConnection $db, array $rows): array

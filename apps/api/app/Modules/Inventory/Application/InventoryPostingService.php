@@ -273,7 +273,9 @@ final class InventoryPostingService
                     || $refuse('A recall moves unrestricted finished goods from the FG warehouse to the repair area.'),
                 'PRODUCTION_POSTING' => ($leg->movementCode === 'CONSUME'
                         ? ($out ? $type === 'MAT_AT_PROD' && $leg->woId !== null && $leg->measurementMethod !== null : $type === 'V_CONSUMED' && $leg->woId === null)
-                        : ($out ? $type === 'V_PRODUCED' : ! str_starts_with($type, 'V_')) && $leg->woId === null)
+                        : ($out ? $type === 'V_PRODUCED' : ! str_starts_with($type, 'V_'))
+                            // D-173: a process hands its pieces to the next one's line, for the same work order
+                            && ($leg->woId === null || (! $out && $leg->movementCode === 'OUTPUT_GOOD' && $type === 'MAT_AT_PROD')))
                     || $refuse('A production posting consumes from its work order\'s Material at Production and puts its output into physical locations.'),
                 default => ! str_starts_with($type, 'V_') || $refuse('A transfer or split moves between physical locations.'),
             };

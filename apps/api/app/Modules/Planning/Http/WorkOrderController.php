@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Http;
 
 use App\Modules\Planning\Queries\WorkOrdersQuery;
+use App\Modules\Production\Application\WorkOrderStages;
 use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
@@ -68,6 +69,7 @@ final class WorkOrderController
         private readonly BusinessCalendar $calendar,
         private readonly OutboxPublisher $outbox,
         private readonly WorkOrderReconciler $reconciler,
+        private readonly WorkOrderStages $stages,
     ) {}
 
     /** A new DRAFT WO; its number `WO-<plant>-<year>-NNNN` is taken now and never reused (D-049). */
@@ -316,14 +318,20 @@ final class WorkOrderController
             [$this->actor($db), $bom->id, $routing->id, $weight?->id],
             'work_order.released',
         );
+        $this->stages->snapshot($db, (string) $wo->id);
         $db->insert(
-            "insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, conversion_profile_version_id)
+            "insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, conversion_profile_version_id, stage_id)
              select l.tenant_id, ?, l.line_no, l.id, l.component_item_id, l.uom_id, l.gross_qty_per, l.scrap_allowance,
                     case when v.pairs_per_sheet is null then round(?::numeric * l.gross_qty_per, 6)
                          when (select u.code from uoms u where u.id = l.uom_id) = 'SHEET' then w.qty / v.pairs_per_sheet
                          else round(w.qty / v.pairs_per_sheet * l.gross_qty_per, 6) end,
                     (select v.id from conversion_profile_versions v where v.profile_id = l.conversion_profile_id and v.status in ('VALIDATED', 'RETIRED')
-                        and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1)
+                        and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1),
+                    -- D-173: the process its approved BOM-routing map names (not counted: the next counted one), else the first
+                    (select s.id from work_order_stages s where s.work_order_id = w.id and s.op_seq >= coalesce((
+                        select o.op_seq from bom_routing_maps mp join bom_routing_map_lines ml on ml.map_id = mp.id join routing_operations o on o.id = ml.routing_operation_id
+                         where mp.bom_version_id = w.bom_version_id and mp.routing_version_id = w.routing_version_id and mp.status = 'APPROVED' and ml.bom_line_id = l.id limit 1), 0)
+                      order by s.op_seq limit 1)
                from bom_lines l join work_orders w on w.bom_version_id = l.bom_version_id and w.id = ?
                join routing_versions v on v.id = w.routing_version_id where l.bom_version_id = ? order by l.line_no",
             [$wo->id, (string) $wo->qty, $today, $today, $wo->id, $bom->id],

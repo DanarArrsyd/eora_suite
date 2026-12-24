@@ -356,6 +356,33 @@
     "run.corrects": {
       "text": "A correction replaces a reversed posting of this run."
     },
+    "stage.unknown": {
+      "text": "Choose a process of this work order at this work center."
+    },
+    "stage.choose": {
+      "text": "This work order has several processes at this work center: {processes}. Choose one."
+    },
+    "stage.notCounted": {
+      "title": "Process without its own result",
+      "text": "This process is not counted; its pieces are reported at {process}. Start the run there."
+    },
+    "stage.otherInput": {
+      "text": "{process} does not use this material. Another process of the work order does."
+    },
+    "stage.needsInput": {
+      "text": "{process} works on the pieces of the process before it. Enter what is left of them."
+    },
+    "stage.moreThanInput": {
+      "text": "{made} pcs were made but only {used} pcs of the process before were used. Check the count, or correct the earlier result."
+    },
+    "stage.codeTaken": {
+      "title": "Item code in use",
+      "text": "This process would make item {code}, and another item already has that code. Change the step key, or rename that item."
+    },
+    "stage.codeTooLong": {
+      "title": "Item code too long",
+      "text": "This process would make item {code}; a code has at most 40 characters. Use a shorter step key."
+    },
     "plant.noLocation": {
       "title": "Plant not set up",
       "text": "This plant has no {type|locationType} location."
