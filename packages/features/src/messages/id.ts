@@ -45,7 +45,9 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'material.noLot': { text: 'Bahan ini tidak dilacak per lot. Kosongkan lotnya.' },
   'location.materials': { text: 'Pilih lokasi gudang bahan di plant ini.' },
   'location.materialsActive': { text: 'Pilih lokasi gudang bahan yang aktif di plant ini.' },
-  'count.more': { text: '{workOrder} punya {qty} {unit} hasil proses ini di sini. Kalau hitungan lebih banyak, koreksi hasil sebelumnya atau ajukan penyesuaian stok.' },
+  'count.more': {
+    text: '{workOrder} punya {qty} {unit} hasil proses ini di sini. Kalau hitungan lebih banyak, koreksi hasil sebelumnya atau ajukan penyesuaian stok.',
+  },
   'stage.noMaterial': {
     title: 'Proses pertama belum punya bahan',
     text: '{process} adalah proses pertama tapi tidak memakai bahan. Tetapkan bahan bakunya ke proses ini di peta BOM-routing, lalu rilis work order.',
