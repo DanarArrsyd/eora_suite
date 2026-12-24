@@ -107,6 +107,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 | BR-OUT-07 | Over-reporting guard: if reported pcs exceed `T` by more than tenant guard (default 0%), posting requires supervisor confirmation. *(M5 with theoretical output T and the variance indicators — D-111.)* *(Built M5 step 8, D-144 B-2: guard 0 %; the poster gives a reason (`overReportReason`), the posting goes through marked over-reported and opens case `OVER_REPORT`.)* | Production | SVC | doc 02, D-111 | over-report test |
 | BR-OUT-08 | At most one regular Production Posting per (run, production date, shift): unique key `(tenant_id, run_id, production_date, shift_id)` for regular postings; corrections and reversals are exempt and reference the original posting. | Production | DB + SVC | D-058 (D-B2-12) | duplicate-posting test |
 | BR-OUT-09 | A paired output posts measured consumption once — sheets, or a coil (KG) for a progressive die (D-164) — then Good/NG for each of the two items from the WO routing snapshot. Each output item has its own lot and genealogy to the same input lots. Both outputs are semi-finished, or both finished when the shared operation is their only one (D-164 R-3). Output without a work order is reported on the item that has the routing, with the pieces of both. | Production / Inventory | SVC + DB | D-132, D-164 | PairedBlankingTest, PairedCoilTest, FinishedPairTest |
+| BR-OUT-10 | An SPK line, through its revisions, has at most one open run. A second start is refused (`409`, naming the open run) until that run is closed or cancelled. | Production | SVC + DB (guard trigger) | D-172 | `SpkExecutionTest` |
 
 ## Quality & FG (QC / FG)
 | ID | Rule | Owner | Enforce | Source | Test |
@@ -178,6 +179,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 | BR-OWN-08 | Safety stock is held in company stock only (D-5). The MPS stays one row per item with a per-owner breakdown where customer supply exists (D-6). | SVC + UI | D-141, D-156 | `MpsOwnerEngineTest`, `ppic-mps.spec.ts` |
 | BR-OWN-09 | A planned order is split per customer only for customers that supply a material of the item's BOM; everything else is one company order. Release sets the order's production customer on the work order; semi-finished children inherit it. One live work order per MPS order part; a whole order and its parts exclude each other. | SVC + DB (unique index, guard trigger) | D-156, D-157, D-135 | `MrpOwnerTest` |
 | BR-OWN-10 | An inbound line's owner may change until something is received against it; a receipt against an owned line takes the same owner. | SVC | D-141 (D-4), D-157 | `PlanningParametersTest` |
+| BR-OWN-11 | Take material proposes lots of one owner: of the material at the line, else of the customer that must supply its own (BR-OWN-07). With company material at the line of such a customer it proposes nothing. | SVC + UI | D-135, D-141, D-172 | `ProductionFloorTest`, `propose.test.ts` |
 
 ## Customer returns and replacement — D-152 (doc 45, A10)
 

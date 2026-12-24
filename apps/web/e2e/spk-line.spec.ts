@@ -302,6 +302,30 @@ test('spk line: production reads the released SPKs of its plant, also on a phone
   const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
   expect(pdf.suggestedFilename()).toBe('SPK-STP-191126-0001.pdf');
 
+  // someone else started the line meanwhile: the refusal names the run and the row offers it (D-172)
+  const taken = { ...released.lines[1]!.progress, openRunId: ID(92), openRunCode: 'RUN-P1-2026-0008' };
+  await page.route('**/api/v1/production/runs', (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        code: 'INVALID_STATE_TRANSITION',
+        title: 'Run already open',
+        status: 409,
+        detail: 'RUN-P1-2026-0008 is already open on this SPK line.',
+      }),
+    }),
+  );
+  await mockApi(page, `/production/spk/${SPK.id}`, {
+    status: 200,
+    json: { data: { ...released, lines: [{ ...released.lines[0]!, progress: taken }, released.lines[1]] } },
+  });
+  await page.getByRole('button', { name: 'Start run for WO-P1-2026-0003 on M-PRS200' }).click();
+  await expect(page.getByText('RUN-P1-2026-0008 is already open on this SPK line.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open RUN-P1-2026-0008' })).toBeVisible();
+  await mockApi(page, `/production/spk/${SPK.id}`, { status: 200, json: { data: released } });
+  await page.reload();
+
   // Start run takes the line: the run gets its work order, line and machine on the server
   const runBodies: unknown[] = [];
   await page.route('**/api/v1/production/runs', (route) => {

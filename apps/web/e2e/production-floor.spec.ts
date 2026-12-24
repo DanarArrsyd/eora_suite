@@ -335,6 +335,13 @@ test('company material is not proposed for a customer that supplies its own (D-1
   await expect(page.getByRole('textbox', { name: 'COIL-12 quantity 1 (KG)' })).toBeVisible();
 });
 
+test('nothing is proposed when company material is at the line of a customer that supplies its own (D-172)', async ({ page }) => {
+  await setup(page, MAT, { lines: [{ ...LINE, materialOwner: 'NONE' }] });
+  await page.goto(AT);
+  await expect(page.getByText(/^No lot is proposed: company material is at the line/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /COIL-12 quantity/ })).toHaveCount(0);
+});
+
 test('the leader has no button to take material, and an old page never starts a second run', async ({ page }) => {
   const s = await setup(page, PRL, { lines: [LINE] });
   await page.goto('/production/floor');

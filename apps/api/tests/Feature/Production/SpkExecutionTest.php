@@ -8,6 +8,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Import\XlsxFile;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Symfony\Component\Process\Process;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -132,6 +133,61 @@ it('keeps a started line through revisions: same work order, operation and machi
         $db->update("update spk_headers set status = 'RELEASED', spk_no = (select spk_no from spk_headers h where h.id = spk_headers.previous_id),
                      released_by = (select c.actor from ctx_api.context() c), released_at = now() where id = ?", [$rev3['id']]);
     }))->toThrow(QueryException::class, 'keeps every SPK line production started');
+})->group('integration', 'production');
+
+it('refuses a second run on a line while one is open, also through a revision, in the service and in the database', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = spkExecFixture($this, $t);
+    $start = fn (string $line) => spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $line]);
+    $insert = fn (string $line) => fn () => asApp($t, $f['prl']['id'], fn (EoraPostgresConnection $db) => $db->insert(
+        "insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, spk_line_id)
+         values ((select c.tenant from ctx_api.context() c), ?, 'RUN-SQL-0001', ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?)",
+        [$f['plant'], $f['wo']['id'], $f['wc']['id'], $f['m1']['id'], $line]));
+    $runs = fn () => AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (int) $db->selectOne('select count(*) as n from production_runs')->n);
+    $line = $f['spk']['lines'][0]['id'];
+
+    signIn($this, $f['prl'], $t);
+    $run = $start($line)->assertCreated()->json('data');
+    $start($line)->assertStatus(409)->assertJsonPath('code', 'INVALID_STATE_TRANSITION')
+        ->assertJsonPath('detail', "{$run['code']} is already open on this SPK line. Go on with it, or close or cancel it first.");
+    expect($insert($line))->toThrow(QueryException::class, 'one open run at a time');
+
+    // the revision in force carries the same line: its open run still counts
+    signIn($this, $f['ppc'], $t);
+    $rev = spa($this)->postJson("/api/v1/production/spk/{$f['spk']['id']}/actions/revise", ['reason' => 'Rush order'], ['If-Match' => '"'.$f['spk']['version'].'"'])->assertCreated()->json('data');
+    $rev = spa($this)->postJson("/api/v1/production/spk/{$rev['id']}/actions/release", [], ['If-Match' => '"'.$rev['version'].'"'])->assertOk()->json('data');
+    signIn($this, $f['prl'], $t);
+    $start($rev['lines'][0]['id'])->assertStatus(409)->assertJsonPath('title', 'Run already open');
+    expect($insert($rev['lines'][0]['id']))->toThrow(QueryException::class, 'one open run at a time');
+    expect($runs())->toBe(1);
+
+    // a cancelled or a closed run leaves the line free again; a run without an SPK line is not this line's
+    spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/cancel", ['reason' => 'Wrong die'], ['If-Match' => '"'.$run['version'].'"'])->assertOk();
+    prOpen($this, $f)->assertCreated();
+    $second = $start($rev['lines'][0]['id'])->assertCreated()->json('data');
+    prPost($this, $f, $second['id'])->assertCreated();
+    $second = spa($this)->getJson("/api/v1/production/runs/{$second['id']}")->json('data');
+    spa($this)->postJson("/api/v1/production/runs/{$second['id']}/actions/close", [], ['If-Match' => '"'.$second['version'].'"'])->assertOk();
+    $start($rev['lines'][0]['id'])->assertCreated();
+})->group('integration', 'production');
+
+it('opens one run when two people start the same line at once (two processes)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = spkExecFixture($this, $t);
+    $line = $f['spk']['lines'][0]['id'];
+    signIn($this, $f['prl'], $t);
+    $other = new Process([PHP_BINARY, base_path('tests/Support/run_and_hold.php'), $t['tenant'], $f['prl']['id'], $line, '1.5'], base_path(), array_filter($_ENV + getenv(), is_scalar(...)));
+    $other->start();
+    $other->waitUntil(fn ($type, $out) => str_contains($out, 'started'));
+    expect($other->isRunning())->toBeTrue($other->getErrorOutput().$other->getOutput());
+
+    $mine = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $line]);
+    $other->wait();
+    expect($other->getOutput())->toContain('committed');
+    $mine->assertStatus(409)->assertJsonPath('title', 'Run already open');
+    expect(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (int) $db->selectOne('select count(*) as n from production_runs where spk_line_id = ?', [$line])->n))->toBe(1);
 })->group('integration', 'production');
 
 it('carries the remaining of a closed SPK to a later day once, never while its run is open (doc 38 §10 #6)', function () {

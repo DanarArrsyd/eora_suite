@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Security\SecurityHasher;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -153,8 +155,16 @@ it('says whose material may be proposed: of what is at the line, else the custom
     AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->insert(
         "insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id) values (?, ?, 'RM-X-0001', 'RECEIPT', ?)", [$t['tenant'], $f['coil']['id'], $customer]));
     expect($owner())->toBe('CUSTOMER');
+    // company nuts at the line: neither its coil (one run has one owner) nor the company's (no top-up) may be proposed
+    // the fixtures signed in many new users; one more stays within the invitation limit
+    RateLimiter::clear(md5('invitation-accept'.'invite:ip:'.app(SecurityHasher::class)->hash('127.0.0.1')));
+    rtSwitch($this, $t, 'MAT');
+    $rack = collect(spa($this)->getJson("/api/v1/query/inventory.stock?filter[itemId]={$f['nut']['id']}&filter[locationType]=RM_WAREHOUSE")->assertOk()->json('data'))->first();
+    spa($this)->postJson('/api/v1/inventory/material-issues', ['workOrderId' => $wo['id'], 'workCenterId' => $f['wc']['id'],
+        'lines' => [['itemId' => $f['nut']['id'], 'lotId' => $rack['lotId'], 'fromLocationId' => $rack['locationId'], 'qty' => '10']]], ['Idempotency-Key' => 'floor-nuts-0001'])->assertCreated();
+    expect($owner())->toBe('NONE');
     AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->update('update customers set company_material_topup = true where id = ?', [$customer]));
-    expect($owner())->toBeNull();
+    expect($owner())->toBe('OWN');
 })->group('integration', 'production');
 
 it('keeps a closed SPK while its run is open', function () {

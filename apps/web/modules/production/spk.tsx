@@ -1079,6 +1079,7 @@ const LINE_COLUMNS: EoraColumn<SpkLine>[] = [
  */
 function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; canStartRun: boolean }) {
   const router = useRouter();
+  const client = useQueryClient();
   const [starting, setStarting] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const startRun = async (line: SpkLine) => {
@@ -1089,6 +1090,8 @@ function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; ca
       router.push(`/production/runs?run=${res.data.id}`);
     } catch (error) {
       setProblem(failureMessage(error));
+      // someone else may have started it: the row then offers that run (D-172)
+      await client.invalidateQueries({ queryKey: ['spk', spk.id] });
       setStarting(null);
     }
   };

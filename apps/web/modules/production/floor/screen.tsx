@@ -30,6 +30,7 @@ import {
 import { formatDay, formatQty } from '@/components/format';
 import { Quantity } from '@/components/quantity';
 import { IssueForm, type WorkOrder } from '@/modules/materials/flow';
+import type { ProposedOwner } from '@/modules/materials/propose';
 import { productionText, type ProductionTexts } from '../text';
 import { ResultForm, useRun } from './result-form';
 
@@ -76,7 +77,7 @@ export type FloorLine = {
   plannedQty: string;
   progress: { doneQty: string; remainingQty: string; openRunId: string | null; openRunCode: string | null };
   /** Whose material may be proposed: of what is at the line, or the customer that must supply it; null leaves it open. */
-  materialOwner: 'OWN' | 'CUSTOMER' | null;
+  materialOwner: ProposedOwner;
   materials: Material[];
 };
 type Floor = { plantToday: string; date: string; lines: FloorLine[] };

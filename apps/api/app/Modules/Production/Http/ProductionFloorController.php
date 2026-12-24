@@ -67,7 +67,7 @@ final class ProductionFloorController
                 'pairedItemName' => $l->paired_name === null ? null : (string) $l->paired_name,
                 'uomCode' => (string) $l->uom, 'plannedQty' => (string) $l->planned_qty,
                 'progress' => $progress[(string) $l->line_key]->toArray((string) $l->planned_qty),
-                // whose material may be proposed for it (D-135, D-141 D-3); null leaves it open
+                // whose material may be proposed for it (D-135, D-141 D-3); NONE: nobody's, null leaves it open
                 'materialOwner' => $owners["{$l->work_order_id}|{$l->work_center_id}"] ?? null,
                 'materials' => array_map(static fn (stdClass $m): array => [
                     'itemId' => (string) $m->item_id, 'itemCode' => (string) $m->item_code, 'itemName' => (string) $m->item_name,
@@ -143,10 +143,11 @@ final class ProductionFloorController
     /**
      * Whose material goes to each line, by work order and work center. One run uses one owner's material (D-135), so material
      * already at the line decides. With none there, a customer that supplies one of the materials itself and is not marked
-     * *company may top up* must supply it (D-141 D-3, as MRP and Part Stock count it).
+     * *company may top up* must supply it (D-141 D-3, as MRP and Part Stock count it). Company material at the line of such a
+     * customer leaves nothing to propose (D-172): company material may not top it up, its own may not join that run.
      *
      * @param  array<stdClass>  $lines
-     * @return array<string, 'CUSTOMER'|'OWN'>
+     * @return array<string, 'CUSTOMER'|'OWN'|'NONE'>
      */
     private function owners(EoraPostgresConnection $db, array $lines): array
     {
@@ -174,7 +175,11 @@ final class ProductionFloorController
             ['{'.implode(',', array_map(static fn (stdClass $l): string => (string) $l->work_order_id, $lines)).'}',
                 '{'.implode(',', array_map(static fn (stdClass $l): string => (string) $l->work_center_id, $lines)).'}'],
         ) as $r) {
-            $owner = $r->at_line === null ? ($r->supplies ? 'CUSTOMER' : null) : ($r->at_line ? 'CUSTOMER' : 'OWN');
+            $owner = match ($r->at_line) {
+                null => $r->supplies ? 'CUSTOMER' : null,
+                true => 'CUSTOMER',
+                default => $r->supplies ? 'NONE' : 'OWN',
+            };
             if ($owner !== null) {
                 $out["{$r->wo}|{$r->wc}"] = $owner;
             }

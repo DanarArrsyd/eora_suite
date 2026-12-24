@@ -154,6 +154,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
     title: 'SPK belum dirilis',
     text: 'Run dimulai dari baris SPK yang sudah dirilis; SPK ini berstatus {status|status}. Buka SPK yang berlaku hari itu.',
   },
+  'run.lineRunning': {
+    title: 'Run sudah terbuka',
+    text: '{run} masih terbuka di baris SPK ini. Lanjutkan run itu, atau tutup atau batalkan dulu.',
+  },
   'run.notReleased': {
     title: 'Work order belum dirilis',
     text: 'Run hanya dibuka untuk work order yang sudah dirilis; {workOrder} berstatus {status|status}.',

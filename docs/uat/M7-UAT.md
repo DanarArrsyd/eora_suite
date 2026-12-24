@@ -435,3 +435,13 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 216 | `qci` release lagi 60. `dlv` mengalokasikan 30 dari lot itu. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | |
 | 217 | `fgw`: kirim part itu dari layar Kirim. | FG yang baru lolos QC diusulkan dan bisa dikirim tanpa FG Receipt. | |
 | 218 | `sup`: ubah semua lokasi FG menjadi Inactive (atau pakai plant tanpa lokasi FG), lalu `qci` release. | Ditolak dengan pesan lokasi FG belum ada; antrean QC tidak berubah. Aktifkan lagi lokasinya. | |
+
+### Bagian 7: satu run per baris SPK, dan usulan bahan (D-172)
+
+**Persiapan:** `prl` di dua browser; satu WO untuk customer yang memasok coil-nya sendiri, *Company material may top up* = tidak, dan BOM-nya memakai nut milik perusahaan.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 219 | Buka baris SPK yang sama di dua browser, lalu tekan **Mulai** di keduanya hampir bersamaan. | Hanya satu run yang terbuka. Browser kedua menyebut nomor run itu dan menampilkannya sebagai berjalan. | |
+| 220 | Selesaikan atau batalkan run itu, lalu **Mulai** lagi di baris yang sama. | Run baru terbuka. | |
+| 221 | `mat`: ambil nut perusahaan ke line untuk WO customer itu, lalu buka **Ambil material** lagi. | Tidak ada lot yang diusulkan dan layar menyebut alasannya. Coil perusahaan tidak terisi otomatis. | |
