@@ -83,7 +83,7 @@ final class PeriodsQuery extends QueryDefinition
             new Field('reopenedByName', 'ur.display_name'),
             new Field('reopenedAt', 'ip.reopened_at', Field::INSTANT),
             // requests of the month and reversal requests of its documents, still undecided (they block a close)
-            new Field('pendingRequests', "(select count(*) from inventory_documents d where d.tenant_id = ip.tenant_id and d.plant_id = ip.plant_id and d.status = 'SUBMITTED'
+            new Field('pendingRequests', "(select count(*) from inventory_documents d where d.tenant_id = ip.tenant_id and d.plant_id = ip.plant_id and d.status = 'SUBMITTED' and d.source_type is distinct from 'reversal'
                 and ((d.effective_date >= ip.period and d.effective_date < (ip.period + interval '1 month'))
                      or exists (select 1 from inventory_documents o where o.tenant_id = d.tenant_id and o.id = d.reverses_document_id
                                    and o.effective_date >= ip.period and o.effective_date < (ip.period + interval '1 month'))))", Field::INTEGER),

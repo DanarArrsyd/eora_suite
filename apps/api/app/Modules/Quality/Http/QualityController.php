@@ -6,6 +6,7 @@ namespace App\Modules\Quality\Http;
 
 use App\Modules\Inventory\Application\InventoryPostingService;
 use App\Modules\Inventory\Application\NgPlaces;
+use App\Modules\Inventory\Application\ReleaseToFg;
 use App\Modules\Inventory\Application\StockOrigins;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
@@ -36,6 +37,8 @@ use stdClass;
  *   does not release it (W-7).
  * - Release out of policy (`quality.inspection.submit`): releasing a HOLD quantity, a REJECTED one back to released, or
  *   goods back from the customer after their repair (W-6), is asked with the reason and decided by a second person (`quality.disposition_release.approve`, QCS).
+ * - Released finished goods become FG stock at once in a plant that switched it on (D-171, ReleaseToFg), else they wait for
+ *   the FG receipt.
  */
 final class QualityController
 {
@@ -52,6 +55,7 @@ final class QualityController
         private readonly Authorizer $authorizer,
         private readonly InventoryPostingService $postings,
         private readonly SelfApproval $selfApproval,
+        private readonly ReleaseToFg $toFg,
     ) {}
 
     /**
@@ -81,7 +85,7 @@ final class QualityController
         // a retried request answers with what it posted, whatever the stock did since
         $previous = $this->postings->claim($db, $key, $hash);
         if ($previous !== null) {
-            return $this->posted($previous);
+            return $this->posted($db, $previous);
         }
 
         if ($line->location_type !== 'QC_AREA' || ! in_array($line->stock_status, ['PENDING_QC', 'HOLD'], true)) {
@@ -138,7 +142,7 @@ final class QualityController
             note: self::text($data['note'] ?? null), requestHash: $hash), StockOrigins::mark($db, $origin));
         $this->noteOwn($db, $own, $result);
 
-        return $this->posted($result);
+        return $this->posted($db, $result);
     }
 
     /**
@@ -162,7 +166,8 @@ final class QualityController
         $db = $this->db();
         $this->authorizer->requireAnywhere($db, 'quality.inspection.view');
         $row = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', strtolower($line)) === 1 ? $db->selectOne(
-            "select b.plant_id, pl.company_id, b.location_id, b.item_id, b.lot_id, b.stock_status
+            "select b.plant_id, pl.company_id, b.location_id, b.item_id, b.lot_id, b.stock_status,
+                    pl.qc_ok_to_fg and exists (select 1 from items i where i.id = b.item_id and i.item_type = 'FINISHED') as to_fg
                from stock_balances b join locations l on l.id = b.location_id and l.location_type in ('QC_AREA', 'NG_AREA') join plants pl on pl.id = b.plant_id
               where b.id = ? and b.qty > 0 and b.stock_status in ('PENDING_QC', 'HOLD', 'REWORK', 'REJECTED')",
             [strtolower($line)],
@@ -177,7 +182,9 @@ final class QualityController
             : StockOrigins::left($db, (string) $row->location_id, (string) $row->item_id, $row->lot_id, (string) $row->stock_status);
         $qty = static fn (mixed $q): string => bccomp(StockOrigins::num($q), '0', 6) > 0 ? StockOrigins::num($q) : '0';
 
-        return response()->json(['data' => ['customerReturnQty' => $qty($left->returned), 'repairedQty' => $qty($left->repaired), 'productionQty' => $qty($left->production)]]);
+        return response()->json(['data' => ['customerReturnQty' => $qty($left->returned), 'repairedQty' => $qty($left->repaired), 'productionQty' => $qty($left->production),
+            // D-171: what is released here becomes FG stock at once
+            'releaseToFg' => (bool) $row->to_fg]]);
     }
 
     /**
@@ -247,7 +254,7 @@ final class QualityController
         $result = $this->postings->approve($db, $id, $key);
         $this->noteOwn($db, $own, $result);
 
-        return $this->posted($result);
+        return $this->posted($db, $result);
     }
 
     /** Reject a release out of policy with the reason; nothing moves. 204, also when it was already rejected. */
@@ -366,10 +373,14 @@ final class QualityController
         return $id;
     }
 
-    private function posted(PostingResult $result): JsonResponse
+    /** Answers with the disposition; in a plant that receives released goods at once, with the FG receipt it made (D-171). */
+    private function posted(EoraPostgresConnection $db, PostingResult $result): JsonResponse
     {
+        $receipt = $this->toFg->receive($db, $result);
+
         // the posting answer of doc 24 §5.3; a disposition keeps the lot it decides
-        return response()->json(['data' => $result->toArray() + ['replayed' => $result->replayed, 'lotId' => null, 'lotNo' => null]], $result->replayed ? 200 : 201);
+        return response()->json(['data' => $result->toArray() + ['replayed' => $result->replayed, 'lotId' => null, 'lotNo' => null,
+            'fgReceiptId' => $receipt['id'] ?? null, 'fgReceiptNo' => $receipt['docNo'] ?? null]], $result->replayed ? 200 : 201);
     }
 
     private function precision(string $qty, stdClass $unit, string $field): void

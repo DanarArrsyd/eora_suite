@@ -28,7 +28,6 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 
 - **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
 - **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
-- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
 
 **Daily Work → Repair** (Kerja Harian → Repair)
 
@@ -71,6 +70,10 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 **Advanced → Quality** (Lanjutan → Kualitas)
 
 - **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak dari gudang FG ke area repair.
+
+**Advanced → Warehouse** (Lanjutan → Gudang)
+
+- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 
@@ -154,5 +157,9 @@ Untuk masa ketika hanya Anda yang memakai EORA: Anda menyetujui, merilis dan mem
    - Setiap keputusan atas buatan sendiri dicatat **self-approved** dan tampil di Administration → **Self-Approvals**.
 3. Tidak berubah: role lain tetap butuh orang kedua; tidak ada yang bisa mengubah role-nya sendiri; cek data (BOM lengkap, stok cukup, bulan tertutup) tetap berlaku.
 4. Bila halaman menampilkan **Someone else can check your work now**, sudah ada Supervisor atau CSA lain. Matikan: Administration → Single-Operator Mode → **Reason** → **Switch off**. Setelah mati, semua persetujuan kembali ke orang kedua.
+
+## Release QC langsung masuk FG (D-171)
+
+Master Data → Plants → pilih plant → **Parts released by QC** = *Go straight into FG stock*. Sejak itu part jadi yang lolos QC langsung menjadi stok FG di lokasi FG aktif pertama menurut kode. Yang sudah lolos sebelumnya tetap diterima lewat FG Receipt. Pastikan plant punya lokasi FG aktif; tanpa itu keputusan release ditolak.
 
 Kembali ke [Panduan Pengguna](README.md).

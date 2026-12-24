@@ -49,6 +49,7 @@ final class PlantsQuery extends QueryDefinition
             new Field('name', 'p.name', sortable: true, search: 'contains'),
             new Field('timezone', 'p.timezone'),
             new Field('spkOtLimitHours', 'trim_scale(p.spk_ot_limit_hours)::text'),
+            new Field('qcOkToFg', 'p.qc_ok_to_fg', Field::BOOLEAN),
             new Field('companyId', 'p.company_id', Field::UUID, filterable: true),
             new Field('companyCode', 'c.code', sortable: true),
             new Field('companyName', 'c.legal_name'),

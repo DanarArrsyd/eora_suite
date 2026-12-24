@@ -84,6 +84,8 @@ type DispositionRow = {
   lotNo: string | null;
   fromStatus: string;
   releasedQty: string;
+  /** The FG receipt the release made at once (D-171). */
+  fgReceiptNo?: string | null;
   holdQty: string;
   reworkQty: string;
   rejectQty: string;
@@ -288,6 +290,17 @@ function LotPage({ id }: { id: string }) {
   const returned = r.stockStatus === 'PENDING_QC' && Number(origins.data?.customerReturnQty ?? 0) > 0;
   const rejectPlace = decisions.REJECT.qty ? ngLocationId : '';
   const semiFinished = r.itemType === 'SEMI_FINISHED';
+  const finished = r.itemType === 'FINISHED';
+  // where a release goes depends on the plant (D-171): never promised before the server told it
+  const releaseGoes = semiFinished
+    ? tx.materialsLocation
+    : finished && !origins.data
+      ? tx.placeUnknown
+      : origins.data?.releaseToFg
+        ? tx.goesFg
+        : finished
+          ? tx.waitsReceipt
+          : tx.staysReleased;
   const asked = (Object.entries(decisions) as [Outcome, Decision][]).filter(([o, d]) => allowed.includes(o) && d.qty !== '');
   const set = (o: Outcome, patch: Partial<Decision>) => setDecisions((all) => ({ ...all, [o]: { ...all[o], ...patch } }));
   const check = (): string | null => {
@@ -327,12 +340,16 @@ function LotPage({ id }: { id: string }) {
           })),
         },
       }),
-    )) as { data: { docNo: string; replayed: boolean } };
+    )) as { data: { docNo: string; replayed: boolean; fgReceiptNo?: string | null } };
     key.current = `qcd-${crypto.randomUUID()}`;
+    const released = Number(decisions.RELEASE.qty) > 0;
     setDecisions({ RELEASE: BLANK_DECISION, HOLD: BLANK_DECISION, REWORK: BLANK_DECISION, REJECT: BLANK_DECISION });
     setReworkLocationId('');
     setNgLocationId('');
-    setNotice(posted.data.replayed ? tx.alreadyPosted(posted.data.docNo) : tx.wasPosted(posted.data.docNo));
+    const { docNo, replayed, fgReceiptNo } = posted.data;
+    setNotice(
+      (replayed ? tx.alreadyPosted(docNo) : tx.wasPosted(docNo)) + (fgReceiptNo ? tx.nowInFg(fgReceiptNo) : released && finished ? tx.waitsForReceipt : ''),
+    );
     setProblem(null);
     void client.invalidateQueries({ queryKey: ['master'] });
   };
@@ -413,7 +430,7 @@ function LotPage({ id }: { id: string }) {
                     className="m-0 grid min-w-0 grid-cols-[minmax(0,180px)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-0 px-0 py-3 first:pt-0 max-md:grid-cols-1"
                   >
                     <legend className="col-span-full float-left m-0 w-full p-0 text-[13.5px] font-semibold text-ink">
-                      {o.label} <span className="font-normal text-ink-2">· {o.value === 'RELEASE' && semiFinished ? tx.materialsLocation : o.place}</span>
+                      {o.label} <span className="font-normal text-ink-2">· {o.value === 'RELEASE' ? releaseGoes : o.place}</span>
                     </legend>
                     <Field label={`${o.label} (${r.uomCode})`}>
                       {(control) => (
@@ -580,6 +597,7 @@ function DispositionPage({ id }: { id: string }) {
   const [notice, setNotice] = React.useState<string | null>(null);
   const key = React.useRef(`qcr-approve-${id}-${crypto.randomUUID()}`);
   // one key per attempt for the reversal decision (D-113: a quality supervisor decides it)
+  const receipt = React.useRef<string | null>(null);
   const reverseKey = React.useRef(`qcrv-${crypto.randomUUID()}`);
   const row = useQuery({
     queryKey: ['master', 'quality.dispositions', 'one', id],
@@ -619,6 +637,7 @@ function DispositionPage({ id }: { id: string }) {
     ...(Number(r.releasedQty) > 0
       ? [{ label: r.status === 'SUBMITTED' || r.status === 'REJECTED' ? tx.releaseAskedLabel : tx.released, value: `${formatQty(r.releasedQty, r.uomCode)}` }]
       : []),
+    ...(r.fgReceiptNo ? [{ label: tx.fgReceipt, value: <span className="font-mono">{r.fgReceiptNo}</span> }] : []),
     ...(Number(r.holdQty) > 0 ? [{ label: tx.hold, value: `${formatQty(r.holdQty, r.uomCode)}` }] : []),
     ...(Number(r.reworkQty) > 0 ? [{ label: tx.rework, value: `${formatQty(r.reworkQty, r.uomCode)}` }] : []),
     ...(Number(r.rejectQty) > 0 ? [{ label: tx.reject, value: `${formatQty(r.rejectQty, r.uomCode)}` }] : []),
@@ -691,11 +710,16 @@ function DispositionPage({ id }: { id: string }) {
                   api.POST('/quality/release-requests/{release}/approve', { params: { path: { release: id }, header: { 'Idempotency-Key': key.current } } }),
                 );
                 key.current = `qcr-approve-${id}-${crypto.randomUUID()}`;
+                receipt.current = (posted as { data?: { fgReceiptNo?: string | null } }).data?.fgReceiptNo ?? null;
                 return posted;
               }}
               reject={(why) => call(() => api.POST('/quality/release-requests/{release}/reject', { params: { path: { release: id } }, body: { reason: why } }))}
               onDone={(message) => {
-                setNotice(message === text(recordText).words.approve.did(tx.releasePanel) ? tx.releaseApproved : message);
+                setNotice(
+                  message === text(recordText).words.approve.did(tx.releasePanel)
+                    ? tx.releaseApproved + (receipt.current ? tx.nowInFg(receipt.current) : '')
+                    : message,
+                );
                 void client.invalidateQueries({ queryKey: ['master'] });
               }}
             />

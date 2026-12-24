@@ -28,7 +28,6 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 
 - **Pending QC Queue** (Antrean QC) — Hasil produksi yang menunggu keputusan QC.
 - **Dispositions** (Keputusan QC) — Keputusan QC (release, hold, rework, reject) dan release di luar kebijakan.
-- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
 
 **Daily Work → Repair** (Kerja Harian → Repair)
 
@@ -68,6 +67,10 @@ Penyetuju utama dan admin perusahaan: menyetujui pekerjaan sensitif dan mengelol
 **Advanced → Quality** (Lanjutan → Kualitas)
 
 - **FG Back to Repair** (Tarik FG ke Repair) — Penarikan barang jadi yang rusak ke area repair (hanya lihat).
+
+**Advanced → Warehouse** (Lanjutan → Gudang)
+
+- **FG Receipt** (Penerimaan FG) — Penerimaan barang jadi (sudah QC release) ke rak FG.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 

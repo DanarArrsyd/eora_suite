@@ -40,7 +40,9 @@ final class SelfApprovalsQuery extends QueryDefinition
     public function from(): string
     {
         // one lateral lookup per kind: the record's own number and its status now (a rejection is listed too, doc 55 §7)
-        return "self_approvals s
+        return "(select x.* from self_approvals x
+                   -- one decision, listed once: the FG receipt undone with a QC release has no row of its own (D-171)
+                   where not exists (select 1 from inventory_documents h where x.subject_type = 'inventory_document' and h.id = x.subject_id and h.doc_type = 'REVERSAL' and h.source_type = 'reversal')) s
                  left join users u on u.id = s.actor
                  left join lateral (
                    select coalesce(d.doc_no, d.doc_type) as label, d.status, d.doc_type as detail,

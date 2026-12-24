@@ -133,7 +133,8 @@ final class InventoryPeriods
     {
         $pending = (int) $db->selectOne(
             "select count(*) as n from inventory_documents d
-              where d.plant_id = ? and d.status = 'SUBMITTED'
+              -- the half of a reversal that is decided with a QC release counts with it (D-171)
+              where d.plant_id = ? and d.status = 'SUBMITTED' and d.source_type is distinct from 'reversal'
                 and ((d.effective_date >= ?::date and d.effective_date < (?::date + interval '1 month'))
                      or exists (select 1 from inventory_documents o where o.id = d.reverses_document_id
                                    and o.effective_date >= ?::date and o.effective_date < (?::date + interval '1 month')))",

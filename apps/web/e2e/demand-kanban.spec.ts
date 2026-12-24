@@ -68,6 +68,8 @@ async function setup(page: Page, { permissions = DLV, rows = ROWS as unknown[], 
 
 async function axe(page: Page) {
   await page.waitForTimeout(250);
+  // a button that was just enabled still fades to its colour on a busy machine
+  await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map((x) => x.finished)), new Promise((done) => setTimeout(done, 3000))]));
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }

@@ -22,6 +22,7 @@ export type PlantRow = MasterRow & {
   companyCode: string;
   companyName: string;
   spkOtLimitHours: string | null;
+  qcOkToFg: boolean;
   updatedAt: string;
 };
 export type WarehouseRow = MasterRow & {
@@ -211,13 +212,32 @@ export const PLANTS: MasterResource<PlantRow> = {
       max: 24,
       hint: 'Generate SPK flags proposed overtime above it. Leave empty for no limit.',
     },
+    {
+      key: 'qcOkToFg',
+      label: 'Parts released by QC',
+      kind: 'select',
+      required: true,
+      editOnly: true,
+      options: [
+        { value: 'false', label: 'Wait for the FG receipt' },
+        { value: 'true', label: 'Go straight into FG stock' },
+      ],
+      hint: 'Straight into FG: QC release and FG receipt are posted together, into the first active FG location by code. What was released before keeps waiting.',
+    },
   ],
-  blank: { companyId: '', code: '', name: '', timezone: '', spkOtLimitHours: '' },
-  toForm: (r) => ({ companyId: r.companyId, code: r.code, name: r.name, spkOtLimitHours: r.spkOtLimitHours ? String(Number(r.spkOtLimitHours)) : '' }),
+  blank: { companyId: '', code: '', name: '', timezone: '', spkOtLimitHours: '', qcOkToFg: 'false' },
+  toForm: (r) => ({
+    companyId: r.companyId,
+    code: r.code,
+    name: r.name,
+    spkOtLimitHours: r.spkOtLimitHours ? String(Number(r.spkOtLimitHours)) : '',
+    qcOkToFg: String(r.qcOkToFg ?? false),
+  }),
   facts: (r) => [
     { label: 'Company', value: `${r.companyCode} · ${r.companyName}` },
     { label: 'Time zone', value: r.timezone },
     { label: 'SPK overtime limit', value: r.spkOtLimitHours ? `${r.spkOtLimitHours} h per machine per day` : 'No limit' },
+    { label: 'Parts released by QC', value: r.qcOkToFg ? 'Go straight into FG stock' : 'Wait for the FG receipt' },
   ],
   create: (v) => call(() => api.POST('/core/plants', { body: { companyId: v.companyId!, code: v.code!, name: v.name!, timezone: v.timezone as never } })),
   update: (r, v) =>
@@ -225,7 +245,7 @@ export const PLANTS: MasterResource<PlantRow> = {
       api.PATCH('/core/plants/{plant}', {
         params: { path: { plant: r.id } },
         headers: ifMatch(r),
-        body: { name: v.name!, spkOtLimitHours: v.spkOtLimitHours ? Number(v.spkOtLimitHours) : null },
+        body: { name: v.name!, spkOtLimitHours: v.spkOtLimitHours ? Number(v.spkOtLimitHours) : null, qcOkToFg: v.qcOkToFg === 'true' },
       }),
     ),
 };

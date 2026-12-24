@@ -153,6 +153,29 @@ test('reversals: the approver sees the legs that will be undone and approves; a 
   await expect(page.getByText('Reversal approved and posted')).toBeVisible();
 });
 
+test('reversals: a QC release and the FG receipt it made are undone by one decision, with the legs of both (D-171)', async ({ page }) => {
+  const row = { ...REQUEST, originalType: 'QC_DISPOSITION', originalCode: 'QCD-P1-2026-0001', alsoReversesId: ID(11), alsoReversesCode: 'FGR-P1-2026-0009' };
+  await mockApi(page, '/auth/me', ME(['inventory.reversal.view', 'quality.disposition_release.approve', 'inventory.stock.view']));
+  await mockApi(page, '/query/inventory.reversals?*', page1([row]));
+  await page.route('**/api/v1/query/inventory.movements?*', (route) => {
+    const receipt = route.request().url().includes(ID(11));
+    return route.fulfill({
+      status: 200,
+      json: page1(LEGS.map((l, i) => ({ ...l, id: ID((receipt ? 40 : 30) + i), code: receipt ? 'FGR-P1-2026-0009' : 'QCD-P1-2026-0001' }))).json,
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/inventory/reversals');
+  await expect(page.getByRole('table')).toContainText('FGR-P1-2026-0009');
+  await page.goto(`/inventory/reversals?request=${REQUEST.id}`);
+  await expect(page.getByText('Undone with it')).toBeVisible();
+  const legs = page.getByRole('table', { name: /QCD-P1-2026-0001/ });
+  await expect(legs.getByRole('cell', { name: 'FGR-P1-2026-0009' })).toHaveCount(2);
+  await expect(legs.getByRole('cell', { name: 'QCD-P1-2026-0001' })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Approve/ })).toBeEnabled();
+  await axe(page);
+});
+
 test('reversals: the requester sees its request waiting and has no decision to make', async ({ page }) => {
   await mockApi(page, '/auth/me', ME(['inventory.reversal.request_correction', 'inventory.reversal.approve'], REQUEST.requestedById));
   await mockApi(page, '/query/inventory.reversals?*', page1([REQUEST]));

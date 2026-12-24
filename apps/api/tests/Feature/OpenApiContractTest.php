@@ -47,7 +47,7 @@ it('documents every v1 error as problem+json with codes from the doc 24 §5 cata
         // sales orders (M4)
         'REQUIREMENT_DATE_PAST', 'CUSTOMER_PART_INACTIVE', 'SCHEDULE_LINE_ALLOCATED', 'KANBAN_CHANGED',
         // work orders (M4)
-        'WO_MASTER_MISSING', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION',
+        'WO_MASTER_MISSING', 'PRODUCTION_ALREADY_POSTED', 'NO_VIRTUAL_LOCATION', 'NO_FG_LOCATION',
         // delivery (M4)
         'OVER_ALLOCATION',
         // MPS (M5)

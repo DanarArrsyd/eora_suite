@@ -418,3 +418,20 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 | 206 | Biarkan satu run terbuka, buka Produksi besok. | Baris itu masih tampil dengan tanggal asalnya. | |
 | 207 | `mat` dan `prl` di HP: terima satu coil, ambil material, isi hasil. | Kartu per baris, tidak ada geser ke samping, semuanya tersimpan. | |
 | 208 | Buka **Lanjutan** → Bahan dan Produksi. | Jadwal Kedatangan, Penerimaan, Pelolosan, Pengeluaran Bahan, SPK Line, Run dan Posting masih ada dan bisa dibuka. | |
+
+### Bagian 6: QC OK langsung FG
+
+**Persiapan:** `sup`, `prl`, `qci`, `qcs`, `inv`, `fgw` dan `dlv`; satu part jadi dengan *Inspection required = YES*; hasil produksi 100 pcs yang menunggu QC; satu lokasi FG aktif.
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 209 | `sup`: Master Data → Plants → P1 → **Parts released by QC** = *Go straight into FG stock* → simpan. | Tersimpan. Yang sudah lolos QC sebelumnya tetap menunggu di FG Receipt. | |
+| 210 | `prl`: coba putuskan QC atas hasil yang ia laporkan sendiri. | Ditolak: perlu orang kedua. | |
+| 211 | `qci`: Kerja Harian → QC → lot itu. Isi **Release** 60 dan **Rework** 10 → **Post decision**. | Pesan menyebut `QCD-…` dan `FGR-…`. Di Stok Part: FG bertambah 60, Tunggu QC berkurang 70, repair bertambah 10. | |
+| 212 | Buka Ledger, cari kedua nomor itu. | Dua dokumen terpisah dengan lot dan qty yang sama. | |
+| 213 | `qci`: **Hold** 10, lalu minta release-nya. `qcs`: setujui. | 10 pcs langsung masuk FG. | |
+| 214 | `qci`: Reversal → isi nomor `FGR-…` dari langkah 211. | Satu permintaan; halamannya menyebut QCD dan FGR beserta barisnya. | |
+| 215 | `inv` membuka permintaan itu, lalu `qcs` menyetujuinya. | `inv` tidak bisa memutuskan. Setelah `qcs` setuju: FG berkurang 60, Tunggu QC kembali 70, repair berkurang 10. | |
+| 216 | `qci` release lagi 60. `dlv` mengalokasikan 30 dari lot itu. `qci` minta reversal. | Ditolak: stoknya sudah bergerak. | |
+| 217 | `fgw`: kirim part itu dari layar Kirim. | FG yang baru lolos QC diusulkan dan bisa dikirim tanpa FG Receipt. | |
+| 218 | `sup`: ubah semua lokasi FG menjadi Inactive (atau pakai plant tanpa lokasi FG), lalu `qci` release. | Ditolak dengan pesan lokasi FG belum ada; antrean QC tidak berubah. Aktifkan lagi lokasinya. | |

@@ -281,7 +281,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         // D-101: any holder of request_correction asks, a second person with approve decides
         'v1.inventory.reversals.store' => self::TENANT_WRITE + self::MASTER_403 + [
             400 => ['IDEMPOTENCY_KEY_REQUIRED'], 404 => ['NOT_FOUND'],
-            409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS', 'INVALID_STATE_TRANSITION', 'REVERSAL_PENDING'], 422 => ['VALIDATION_FAILED'],
+            409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS', 'INVALID_STATE_TRANSITION', 'REVERSAL_PENDING', 'REVERSAL_BLOCKED_BY_DOWNSTREAM'], 422 => ['VALIDATION_FAILED'],
         ],
         'v1.inventory.reversals.approve' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'REVERSAL_BLOCKED_BY_DOWNSTREAM', 'CORRECTION_REQUIRED']] + self::POSTING,
@@ -347,7 +347,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.production.unplanned.show' => self::TENANT_READ + [404 => ['NOT_FOUND']],
         'v1.production.unplanned.review' => self::SCOPED_403 + self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-113: quality disposition (inspector, never the output reporter) and releases out of policy (second person)
-        'v1.quality.dispositions.store' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION']] + self::POSTING,
+        'v1.quality.dispositions.store' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 409 => [...self::POSTING[409], 'NO_FG_LOCATION']] + self::POSTING,
         'v1.quality.stock-lines.origins' => self::TENANT_READ + self::MASTER_403 + [404 => ['NOT_FOUND']],
         // A17 PR-2 (doc 54 W-11): FG back to repair, asked by an inspector, decided by a second person
         'v1.quality.fg-recalls.store' => self::TENANT_WRITE + self::MASTER_403 + [
@@ -361,7 +361,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
             400 => ['IDEMPOTENCY_KEY_REQUIRED'], 409 => ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_IN_PROGRESS'], 422 => ['VALIDATION_FAILED', 'INVALID_LEGS'],
         ],
         'v1.quality.release-requests.approve' => [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
-            409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION']] + self::POSTING,
+            409 => [...self::POSTING[409], 'INVALID_STATE_TRANSITION', 'NO_FG_LOCATION']] + self::POSTING,
         'v1.quality.release-requests.reject' => self::TENANT_WRITE + [403 => ['FORBIDDEN', 'SCOPE_FORBIDDEN', 'SOD_VIOLATION'], 404 => ['NOT_FOUND'],
             409 => ['INVALID_STATE_TRANSITION'], 422 => ['VALIDATION_FAILED']],
         // D-115: FG allocation for a schedule line (delivery), released with the reason; pick and unpick (FG warehouse)

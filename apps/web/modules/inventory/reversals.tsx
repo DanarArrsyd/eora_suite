@@ -55,6 +55,9 @@ export type ReversalRow = {
   originalCode: string;
   originalType: string;
   originalDate: string;
+  /** The FG receipt that the QC release made, undone with it (D-171 R-3). */
+  alsoReversesId?: string | null;
+  alsoReversesCode?: string | null;
   requestedById: string;
   requestedByName: string | null;
   submittedAt: string;
@@ -68,6 +71,8 @@ export type ReversalRow = {
 type Leg = {
   id: string;
   legNo: number;
+  /** The document that posted it. */
+  code: string;
   movementCode: string;
   locationCode: string;
   locationType: string;
@@ -145,7 +150,7 @@ export const reversals = (tx: InventoryTexts): MasterResource<ReversalRow> => ({
       header: tx.reverses,
       sortable: true,
       cell: (r) => <span className="font-mono">{r.originalCode}</span>,
-      sub: (r) => labelOf(tx.documentTypes, r.originalType),
+      sub: (r) => [labelOf(tx.documentTypes, r.originalType), r.alsoReversesCode].filter(Boolean).join(' + '),
     },
     { id: 'reason', header: tx.reason, cell: (r) => r.reason },
     { id: 'plantCode', header: tx.plant, sortable: true, cell: (r) => r.plantCode },
@@ -200,7 +205,8 @@ export const reversals = (tx: InventoryTexts): MasterResource<ReversalRow> => ({
   update: () => Promise.reject(new Error('A request is never edited: reject it and request again.')),
 });
 
-const legColumns = (tx: InventoryTexts): EoraColumn<Leg>[] => [
+const legColumns = (tx: InventoryTexts, both: boolean): EoraColumn<Leg>[] => [
+  ...(both ? [{ id: 'code', header: tx.document, cell: (l: Leg) => <span className="font-mono">{l.code}</span> }] : []),
   { id: 'legNo', header: tx.leg, cell: (l) => l.legNo },
   {
     id: 'locationCode',
@@ -254,16 +260,24 @@ function ReversalPage({ id }: { id: string }) {
     enabled: canView,
   });
   const originalId = row.data?.originalId;
+  const undone = [row.data?.originalId, row.data?.alsoReversesId].filter((d): d is string => !!d);
   const canReadLegs = permissions.includes('inventory.stock.view');
   const legs = useQuery({
     queryKey: ['master', 'inventory.movements', 'of', originalId],
     queryFn: async ({ signal }) =>
       (
-        await querySource<Leg & { code: string; version: number }>('inventory.movements').list(
-          { filters: { documentId: originalId! }, search: '', sort: [{ id: 'legNo', desc: false }], page: 1, pageSize: 100, view: 'all' },
-          signal,
+        await Promise.all(
+          undone.map(
+            async (documentId) =>
+              (
+                await querySource<Leg & { version: number }>('inventory.movements').list(
+                  { filters: { documentId }, search: '', sort: [{ id: 'legNo', desc: false }], page: 1, pageSize: 100, view: 'all' },
+                  signal,
+                )
+              ).rows,
+          ),
         )
-      ).rows,
+      ).flat(),
     enabled: !!originalId && canReadLegs,
   });
 
@@ -306,6 +320,7 @@ function ReversalPage({ id }: { id: string }) {
   const mine = me.data?.user.id === r.requestedById;
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: tx.reverses, value: <span className="font-mono">{r.originalCode}</span> },
+    ...(r.alsoReversesCode ? [{ label: tx.undoneToo, value: <span className="font-mono">{r.alsoReversesCode}</span> }] : []),
     { label: tx.documentType, value: labelOf(tx.documentTypes, r.originalType) },
     { label: tx.postedFor, value: formatDay(r.originalDate) },
     { label: tx.plant, value: r.plantCode },
@@ -385,7 +400,7 @@ function ReversalPage({ id }: { id: string }) {
               ) : (
                 <DataTable
                   label={tx.legsOf(r.originalCode)}
-                  columns={legColumns(tx)}
+                  columns={legColumns(tx, !!r.alsoReversesCode)}
                   rows={legs.data}
                   getRowId={(l) => l.id}
                   rowLabel={(l) => tx.legAt(l.legNo, l.itemCode, l.locationCode)}

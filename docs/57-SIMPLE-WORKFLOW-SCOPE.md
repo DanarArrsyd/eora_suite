@@ -1,6 +1,6 @@
 # 57 — Alur ringkas: 8 menu harian, Stok Part, Kanban, kirim sekali posting — lembar keputusan
 
-**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183, PR-3 merged #184, PR-4 merged #185.
+**Status:** **APPROVED (D-171, 2026-12-23)** — owner: "Approve, pakai usulan"; R-1..R-12 sesuai usulan. PR-1 merged #180, PR-2 merged #183, PR-3 merged #184, PR-4 merged #185, PR-5 merged #186.
 
 **Tempat:** M7 Fase A sebagai **A21**, dikerjakan sebelum UAT A8, supaya UAT memakai alur final.
 
@@ -183,6 +183,14 @@ Menu lama baru dipindah ke Lanjutan setelah penggantinya ada.
 - Daily Recovery dan Work Orders pindah ke Lanjutan karena Generate SPK menggantikannya. Stock Overview dan Material at Production pindah karena Stok Part menggantikannya untuk pemakaian harian.
 - FG Back to Repair (penarikan FG rusak) ada di Lanjutan → Kualitas, karena tidak termasuk 8 menu harian.
 - Alamat dan izin halaman tetap. Halaman pertama setelah login adalah Kerja Harian, atau bagian pertama yang dimiliki role itu.
+
+**Catatan pelaksanaan (PR-6):**
+
+- Saklarnya ada di Master Data → Plants → **Parts released by QC**, default menunggu FG Receipt. **Harus dinyalakan sekali per plant** sebelum QC OK langsung menjadi FG.
+- Barang masuk ke lokasi FG aktif pertama menurut kode. Bila plant belum punya lokasi FG aktif, keputusan QC ditolak dan tidak ada yang tercatat.
+- Berlaku untuk keputusan inspector dan release yang disetujui orang kedua, juga untuk barang retur atau hasil repair yang lolos. Keputusan campuran (mis. release dan repair) hanya memasukkan yang lolos.
+- Yang sudah lolos QC sebelum saklar dinyalakan, dan part tanpa inspeksi, tetap lewat FG Receipt. Menu itu pindah ke Lanjutan → Gudang.
+- Reversal boleh diminta dari nomor QCD atau FGR; keduanya selalu dibatalkan bersama. Yang memutuskan **QCS**, sama dengan reversal keputusan QC (D-113). Ditolak sejak diminta bila barangnya sudah dipindah, dialokasikan atau dikirim. Yang dihitung adalah stok bebas lot itu di lokasi FG-nya, sama dengan reversal FG Receipt biasa: bila lot yang sama punya stok lain di sana, stok itu ikut dihitung.
 
 Setiap PR membawa test, panduan role dan langkah UAT. PR-6 mengubah BR-FG-01 dan D-114; D-014 tetap, karena dua transaksinya tetap terpisah di ledger.
 

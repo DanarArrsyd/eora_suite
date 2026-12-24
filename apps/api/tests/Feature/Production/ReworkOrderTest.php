@@ -125,7 +125,7 @@ it('keeps repaired goods apart in QC; who repaired the lot never releases it (W-
     signIn($this, $f['qci'], $this->t);
     // 78 of production and 9 repaired wait together: one decision takes one of them
     spa($this)->getJson("/api/v1/quality/stock-lines/{$f['pending']}/origins")->assertOk()
-        ->assertExactJson(['data' => ['customerReturnQty' => '0', 'repairedQty' => '9', 'productionQty' => '78']]);
+        ->assertExactJson(['data' => ['customerReturnQty' => '0', 'repairedQty' => '9', 'productionQty' => '78', 'releaseToFg' => false]]);
     qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '10']], 'rw-qc-0004')->assertStatus(422)->assertJsonValidationErrors(['stockLineId']);
     $release = qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '9']], 'rw-qc-0005')->assertCreated()->json('data.documentId');
     $own = qcDispose($this, $f['pending'], [['outcome' => 'RELEASE', 'qty' => '78']], 'rw-qc-0006')->assertCreated()->json('data.documentId');
