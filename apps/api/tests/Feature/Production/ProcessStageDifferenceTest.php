@@ -30,7 +30,7 @@ it('records 50 missing pieces without a reason, shows them, and takes the reason
     // sent again it answers the same and records nothing twice
     psPost($this, $f['bend'], $left, ['goodQty' => '800'], 'pd-bend-0001')->assertOk()->assertJsonPath('data.difference.qty', '50');
     $list = psDifferences($this, '&filter[causeMissing]=true');
-    expect($list)->toHaveCount(1)->and($list[0])->toMatchArray(['date' => $f['today'], 'itemCode' => 'DMO001', 'processName' => 'Blanking', 'workOrderCode' => $f['wo']['code'], 'documentCode' => $posted['docNo'],
+    expect($list)->toHaveCount(1)->and($list[0])->toMatchArray(['date' => $f['today'], 'itemCode' => 'DMO001', 'processName' => 'Blanking (BEND)', 'workOrderCode' => $f['wo']['code'], 'documentCode' => $posted['docNo'],
         'qty' => '50', 'cause' => null, 'causeMissing' => true]);
 
     // the reason later: the quantity and the stock stay
@@ -69,6 +69,14 @@ it('adds no stock when more pieces are counted than there are (P-17)', function 
     AccessFixtures::roles($t);
     $f = pdFixture($this, $t);
     psPost($this, $f['bend'], [$f['blankItem'] => [$f['blankLot'], '1050']], ['goodQty' => '10'], 'pd-more-0001')->assertStatus(422)->assertJsonValidationErrors('consumptions.0.qty');
+    expect(json_encode(psPost($this, $f['bend'], [$f['blankItem'] => [$f['blankLot'], '1050']], ['goodQty' => '10'], 'pd-more-0002')->json()))->toContain('ask for a stock adjustment');
+    // nor at the return, asked or received
+    expect(json_encode(psReturn($this, $f, $f['blankItem'], $f['blankLot'], '1050', 'pd-more-ask')->assertStatus(422)->json()))->toContain('ask for a stock adjustment');
+    psReturn($this, $f, $f['blankItem'], (string) $f['lot'], '0', 'pd-nothing-there', true)->assertStatus(422)->assertJsonValidationErrors('qty');
+    $asked = psReturn($this, $f, $f['blankItem'], $f['blankLot'], '1000', 'pd-more-ask2', true)->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'MAT');
+    expect(json_encode(psReceiveReturn($this, $f, $asked, '1050', 'pd-more-rec')->assertStatus(422)->json()))->toContain('ask for a stock adjustment');
+    rtSwitch($this, $t, 'PRL');
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-PRS-01 / UNRESTRICTED' => '1000'])->and(psDifferences($this))->toBe([]);
 })->group('integration', 'production');
 
@@ -89,7 +97,7 @@ it('takes what the warehouse did not find off the line, so the work order closes
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['RM-01 / UNRESTRICTED' => '150']);
 
     rtSwitch($this, $t, 'PPC');
-    expect(array_map(fn (array $d) => [$d['qty'], $d['cause'], $d['processName']], psDifferences($this)))->toBe([['50', null, 'Blanking']]);
+    expect(array_map(fn (array $d) => [$d['qty'], $d['cause'], $d['processName']], psDifferences($this)))->toBe([['50', null, 'Blanking (BEND)']]);
     $wo = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->json('data');
     woAct($this, $wo['id'], 'close', $wo['version'])->assertOk()->assertJsonPath('data.status', 'CLOSED');
     expect(psDifferences($this, '&filter[causeMissing]=true'))->toHaveCount(1);
@@ -111,7 +119,13 @@ it('keeps the rest at the line on a partial return, and clears it when none was 
     expect(psDifferences($this))->toBe([]);
     $two = psReturn($this, $f, $f['blankItem'], $f['blankLot'], '0', 'pd-none-0001', true)->assertCreated()->json('data.documentId');
     rtSwitch($this, $t, 'MAT');
+    psReceiveReturn($this, $f, $two, '0', 'pd-none-rec', ['differenceNote' => 'Red bin'])->assertStatus(422)->assertJsonValidationErrors('differenceCause');
+    $listed = fn () => collect(spa($this)->getJson('/api/v1/query/materials.returns')->assertOk()->json('data'))->firstWhere('id', $two);
+    // materials sees before receiving it that the rest is taken off
+    expect($listed())->toMatchArray(['askedQty' => '0', 'nothingLeft' => true, 'countedAgainstQty' => '710', 'receivedQty' => null]);
     psReceiveReturn($this, $f, $two, '0', 'pd-none-rec', ['differenceCause' => 'UNKNOWN'])->assertCreated();
+    // the 710 were not received anywhere, least of all in a virtual location
+    expect($listed())->toMatchArray(['receivedQty' => '0', 'differenceQty' => '0', 'toLocationCode' => null]);
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['RM-01 / UNRESTRICTED' => '290']);
     rtSwitch($this, $t, 'PRL');
     expect(array_map(fn (array $d) => [$d['qty'], $d['cause']], psDifferences($this)))->toBe([['710', 'UNKNOWN']]);

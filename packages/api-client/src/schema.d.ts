@@ -75453,7 +75453,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description INVALID_STATE_TRANSITION, WO_MASTER_MISSING */
+            /** @description INVALID_STATE_TRANSITION, WO_MASTER_MISSING, STAGE_ITEM_CODE_TAKEN */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75466,7 +75466,7 @@ export interface operations {
                         /** @enum {integer} */
                         status: 409;
                         /** @enum {string} */
-                        code: "INVALID_STATE_TRANSITION" | "WO_MASTER_MISSING";
+                        code: "INVALID_STATE_TRANSITION" | "WO_MASTER_MISSING" | "STAGE_ITEM_CODE_TAKEN";
                         /** @description Safe to show; never names permissions, scopes or other tenants. */
                         detail?: string;
                         /** @description The same message by key and values, to show it in the user's language; absent when it has no key (English only). */

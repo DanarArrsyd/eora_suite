@@ -159,15 +159,17 @@ final class MaterialFlowController
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
             ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
-        if ($nothingLeft && $db->selectOne('select 1 as ok from item_stages where stage_item_id = ?', [$item]) === null) {
+        $pieces = WorkOrderStages::using($db, (string) $wo->id, $item) !== null;
+        if ($nothingLeft && ! $pieces) {
             throw ValidationException::withMessages(['nothingLeft' => Message::of('return.piecesOnly')]);
         }
         self::requireQuantity((string) $data['qty'], $nothingLeft);
         // checked again when it is received; asked now so a return of material that is not there is not left to materials
         $there = $this->atProduction($db, (string) $wo->id, $production, $item, $lot);
         $qty = (string) $data['qty'];
-        if (! is_numeric($there) || ! is_numeric($qty) || bccomp($there, $qty, 6) < 0) {
-            throw ValidationException::withMessages(['qty' => Message::of('return.onlyThere', ['workOrder' => $wo->wo_no, 'qty' => $this->trim($there), 'unit' => $unit->uom])]);
+        $any = is_numeric($there) && bccomp($there, '0', 6) > 0;
+        if (! $any || ! is_numeric($qty) || bccomp($there, $qty, 6) < 0) {
+            throw ValidationException::withMessages(['qty' => Message::of($pieces && $any ? 'count.more' : 'return.onlyThere', ['workOrder' => $wo->wo_no, 'qty' => $this->trim($there), 'unit' => $unit->uom])]);
         }
         $result = $this->postings->requestReturn($db, $plant, $key, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note, $nothingLeft);
 
@@ -184,7 +186,7 @@ final class MaterialFlowController
             'toLocationId' => ['required', 'uuid'],
             'qty' => ['required', 'string', 'regex:'.ProductionController::MEASURED],
             // D-173 (7): why pieces were not found; may stay empty and be filled in later
-            'differenceCause' => ['nullable', Rule::in(CountDifferences::CAUSES)],
+            'differenceCause' => ['nullable', 'required_with:differenceNote', Rule::in(CountDifferences::CAUSES)],
             'differenceNote' => ['nullable', 'string', 'max:500'],
         ]);
         $key = $this->key($request);
@@ -202,6 +204,14 @@ final class MaterialFlowController
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$asked['itemId']]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
         self::requireQuantity((string) $data['qty'], (bool) ($asked['nothingLeft'] ?? false));
+        if (WorkOrderStages::using($db, (string) $doc->source_id, (string) $asked['itemId']) !== null) {
+            $there = $this->atProduction($db, (string) $doc->source_id, (string) $asked['locationId'], (string) $asked['itemId'], $asked['lotId']);
+            $qty = (string) $data['qty'];
+            if (is_numeric($there) && is_numeric($qty) && bccomp($qty, $there, 6) > 0) {
+                $no = $db->selectOne('select wo_no from work_orders where id = ?', [$doc->source_id])->wo_no;
+                throw ValidationException::withMessages(['qty' => Message::of('count.more', ['workOrder' => $no, 'qty' => $this->trim($there), 'unit' => $unit->uom])]);
+            }
+        }
         // locked until the posting commits, so the location cannot be deactivated in between
         $db->selectOne("select 1 as ok from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE' for share", [$to, $doc->plant_id])
             ?? throw ValidationException::withMessages(['toLocationId' => Message::of('location.materialsActive')]);
@@ -273,7 +283,7 @@ final class MaterialFlowController
     {
         $id = strtolower($id);
         $doc = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id) === 1
-            ? $db->selectOne("select id, plant_id, status, request::text as request from inventory_documents where id = ? and doc_type = 'MAT_RETURN' and requested_by is not null", [$id])
+            ? $db->selectOne("select id, plant_id, source_id, status, request::text as request from inventory_documents where id = ? and doc_type = 'MAT_RETURN' and requested_by is not null", [$id])
             : null;
         if ($doc === null) {
             throw new DomainProblem(404, 'NOT_FOUND', 'Not found');

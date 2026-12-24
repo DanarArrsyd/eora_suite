@@ -282,7 +282,7 @@ final class ProductionController
             // D-144 B-5: the leader confirms that the run made no process scrap
             'noScrap' => ['nullable', 'boolean'],
             // D-173 (7): why pieces of the process before were not found; may stay empty and be filled in later
-            'differenceCause' => ['nullable', Rule::in(CountDifferences::CAUSES)],
+            'differenceCause' => ['nullable', 'required_with:differenceNote', Rule::in(CountDifferences::CAUSES)],
             'differenceNote' => ['nullable', 'string', 'max:500'],
         ]);
         $key = (string) $request->header('Idempotency-Key', '');
@@ -546,6 +546,7 @@ final class ProductionController
                 throw ValidationException::withMessages(["consumptions.{$i}.qty" => match (true) {
                     bccomp($there, '0', 6) <= 0 => Message::of('consume.noneThere', ['workOrder' => $r->wo_no]),
                     $line['method'] === 'WEIGHED_CONSUMED' => Message::of('consume.enterQty'),
+                    $measured !== null && $line['item'] === $stage?->inputItemId && bccomp($measured, $there, 6) > 0 => Message::of('count.more', ['workOrder' => $r->wo_no, 'qty' => $this->plain($there), 'unit' => $mu->uom]),
                     default => Message::of('consume.leftLess', ['qty' => $this->plain($there), 'unit' => $mu->uom, 'workOrder' => $r->wo_no]),
                 }]);
             }

@@ -54,3 +54,24 @@ it('writes none for one process, or while the switch is off', function () {
     $old = psOrder($this, $u, $g);
     expect(psStages($u, $old['id']))->toBe([])->and(psStages($u, $g['wo']['id']))->toHaveCount(3);
 })->group('integration', 'production');
+
+it('refuses to release a work order whose first process has no material, and says what to do', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']]);
+    rtSwitch($this, $t, 'SUP');
+    $map = spa($this)->postJson('/api/v1/planning/bom-routing-maps', ['bomVersionId' => $f['bom']['id'], 'routingVersionId' => $f['rv']['id']])->assertCreated()->json('data');
+    $lines = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_map(fn (object $l) => (array) $l, $db->select(
+        'select l.id as "bomLineId", o.id as "routingOperationId" from bom_lines l join routing_operations o on o.routing_version_id = ? and o.op_seq = 20 where l.bom_version_id = ?', [$f['rv']['id'], $f['bom']['id']])));
+    spa($this)->putJson("/api/v1/planning/bom-routing-maps/{$map['id']}/lines", ['lines' => $lines], ['If-Match' => '"'.$map['version'].'"'])->assertOk();
+    spa($this)->postJson("/api/v1/planning/bom-routing-maps/{$map['id']}/actions/submit")->assertOk();
+    psClear();
+    rtSwitch($this, $t, 'CSA');
+    spa($this)->postJson("/api/v1/planning/bom-routing-maps/{$map['id']}/actions/approve")->assertOk();
+    rtSwitch($this, $t, 'PPC');
+    $wo = spa($this)->postJson('/api/v1/planning/work-orders', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'qty' => '10', 'dueDate' => rtDayFrom($f['today'], 5), 'reasonCode' => 'NO_MPS_YET'])->assertCreated()->json('data');
+    $sent = woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
+    rtSwitch($this, $t, 'CSA');
+    $refused = woAct($this, $wo['id'], 'release', $sent['version'])->assertStatus(409)->assertJsonPath('code', 'WO_MASTER_MISSING')->json();
+    expect(json_encode($refused))->toContain('Blanking (BLANK) is the first process and uses no material')->and(psStages($t, $wo['id']))->toBe([]);
+})->group('integration', 'production');

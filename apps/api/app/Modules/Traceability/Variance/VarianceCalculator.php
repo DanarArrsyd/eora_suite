@@ -49,17 +49,13 @@ final class VarianceCalculator
         $materials = [];
         $missing = [];
         $without = [];
+        $used = null;
         foreach ($lines as $line) {
             $m = $db->selectOne('select i.code, u.code as uom from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$line['item']]);
             if (self::madeByProcess($db, $workOrder, $line['item'])) {
                 $pieces = self::n($line['qty']);
                 $whole = bcadd($pieces, '0', 0);
-                if ($t === null || bccomp($whole, $t, 0) < 0) {
-                    $t = $whole;
-                    $tRaw = $pieces;
-                    $formula = self::PIECES;
-                    $profileVersion = null;
-                }
+                $used = $pieces;
                 $materials[] = ['itemCode' => $m->code, 'qty' => $pieces, 'uom' => $m->uom, 'formula' => self::PIECES, 'profileVersion' => null, 'inputs' => [], 'sides' => 1, 'setupTakenEarlier' => false, 't' => $whole];
 
                 continue;
@@ -102,6 +98,10 @@ final class VarianceCalculator
             }
             $materials[] = ['itemCode' => $m->code, 'qty' => $qty, 'uom' => $m->uom, 'formula' => $v->formula_code, 'profileVersion' => (int) $v->version_no,
                 'inputs' => $cp, 'sides' => (int) $sides, 'setupTakenEarlier' => $setupTaken, 't' => $whole];
+        }
+        if ($used !== null) {
+            // the pieces of the process before decide, whatever its other materials allow (D-173)
+            return ['t' => bcadd($used, '0', 0), 'tRaw' => $used, 'formula' => self::PIECES, 'profileVersionId' => null, 'materials' => $materials, 'missing' => []];
         }
         if ($materials === [] && $missing === []) {
             $missing[] = $without === [] ? 'material consumed' : 'validated conversion profile of '.$wo->code.' from '.implode(', ', array_unique($without));

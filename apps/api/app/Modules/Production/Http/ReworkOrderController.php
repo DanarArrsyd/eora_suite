@@ -327,10 +327,11 @@ final class ReworkOrderController
         );
         $results = $db->select(
             "select d.id, d.doc_no, d.status, d.production_date::text as production_date, d.posted_at, up.display_name as posted_by, d.note,
-                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status = 'PENDING_QC'), 0))::text as good,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status in ('PENDING_QC', 'UNRESTRICTED')), 0))::text as good,
+                    max(l.code) filter (where m.movement_code = 'REWORK_IN' and m.stock_status in ('PENDING_QC', 'UNRESTRICTED')) as good_to,
                     trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN' and m.stock_status = 'REJECTED'), 0))::text as reject,
                     max(m.reason_code) as reason_code, max(m.reason_note) as reason_note
-               from inventory_documents d join inventory_movements m on m.document_id = d.id left join users up on up.id = d.posted_by
+               from inventory_documents d join inventory_movements m on m.document_id = d.id join locations l on l.id = m.location_id left join users up on up.id = d.posted_by
               where d.doc_type = 'REWORK_POSTING' and d.source_type = 'rework_order' and d.source_id = ? group by d.id, up.display_name order by d.posted_at, d.doc_no",
             [$id],
         );
@@ -350,7 +351,8 @@ final class ReworkOrderController
             'version' => (int) $o->version,
             'results' => array_map(static fn (stdClass $r) => [
                 'documentId' => (string) $r->id, 'code' => (string) $r->doc_no, 'status' => (string) $r->status, 'productionDate' => (string) $r->production_date,
-                'goodQty' => (string) $r->good, 'rejectQty' => (string) $r->reject, 'rejectReasonCode' => $r->reason_code === null ? null : (string) $r->reason_code,
+                // final QC, or for pieces of a process the line that uses them or a materials rack (D-173)
+                'goodQty' => (string) $r->good, 'goodLocationCode' => $r->good_to === null ? null : (string) $r->good_to, 'rejectQty' => (string) $r->reject, 'rejectReasonCode' => $r->reason_code === null ? null : (string) $r->reason_code,
                 'rejectNote' => $r->reason_note === null ? null : (string) $r->reason_note, 'note' => $r->note === null ? null : (string) $r->note,
                 'postedByName' => $r->posted_by === null ? null : (string) $r->posted_by, 'postedAt' => (string) $r->posted_at,
             ], $results),

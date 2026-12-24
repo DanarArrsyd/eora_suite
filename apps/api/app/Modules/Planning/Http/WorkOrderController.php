@@ -17,6 +17,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Outbox\OutboxPublisher;
 use App\Platform\Query\QueryRunner;
 use DateTimeImmutable;
@@ -336,6 +337,11 @@ final class WorkOrderController
                join routing_versions v on v.id = w.routing_version_id where l.bom_version_id = ? order by l.line_no",
             [$wo->id, (string) $wo->qty, $today, $today, $wo->id, $bom->id],
         );
+        // D-173: the first process has no pieces to work on, so without a material no result could ever be entered
+        $empty = $db->selectOne('select s.id, s.work_center_id from work_order_stages s where s.work_order_id = ? and s.stage_no = 1 and not exists (select 1 from work_order_materials m where m.stage_id = s.id)', [$wo->id]);
+        if ($empty !== null) {
+            throw DomainProblem::because(409, 'WO_MASTER_MISSING', Message::of('stage.noMaterial', ['process' => WorkOrderStages::at($db, (string) $wo->id, (string) $empty->work_center_id)[0]->processName]));
+        }
         // the deferred database checks (every BOM line in the snapshot) run now, before the answer
         $db->statement('set constraints all immediate');
         $this->outbox->publish($db, 'wo.released', 'work_order', (string) $wo->id, ['plantId' => $wo->plant_id, 'itemId' => $wo->item_id]);

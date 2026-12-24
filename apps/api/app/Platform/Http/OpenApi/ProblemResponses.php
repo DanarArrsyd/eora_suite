@@ -243,7 +243,7 @@ final class ProblemResponses implements DocumentTransformer, OperationTransforme
         'v1.planning.work-orders.submit' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.planning.work-orders.withdraw' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         'v1.planning.work-orders.return' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION']],
-        'v1.planning.work-orders.release' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION', 'WO_MASTER_MISSING']],
+        'v1.planning.work-orders.release' => self::MASTER_EDIT + self::SCOPED_403 + [409 => ['INVALID_STATE_TRANSITION', 'WO_MASTER_MISSING', 'STAGE_ITEM_CODE_TAKEN']],
         'v1.planning.work-orders.cancel' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],
         // D-117: close by a planner (nothing left at production, no open run); the exception asked by PPC, decided by CSA/INV
         'v1.planning.work-orders.close' => self::MASTER_EDIT + [409 => ['INVALID_STATE_TRANSITION']],

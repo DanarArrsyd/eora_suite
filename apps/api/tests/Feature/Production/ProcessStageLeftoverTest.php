@@ -97,7 +97,7 @@ it('keeps a customer\'s blanks for that customer', function () {
     psClear();
     $other = psOrder($this, $t, $f, ['productionCustomerId' => $y]);
     rtSwitch($this, $t, 'MAT');
-    psIssue($this, $f, [['itemId' => $b['blankItem'], 'lotId' => $b['blankLot'], 'qty' => '100']], 'pl-owned-issue', 'wc', $other['id'])->assertClientError();
+    psIssue($this, $f, [['itemId' => $b['blankItem'], 'lotId' => $b['blankLot'], 'qty' => '100']], 'pl-owned-issue', 'wc', $other['id'])->assertStatus(422)->assertJsonPath('code', 'POSTING_REFUSED');
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['RM-01 / UNRESTRICTED' => '1000']);
 })->group('integration', 'production');
 
@@ -126,4 +126,6 @@ it('sends repaired blanks back to the bending line, or to a rack once the work o
     spa($this)->postJson("/api/v1/production/rework-orders/{$order['id']}/postings", ['goodQty' => '8', 'rejectQty' => '2', 'rejectReasonCode' => 'CRACK'], ['Idempotency-Key' => 'pl-rwk-0001'])->assertCreated();
     expect(psStock($t, 'DMO001-BLANK'))->toBe($closed ? ['NG-01 / REJECTED' => '2', 'RM-01 / UNRESTRICTED' => '8'] : ['MAP-PRS-01 / UNRESTRICTED' => '98', 'NG-01 / REJECTED' => '2']);
     expect(spa($this)->getJson("/api/v1/query/production.rework_orders?filter[id]={$order['id']}")->json('data.0'))->toMatchArray(['status' => 'COMPLETED', 'goodQty' => '8', 'rejectQty' => '2']);
+    // the order says where the good ones went
+    expect(spa($this)->getJson("/api/v1/production/rework-orders/{$order['id']}")->json('data.results.0'))->toMatchArray(['goodQty' => '8', 'goodLocationCode' => $closed ? 'RM-01' : 'MAP-PRS-01']);
 })->with(['work order running' => false, 'work order closed' => true])->group('integration', 'production');

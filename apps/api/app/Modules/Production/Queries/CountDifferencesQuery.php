@@ -6,6 +6,7 @@ namespace App\Modules\Production\Queries;
 
 use App\Modules\Core\Queries\PartIdentity;
 use App\Modules\Production\Application\CountDifferences;
+use App\Modules\Production\Application\WorkOrderStages;
 use App\Platform\Export\ExportColumn;
 use App\Platform\Query\Field;
 use App\Platform\Query\QueryDefinition;
@@ -77,7 +78,7 @@ final class CountDifferencesQuery extends QueryDefinition
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix'),
             new Field('itemName', 'i.name'),
             PartIdentity::fields('w.item_id')[0],
-            new Field('processName', 't.name', sortable: true),
+            new Field('processName', WorkOrderStages::NAME, sortable: true),
             new Field('workCenterId', 's.work_center_id', Field::UUID, filterable: true),
             new Field('workCenterCode', 'wc.code', sortable: true),
             new Field('workOrderId', 'c.work_order_id', Field::UUID, filterable: true),

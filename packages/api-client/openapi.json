@@ -167856,7 +167856,7 @@
                         }
                     },
                     "409": {
-                        "description": "INVALID_STATE_TRANSITION, WO_MASTER_MISSING",
+                        "description": "INVALID_STATE_TRANSITION, WO_MASTER_MISSING, STAGE_ITEM_CODE_TAKEN",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -167879,7 +167879,8 @@
                                             "type": "string",
                                             "enum": [
                                                 "INVALID_STATE_TRANSITION",
-                                                "WO_MASTER_MISSING"
+                                                "WO_MASTER_MISSING",
+                                                "STAGE_ITEM_CODE_TAKEN"
                                             ]
                                         },
                                         "detail": {

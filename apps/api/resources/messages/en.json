@@ -107,6 +107,13 @@
     "location.materialsActive": {
       "text": "Choose an active materials warehouse location of this plant."
     },
+    "count.more": {
+      "text": "{workOrder} has {qty} {unit} of these pieces here. If you counted more, correct the earlier result, or ask for a stock adjustment."
+    },
+    "stage.noMaterial": {
+      "title": "First process without material",
+      "text": "{process} is the first process and uses no material. Assign the raw material to it on the BOM-routing map, then release the work order."
+    },
     "return.piecesOnly": {
       "text": "Only pieces of a process are counted off this way. Return material as weighed; the rest stays at the line."
     },

@@ -45,11 +45,12 @@ final class WorkOrderReconciler
         foreach ($db->select(
             "select d.id, lv.no_scrap, lv.reason from inventory_documents d join production_runs r on r.id = d.source_id
                left join lateral (select v.inputs->>'noScrap' as no_scrap, v.over_report_reason as reason,
-                                         'NOT_CALCULABLE' in (v.gyv_status, v.pvs_status, v.umv_status) as stale
+                                         -- what is worked out per work order is never found per process: it is no reason to calculate again
+                                         exists (select 1 from jsonb_each(v.missing) k cross join lateral jsonb_array_elements_text(k.value) as r (reason) where r.reason <> ?) as stale
                                     from variance_results v where v.document_id = d.id and v.scope_type = 'POSTING' order by v.version_no desc limit 1) lv on true
               where d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED' and r.work_order_id = ? and (lv.stale is null or lv.stale)
               order by d.posted_at",
-            [$workOrder],
+            [VarianceCalculator::PER_ORDER, $workOrder],
         ) as $redo) {
             $this->postings->recordPosting($db, (string) $redo->id, $redo->no_scrap === 'true', $redo->reason === null ? null : (string) $redo->reason);
         }
@@ -243,26 +244,30 @@ final class WorkOrderReconciler
                from unnest(?::uuid[]) as p (id) join variance_results v on v.id = p.id",
             ['{'.implode(',', array_map(static fn (stdClass $p): string => (string) $p->id, $postings)).'}'],
         );
-        // pieces of a process taken from a rack for this work order, less those stored, and what a return did not find
+        // pieces of a process that came to the line or left it other than by a result: from a rack and back, scrapped with the
+        // close, found by a count (more or less than the data), and repaired. Repaired ones are in the pieces already (their
+        // NG left, the next process uses them) and come back in kilograms only
         $moved = '0';
         $movedKg = '0';
         foreach ($db->select(
-            "select m.item_id, i.code, trim_scale(sum(m.qty_signed) filter (where m.movement_code <> 'COUNT_DIFFERENCE'))::text as net,
-                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'COUNT_DIFFERENCE'), 0))::text as gone
+            "select m.item_id, i.code, trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'WO_CLOSE_SCRAP', 'ADJ_PLUS')), 0))::text as net,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code in ('COUNT_DIFFERENCE', 'ADJ_MINUS')), 0))::text as gone,
+                    trim_scale(coalesce(sum(m.qty_signed) filter (where m.movement_code = 'REWORK_IN'), 0))::text as repaired
                from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'MAT_AT_PROD' join items i on i.id = m.item_id
-              where m.wo_id = ? and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'COUNT_DIFFERENCE')
+              where m.wo_id = ? and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD', 'WO_CLOSE_SCRAP', 'ADJ_PLUS', 'ADJ_MINUS', 'COUNT_DIFFERENCE', 'REWORK_IN')
                 and m.item_id in (select s.output_item_id from work_order_stages s where s.work_order_id = ?) group by m.item_id, i.code",
             [$wo->id, $wo->id],
         ) as $x) {
-            $net = self::n($x->net ?? '0');
+            $net = self::n($x->net);
+            $weighed = bcadd($net, self::n($x->repaired), 6);
             $moved = bcadd($moved, $net, 6);
             $first->gone = bcsub(self::n($first->gone), self::n($x->gone), 6);
-            if (bccomp($net, '0', 6) !== 0) {
+            if (bccomp($weighed, '0', 6) !== 0) {
                 $kg = $this->postings->weight($db, (string) $x->item_id, $this->today($db, (string) $wo->plant_id))?->kg;
                 if ($kg === null) {
                     $missing['umv'][] = "net weight of {$x->code}";
                 } else {
-                    $movedKg = bcadd($movedKg, bcmul($net, self::n($kg), 6), 6);
+                    $movedKg = bcadd($movedKg, bcmul($weighed, self::n($kg), 6), 6);
                 }
             }
         }

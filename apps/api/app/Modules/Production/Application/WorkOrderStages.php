@@ -15,6 +15,10 @@ use stdClass;
  */
 final readonly class WorkOrderStages
 {
+    /** The process of a stage `s` (operation `o`, type `t`); with its step key when the work order has the same type twice. */
+    public const string NAME = "case when exists (select 1 from work_order_stages x join routing_operations xo on xo.id = x.routing_operation_id
+        where x.work_order_id = s.work_order_id and x.id <> s.id and xo.process_type_id = o.process_type_id) then t.name || ' (' || coalesce(o.step_key, 'OP' || o.op_seq) || ')' else t.name end";
+
     public function __construct(private StageItems $items) {}
 
     /** Called by the release, before the material lines are written (they name the process that uses them). */
@@ -72,7 +76,7 @@ final readonly class WorkOrderStages
         return array_values(array_map(static fn (stdClass $s) => new Stage((string) $s->id, (int) $s->stage_no, (string) $s->process_name, (string) $s->routing_operation_id, (string) $s->work_center_id,
             $s->output_item_id === null ? null : (string) $s->output_item_id, $s->input_item_id === null ? null : (string) $s->input_item_id,
             $s->next_work_center_id === null ? null : (string) $s->next_work_center_id), $db->select(
-                "select s.id, s.stage_no, t.name as process_name, s.routing_operation_id, s.work_center_id, s.output_item_id, p.output_item_id as input_item_id, n.work_center_id as next_work_center_id
+                'select s.id, s.stage_no, '.self::NAME." as process_name, s.routing_operation_id, s.work_center_id, s.output_item_id, p.output_item_id as input_item_id, n.work_center_id as next_work_center_id
                    from work_order_stages s join routing_operations o on o.id = s.routing_operation_id join process_types t on t.id = o.process_type_id
                    left join work_order_stages p on p.work_order_id = s.work_order_id and p.stage_no = s.stage_no - 1
                    left join work_order_stages n on n.work_order_id = s.work_order_id and n.stage_no = s.stage_no + 1
