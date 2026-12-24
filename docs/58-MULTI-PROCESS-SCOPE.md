@@ -1,6 +1,6 @@
 # 58 — Part dengan beberapa proses: hasil per proses dan sisa produksi — lembar keputusan
 
-**Status:** **PROPOSED (2026-12-24)** — menunggu keputusan owner atas P-1..P-14. Belum ada kode. Usulan masuk M7 Fase A sebagai **A22**, sebelum tenant data asli (A20).
+**Status:** **PROPOSED (2026-12-24)** — menunggu keputusan owner atas P-1..P-17 (P-15..P-17 ditambah 2026-12-24 setelah pertanyaan owner soal konversi sheet dan selisih hitung). Belum ada kode. Usulan masuk M7 Fase A sebagai **A22**, sebelum tenant data asli (A20).
 
 **Dasar:** temuan T-2 dari UAT A21 (doc 57, `docs/uat/M7-UAT.md`) dan penjelasan owner 2026-12-24: satu part bisa punya beberapa proses; ada yang langsung lanjut ke proses berikutnya, ada yang disimpan di gudang dulu, dan ada sisa produksi. Contoh owner: Blank 1000, Bending 800, sisa 200. Aturan terkait: D-002 (tidak ada modul atau label WIP), D-059 (barang setengah jadi per tahap sebagai default, tanpa stok antar proses boleh per part), D-063 (WO ditutup setelah sisa bahan di line dikembalikan), D-135 (satu pemilik bahan), D-138/D-139 (SPK Line), D-164 (RH/LH).
 
@@ -36,7 +36,7 @@ Satu WO tetap cukup untuk semua proses. Tiap proses mengambil hasil proses sebel
 | P-2 | Barang setengah jadi | (a) **dibuat otomatis saat routing disetujui, kode `<ID PART>-<step key>` (mis. `DMO001-BLK`), satuan PCS, pakai lot**; (b) didaftarkan manual | **(a)** — nama mengikuti D-059. Step key harus unik di satu routing, karena 20 part memakai jenis proses yang sama lebih dari sekali |
 | P-3 | Ke mana hasil proses | **otomatis ke line proses berikutnya, untuk WO yang sama; operator tidak menginput pemindahan** | sesuai kolom ini |
 | P-4 | Bahan proses berikutnya | **hanya hasil good proses sebelumnya, tidak bisa melebihi yang ada; bahan tambahan (mis. nut) diminta di proses yang memakainya, sesuai pemetaan BOM** | sesuai kolom ini |
-| P-5 | Sisa | **tetap di line selama WO berjalan. Untuk disimpan: dikembalikan ke rak lewat Pengembalian Bahan dan dihitung gudang. WO tidak bisa ditutup selama masih ada sisa di line (aturan D-063 yang sudah ada)** | sesuai kolom ini |
+| P-5 | Sisa | **tetap di line selama WO berjalan. Untuk disimpan: dikembalikan ke rak lewat Pengembalian Bahan dan dihitung gudang; bila hitungannya kurang, berlaku P-16. WO tidak bisa ditutup selama masih ada sisa di line (aturan D-063 yang sudah ada)** | sesuai kolom ini |
 | P-6 | Memakai sisa | **sisa di rak diusulkan lebih dulu di Ambil material, lot terlama dulu. Generate SPK mengurangi rencana proses sebelumnya sebesar sisa itu** | sesuai kolom ini |
 | P-7 | Proses awal dibuat lebih banyak dari WO | (a) **boleh; lebihnya menjadi sisa setengah jadi**; (b) ditolak | **(a)** — coil sering dihabiskan sekalian |
 | P-8 | NG di tengah proses | **NG reject ke NG area. NG repair ke area repair; setelah good, kembali menjadi stok proses itu, bukan ke final QC. Jumlahnya tercatat per proses** | sesuai kolom ini |
@@ -46,6 +46,9 @@ Satu WO tetap cukup untuk semua proses. Tiap proses mengambil hasil proses sebel
 | P-12 | Stok Part dan perencanaan | **setengah jadi tampil di kolom sendiri, tidak dihitung sebagai FG. MRP menghitungnya sebelum meminta coil baru, untuk pemilik bahan yang sama (D-135, D-141)** | sesuai kolom ini |
 | P-13 | RH/LH | **proses pertama bersama tetap seperti D-164 (WO sendiri); proses lanjutan per sisi mengikuti lembar ini** | sesuai kolom ini |
 | P-14 | Mulai berlaku | **WO yang dirilis setelah fitur ini dipasang; WO lama tetap dengan caranya. Dikerjakan sebagai A22, sebelum data asli masuk (A20)** | sesuai kolom ini — mengubahnya setelah ada stok asli jauh lebih sulit |
+| P-15 | Rencana proses yang memakai sheet | (a) **dibulatkan ke atas ke lembar utuh memakai konversi part itu (pcs per lembar), setelah sisa di rak dikurangi; hanya proses pemakai sheet yang dibulatkan, proses berikutnya tetap sebesar kebutuhan; lebihnya menjadi sisa (P-7); planner bisa mengubahnya, dan layar menampilkan jumlah lembarnya**; (b) dibulatkan ke bawah; (c) tidak dibulatkan (seperti sekarang) | **(a)** — sheet tidak bisa diambil setengah, dan rencana tidak menggantung. Coil (KG) tidak dibulatkan |
+| P-16 | Hitungan fisik **kurang** dari data | (a) **stok langsung mengikuti hitungan fisik dan selisihnya tercatat saat itu juga, dengan pilihan penyebab: NG belum dicatat (pindah ke NG), salah hitung di proses sebelumnya, trial/setup, atau belum diketahui; pekerjaan tidak berhenti; berlaku saat isi hasil dan saat gudang menerima sisa**; (b) ditolak sampai sama | **(a)** — angka fisik yang dipakai untuk kerja berikutnya. Yang belum diketahui ditulis "belum terjelaskan", tidak pernah "hilang", dan masuk Kasus Rekonsiliasi bila melewati toleransi (pengaturan toleransi sudah ada) |
+| P-17 | Hitungan fisik **lebih** dari data | **tidak menambah stok otomatis: hasil proses sebelumnya dikoreksi, atau stok disesuaikan dengan persetujuan orang kedua** | sesuai kolom ini — stok tidak boleh bertambah tanpa asal |
 
 ## 4. Contoh
 
@@ -66,11 +69,38 @@ WO 1000 pcs, proses Blank lalu Bending.
 ### 4.2 Besoknya
 
 - **WO yang sama dilanjutkan:** 200 blank diambil dari rak, Bending berjalan, WO selesai.
-- **WO ditutup, lalu ada kebutuhan baru 1000:** Generate SPK merencanakan Blank **800** dan Bending 1000. Coil yang diminta hanya untuk 800.
+- **WO ditutup, lalu ada kebutuhan baru 1000:** Generate SPK merencanakan Blank **800** dan Bending 1000. Coil yang diminta hanya untuk 800. Bila bahannya sheet, 800 dibulatkan ke lembar utuh (4.4).
 
 ### 4.3 Yang langsung lanjut
 
 Part dengan empat proses di satu line, tanpa penumpukan. Tiga proses pertama diberi *Count point* = NO. Operator hanya mengisi hasil sekali, di proses terakhir. Coil diambil dan diukur di situ juga.
+
+### 4.4 Sheet: butuh 800 blank, konversi 13 pcs per lembar
+
+800 ÷ 13 = 61,54 lembar.
+
+| | Sekarang | Usulan (P-15) |
+|---|---|---|
+| Kebutuhan sheet di WO | 61,54 lembar | **62 lembar** |
+| Rencana Blank | 800 | **806** (62 × 13) |
+| Rencana Bending | 800 | 800 |
+| Sisa yang sudah diketahui sejak awal | tidak terlihat | **6 blank** |
+
+Hari ini hanya part RH/LH bersama yang dibulatkan ke lembar utuh (D-132). Usulan lot di Ambil material sudah dibulatkan ke atas, tetapi rencananya tidak. Di file import, 121 dari 167 part memakai sheet.
+
+### 4.5 Selisih hitung: data 200, fisik 150
+
+Blank 1000, Bending good 800. Menurut data sisa blank 200, tetapi yang dihitung di lapangan 150.
+
+| Kapan ketahuan | Yang dilakukan | Yang tercatat |
+|---|---|---|
+| Saat isi hasil Bending | Leader mengisi sisa **150** | Terpakai 850, good 800, **selisih 50**; stok blank langsung 150. Layar meminta penyebabnya |
+| Saat sisa dikembalikan ke gudang | Gudang menerima **150** | Rak 150, selisih 50 dicatat dengan penyebab; line menjadi 0, WO bisa ditutup |
+| Saat sudah di rak | Penyesuaian stok dengan alasan | Stok 150 setelah disetujui orang kedua (sudah ada hari ini) |
+
+Bila 50 itu ternyata NG yang lupa dicatat, 50 masuk NG dan selisihnya nol.
+
+**Kondisi sekarang:** sisa yang diisi 150 memang sudah menghitung 850 terpakai, tetapi penyebabnya tidak ditanya. Bila gudang menerima 150 dari 200, yang 50 tertinggal di line dan menahan penutupan WO sampai ada pengecualian yang disetujui, dan pengecualian itu memindahkannya ke scrap.
 
 ## 5. Yang berubah untuk tiap orang
 
@@ -93,13 +123,15 @@ Part dengan empat proses di satu line, tanpa penumpukan. Tiga proses pertama dib
 7. WO tidak bisa ditutup selama masih ada setengah jadi di line.
 8. Part satu proses, RH/LH bersama (D-164), Hasil Tanpa WO, dan WO lama berjalan seperti sekarang.
 9. Tidak ada layar, menu atau kolom bernama WIP.
+10. Contoh 4.4: kebutuhan 62 lembar, Blank 806, Bending 800, sisa 6.
+11. Contoh 4.5: stok blank menjadi 150 dan selisih 50 tercatat sekali, dengan penyebab, di ketiga titik; hitungan fisik yang lebih dari data tidak menambah stok.
 
 ## 7. Pelaksanaan
 
 Tiga PR berurutan, masing-masing dengan test, review independen dan migration yang bisa dibatalkan:
 
-1. **PR-1, stok dan posting:** barang setengah jadi otomatis, hasil per proses, pengambilan oleh proses berikutnya, *Count point*, NG, reversal, penutupan WO. Menyentuh ledger, jadi direview dua kali.
-2. **PR-2, perencanaan:** kemajuan per baris SPK, Generate SPK, MRP dan Daily Recovery dengan sisa setengah jadi.
+1. **PR-1, stok dan posting:** barang setengah jadi otomatis, hasil per proses, pengambilan oleh proses berikutnya, *Count point*, NG, reversal, penutupan WO, selisih hitung (P-16, P-17). Menyentuh ledger, jadi direview dua kali.
+2. **PR-2, perencanaan:** kemajuan per baris SPK, Generate SPK, MRP dan Daily Recovery dengan sisa setengah jadi, dan pembulatan lembar (P-15).
 3. **PR-3, layar:** Produksi, Stok Part, panduan role dan skrip UAT, lalu UAT di tenant demo.
 
 **Dokumen yang ikut diubah setelah disetujui:** doc 13 (keputusan baru), doc 15 (aturan BR), doc 17, 24, 38, 44 dan 57, ADR-0004, serta template import Routing (*Count point*).
