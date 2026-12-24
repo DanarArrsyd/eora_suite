@@ -108,7 +108,7 @@ Destination of `OUTPUT_GOOD`: a stage with a next one → the `MAT_AT_PROD` loca
 
 **Interfaces — produces:**
 - causes `NG_NOT_RECORDED`, `PREVIOUS_COUNT`, `SETUP`, `UNKNOWN`, or `null` = not filled in yet. The cause is never required. NG entered with the result leaves no difference.
-- query resource `production.count_differences` (part, process, work order, lot, quantity, cause, who, when; filter `causeMissing`), read with `production.run.view`; `PATCH /production/count-differences/{id}` `{cause, note?}` with If-Match and `production.posting.post`, audited, also after the work order is closed. It never changes stock.
+- query resource `production.count_differences` (part, process, work order, lot, quantity, cause, who, production date of the difference; filter `causeMissing`), read with `production.run.view`; `PATCH /production/count-differences/{id}` `{cause, note?}` with If-Match and `production.posting.post`, audited, also after the work order is closed. It never changes stock.
 - posting body `differenceCause`, `differenceNote`; return body `nothingLeft: bool`; receive body `differenceCause`, `differenceNote`.
 - `CountDifferences::record(EoraPostgresConnection $db, string $documentId, string $itemId, ?string $lotId, string $qty, string $cause, ?string $note): void`
 
