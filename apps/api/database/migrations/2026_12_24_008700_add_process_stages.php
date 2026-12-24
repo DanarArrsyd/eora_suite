@@ -342,6 +342,9 @@ return new class extends Migration
             SQL);
         DB::unprepared("ALTER TABLE inventory_movements DROP CONSTRAINT inventory_movements_movement_code_check;
             ALTER TABLE inventory_movements ADD CONSTRAINT inventory_movements_movement_code_check CHECK (movement_code IN ({$codes}, 'COUNT_DIFFERENCE'))");
+        // pieces of a process allow as many as were used (doc 58 P-11)
+        DB::unprepared("ALTER TABLE variance_results DROP CONSTRAINT variance_results_formula_code_check;
+            ALTER TABLE variance_results ADD CONSTRAINT variance_results_formula_code_check CHECK (formula_code IN ('SHEET_V1', 'COIL_V1', 'STAGE_V1'))");
         $this->patch(false);
     }
 
@@ -360,6 +363,8 @@ return new class extends Migration
         DB::unprepared(<<<SQL
             ALTER TABLE inventory_movements DROP CONSTRAINT inventory_movements_movement_code_check;
             ALTER TABLE inventory_movements ADD CONSTRAINT inventory_movements_movement_code_check CHECK (movement_code IN ({$codes}));
+            ALTER TABLE variance_results DROP CONSTRAINT variance_results_formula_code_check;
+            ALTER TABLE variance_results ADD CONSTRAINT variance_results_formula_code_check CHECK (formula_code IN ('SHEET_V1', 'COIL_V1'));
             DROP TABLE count_differences;
             DROP FUNCTION eora_check_count_difference();
             DROP FUNCTION eora_guard_count_difference();
