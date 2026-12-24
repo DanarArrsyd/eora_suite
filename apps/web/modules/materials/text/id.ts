@@ -167,6 +167,8 @@ export const id: SameKeys<typeof en> = {
   itemQuantity: (item: string | number, line: string | number, unit: string | number) => `${item} jumlah ${line} (${unit})`,
   removeLine: (item: string | number, line: string | number) => `Hapus baris ${line} ${item}`,
   addLot: (item: string | number) => `Tambah lot ${item}`,
+  ownersDiffer:
+    'Tidak ada lot yang diusulkan: di line sudah ada bahan perusahaan, padahal customer ini memasok bahannya sendiri dan tidak boleh ditambah bahan perusahaan. Satu run hanya memakai bahan satu pemilik. Tanyakan ke planner bahan mana yang dipakai.',
   nothingProposed:
     'Tidak ada lot yang diusulkan: kebutuhannya sudah diambil, tidak ada stok dari pemilik yang sesuai, atau satuan di BOM berbeda. Tambah lot sendiri bila perlu.',
   issueNoteHint: 'Boleh kosong, mis. shift atau alasan pengeluaran lebih.',

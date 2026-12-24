@@ -29,7 +29,7 @@ import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { FormValues, MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
-import { proposeIssue } from './propose';
+import { proposeIssue, type ProposedOwner } from './propose';
 import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
 import { attemptProblem, useAttempt } from '@/components/attempt';
@@ -355,7 +355,7 @@ export function IssueForm({
   order: WorkOrder;
   workCenter: string;
   /** Propose the oldest lots, of this owner only when one is given (D-135, D-141); without it the user picks every lot. */
-  propose?: { owner: 'OWN' | 'CUSTOMER' | null };
+  propose?: { owner: ProposedOwner };
   onIssued: (message: string) => void;
   /** Whether it is unknown if the last issue was saved: the order must stay chosen meanwhile. */
   onLost?: (lost: boolean) => void;
@@ -458,7 +458,9 @@ export function IssueForm({
           {problem}
         </InlineAlert>
       ) : null}
-      {propose && stock.data && chosen.length === 0 ? <p className="m-0 mb-3 text-[13px] text-ink-2">{tx.nothingProposed}</p> : null}
+      {propose && stock.data && chosen.length === 0 ? (
+        <p className="m-0 mb-3 text-[13px] text-ink-2">{propose.owner === 'NONE' ? tx.ownersDiffer : tx.nothingProposed}</p>
+      ) : null}
       {stock.isError ? <InlineAlert tone="danger" title={tx.stockNotLoaded} className="mb-3" /> : null}
       <fieldset disabled={busy || attempt.lost !== null} className="m-0 min-w-0 border-0 p-0">
         <ul className="m-0 flex list-none flex-col gap-4 p-0">

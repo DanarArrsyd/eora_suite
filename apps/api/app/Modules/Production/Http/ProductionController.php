@@ -97,7 +97,7 @@ final class ProductionController
         if (isset($data['spkLineId'])) {
             // held until the run commits: a revision of the SPK is never released past a run being started from it
             $spkLine = $db->selectOne(
-                'select l.id, l.work_order_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
+                'select l.id, l.line_key, l.work_order_id, l.machine_id, h.work_center_id, h.status, h.spk_no, h.plant_id from spk_lines l join spk_headers h on h.id = l.spk_id
                   where l.id = ? for share of h',
                 [strtolower($data['spkLineId'])],
             ) ?? throw ValidationException::withMessages(['spkLineId' => Message::of('run.unknownSpkLine')]);
@@ -116,6 +116,17 @@ final class ProductionController
         }
         if (! in_array($wo->status, ['RELEASED', 'IN_PROGRESS'], true)) {
             throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.notReleased', ['workOrder' => $wo->wo_no, 'status' => (string) $wo->status]));
+        }
+        if ($spkLine !== null) {
+            // read after the work order is locked, so of two starts at the same moment the second sees the first (D-172)
+            $open = $db->selectOne(
+                "select r.run_no from spk_lines x join production_runs r on r.tenant_id = x.tenant_id and r.spk_line_id = x.id
+                  where x.line_key = ? and r.status = 'OPEN' order by r.opened_at desc limit 1",
+                [$spkLine->line_key],
+            );
+            if ($open !== null) {
+                throw DomainProblem::because(409, 'INVALID_STATE_TRANSITION', Message::of('run.lineRunning', ['run' => (string) $open->run_no]));
+            }
         }
         $wc = strtolower($data['workCenterId']);
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc])

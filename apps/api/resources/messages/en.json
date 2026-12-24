@@ -323,6 +323,10 @@
       "title": "SPK not released",
       "text": "A run starts from a line of the released SPK; this SPK is {status|status}. Open the SPK in force for the day."
     },
+    "run.lineRunning": {
+      "title": "Run already open",
+      "text": "{run} is already open on this SPK line. Go on with it, or close or cancel it first."
+    },
     "run.notReleased": {
       "title": "Work order not released",
       "text": "A run is opened for a released work order; {workOrder} is {status|status}."

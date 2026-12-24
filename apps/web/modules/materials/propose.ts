@@ -3,19 +3,19 @@ import { plain, scaled } from '../delivery/ship/lots';
 /** What the issue form knows of one material of a work order and of one lot of it in a rack. */
 export type Needed = { itemId: string; uomCode: string; baseUomCode: string; requiredQty: string; issuedQty: string };
 export type Rack = { id: string; ownership?: 'OWN' | 'CUSTOMER'; availableQty: string; uomDecimals: number };
+/** Whose material may be proposed; null: not settled yet. */
+export type ProposedOwner = 'OWN' | 'CUSTOMER' | 'NONE' | null;
 export type Taken = { stockId: string; qty: string };
 
 /**
  * The lots proposed for a work order (D-171, doc 57 §6): of each material what is still to be issued, from the lots in the
  * order given (oldest first). Material of the customer and of the company never go into one run (D-135), so once the
  * customer's own material is there only that is proposed. `owner` settles it: whose material is already at the line, or the
- * customer when company material may not top up its part (D-141 D-3). Without a common unit nothing can be compared: nothing is proposed.
+ * customer when company material may not top up its part (D-141 D-3); `NONE` when company material is at the line of such a
+ * customer, so that neither may be added (D-172). Without a common unit nothing can be compared: nothing is proposed.
  */
-export function proposeIssue(
-  materials: readonly Needed[],
-  lotsOf: (itemId: string) => readonly Rack[],
-  owner: 'OWN' | 'CUSTOMER' | null = null,
-): Record<string, Taken[]> {
+export function proposeIssue(materials: readonly Needed[], lotsOf: (itemId: string) => readonly Rack[], owner: ProposedOwner = null): Record<string, Taken[]> {
+  if (owner === 'NONE') return {};
   const from = owner ?? (materials.some((m) => lotsOf(m.itemId).some((s) => s.ownership === 'CUSTOMER')) ? 'CUSTOMER' : 'OWN');
   const out: Record<string, Taken[]> = {};
   for (const m of materials) {

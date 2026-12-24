@@ -184,6 +184,7 @@ A full optimising scheduler (APS: sequence by die family, minimum-cost search) b
 | X-3 | Carry over only from a **closed** SPK, to the same line, a later day (≥ today); refused while a run started from a carried line is open; each line carried once; lines whose WO no longer runs or whose machine left the line are listed, not carried. | What is left is known only once the day is closed and its runs are closed; prevents double planning. |
 | X-4 | Carry over adds to that day's draft SPK, or creates one; a day with only a released SPK is refused — revise it first. | A released plan changes only through a revision (S-4). |
 | X-5 | A started line's work order, operation, machine, setup and QC sample minutes are fixed; its quantity, priority, shift and note may change. | §3 States. |
+| X-6 | A line has one open run at a time, counted by line key (D-172, 2026-12-24); the API answers `409` with the open run's number and the database repeats it. | Two runs on one line split its actuals, and the second is usually a double press. |
 
 **Not in this slice.** Automatic close 24 h after the SPK's date (S-6) — done as its own slice, §14; actual run hours (runs have open/close times, not machine time); print/PDF and Excel export (slice 4, O-010).
 
