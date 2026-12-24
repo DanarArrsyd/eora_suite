@@ -60,6 +60,8 @@ stateDiagram-v2
 ```
 Production Posting document: `Draft → Posted → (Reversed)`. Post = one atomic transformation (ADR-0004): consume legs (measured, BR-CON-01..03), produce legs Good/NG Rework/NG Rejected/Scrap. Lot Split (remnant) and Material Return are separate documents posted before measured remaining is recorded. Multi-shift run: one posting per shift (BR-PER-04); one regular posting per (run, production date, shift) is enforced by a unique key (BR-OUT-08, D-058). Event `production.output_posted` → Quality (if PENDING_QC), PPIC.
 
+**Parts with several processes (D-173, behind `EORA_PROCESS_STAGES`):** a run belongs to one process of its work order. Posting a process that is not the last moves its Good to the line of the next one; the work order closes only when no pieces of a process are left at a line (D-063): used, returned to a rack, or taken off by a counted return. A count difference has no state that holds anything up: `reason not filled in` → `filled in`, changed later only in its reason.
+
 ## 4. Inspection Lot (Quality)
 ```mermaid
 stateDiagram-v2

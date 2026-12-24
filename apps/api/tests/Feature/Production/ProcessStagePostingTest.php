@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Modules\Inventory\Application\InventoryPostingService;
+use App\Modules\Inventory\Contracts\GenealogyLink;
+use App\Modules\Inventory\Contracts\PostingCommand;
+use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Platform\Database\EoraPostgresConnection;
+use App\Platform\Exceptions\DomainProblem;
 use Illuminate\Database\QueryException;
 use Symfony\Component\Process\Process;
 use Tests\Support\AccessFixtures;
@@ -136,4 +141,43 @@ it('refuses in the database what a process may not do', function () {
         [$f['plant'], $f['wo']['id'], $wc, $stage]));
     expect($run(null, $f['wc']['id']))->toThrow(QueryException::class, 'one counted process');
     expect($run($s[2]['id'], $f['wc']['id']))->toThrow(QueryException::class, 'one counted process');
+})->group('integration', 'production');
+
+it('lets no posting put the pieces of a process anywhere but the line of the next one, for the same work order', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t);
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '500']], 'ps-guard-issue')->assertCreated();
+    $other = psOrder($this, $t, $f);
+    $prl = rtSwitch($this, $t, 'PRL');
+    $run = psRun($this, $t, $f, 1)->assertCreated()->json('data.id');
+    $blank = psStages($t, $f['wo']['id'])[0]['output_item_id'];
+    $at = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select('select code, location_type, id from locations where plant_id = ?', [$f['plant']]), 'id', 'code')
+        + array_column($db->select("select location_type, id from locations where plant_id = ? and location_type like 'V\\_%'", [$f['plant']]), 'id', 'location_type'));
+    $post = fn (string $key, string $item, string $to, string $status, ?string $wo) => fn () => asApp($t, $prl['id'], function (EoraPostgresConnection $db) use ($f, $run, $at, $key, $item, $to, $status, $wo) {
+        $lot = (string) $db->selectOne("insert into lots (tenant_id, item_id, lot_no, origin, owner_customer_id, owner_company_id) select tenant_id, ?, ?, 'OUTPUT', owner_customer_id, owner_company_id from lots where id = ? returning id",
+            [$item, strtoupper("GUARD-{$key}"), $f['lot']])->id;
+
+        return app(InventoryPostingService::class)->post($db, new PostingCommand('PRODUCTION_POSTING', $f['plant'], "ps-guard-{$key}", [
+            new PostingLeg('CONSUME', $at['MAP-PRS-01'], $f['coil']['id'], $f['lot'], 'UNRESTRICTED', '-10', woId: $f['wo']['id'], measurementMethod: 'WEIGHED_CONSUMED', measuredQty: '10', measurementEvidence: 'S-01'),
+            new PostingLeg('CONSUME', $at['V_CONSUMED'], $f['coil']['id'], $f['lot'], 'UNRESTRICTED', '10'),
+            new PostingLeg('OUTPUT_GOOD', $at['V_PRODUCED'], $item, $lot, $status, '-20'),
+            new PostingLeg('OUTPUT_GOOD', $at[$to], $item, $lot, $status, '20', woId: $wo),
+        ], [new GenealogyLink($f['lot'], $lot, '10', $f['coil']['baseUomId'], '20', $f['item']['baseUomId'])], sourceType: 'production_run', sourceId: $run));
+    });
+    $mine = $f['wo']['id'];
+    foreach (['qc' => [$blank, 'QC-01', 'PENDING_QC', null], 'rack' => [$blank, 'RM-01', 'UNRESTRICTED', null], 'later' => [$blank, 'MAP-WLD-01', 'UNRESTRICTED', $mine],
+        'other' => [$blank, 'MAP-PRS-01', 'UNRESTRICTED', $other['id']], 'part' => [$f['item']['id'], 'QC-01', 'PENDING_QC', null]] as $key => $legs) {
+        try {
+            $post($key, ...$legs)();
+            $why = 'not refused';
+        } catch (DomainProblem $e) {
+            $why = (string) $e->detail;
+        }
+        expect([$key, $why])->toBe([$key, $key === 'other' ? 'a split or adjustment at a work center keeps one work order' : "a production posting consumes its run's measured material and makes its work order's item"]);
+    }
+    expect(psStock($t, 'DMO001-BLANK'))->toBe([])->and(psStock($t, 'DMO001'))->toBe([]);
+    // the same posting to the right place goes through: the refusals above are of the place alone
+    $post('right', $blank, 'MAP-PRS-01', 'UNRESTRICTED', $mine)();
+    expect(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-PRS-01 / UNRESTRICTED' => '20']);
 })->group('integration', 'production');

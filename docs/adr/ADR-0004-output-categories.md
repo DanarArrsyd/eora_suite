@@ -42,3 +42,6 @@ genealogy C-07 → O-1182-01 (consumed 612.400 kg)
 
 ## Verification
 Tests: sum of outputs never alters consumed; remnant split conserves; return reduces `MAT_AT_PROD` only; NG reclassification is a status movement; scrap disposition of rejected pcs requires weight; acceptance doc 14 #19–#22.
+
+## Amendment 1 (2026-12-24, D-173)
+A part with several counted processes has one output item per process. Good of a process that is not the last is semi-finished stock at the line of the next process (`MAT_AT_PROD`, UNRESTRICTED), not `PENDING_QC`; its NG goes to the NG area as for any output. The next process consumes it piece for piece, so a work order counts Good only at its last process and counts its kilograms from raw material in to finished pieces, NG and scrap out. Pieces used but neither Good nor NG are a **count difference**: recorded, listed, included in the reconciliation, never an output category and never called lost.

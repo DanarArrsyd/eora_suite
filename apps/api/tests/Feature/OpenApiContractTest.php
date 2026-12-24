@@ -52,6 +52,8 @@ it('documents every v1 error as problem+json with codes from the doc 24 §5 cata
         'OVER_ALLOCATION',
         // MPS (M5)
         'MPS_INPUTS_CHANGED', 'RECOVERY_INPUTS_CHANGED',
+        // processes of a part (D-173)
+        'STAGE_ITEM_CODE_TAKEN', 'COUNT_OUTDATED',
         // SPK per Line (D-138)
         'SPK_EXISTS', 'SPK_NUMBER_UNAVAILABLE', 'NOTHING_TO_CARRY'];
     $routes = collect(Route::getRoutes()->getRoutes())->map->getName()->filter(fn ($n) => is_string($n) && str_starts_with($n, 'v1.'))->values();

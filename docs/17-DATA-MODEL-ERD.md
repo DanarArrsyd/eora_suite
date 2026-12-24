@@ -151,6 +151,12 @@ Physical tables of the thin flow; all tenant-scoped with forced RLS on the signe
 - `mrp_runs` (`MRP-` number, plant, the approved MPS it came from, plan date, horizon) with insert-only rows written in the run's own transaction: `mrp_items` (MAKE/BUY, low-level code, on hand, committed to released WOs, safety stock, lead time), `mrp_requirements` (parent order × BOM line, due on the parent's start, base unit), `mrp_supplies` (INBOUND line / WORK_ORDER remaining, dated), `mrp_orders` (MAKE planned work orders from the MPS or the explosion, BOM version; BUY shortage lines with need = due and order-by = start), `mrp_pegs` — 003900, D-124.
 - `work_orders.mrp_order_id` (the planned order it was released from, reason `PLANNED`; one live WO per planned order and per MPS planned order across runs; item and source fixed) and semi-finished work orders — 004000, D-125.
 
+### A22 PR-1 as built (D-173, migration 008700)
+- `item_stages` (part, step key → the semi-finished item its good output becomes; made at the approval of the routing, never changed).
+- `work_order_stages` (the counted processes of a released work order: number, routing operation, work center, output item, none for the last; written once by the release). A work order without rows works as before.
+- `work_order_materials.stage_id` (which process uses the material) and `production_runs.stage_id` (which process the run makes).
+- `count_differences` (one per posting that found it: work order, process, item, quantity; cause, note, who and when filled in later, row version). The quantity equals what the posting shows, checked at commit.
+
 ## 3. Tenant isolation checklist (per table)
 1. `tenant_id NOT NULL`, leading column of every index used by queries.
 2. Composite FK to every tenant parent.
