@@ -41,7 +41,7 @@ M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are
 - Postings from the web use `useAttempt` + `LostAnswer` (`apps/web/components/`): an answer that never came freezes the form and Try again sends the same request with the same key. Use them for every new posting form.
 - Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
 ## Open issues / risks
-- The CI `docker` job takes 25 to 28 of its 30 minutes: raise its limit too when it is cut off (owner's OK).
+- CI limits: `backend` (#188) and `docker` (#189, cut off at 30 minutes) have 45 minutes; the full suite takes 20 to 30 on hosted runners.
 - After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
 - Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1.
 - `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.
