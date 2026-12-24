@@ -172,3 +172,18 @@ it('lets the pieces used decide what a process allows, whatever its other materi
         [['item' => $f['coil']['id'], 'qty' => '181.75'], ['item' => $f['blankItem'], 'qty' => '850']]));
     expect([$theory['t'], $theory['formula'], count($theory['materials'])])->toBe(['850', 'STAGE_V1', 2]);
 })->group('integration', 'production', 'recon');
+
+it('keeps yield and kilograms per result when only one process of the part is counted', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK', 'isCountPoint' => false], ['stepKey' => 'BEND']]);
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '363.5']], 'pv-one-issue')->assertCreated();
+    psClear();
+    $f['prl'] = rtSwitch($this, $t, 'PRL');
+    viEngineering($this, $t, $f);
+    expect(psStages($t, $f['wo']['id']))->toHaveCount(1);
+    $run = psRun($this, $t, $f, 1)->assertCreated()->json('data.id');
+    psPost($this, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => '1000'], 'pv-one-post')->assertCreated();
+    expect(pvPostings($t, $f['wo']['id'])[0])->toMatchArray(['gyv' => '0', 'pvs_status' => 'PROVISIONAL', 'umv_status' => 'PROVISIONAL'])
+        ->and(pvReconcile($this, $t, $f))->toMatchArray(['theoreticalQty' => '1000', 'gyv' => '0', 'goodQty' => '1000', 'umvKg' => '73.5']);
+})->group('integration', 'production', 'recon');

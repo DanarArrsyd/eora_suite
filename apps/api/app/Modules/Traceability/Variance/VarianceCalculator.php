@@ -234,6 +234,8 @@ final class VarianceCalculator
             [$document],
         );
         $stage = WorkOrderStages::ofRun($db, (string) $d->run_id);
+        // one counted process makes the part from the raw material by itself: its result says everything
+        $several = $stage !== null && ($stage->inputItemId !== null || $stage->outputItemId !== null);
         $accounted = '0';
         $good = '0';
         $piecesKg = '0';
@@ -282,7 +284,7 @@ final class VarianceCalculator
             $r['t_raw'] = $theory['tRaw'];
             $r['t'] = $theory['t'];
             [$r['gyv'], $r['gyv_pct']] = VarianceFormulas::gyv($theory['t'], $accounted);
-            if ($stage !== null) {
+            if ($several) {
                 $missing['pvs'] = [self::PER_ORDER];
             } elseif ($d->standard_yield === null) {
                 $missing['pvs'] = ['standard yield of the routing'];
@@ -291,7 +293,7 @@ final class VarianceCalculator
             }
         }
         // UMV stands on measured mass, not on nesting / pitch theory (ADR-0005): its own inputs only
-        $umvMissing = array_values(array_unique([...$mass['missing'], ...$umvMissing, ...($stage === null ? [] : [self::PER_ORDER])]));
+        $umvMissing = array_values(array_unique([...$mass['missing'], ...$umvMissing, ...($several ? [self::PER_ORDER] : [])]));
         if ($umvMissing === [] && $mass['kg'] !== null) {
             [$r['umv'], $r['umv_pct']] = VarianceFormulas::umv($mass['kg'], $piecesKg, $scrapKg);
         } else {
