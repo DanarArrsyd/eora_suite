@@ -84,7 +84,7 @@ it('takes what the warehouse did not find off the line, so the work order closes
     psReturn($this, $f, $f['blankItem'], $f['blankLot'], '0', 'pd-ret-zero')->assertStatus(422)->assertJsonValidationErrors('qty');
     $asked = psReturn($this, $f, $f['blankItem'], $f['blankLot'], '150', 'pd-ret-0001', true)->assertCreated()->json('data.documentId');
     rtSwitch($this, $t, 'MAT');
-    psReceiveReturn($this, $f, $asked, '150', 'pd-rec-0001')->assertCreated();
+    psReceiveReturn($this, $f, $asked, '150', 'pd-rec-0001')->assertCreated()->assertJsonPath('data.difference.qty', '50');
     psReceiveReturn($this, $f, $asked, '150', 'pd-rec-0001')->assertOk();
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['RM-01 / UNRESTRICTED' => '150']);
 
@@ -128,4 +128,20 @@ it('lets nobody write or change a difference besides its posting and its cause',
     expect($as("update count_differences set cause = 'SETUP', cause_by = created_by, cause_at = now() - interval '1 day'"))->toThrow(QueryException::class, 'names who filled it in');
     expect($as('insert into count_differences (tenant_id, plant_id, document_id, work_order_id, stage_id, item_id, qty) select tenant_id, plant_id, document_id, work_order_id, stage_id, item_id, 5 from count_differences'))
         ->toThrow(QueryException::class, 'with the posting that found it');
+})->group('integration', 'production');
+
+it('writes off nothing that came to the line after the count', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = pdFixture($this, $t);
+    $first = psReturn($this, $f, $f['blankItem'], $f['blankLot'], '400', 'pd-late-0001')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'MAT');
+    psReceiveReturn($this, $f, $first, '400', 'pd-late-rec')->assertCreated();
+    signIn($this, $f['prl'], $t);
+    $counted = psReturn($this, $f, $f['blankItem'], $f['blankLot'], '550', 'pd-late-0002', true)->assertCreated()->json('data.documentId');
+    // 100 of the same lot come back to the line before the warehouse receives the 550
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => $f['blankItem'], 'lotId' => $f['blankLot'], 'qty' => '100']], 'pd-late-issue')->assertCreated();
+    psReceiveReturn($this, $f, $counted, '550', 'pd-late-rec2')->assertStatus(409)->assertJsonPath('code', 'COUNT_OUTDATED');
+    expect(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-PRS-01 / UNRESTRICTED' => '700', 'RM-01 / UNRESTRICTED' => '300']);
 })->group('integration', 'production');

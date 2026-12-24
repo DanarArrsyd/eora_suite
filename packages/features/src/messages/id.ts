@@ -46,6 +46,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'location.materials': { text: 'Pilih lokasi gudang bahan di plant ini.' },
   'location.materialsActive': { text: 'Pilih lokasi gudang bahan yang aktif di plant ini.' },
   'return.piecesOnly': { text: 'Hanya hasil proses yang bisa dihitung habis seperti ini. Bahan dikembalikan sesuai timbangan; sisanya tetap di line.' },
+  'return.countOutdated': {
+    title: 'Hitungan sudah tidak berlaku',
+    text: 'Barang di line berubah setelah dihitung produksi. Tolak pengembalian ini dan minta hitungan baru.',
+  },
   'return.aboveZero': { text: 'Isi qty di atas nol.' },
   'return.onlyThere': { text: '{workOrder} hanya punya {qty} {unit} di work center ini.' },
   'return.decided': { title: 'Sudah diputuskan', text: 'Pengembalian ini sudah diterima atau ditolak.' },

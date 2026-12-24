@@ -215,7 +215,7 @@ final class InventoryPostingService
             if (($leg->scheduleLineId !== null || $leg->replacementObligationId !== null) && ! in_array($command->docType, ['PICK', 'SHIPMENT'], true)) {
                 $refuse("A {$command->docType} does not name a schedule line.");
             }
-            if ($leg->woId !== null && ! in_array($command->docType, ['MAT_ISSUE', 'MAT_RETURN', 'MAT_REALLOCATE', 'LOT_SPLIT', 'STOCK_ADJUSTMENT', 'PRODUCTION_POSTING', 'WO_CLOSE_EXCEPTION'], true)) {
+            if ($leg->woId !== null && ! in_array($command->docType, ['MAT_ISSUE', 'MAT_RETURN', 'MAT_REALLOCATE', 'LOT_SPLIT', 'STOCK_ADJUSTMENT', 'PRODUCTION_POSTING', 'WO_CLOSE_EXCEPTION', 'REWORK_POSTING'], true)) {
                 $refuse("A {$command->docType} does not name a work order.");
             }
             match ($command->docType) {
@@ -246,8 +246,9 @@ final class InventoryPostingService
                         : in_array($type, ['QC_AREA', 'NG_AREA'], true)))
                     || $refuse('A disposition moves a lot between QC, NG and the materials warehouse for released semi-finished stock.'),
                 // D-165 (doc 54 W-4): REWORK out of the NG area; Good back to a QC area as PENDING_QC, Reject to an NG area
-                'REWORK_POSTING' => ($leg->woId === null && $leg->movementCode === ($out ? 'REWORK_OUT' : 'REWORK_IN')
-                        && in_array("{$type} {$leg->stockStatus}", $out ? ['NG_AREA REWORK'] : ['QC_AREA PENDING_QC', 'NG_AREA REJECTED'], true))
+                // D-173 (4): repaired pieces of a process back to its line, or to a rack once their work order is closed
+                'REWORK_POSTING' => (($leg->woId !== null) === ($type === 'MAT_AT_PROD') && $leg->movementCode === ($out ? 'REWORK_OUT' : 'REWORK_IN')
+                        && in_array("{$type} {$leg->stockStatus}", $out ? ['NG_AREA REWORK'] : ['QC_AREA PENDING_QC', 'NG_AREA REJECTED', 'MAT_AT_PROD UNRESTRICTED', 'RM_WAREHOUSE UNRESTRICTED'], true))
                     || $refuse('A rework posting moves REWORK stock of the NG area to the QC area for inspection or to rejected stock.'),
                 // doc 04 row 10, BR-FG-01: QC_RELEASED out of the QC area, into the FG warehouse as UNRESTRICTED
                 'FG_RECEIPT' => ($leg->woId === null && ($out ? $type === 'QC_AREA' && $leg->stockStatus === 'QC_RELEASED' : $type === 'FG_WAREHOUSE' && $leg->stockStatus === 'UNRESTRICTED'))
@@ -796,7 +797,9 @@ final class InventoryPostingService
             return ['documentId' => $previous, 'replayed' => true];
         }
         $day = $this->calendar->resolve($db, $plantId, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
-        $request = ['hash' => $hash, 'asked' => ['locationId' => $locationId, 'itemId' => $itemId, 'lotId' => $lotId, 'qty' => $qty] + ($nothingLeft ? ['nothingLeft' => true] : [])];
+        $request = ['hash' => $hash, 'asked' => ['locationId' => $locationId, 'itemId' => $itemId, 'lotId' => $lotId, 'qty' => $qty]
+            // what the count was made against: the receipt writes off nothing that came to the line after it
+            + ($nothingLeft ? ['nothingLeft' => true, 'there' => $this->atProduction($db, $woId, $locationId, $itemId, $lotId)] : [])];
         $id = (string) $db->selectOne(
             "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, note, request, source_type, source_id, idempotency_key)
              values ((select c.tenant from ctx_api.context() c), ?, 'MAT_RETURN', 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?::jsonb, 'work_order', ?, ?)
@@ -839,7 +842,11 @@ final class InventoryPostingService
         ];
         $missing = '0';
         if ($asked['nothingLeft'] ?? false) {
-            $missing = bcsub($this->atProduction($db, $wo, $asked['locationId'], $asked['itemId'], $asked['lotId']), self::num($qty), 6);
+            $there = $this->atProduction($db, $wo, $asked['locationId'], $asked['itemId'], $asked['lotId']);
+            if (bccomp($there, self::num((string) $asked['there']), 6) !== 0) {
+                throw DomainProblem::because(409, 'COUNT_OUTDATED', Message::of('return.countOutdated'));
+            }
+            $missing = bcsub($there, self::num($qty), 6);
             if (bccomp($missing, '0', 6) > 0) {
                 $off = str_contains($missing, '.') ? rtrim(rtrim($missing, '0'), '.') : $missing;
                 $adjust = (string) $db->selectOne("select id from locations where plant_id = ? and location_type = 'V_ADJUSTMENT'", [$doc->plant_id])->id;

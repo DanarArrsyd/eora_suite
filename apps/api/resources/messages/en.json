@@ -110,6 +110,10 @@
     "return.piecesOnly": {
       "text": "Only pieces of a process are counted off this way. Return material as weighed; the rest stays at the line."
     },
+    "return.countOutdated": {
+      "title": "Count is out of date",
+      "text": "What is at the line changed after production counted it. Refuse this return and ask for a new count."
+    },
     "return.aboveZero": {
       "text": "Enter a quantity above zero."
     },

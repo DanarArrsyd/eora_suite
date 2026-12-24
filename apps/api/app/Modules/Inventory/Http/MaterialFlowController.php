@@ -206,11 +206,14 @@ final class MaterialFlowController
         $db->selectOne("select 1 as ok from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE' for share", [$to, $doc->plant_id])
             ?? throw ValidationException::withMessages(['toLocationId' => Message::of('location.materialsActive')]);
 
-        return $this->answer($db, $this->postings->receiveReturn($db, (string) $doc->id, $key, $to, (string) $data['qty'],
+        $result = $this->postings->receiveReturn($db, (string) $doc->id, $key, $to, (string) $data['qty'],
             function (string $document, string $wo, string $item, ?string $lot, string $missing) use ($db, $doc, $data): void {
                 $stage = WorkOrderStages::using($db, $wo, $item) ?? throw new LogicException('Pieces of a process are counted at the process that uses them.');
                 CountDifferences::record($db, (string) $doc->plant_id, $document, $wo, $stage, $lot, $missing, $data['differenceCause'] ?? null, self::optionalText($data['differenceNote'] ?? null));
-            }));
+            });
+
+        // what was written off is said to who received it
+        return response()->json(['data' => (array) $this->answer($db, $result)->getData(true)['data'] + ['difference' => CountDifferences::of($db, $result->documentId)]], $result->replayed ? 200 : 201);
     }
 
     /** Refuse a return with the reason; nothing moves. 204, also when it was already refused. */

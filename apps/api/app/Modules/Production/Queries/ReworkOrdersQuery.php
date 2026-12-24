@@ -21,7 +21,7 @@ final class ReworkOrdersQuery extends QueryDefinition
     /** Pieces of the order's posted (not reversed) results by the status they went to. */
     private const string RESULT = "(select coalesce(sum(m.qty_signed), 0) from inventory_documents d join inventory_movements m on m.tenant_id = d.tenant_id and m.document_id = d.id
                                     where d.tenant_id = o.tenant_id and d.source_type = 'rework_order' and d.source_id = o.id and d.doc_type = 'REWORK_POSTING' and d.status = 'POSTED'
-                                      and m.movement_code = 'REWORK_IN' and m.stock_status = '%s')";
+                                      and m.movement_code = 'REWORK_IN' and m.stock_status in (%s))";
 
     public function resource(): string
     {
@@ -85,8 +85,8 @@ final class ReworkOrdersQuery extends QueryDefinition
             // W-6: goods back from the customer, released after their repair only by a second person
             new Field('customerReturn', 'o.customer_return', Field::BOOLEAN, filterable: true),
             new Field('qty', 'trim_scale(o.qty)::text'),
-            new Field('goodQty', 'trim_scale('.sprintf(self::RESULT, 'PENDING_QC').')::text'),
-            new Field('rejectQty', 'trim_scale('.sprintf(self::RESULT, 'REJECTED').')::text'),
+            new Field('goodQty', 'trim_scale('.sprintf(self::RESULT, "'PENDING_QC', 'UNRESTRICTED'").')::text'),
+            new Field('rejectQty', 'trim_scale('.sprintf(self::RESULT, "'REJECTED'").')::text'),
             new Field('remainingQty', "case when o.status = 'OPEN' then trim_scale(o.qty - eora_rework_posted(o.id))::text else '0' end"),
             new Field('uomCode', 'u.code'),
             new Field('uomDecimals', 'u.decimals', Field::INTEGER),
