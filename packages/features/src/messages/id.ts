@@ -45,6 +45,8 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'material.noLot': { text: 'Bahan ini tidak dilacak per lot. Kosongkan lotnya.' },
   'location.materials': { text: 'Pilih lokasi gudang bahan di plant ini.' },
   'location.materialsActive': { text: 'Pilih lokasi gudang bahan yang aktif di plant ini.' },
+  'return.piecesOnly': { text: 'Hanya hasil proses yang bisa dihitung habis seperti ini. Bahan dikembalikan sesuai timbangan; sisanya tetap di line.' },
+  'return.aboveZero': { text: 'Isi qty di atas nol.' },
   'return.onlyThere': { text: '{workOrder} hanya punya {qty} {unit} di work center ini.' },
   'return.decided': { title: 'Sudah diputuskan', text: 'Pengembalian ini sudah diterima atau ditolak.' },
   'workOrder.unknown': { text: 'Work order tidak dikenal.' },

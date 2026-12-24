@@ -170,5 +170,29 @@ function psBlanked(object $test, array $t, array $f, string $good = '1000'): arr
     $run = psRun($test, $t, $f, 1)->assertCreated()->json('data');
     $posted = psPost($test, $run['id'], [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => $good, 'overReportReason' => 'Thin coil'], 'ps-blank-0001')->assertCreated()->json('data');
 
-    return ['prl' => $prl, 'blankRun' => $run, 'blankDoc' => $posted['documentId'], 'blank' => psStages($t, $f['wo']['id'])[0]['output_item_id'], 'blankLot' => $posted['lotId']];
+    return ['prl' => $prl, 'blankRun' => $run, 'blankDoc' => $posted['documentId'], 'blankItem' => psStages($t, $f['wo']['id'])[0]['output_item_id'], 'blankLot' => $posted['lotId']];
+}
+
+/** Asks for the return of a process's pieces from its line. Signed in as production. */
+function psReturn(object $test, array $f, string $item, string $lot, string $qty, string $key, bool $nothingLeft = false, string $wc = 'wc', ?string $wo = null)
+{
+    return spa($test)->postJson('/api/v1/inventory/material-returns', ['workOrderId' => $wo ?? $f['wo']['id'], 'workCenterId' => $f[$wc]['id'], 'itemId' => $item, 'lotId' => $lot, 'qty' => $qty,
+        'nothingLeft' => $nothingLeft], ['Idempotency-Key' => $key]);
+}
+
+function psReceiveReturn(object $test, array $f, string $document, string $qty, string $key, array $more = [])
+{
+    return spa($test)->postJson("/api/v1/inventory/material-returns/{$document}/receive", $more + ['toLocationId' => $f['rack'], 'qty' => $qty], ['Idempotency-Key' => $key]);
+}
+
+/** @return list<array<string, mixed>> the listed count differences */
+function psDifferences(object $test, string $filter = ''): array
+{
+    return spa($test)->getJson('/api/v1/query/production.count_differences?page[size]=50'.$filter)->assertOk()->json('data');
+}
+
+function psCloseRun(object $test, string $run): void
+{
+    $r = spa($test)->getJson("/api/v1/production/runs/{$run}")->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/production/runs/{$run}/actions/close", [], ['If-Match' => '"'.$r['version'].'"'])->assertOk();
 }

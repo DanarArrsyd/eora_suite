@@ -78,6 +78,7 @@ use App\Modules\Planning\Queries\WoCloseExceptionsQuery;
 use App\Modules\Planning\Queries\WorkOrdersQuery;
 use App\Modules\Production\Application\SpkReleasedNotifier;
 use App\Modules\Production\Application\UnplannedOutputNotifier;
+use App\Modules\Production\Queries\CountDifferencesQuery;
 use App\Modules\Production\Queries\ProductionPostingsQuery;
 use App\Modules\Production\Queries\ProductionRunsQuery;
 use App\Modules\Production\Queries\ReworkOrdersQuery;
@@ -196,6 +197,8 @@ return [
         'production.postings' => ProductionPostingsQuery::class,
         // A17 (D-165, doc 54): repair before the final QC
         'production.rework_orders' => ReworkOrdersQuery::class,
+        // A22 (D-173): pieces of a process a count did not find
+        'production.count_differences' => CountDifferencesQuery::class,
         // A15 (D-162, doc 49): output reported without a work order
         'production.unplanned_reports' => UnplannedReportsQuery::class,
         'recon.cases' => ReconCasesQuery::class,

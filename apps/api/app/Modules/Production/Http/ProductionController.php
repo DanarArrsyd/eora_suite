@@ -13,6 +13,7 @@ use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
 use App\Modules\Inventory\Http\ReceiptController;
+use App\Modules\Production\Application\CountDifferences;
 use App\Modules\Production\Application\Stage;
 use App\Modules\Production\Application\WorkOrderStages;
 use App\Modules\Production\Queries\ProductionRunsQuery;
@@ -280,6 +281,9 @@ final class ProductionController
             'overReportReason' => ['nullable', 'string', 'max:500'],
             // D-144 B-5: the leader confirms that the run made no process scrap
             'noScrap' => ['nullable', 'boolean'],
+            // D-173 (7): why pieces of the process before were not found; may stay empty and be filled in later
+            'differenceCause' => ['nullable', Rule::in(CountDifferences::CAUSES)],
+            'differenceNote' => ['nullable', 'string', 'max:500'],
         ]);
         $key = (string) $request->header('Idempotency-Key', '');
         if (preg_match('/^[A-Za-z0-9._:-]{8,200}$/', $key) !== 1) {
@@ -582,8 +586,12 @@ final class ProductionController
             $legs[] = new PostingLeg('OUTPUT_SCRAP', (string) $scrapYard, (string) $item->id, $scrapLot, 'UNRESTRICTED', $s['qty'], reasonCode: $s['reasonCode'], reasonNote: $note);
         }
 
+        // D-173 (7): what was used of them and not made is a difference, recorded with this posting whether explained or not
+        $missing = '0';
         if ($stage?->inputItemId !== null) {
-            $this->checkPieces($legs, $usedByItem[$stage->inputItemId] ?? '0');
+            $used = $usedByItem[$stage->inputItemId] ?? '0';
+            $this->checkPieces($legs, $used);
+            $missing = bcsub($used, self::pieces($legs), 6);
         }
 
         // BR-OUT-07 (D-144 B-2): more pieces than the consumed material allows need a reason; the posting then goes through
@@ -601,13 +609,18 @@ final class ProductionController
         }
 
         // D-144 B-1: a posting that consumed by difference opens its case before the ledger checks the posting at commit
-        $openCase = $unmeasured
-            ? function (string $document) use ($db, $plant, $r): void {
+        $inputLots = $stage === null ? [] : array_values(array_filter($lines, static fn (array $l): bool => $l['item'] === $stage->inputItemId));
+        $with = function (string $document) use ($db, $plant, $r, $unmeasured, $stage, $missing, $inputLots, $data): void {
+            if ($unmeasured) {
                 $this->cases->openUnmeasured($db, $plant, (string) $r->work_order_id, (string) $r->id, $document);
             }
-        : null;
+            if ($stage !== null && bccomp($missing, '0', 6) > 0) {
+                CountDifferences::record($db, $plant, $document, (string) $r->work_order_id, $stage, count($inputLots) === 1 ? $inputLots[0]['lot'] : null,
+                    $this->plain($missing), $data['differenceCause'] ?? null, self::optionalText($data['differenceNote'] ?? null));
+            }
+        };
         $result = $this->postings->post($db, new PostingCommand('PRODUCTION_POSTING', $plant, $key, $legs, $genealogy, note: self::optionalText($data['note'] ?? null),
-            sourceType: 'production_run', sourceId: (string) $r->id, requestHash: $hash, correctsDocumentId: $corrects), $openCase);
+            sourceType: 'production_run', sourceId: (string) $r->id, requestHash: $hash, correctsDocumentId: $corrects), $with);
         // M5 step 8: T and the indicators of this posting (PROVISIONAL or NOT_CALCULABLE; never refuses the posting)
         if (! $result->replayed) {
             $this->variance->recordPosting($db, $result->documentId, $noScrap, $overReason);
@@ -636,7 +649,9 @@ final class ProductionController
         $lot = $lots[0] ?? null;
 
         return response()->json(['data' => $result->toArray() + ['replayed' => $result->replayed,
-            'lotId' => count($lots) === 1 ? $lot?->id : null, 'lotNo' => count($lots) === 1 ? $lot?->lot_no : null, 'outputLots' => $outputLots]],
+            'lotId' => count($lots) === 1 ? $lot?->id : null, 'lotNo' => count($lots) === 1 ? $lot?->lot_no : null, 'outputLots' => $outputLots,
+            // D-173 (7): pieces of the process before that were not found
+            'difference' => CountDifferences::of($db, $result->documentId)]],
             $result->replayed ? 200 : 201);
     }
 

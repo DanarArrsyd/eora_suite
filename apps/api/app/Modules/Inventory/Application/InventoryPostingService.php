@@ -88,7 +88,8 @@ final class InventoryPostingService
 
     /** Asked by one role and received by another with what was measured (D-110): a return, asked by production. */
     private const array RECEIVED = [
-        'MAT_RETURN' => ['RETURN_FROM_PROD'],
+        // D-173 (7): and pieces of a process its count did not find, off the line
+        'MAT_RETURN' => ['RETURN_FROM_PROD', 'COUNT_DIFFERENCE'],
     ];
 
     /** Requests decided by a second person, with the codes of their legs; reversals follow in M3 step 7. */
@@ -232,7 +233,7 @@ final class InventoryPostingService
                     || $refuse('An opening balance moves stock from the opening location into a raw-material or FG warehouse location.'),
                 // doc 04 rows 3 and 6: an issue moves UNRESTRICTED raw material to Material at Production, a return back
                 'MAT_ISSUE', 'MAT_RETURN' => ($leg->stockStatus === 'UNRESTRICTED' && $leg->woId !== null
-                        && $type === ((($command->docType === 'MAT_ISSUE') === $out) ? 'RM_WAREHOUSE' : 'MAT_AT_PROD'))
+                        && $type === ($leg->movementCode === 'COUNT_DIFFERENCE' && ! $out ? 'V_ADJUSTMENT' : ((($command->docType === 'MAT_ISSUE') === $out) ? 'RM_WAREHOUSE' : 'MAT_AT_PROD')))
                     || $refuse('An issue moves UNRESTRICTED material of its work order from a raw-material location to Material at Production; a return moves it back.'),
                 // D-162, doc 49 U-4: UNRESTRICTED material stays at Material at Production and changes work order
                 'MAT_REALLOCATE' => ($leg->stockStatus === 'UNRESTRICTED' && $leg->woId !== null && $type === 'MAT_AT_PROD'
@@ -787,15 +788,15 @@ final class InventoryPostingService
      *
      * @return array{documentId: string, replayed: bool}
      */
-    public function requestReturn(EoraPostgresConnection $db, string $plantId, string $key, string $woId, string $locationId, string $itemId, ?string $lotId, string $qty, ?string $note): array
+    public function requestReturn(EoraPostgresConnection $db, string $plantId, string $key, string $woId, string $locationId, string $itemId, ?string $lotId, string $qty, ?string $note, bool $nothingLeft = false): array
     {
-        $hash = self::returnHash($plantId, $woId, $locationId, $itemId, $lotId, $qty, $note);
+        $hash = self::returnHash($plantId, $woId, $locationId, $itemId, $lotId, $qty, $note, $nothingLeft);
         $previous = $this->requested($db, $key, 'MAT_RETURN', $hash);
         if ($previous !== null) {
             return ['documentId' => $previous, 'replayed' => true];
         }
         $day = $this->calendar->resolve($db, $plantId, new DateTimeImmutable((string) $db->selectOne('select now()::text as t')->t))->productionDate;
-        $request = ['hash' => $hash, 'asked' => ['locationId' => $locationId, 'itemId' => $itemId, 'lotId' => $lotId, 'qty' => $qty]];
+        $request = ['hash' => $hash, 'asked' => ['locationId' => $locationId, 'itemId' => $itemId, 'lotId' => $lotId, 'qty' => $qty] + ($nothingLeft ? ['nothingLeft' => true] : [])];
         $id = (string) $db->selectOne(
             "insert into inventory_documents (tenant_id, plant_id, doc_type, status, effective_date, requested_by, submitted_at, note, request, source_type, source_id, idempotency_key)
              values ((select c.tenant from ctx_api.context() c), ?, 'MAT_RETURN', 'SUBMITTED', ?, (select c.actor from ctx_api.context() c), now(), ?, ?::jsonb, 'work_order', ?, ?)
@@ -813,8 +814,13 @@ final class InventoryPostingService
      * Receives a return as measured (D-110, BR-ISS-05): out of the asked Material at Production location, into the chosen
      * raw-material location, with the weighed or counted quantity (which may differ from the asked one; both are kept).
      * Received by someone other than who asked; retried under the same key, it answers as it posted.
+     *
+     * When production said nothing is left there (D-173 (7), pieces of a process only), what the count did not find leaves
+     * the line in the same document; $found records it with that document.
+     *
+     * @param  ?Closure(string $document, string $wo, string $item, ?string $lot, numeric-string $missing): void  $found
      */
-    public function receiveReturn(EoraPostgresConnection $db, string $requestId, string $key, string $toLocationId, string $qty): PostingResult
+    public function receiveReturn(EoraPostgresConnection $db, string $requestId, string $key, string $toLocationId, string $qty, ?Closure $found = null): PostingResult
     {
         $hash = self::receiveHash($requestId, $toLocationId, $qty);
         $previous = $this->claim($db, $key, $hash);
@@ -827,14 +833,28 @@ final class InventoryPostingService
         }
         $asked = json_decode((string) $doc->request, true, flags: JSON_THROW_ON_ERROR)['asked'];
         $wo = (string) $doc->source_id;
-        $command = new PostingCommand('MAT_RETURN', (string) $doc->plant_id, $key, [
+        $legs = bccomp(self::num($qty), '0', 6) === 0 ? [] : [
             new PostingLeg('RETURN_FROM_PROD', $asked['locationId'], $asked['itemId'], $asked['lotId'], 'UNRESTRICTED', '-'.$qty, woId: $wo),
             new PostingLeg('RETURN_FROM_PROD', $toLocationId, $asked['itemId'], $asked['lotId'], 'UNRESTRICTED', $qty, woId: $wo),
-        ], effectiveDate: (string) $doc->effective_date, note: $doc->note, requestHash: $hash);
+        ];
+        $missing = '0';
+        if ($asked['nothingLeft'] ?? false) {
+            $missing = bcsub($this->atProduction($db, $wo, $asked['locationId'], $asked['itemId'], $asked['lotId']), self::num($qty), 6);
+            if (bccomp($missing, '0', 6) > 0) {
+                $off = str_contains($missing, '.') ? rtrim(rtrim($missing, '0'), '.') : $missing;
+                $adjust = (string) $db->selectOne("select id from locations where plant_id = ? and location_type = 'V_ADJUSTMENT'", [$doc->plant_id])->id;
+                $legs[] = new PostingLeg('COUNT_DIFFERENCE', $asked['locationId'], $asked['itemId'], $asked['lotId'], 'UNRESTRICTED', '-'.$off, woId: $wo);
+                $legs[] = new PostingLeg('COUNT_DIFFERENCE', $adjust, $asked['itemId'], $asked['lotId'], 'UNRESTRICTED', $off, woId: $wo);
+            }
+        }
+        $command = new PostingCommand('MAT_RETURN', (string) $doc->plant_id, $key, $legs, effectiveDate: (string) $doc->effective_date, note: $doc->note, requestHash: $hash);
         $this->checkLegs($db, $command);
         $db->statement("set local statement_timeout = '10s'");
         try {
             $result = $this->write($db, $command, $requestId);
+            if ($found !== null && bccomp($missing, '0', 6) > 0) {
+                $found($requestId, $wo, (string) $asked['itemId'], $asked['lotId'] === null ? null : (string) $asked['lotId'], $missing);
+            }
             $db->statement('set constraints all immediate');
         } catch (QueryException $e) {
             throw $this->refusal($e) ?? $e;
@@ -843,10 +863,26 @@ final class InventoryPostingService
         return $result;
     }
 
-    /** The hash a return request is replayed by: callers claim the key with it before checking anything that may change. */
-    public static function returnHash(string $plantId, string $woId, string $locationId, string $itemId, ?string $lotId, string $qty, ?string $note): string
+    /**
+     * What a work order has of a lot at a work center, held until the posting commits.
+     *
+     * @return numeric-string
+     */
+    private function atProduction(EoraPostgresConnection $db, string $wo, string $location, string $item, ?string $lot): string
     {
-        return hash('sha256', json_encode(['MAT_RETURN', $plantId, $woId, $locationId, $itemId, $lotId, $qty, $note], JSON_THROW_ON_ERROR));
+        $db->select("select id from stock_balances where location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED' for update", [$location, $item, $lot]);
+
+        return self::num((string) $db->selectOne(
+            "select coalesce(sum(qty_signed), 0)::text as q from inventory_movements
+              where wo_id = ? and location_id = ? and item_id = ? and lot_id is not distinct from ?::uuid and stock_status = 'UNRESTRICTED'",
+            [$wo, $location, $item, $lot],
+        )->q);
+    }
+
+    /** The hash a return request is replayed by: callers claim the key with it before checking anything that may change. */
+    public static function returnHash(string $plantId, string $woId, string $locationId, string $itemId, ?string $lotId, string $qty, ?string $note, bool $nothingLeft = false): string
+    {
+        return hash('sha256', json_encode(['MAT_RETURN', $plantId, $woId, $locationId, $itemId, $lotId, $qty, $note, ...($nothingLeft ? ['nothingLeft'] : [])], JSON_THROW_ON_ERROR));
     }
 
     /** The hash a return receipt is replayed by (see returnHash()). */

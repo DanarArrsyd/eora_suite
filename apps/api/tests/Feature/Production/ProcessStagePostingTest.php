@@ -23,7 +23,7 @@ it('makes blanks at the next line, then the part from them, with the numbers of 
 
     $bend = psRun($this, $t, $f, 2)->assertCreated()->json('data');
     expect($bend['stage'])->toMatchArray(['no' => 2, 'last' => true, 'outputItemCode' => null])->and(array_column($bend['atWorkCenter'], 'itemCode'))->toBe(['DMO001-BLANK']);
-    $made = psPost($this, $bend['id'], [$b['blank'] => [$b['blankLot'], '200']], ['goodQty' => '790', 'ngRejectQty' => '10'], 'ps-bend-0001')->assertCreated()->json('data');
+    $made = psPost($this, $bend['id'], [$b['blankItem'] => [$b['blankLot'], '200']], ['goodQty' => '790', 'ngRejectQty' => '10'], 'ps-bend-0001')->assertCreated()->json('data');
     expect(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-PRS-01 / UNRESTRICTED' => '200'])->and(psStock($t, 'DMO001'))->toBe(['NG-01 / REJECTED' => '10', 'QC-01 / PENDING_QC' => '790']);
 
     // the finished lot leads back to the coil through the blanks, and the coil to the finished lot
@@ -31,11 +31,11 @@ it('makes blanks at the next line, then the part from them, with the numbers of 
     expect($edges)->toBe([[$f['lot'], $b['blankLot']], [$b['blankLot'], $made['lotId']]]);
 
     // tomorrow the same work order goes on with the 200
-    psPost($this, $bend['id'], [$b['blank'] => [$b['blankLot'], '0']], ['goodQty' => '200'], 'ps-bend-0002')->assertStatus(409);
+    psPost($this, $bend['id'], [$b['blankItem'] => [$b['blankLot'], '0']], ['goodQty' => '200'], 'ps-bend-0002')->assertStatus(409);
     $bend = spa($this)->getJson("/api/v1/production/runs/{$bend['id']}")->json('data');
     spa($this)->postJson("/api/v1/production/runs/{$bend['id']}/actions/close", [], ['If-Match' => '"'.$bend['version'].'"'])->assertOk();
     $again = psRun($this, $t, $f, 2)->assertCreated()->json('data');
-    psPost($this, $again['id'], [$b['blank'] => [$b['blankLot'], '0']], ['goodQty' => '200'], 'ps-bend-0003')->assertCreated();
+    psPost($this, $again['id'], [$b['blankItem'] => [$b['blankLot'], '0']], ['goodQty' => '200'], 'ps-bend-0003')->assertCreated();
     expect(psStock($t, 'DMO001-BLANK'))->toBe([])->and(psStock($t, 'DMO001'))->toBe(['NG-01 / REJECTED' => '10', 'QC-01 / PENDING_QC' => '990']);
 })->group('integration', 'production');
 
@@ -101,7 +101,7 @@ it('uses the same blanks once when two results are posted at the same moment (tw
     $b = psBlanked($this, $t, $f, '200');
     $mine = psRun($this, $t, $f, 2)->assertCreated()->json('data.id');
     $theirs = psRun($this, $t, $f, 2)->assertCreated()->json('data.id');
-    $use = fn (string $run) => ['runId' => $run, 'goodQty' => '200', 'noScrap' => true, 'consumptions' => [['itemId' => $b['blank'], 'lotId' => $b['blankLot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '200', 'evidence' => 'Counted']]];
+    $use = fn (string $run) => ['runId' => $run, 'goodQty' => '200', 'noScrap' => true, 'consumptions' => [['itemId' => $b['blankItem'], 'lotId' => $b['blankLot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '200', 'evidence' => 'Counted']]];
     $other = new Process([PHP_BINARY, base_path('tests/Support/stage_post_and_hold.php'), $t['tenant'], $b['prl']['id'], json_encode($use($theirs)), '1.5'], base_path(), array_filter($_ENV + getenv(), is_scalar(...)));
     $other->start();
     $other->waitUntil(fn ($type, $out) => str_contains($out, 'posted'));
@@ -121,7 +121,7 @@ it('passes a customer\'s ownership from its coil to the blanks and the part', fu
     $theirs = psReceive($this, $f, $f['coil']['id'], '500', 'ps-owned-coil', $customer);
     $b = psBlanked($this, $t, ['lot' => $theirs] + $f);
     $bend = psRun($this, $t, $f, 2)->assertCreated()->json('data');
-    $made = psPost($this, $bend['id'], [$b['blank'] => [$b['blankLot'], '0']], ['goodQty' => '1000'], 'ps-owned-bend')->assertCreated()->json('data');
+    $made = psPost($this, $bend['id'], [$b['blankItem'] => [$b['blankLot'], '0']], ['goodQty' => '1000'], 'ps-owned-bend')->assertCreated()->json('data');
     expect(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_unique(array_column($db->select('select owner_customer_id from lots where id in (?, ?, ?)', [$theirs, $b['blankLot'], $made['lotId']]), 'owner_customer_id'))))->toBe([$customer]);
 })->group('integration', 'production');
 

@@ -33,6 +33,7 @@ use App\Modules\Planning\Http\PlanParameterController;
 use App\Modules\Planning\Http\RoutingController;
 use App\Modules\Planning\Http\WoCloseExceptionController;
 use App\Modules\Planning\Http\WorkOrderController;
+use App\Modules\Production\Http\CountDifferenceController;
 use App\Modules\Production\Http\ProductionController;
 use App\Modules\Production\Http\ProductionFloorController;
 use App\Modules\Production\Http\ReworkOrderController;
@@ -340,6 +341,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('unplanned-reports/{report}', [UnplannedOutputController::class, 'show'])->name('unplanned.show');
         Route::post('unplanned-reports/{report}/actions/review', [UnplannedOutputController::class, 'review'])->name('unplanned.review');
         // Rework Order: repair before the final QC (A17, doc 54, D-165)
+        Route::patch('count-differences/{difference}', [CountDifferenceController::class, 'update'])->name('count-differences.update');
         Route::post('rework-orders', [ReworkOrderController::class, 'store'])->name('rework-orders.store');
         Route::get('rework-orders/{order}', [ReworkOrderController::class, 'show'])->name('rework-orders.show');
         Route::post('rework-orders/{order}/postings', [ReworkOrderController::class, 'post'])->name('rework-orders.postings.store');

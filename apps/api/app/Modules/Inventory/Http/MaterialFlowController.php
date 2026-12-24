@@ -8,6 +8,9 @@ use App\Modules\Inventory\Application\InventoryPostingService;
 use App\Modules\Inventory\Contracts\PostingCommand;
 use App\Modules\Inventory\Contracts\PostingLeg;
 use App\Modules\Inventory\Contracts\PostingResult;
+use App\Modules\Production\Application\CountDifferences;
+use App\Modules\Production\Application\WorkOrderStages;
+use App\Modules\Production\Http\ProductionController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
@@ -15,7 +18,9 @@ use App\Platform\Messages\Message;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use stdClass;
 
 /**
@@ -93,6 +98,12 @@ final class MaterialFlowController
         foreach ($db->select('select distinct component_item_id from work_order_materials where work_order_id = ?', [$wo->id]) as $row) {
             $materials[(string) $row->component_item_id] = true;
         }
+        // D-173 (3): what a process left in a rack goes to the line of the process that works on it
+        foreach (WorkOrderStages::at($db, (string) $wo->id, strtolower($data['workCenterId'])) as $stage) {
+            if ($stage->inputItemId !== null) {
+                $materials[$stage->inputItemId] = true;
+            }
+        }
         foreach (array_values($data['lines']) as $i => $line) {
             $item = strtolower($line['itemId']);
             if (! isset($materials[$item])) {
@@ -125,7 +136,9 @@ final class MaterialFlowController
             'workCenterId' => ['required', 'uuid'],
             'itemId' => ['required', 'uuid'],
             'lotId' => ['nullable', 'uuid'],
-            'qty' => ['required', 'string', 'regex:'.ReceiptController::QTY],
+            'qty' => ['required', 'string', 'regex:'.ProductionController::MEASURED],
+            // D-173 (7): this is all there is; what the data has more is a count difference. Pieces of a process only
+            'nothingLeft' => ['nullable', 'boolean'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
         $key = $this->key($request);
@@ -135,9 +148,10 @@ final class MaterialFlowController
         $item = strtolower($data['itemId']);
         $lot = isset($data['lotId']) ? strtolower($data['lotId']) : null;
         $note = self::optionalText($data['note'] ?? null);
+        $nothingLeft = (bool) ($data['nothingLeft'] ?? false);
         $production = $this->productionLocation($db, $wo, $data['workCenterId']);
         $previous = $this->postings->requested($db, $key, 'MAT_RETURN',
-            InventoryPostingService::returnHash($plant, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note));
+            InventoryPostingService::returnHash($plant, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note, $nothingLeft));
         if ($previous !== null) {
             return response()->json(['data' => ['documentId' => $previous, 'replayed' => true, 'status' => 'SUBMITTED']]);
         }
@@ -145,13 +159,17 @@ final class MaterialFlowController
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item])
             ?? throw ValidationException::withMessages(['itemId' => Message::of('item.unknown')]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
+        if ($nothingLeft && $db->selectOne('select 1 as ok from item_stages where stage_item_id = ?', [$item]) === null) {
+            throw ValidationException::withMessages(['nothingLeft' => Message::of('return.piecesOnly')]);
+        }
+        self::requireQuantity((string) $data['qty'], $nothingLeft);
         // checked again when it is received; asked now so a return of material that is not there is not left to materials
         $there = $this->atProduction($db, (string) $wo->id, $production, $item, $lot);
         $qty = (string) $data['qty'];
         if (! is_numeric($there) || ! is_numeric($qty) || bccomp($there, $qty, 6) < 0) {
             throw ValidationException::withMessages(['qty' => Message::of('return.onlyThere', ['workOrder' => $wo->wo_no, 'qty' => $this->trim($there), 'unit' => $unit->uom])]);
         }
-        $result = $this->postings->requestReturn($db, $plant, $key, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note);
+        $result = $this->postings->requestReturn($db, $plant, $key, (string) $wo->id, $production, $item, $lot, (string) $data['qty'], $note, $nothingLeft);
 
         return response()->json(['data' => $result + ['status' => 'SUBMITTED']], $result['replayed'] ? 200 : 201);
     }
@@ -164,7 +182,10 @@ final class MaterialFlowController
     {
         $data = $request->validate([
             'toLocationId' => ['required', 'uuid'],
-            'qty' => ['required', 'string', 'regex:'.ReceiptController::QTY],
+            'qty' => ['required', 'string', 'regex:'.ProductionController::MEASURED],
+            // D-173 (7): why pieces were not found; may stay empty and be filled in later
+            'differenceCause' => ['nullable', Rule::in(CountDifferences::CAUSES)],
+            'differenceNote' => ['nullable', 'string', 'max:500'],
         ]);
         $key = $this->key($request);
         $db = $this->db();
@@ -180,11 +201,16 @@ final class MaterialFlowController
         $asked = json_decode((string) $doc->request, true, flags: JSON_THROW_ON_ERROR)['asked'];
         $unit = $db->selectOne('select u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$asked['itemId']]);
         self::requireUnitPrecision($data['qty'], $unit, 'qty');
+        self::requireQuantity((string) $data['qty'], (bool) ($asked['nothingLeft'] ?? false));
         // locked until the posting commits, so the location cannot be deactivated in between
         $db->selectOne("select 1 as ok from locations where id = ? and plant_id = ? and location_type = 'RM_WAREHOUSE' and status = 'ACTIVE' for share", [$to, $doc->plant_id])
             ?? throw ValidationException::withMessages(['toLocationId' => Message::of('location.materialsActive')]);
 
-        return $this->answer($db, $this->postings->receiveReturn($db, (string) $doc->id, $key, $to, (string) $data['qty']));
+        return $this->answer($db, $this->postings->receiveReturn($db, (string) $doc->id, $key, $to, (string) $data['qty'],
+            function (string $document, string $wo, string $item, ?string $lot, string $missing) use ($db, $doc, $data): void {
+                $stage = WorkOrderStages::using($db, $wo, $item) ?? throw new LogicException('Pieces of a process are counted at the process that uses them.');
+                CountDifferences::record($db, (string) $doc->plant_id, $document, $wo, $stage, $lot, $missing, $data['differenceCause'] ?? null, self::optionalText($data['differenceNote'] ?? null));
+            }));
     }
 
     /** Refuse a return with the reason; nothing moves. 204, also when it was already refused. */
@@ -195,6 +221,14 @@ final class MaterialFlowController
         $this->postings->reject($db, (string) $this->returnRequest($db, $return)->id, trim($data['reason']));
 
         return response()->noContent();
+    }
+
+    /** A return moves something, unless production counted pieces of a process and found none of them (D-173 (7)). */
+    private static function requireQuantity(string $qty, bool $mayBeZero): void
+    {
+        if (! $mayBeZero && preg_match(ReceiptController::QTY, $qty) !== 1) {
+            throw ValidationException::withMessages(['qty' => Message::of('return.aboveZero')]);
+        }
     }
 
     private function workOrder(EoraPostgresConnection $db, string $id): stdClass

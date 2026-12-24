@@ -107,6 +107,12 @@
     "location.materialsActive": {
       "text": "Choose an active materials warehouse location of this plant."
     },
+    "return.piecesOnly": {
+      "text": "Only pieces of a process are counted off this way. Return material as weighed; the rest stays at the line."
+    },
+    "return.aboveZero": {
+      "text": "Enter a quantity above zero."
+    },
     "return.onlyThere": {
       "text": "{workOrder} has {qty} {unit} of it at this work center."
     },

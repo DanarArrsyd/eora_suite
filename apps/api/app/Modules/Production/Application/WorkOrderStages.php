@@ -50,6 +50,12 @@ final readonly class WorkOrderStages
         return self::where($db, 's.work_order_id = ? and s.work_center_id = ?', [$workOrderId, $workCenterId]);
     }
 
+    /** The stage that works on the pieces of the one before it. */
+    public static function using(EoraPostgresConnection $db, string $workOrderId, string $itemId): ?Stage
+    {
+        return self::where($db, 's.work_order_id = ? and p.output_item_id = ?', [$workOrderId, $itemId])[0] ?? null;
+    }
+
     /** The stage that reports an operation: its own, or for one that is not counted the next counted one. */
     public static function reporting(EoraPostgresConnection $db, string $workOrderId, string $operationId): ?Stage
     {
