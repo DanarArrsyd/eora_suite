@@ -38,6 +38,9 @@ import { hand, leaving, plain, problemOf, scaled, totalOf, type ByHand, type Due
 
 const BASE = '/delivery/ship';
 
+/** One delivery in words: a part has a line per day on the same PO, so the day belongs to its name. */
+const nameOf = (l: DueLine) => `${l.itemName} ${l.customerPoNo}, ${formatDay(l.requirementDate)}`;
+
 export function ShipScreen() {
   const tx = useText(deliveryText);
   const params = useSearchParams();
@@ -240,7 +243,6 @@ function DueForm({
   const pieces = units
     .map((u) => formatQty(plain(going.filter((r) => r.line.uomCode === u).reduce((n, r) => n + scaled(totalOf(r.takes, r.line.uomDecimals)), 0n)), u))
     .join(' + ');
-  const name = (l: DueLine) => `${l.itemName} ${l.customerPoNo}`;
 
   const setQty = (line: DueLine, text: string) => {
     setWanted((w) => ({ ...w, [line.scheduleLineId]: text }));
@@ -296,7 +298,7 @@ function DueForm({
           Object.entries(e.fieldErrors).map(([field, message]) => {
             const at = /^lines\.(\d+)\./.exec(field);
             const row = at ? going[Number(at[1])] : undefined;
-            return row ? `${name(row.line)}: ${message}` : message;
+            return row ? `${nameOf(row.line)}: ${message}` : message;
           }),
         );
       } else setProblem([failureMessage(e, tx.couldNotShip)]);
@@ -381,7 +383,7 @@ function QtyInput({ row, setQty, className }: { row: RowState; setQty: RowProps[
   return (
     <>
       <Input
-        aria-label={tx.shipQtyOf(line.itemName, line.customerPoNo)}
+        aria-label={tx.shipQtyOf(nameOf(line))}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? id : undefined}
         inputMode={line.uomDecimals === 0 ? 'numeric' : 'decimal'}
@@ -409,7 +411,7 @@ function LotsButton({ row, open, setOpen }: { row: RowState } & Pick<RowProps, '
       size="sm"
       className="max-md:h-11"
       aria-expanded={!!open[id]}
-      aria-label={tx.lotsOf(row.line.itemName, row.line.customerPoNo)}
+      aria-label={tx.lotsOf(nameOf(row.line))}
       onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}
     >
       {tx.lotCount(leaving(row.takes, row.line.uomDecimals).length)}
@@ -423,7 +425,7 @@ function Lots({ row, canShip, setLot, oldest }: { row: RowState } & Pick<RowProp
   const tx = useText(deliveryText);
   return (
     <div className="flex flex-col gap-2">
-      <ul aria-label={tx.lotsOf(row.line.itemName, row.line.customerPoNo)} className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul aria-label={tx.lotsOf(nameOf(row.line))} className="m-0 flex list-none flex-col gap-2 p-0">
         {row.takes.map((t) => (
           <li key={t.stockLineId} className="grid grid-cols-[minmax(0,1fr)_120px] items-center gap-3">
             <span className="min-w-0 text-[13px] text-ink-2 tabular-nums">

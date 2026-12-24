@@ -83,6 +83,8 @@ export type FloorLine = {
 type Floor = { plantToday: string; date: string; lines: FloorLine[] };
 
 const partOf = (l: FloorLine) => (l.pairedItemName ? `${l.itemName} + ${l.pairedItemName}` : l.itemName);
+/** A work order has a line for each of its operations, often on the same machine: only the process (and the shift, when it is split) tells them apart. */
+const lineName = (l: FloorLine) => [partOf(l), l.machineCode, l.processName, l.shiftCode].filter(Boolean).join(' ');
 const hasMaterial = (l: FloorLine) => l.materials.some((m) => Number(m.atLineQty) > 0);
 
 type Step = 'material' | 'ready' | 'running' | 'done';
@@ -302,7 +304,7 @@ function CenterCard({
           size="sm"
           className="max-md:h-11"
           variant={act === tx.floor.look ? undefined : 'primary'}
-          aria-label={`${act} ${partOf(l)} ${l.machineCode}`}
+          aria-label={`${act} ${lineName(l)}`}
           onClick={() => open(l)}
         >
           {act}
@@ -315,10 +317,18 @@ function CenterCard({
     // beside the part, so it never scrolls out of sight; at the foot of a card on a phone
     ...(phone ? [] : [act]),
     { id: 'partNo', header: tx.partNo, cell: (l) => <span className="font-mono">{l.partNo ?? l.itemCode}</span> },
+    { id: 'process', header: tx.process, cell: (l) => l.processName },
     { id: 'machine', header: tx.machine, cell: (l) => l.machineCode, sub: (l) => (l.shiftCode ? tx.shift(l.shiftCode) : undefined) },
     { id: 'planned', header: tx.floor.planned, numeric: true, cell: (l) => qty(l.plannedQty, l.uomCode) },
     { id: 'made', header: tx.made, numeric: true, cell: (l) => qty(l.progress.doneQty, l.uomCode) },
     { id: 'remaining', header: tx.floor.remaining, numeric: true, critical: true, cell: (l) => qty(l.progress.remainingQty, l.uomCode) },
+    {
+      id: 'step',
+      header: tx.status,
+      cell: (l) => <StepBadge line={l} />,
+      // an earlier day is on the list only because its run was never finished
+      sub: (l) => (l.productionDate < day ? tx.floor.ofDay(formatDay(l.productionDate)) : undefined),
+    },
     {
       id: 'material',
       header: tx.floor.atLine,
@@ -326,13 +336,6 @@ function CenterCard({
         const there = l.materials.filter((m) => Number(m.atLineQty) > 0);
         return there.length ? there.map((m) => formatQty(m.atLineQty, m.baseUomCode)).join(' + ') : '—';
       },
-    },
-    {
-      id: 'step',
-      header: tx.status,
-      cell: (l) => <StepBadge line={l} />,
-      // an earlier day is on the list only because its run was never finished
-      sub: (l) => (l.productionDate < day ? tx.floor.ofDay(formatDay(l.productionDate)) : undefined),
     },
     ...(phone ? [act] : []),
   ];
@@ -347,7 +350,7 @@ function CenterCard({
           columns={columns}
           rows={lines}
           getRowId={(l) => l.id}
-          rowLabel={(l) => `${partOf(l)} ${l.machineCode}`}
+          rowLabel={lineName}
           status="ready"
           sort={[]}
           onSortChange={() => undefined}

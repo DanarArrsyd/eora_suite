@@ -187,6 +187,17 @@ test('the lines of the day per work center, each with the next step of the reade
   await expect(page.getByRole('heading', { level: 1, name: 'BRACKET FRONT' })).toBeVisible();
 });
 
+test('the operations of one work order on one machine are told apart by their process (UAT T-2)', async ({ page }) => {
+  await setup(page, MAT, { lines: [LINE, { ...LINE, id: ID(12), processName: 'Forming', shiftCode: 'S2' }] });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/production/floor');
+  const table = page.getByRole('table', { name: 'SPK lines of PRS-01' });
+  await expect(table.getByRole('row', { name: /BRACKET FRONT/ })).toHaveCount(2);
+  await expect(table.getByRole('row', { name: /BRACKET FRONT/ }).nth(0)).toContainText('Blanking');
+  await table.getByRole('button', { name: 'Take material BRACKET FRONT M-200 Forming S2' }).click();
+  await expect(page).toHaveURL(new RegExp(`line=${ID(12)}`));
+});
+
 test('the warehouse takes the proposed oldest lots to the line in one confirmation', async ({ page }) => {
   const s = await setup(page, MAT);
   await page.setViewportSize({ width: 1440, height: 900 });

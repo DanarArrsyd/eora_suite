@@ -123,6 +123,31 @@ test('a plant that receives at once: the inspector sees that a release goes into
   await expect(page.getByText('QCD-P1-2026-0001 posted; the released pieces are in FG stock (FGR-P1-2026-0009)')).toBeVisible();
 });
 
+test('deciding all that waits still says what was posted, although the lot left the queue (UAT T-1)', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(QCI));
+  await mockApi(page, '/query/inventory.stock?*', page1([line('PENDING_QC', '950')]));
+  await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, {
+    status: 200,
+    json: { data: { customerReturnQty: '0', repairedQty: '0', productionQty: '950', releaseToFg: true } },
+  });
+  await page.goto(`/quality/pending-qc?line=${ID(1)}`);
+  await page.getByRole('textbox', { name: 'Release (PCS)' }).fill('950');
+  await page.route('**/api/v1/quality/dispositions', async (route) => {
+    // the server has no such stock line any more
+    await mockApi(page, '/query/inventory.stock?*', page1([]));
+    await mockApi(page, `/quality/stock-lines/${ID(1)}/origins`, { status: 404 });
+    await route.fulfill({
+      status: 201,
+      json: { data: { documentId: ID(50), docNo: 'QCD-P1-2026-0001', replayed: false, fgReceiptId: ID(51), fgReceiptNo: 'FGR-P1-2026-0009' } },
+    });
+  });
+  await page.getByRole('button', { name: 'Post decision' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Post decision' }).click();
+  await expect(page.getByText(/^Nothing waits here any more/)).toBeVisible();
+  await expect(page.getByText('QCD-P1-2026-0001 posted; the released pieces are in FG stock (FGR-P1-2026-0009)')).toBeVisible();
+  await axe(page);
+});
+
 test('a release never promises a place the server did not tell, and says when it still waits for the FG receipt', async ({ page }) => {
   let origins: { status: number; json?: unknown } = { status: 500 };
   await mockApi(page, '/auth/me', ME(QCI));

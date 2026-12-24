@@ -76,30 +76,30 @@ test('proposes the oldest lots once, lets the user correct them, and ships in on
   await choose(page, page.getByRole('combobox', { name: 'Customer' }), 'OEM-A · Sample customer A (3, 1 late)');
   await expect(page).toHaveURL(new RegExp(`customer=${A.id}`));
   // 110 pieces for 80 late and 50 of today: the late one is served in full, the other gets the rest
-  await expect(qty(page, 'BRACKET FRONT PO-1')).toHaveValue('80');
-  await expect(qty(page, 'BRACKET FRONT PO-2')).toHaveValue('30');
-  await expect(qty(page, 'STAY CENTER PO-3')).toHaveValue('');
+  await expect(qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026')).toHaveValue('80');
+  await expect(qty(page, 'BRACKET FRONT PO-2, 23 Dec 2026')).toHaveValue('30');
+  await expect(qty(page, 'STAY CENTER PO-3, 23 Dec 2026')).toHaveValue('');
   const table = page.getByRole('table', { name: 'Due deliveries' });
   await expect(table.getByRole('row', { name: /PO-1/ })).toContainText('Late');
   await expect(table.getByRole('row', { name: /STAY CENTER/ })).toContainText('No FG');
   await expect(page.getByText('2 deliveries, 110 PCS')).toBeVisible();
   await axe(page);
 
-  await qty(page, 'BRACKET FRONT PO-2').fill('60');
+  await qty(page, 'BRACKET FRONT PO-2, 23 Dec 2026').fill('60');
   await expect(page.getByText('More than is left to ship.')).toBeVisible();
-  await qty(page, 'BRACKET FRONT PO-2').fill('40');
+  await qty(page, 'BRACKET FRONT PO-2, 23 Dec 2026').fill('40');
   await expect(page.getByText('Not enough FG.')).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Correct the marked quantities first.');
   // fewer of the late one leave more of the old lot for the next
-  await qty(page, 'BRACKET FRONT PO-1').fill('60');
+  await qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026').fill('60');
   await expect(page.getByText('Not enough FG.')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-2' }).click();
+  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-2, 23 Dec 2026' }).click();
   await expect(page.getByRole('textbox', { name: 'Quantity from L2612-0001 at FG-01' })).toHaveValue('30');
   await expect(page.getByRole('textbox', { name: 'Quantity from L2612-0002 at FG-01' })).toHaveValue('10');
   await page.getByRole('textbox', { name: 'Quantity from L2612-0002 at FG-01' }).fill('20');
   await page.getByRole('textbox', { name: 'Quantity from L2612-0001 at FG-01' }).fill('25');
-  await expect(qty(page, 'BRACKET FRONT PO-2')).toHaveValue('45');
+  await expect(qty(page, 'BRACKET FRONT PO-2, 23 Dec 2026')).toHaveValue('45');
   await axe(page);
 
   await page.getByRole('textbox', { name: 'Vehicle number' }).fill('B 1234 XY');
@@ -135,7 +135,7 @@ test('a refusal names the part, keeps what was entered and shows the stock there
   const { posts, reply, restock } = await setup(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(URL_A);
-  await qty(page, 'BRACKET FRONT PO-1').fill('70');
+  await qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026').fill('70');
   const ship = async () => {
     await page.getByRole('main').getByRole('button', { name: 'Ship', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Ship' }).click();
@@ -148,11 +148,11 @@ test('a refusal names the part, keeps what was entered and shows the stock there
   restock([rack(101, 1, 'L2612-0001', '40')]);
   reply(problem(422, 'VALIDATION_FAILED', 'The request is not valid', { errors: { 'lines.0.stock.0.qty': ['Only 40 PCS is available for it there.'] } }));
   await ship();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('BRACKET FRONT PO-1: Only 40 PCS is available for it there.');
-  await expect(qty(page, 'BRACKET FRONT PO-1')).toHaveValue('70');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('BRACKET FRONT PO-1, 22 Dec 2026: Only 40 PCS is available for it there.');
+  await expect(qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026')).toHaveValue('70');
   await expect(page.getByText('Not enough FG.')).toBeVisible();
   expect(posts[0]!.key).toBe(posts[1]!.key);
-  await qty(page, 'BRACKET FRONT PO-1').fill('40');
+  await qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026').fill('40');
   reply(problem(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency key reused'));
   await ship();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('An earlier try was already posted.');
@@ -162,7 +162,7 @@ test('a lot typed as zero is left out, and its delivery with it', async ({ page 
   const { posts } = await setup(page, { customers: [A], lines: LINES.slice(0, 2) });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(URL_A);
-  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-2' }).click();
+  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-2, 23 Dec 2026' }).click();
   await page.getByRole('textbox', { name: 'Quantity from L2612-0001 at FG-01' }).fill('0');
   await page.getByRole('textbox', { name: 'Quantity from L2612-0002 at FG-01' }).fill('0');
   await expect(page.getByText('1 delivery, 80 PCS')).toBeVisible();
@@ -170,6 +170,14 @@ test('a lot typed as zero is left out, and its delivery with it', async ({ page 
   await page.getByRole('alertdialog', { name: 'Ship 1 delivery to OEM-A?' }).getByRole('button', { name: 'Ship' }).click();
   await expect(page.getByText('SHP-P1-2026-0007 shipped')).toBeVisible();
   expect(posts[0]!.body.lines).toEqual([{ scheduleLineId: ID(1), stock: [{ stockLineId: ID(101), qty: '80' }] }]);
+});
+
+test('two days of one part on the same PO are told apart by their day', async ({ page }) => {
+  await setup(page, { customers: [A], lines: [LINES[0], { ...LINES[1]!, customerPoNo: 'PO-1' }] });
+  await page.goto(URL_A);
+  await expect(qty(page, 'BRACKET FRONT PO-1, 22 Dec 2026')).toHaveValue('80');
+  await expect(qty(page, 'BRACKET FRONT PO-1, 23 Dec 2026')).toHaveValue('30');
+  await expect(page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-1, 23 Dec 2026' })).toHaveCount(1);
 });
 
 test('goes straight to the only customer; staged goods leave first; a reader ships nothing', async ({ page }) => {
@@ -182,8 +190,8 @@ test('goes straight to the only customer; staged goods leave first; a reader shi
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/delivery/ship?date=2026-12-23');
   await expect(page).toHaveURL(new RegExp(`customer=${A.id}`));
-  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-1' }).click();
-  const lots = page.getByRole('list', { name: 'Lots of BRACKET FRONT PO-1' }).getByRole('listitem');
+  await page.getByRole('button', { name: 'Lots of BRACKET FRONT PO-1, 23 Dec 2026' }).click();
+  const lots = page.getByRole('list', { name: 'Lots of BRACKET FRONT PO-1, 23 Dec 2026' }).getByRole('listitem');
   await expect(lots).toHaveCount(3);
   await expect(lots.first()).toContainText('L2612-0009 · STG-01 (staged) · 20 there');
   await expect(page.getByRole('textbox')).toHaveCount(0);
@@ -196,9 +204,9 @@ for (const width of [1920, 1440, 1024, 768, 390, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(URL_A);
     await expect(page.getByRole('heading', { level: 1, name: 'Kirim' })).toBeVisible();
-    const first = page.getByRole('textbox', { name: 'Kirim BRACKET FRONT PO-1', exact: true });
+    const first = page.getByRole('textbox', { name: 'Kirim BRACKET FRONT PO-1, 22 Dec 2026', exact: true });
     await expect(first).toHaveValue('80');
-    await page.getByRole('button', { name: 'Lot BRACKET FRONT PO-1' }).click();
+    await page.getByRole('button', { name: 'Lot BRACKET FRONT PO-1, 22 Dec 2026' }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await axe(page);
     if (width >= 768) return;
