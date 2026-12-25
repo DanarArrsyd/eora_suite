@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Http;
 
 use App\Modules\Planning\Mps\MpsCapacity;
+use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Mrp\MrpPlanner;
 use App\Modules\Planning\Queries\MrpRunsQuery;
+use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StagePlan;
+use App\Modules\Planning\Routing\StageRecipe;
 use App\Platform\Access\Authorizer;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
@@ -146,6 +150,7 @@ final class MrpController
             if ($o->customer_id !== null && $db->selectOne("select 1 as ok from customers where id = ? and status = 'ACTIVE'", [$o->customer_id]) === null) {
                 throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Customer inactive', 'A selected planned order is for a customer that is no longer active; reactivate the customer or plan the order again.');
             }
+            $qty = StageItems::enabled() ? StagePlan::whole(MpsItemInput::num($o->qty), StageRecipe::inForce($db, (string) $r->plant_id, (string) $o->item_id, $today)) : (string) $o->qty;
             $year = (int) substr($today, 0, 4);
             $number = (int) $db->selectOne(
                 "insert into document_counters (tenant_id, plant_id, doc_type, year, last_no) values ((select c.tenant from ctx_api.context() c), ?, 'WORK_ORDER', ?, 1)
@@ -157,7 +162,7 @@ final class MrpController
                 $wo = (string) $db->selectOne(
                     "insert into work_orders (tenant_id, plant_id, wo_no, item_id, uom_id, qty, due_date, reason_code, note, schedule_line_id, mrp_order_id, production_customer_id)
                      values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, ?, ?) returning id",
-                    [$r->plant_id, $woNo, $o->item_id, $o->base_uom_id, $o->qty, max((string) $o->due, $today), "From {$r->run_no}",
+                    [$r->plant_id, $woNo, $o->item_id, $o->base_uom_id, $qty, max((string) $o->due, $today), "From {$r->run_no}",
                         // a delivery of the second part of a pair is not one of the work order's own item
                         $line !== null && count($line) === 1 && $line[0]->item_id === $o->item_id ? (string) $line[0]->schedule_line_id : null, $o->id, $o->customer_id],
                 )->id;
