@@ -38165,6 +38165,9 @@
                                                 "workOrderCode": {
                                                     "type": "string"
                                                 },
+                                                "workOrderQty": {
+                                                    "type": "string"
+                                                },
                                                 "replayed": {
                                                     "type": "boolean"
                                                 }
@@ -38172,6 +38175,7 @@
                                             "required": [
                                                 "workOrderId",
                                                 "workOrderCode",
+                                                "workOrderQty",
                                                 "replayed"
                                             ]
                                         }
