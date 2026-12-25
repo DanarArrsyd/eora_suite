@@ -82,6 +82,7 @@ export const NAV_ID: Readonly<Record<string, string>> = {
   Output: 'Hasil',
   'Production Postings': 'Posting Produksi',
   'Unplanned Output': 'Hasil Tanpa WO',
+  'Count Differences': 'Selisih Hitung',
   'Rework Orders': 'Rework Order',
   'Run Reconciliation': 'Rekonsiliasi Run',
   Measurements: 'Pengukuran',

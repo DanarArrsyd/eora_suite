@@ -65,6 +65,7 @@ const blocked = {
 async function setup(page: Page, permissions: string[], { places = 1, locale = 'en' } = {}) {
   const state = {
     lines: [line] as unknown[],
+    returns: [] as unknown[],
     posts: [] as { path: string; key: string | undefined; body: Record<string, unknown> }[],
     answer: null as null | { status: number; json?: unknown },
   };
@@ -72,6 +73,7 @@ async function setup(page: Page, permissions: string[], { places = 1, locale = '
   await mockApi(page, '/query/materials.inbound_schedule?*', () => page1(state.lines));
   await mockApi(page, '/query/inventory.stock?*', page1([blocked]));
   await mockApi(page, '/query/inventory.receipts?*', page1([]));
+  await mockApi(page, '/query/materials.returns?*', () => page1(state.returns));
   await mockApi(page, '/query/core.items?*', page1([{ id: ID(3), code: 'COIL-12', name: line.itemName, lotControlled: true }]));
   await mockApi(
     page,
@@ -204,4 +206,33 @@ test('Indonesian on a phone, no sideways scroll at any width; no permission is t
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['delivery.shipment.view'] } });
   await page.goto('/materials/incoming');
   await expect(page.getByText('Incoming material is not available for your roles')).toBeVisible();
+});
+
+test('leftovers of production wait on the same page, and only while there are any', async ({ page }) => {
+  const s = await setup(page, [...MAT, 'materials.return.view', 'materials.return.post']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/materials/incoming');
+  await expect(page.getByText('Expected from suppliers').first()).toBeVisible();
+  await expect(page.getByText('Back from production')).toHaveCount(0);
+  s.returns = [
+    {
+      id: ID(80),
+      itemName: 'BRACKET FRONT (BLANK)',
+      lotNo: 'L2612-0009',
+      askedQty: '200',
+      nothingLeft: true,
+      uomCode: 'PCS',
+      workCenterCode: 'BND-01',
+      workOrderCode: 'WO-P1-2026-0001',
+      submittedAt: '2026-12-25T03:00:00Z',
+      requestedByName: 'Production lead',
+    },
+  ];
+  await page.reload();
+  await expect(page.getByText('Back from production').first()).toBeVisible();
+  await expect(page.getByText('Counted to the end').first()).toBeVisible();
+  await axe(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Receive BRACKET FRONT (BLANK) L2612-0009' }).click();
+  await expect(page).toHaveURL(new RegExp(`/materials/material-return\\?request=${ID(80)}$`));
 });

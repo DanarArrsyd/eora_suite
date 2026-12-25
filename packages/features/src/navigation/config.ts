@@ -482,6 +482,17 @@ export const NAV_MODULES: readonly NavModule[] = [
             phase: 'later',
           },
           {
+            // A22 (D-173 (7), doc 58 P-16): pieces of a process a count did not find; the reason may follow later
+            id: 'count-differences',
+            live: true,
+            menu: ['production.posting.create'],
+            label: 'Count Differences',
+            icon: Scale,
+            release: 'R1',
+            permission: 'production.run.view',
+            phase: 'later',
+          },
+          {
             // A17 (D-165, doc 54): repair before the final QC
             id: 'rework-orders',
             daily: 'Repair',

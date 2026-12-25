@@ -35,6 +35,7 @@ import { queryAll, querySource } from '@/modules/master/source';
 import { when } from '@/modules/master/version-ui';
 import { refusal } from '@/modules/quality/repair-parts';
 import { unitPrecisionError, type InboundRow, type ReceiptRow, type StockRow } from './resources';
+import type { ReturnRow } from './flow';
 import { materialsText } from './text';
 
 /*
@@ -209,6 +210,7 @@ export function IncomingScreen() {
             </CardContent>
           </Card>
         ) : null}
+        {may('materials.return.view') ? <BackFromProduction plant={plant} canReceive={may('materials.return.post')} /> : null}
         {sees.blocked ? <WaitingRelease plant={plant} canRelease={may('materials.incoming_release.post')} onReleased={setNotice} /> : null}
         {sees.received ? <Recent plant={plant} /> : null}
       </div>
@@ -507,6 +509,76 @@ function WaitingRelease({ plant, canRelease, onReleased }: { plant: string; canR
         confirmLabel={tx.release}
         onConfirm={release}
       />
+    </Card>
+  );
+}
+
+/** Returns waiting for the warehouse (D-173 (3)), oldest first; nothing is shown while there are none. */
+function BackFromProduction({ plant, canReceive }: { plant: string; canReceive: boolean }) {
+  const tx = useText(materialsText);
+  const router = useRouter();
+  const phone = useMediaQuery('(max-width: 767px)');
+  const waiting = useQuery({
+    queryKey: ['master', 'materials.returns', 'waiting', plant],
+    queryFn: ({ signal }) => queryAll<ReturnRow>('materials.returns', { plantId: plant, status: ['SUBMITTED'] }, signal, 'submittedAt'),
+  });
+  if (!waiting.isError && !waiting.data?.length) return null;
+  const act: EoraColumn<ReturnRow> = {
+    id: 'act',
+    header: tx.receive,
+    hideHeader: true,
+    critical: true,
+    cell: (r) => (
+      <Button
+        size="sm"
+        variant={canReceive ? 'primary' : undefined}
+        className="max-md:h-11"
+        aria-label={`${canReceive ? tx.receive : tx.open} ${r.itemName} ${r.lotNo ?? tx.noLot}`}
+        onClick={() => router.push(`/materials/material-return?request=${r.id}`)}
+      >
+        {canReceive ? tx.receive : tx.open}
+      </Button>
+    ),
+  };
+  const columns: EoraColumn<ReturnRow>[] = [
+    { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (r) => r.itemName, title: (r) => r.itemName },
+    ...(phone ? [] : [act]),
+    {
+      id: 'askedQty',
+      header: tx.quantity,
+      numeric: true,
+      critical: true,
+      cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} />,
+      sub: (r) => (r.nothingLeft ? tx.countedToEnd : undefined),
+    },
+    { id: 'lotNo', header: tx.lot, cell: (r) => (r.lotNo ? <span className="font-mono">{r.lotNo}</span> : tx.withoutLot) },
+    { id: 'workCenterCode', header: tx.workCenter, cell: (r) => r.workCenterCode },
+    { id: 'workOrderCode', header: tx.workOrder, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
+    { id: 'submittedAt', header: tx.asked, cell: (r) => when(r.submittedAt) },
+    { id: 'requestedByName', header: tx.askedBy, cell: (r) => r.requestedByName ?? '—' },
+    ...(phone ? [act] : []),
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx.incoming.returns}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="m-0 text-[13px] text-ink-2">{tx.incoming.returnsNote}</p>
+        <DataTable
+          label={tx.incoming.returns}
+          columns={columns}
+          rows={waiting.data ?? []}
+          getRowId={(r) => r.id}
+          rowLabel={(r) => `${r.itemName} ${r.lotNo ?? tx.noLot}`}
+          status={waiting.isError ? 'error' : 'ready'}
+          error={waiting.error}
+          onRetry={() => void waiting.refetch()}
+          sort={[]}
+          onSortChange={() => undefined}
+          empty={null}
+        />
+      </CardContent>
     </Card>
   );
 }

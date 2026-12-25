@@ -14,6 +14,8 @@ export const en = {
   enoughForPcs: '± pcs',
   atProduction: 'At production',
   waitingQc: 'Waiting QC',
+  semiFinished: 'Semi-finished',
+  atLine: (qty: string | number) => `${qty} at the line`,
   qcReleased: 'QC OK',
   onHold: 'On hold',
   inRepair: 'Repair',

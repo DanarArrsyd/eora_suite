@@ -32,6 +32,8 @@ import { Quantity } from '@/components/quantity';
 import { IssueForm, type WorkOrder } from '@/modules/materials/flow';
 import type { ProposedOwner } from '@/modules/materials/propose';
 import { productionText, type ProductionTexts } from '../text';
+import { OpenDifferences } from '../count-differences';
+import { Leftover } from './leftover';
 import { ResultForm, useRun } from './result-form';
 
 /*
@@ -50,6 +52,8 @@ type Material = {
   issuedQty: string;
   atLineQty: string;
   baseUomCode: string;
+  /** Pieces of the process before, to fetch from a rack. */
+  leftover?: boolean;
 };
 export type FloorLine = {
   id: string;
@@ -75,7 +79,19 @@ export type FloorLine = {
   pairedItemName: string | null;
   uomCode: string;
   plannedQty: string;
-  progress: { doneQty: string; remainingQty: string; openRunId: string | null; openRunCode: string | null };
+  progress: {
+    doneQty: string;
+    remainingQty: string;
+    openRunId: string | null;
+    openRunCode: string | null;
+    /** false: a process without a result of its own (D-173); `reportedBy` counts its pieces. */
+    counted?: boolean;
+    reportedBy?: { opSeq: number; processName: string } | null;
+  };
+  /** The work order has several processes: `materials` are those of this one only. */
+  ownMaterials?: boolean;
+  /** What this process works on: the pieces of the one before it, at this line. */
+  before?: { processName: string; itemId: string; itemCode: string; itemName: string; atLineQty: string } | null;
   /** Whose material may be proposed: of what is at the line, or the customer that must supply it; null leaves it open. */
   materialOwner: ProposedOwner;
   materials: Material[];
@@ -87,10 +103,23 @@ const partOf = (l: FloorLine) => (l.pairedItemName ? `${l.itemName} + ${l.paired
 const lineName = (l: FloorLine) => [partOf(l), l.machineCode, l.processName, l.shiftCode].filter(Boolean).join(' ');
 const hasMaterial = (l: FloorLine) => l.materials.some((m) => Number(m.atLineQty) > 0);
 
-type Step = 'material' | 'ready' | 'running' | 'done';
-const stepOf = (l: FloorLine): Step =>
-  l.progress.openRunId ? 'running' : Number(l.progress.remainingQty) <= 0 ? 'done' : hasMaterial(l) || l.materials.length === 0 ? 'ready' : 'material';
-const TONE = { material: 'warning', ready: 'info', running: 'info', done: 'success' } as const;
+type Step = 'material' | 'waiting' | 'along' | 'ready' | 'running' | 'done';
+const toFetch = (l: FloorLine) => l.materials.some((m) => m.leftover && Number(m.requiredQty) > Number(m.issuedQty));
+const stepOf = (l: FloorLine): Step => {
+  if (l.progress.openRunId) return 'running';
+  if (Number(l.progress.remainingQty) <= 0) return 'done';
+  if (l.progress.counted === false) return 'along';
+  // without pieces of the process before there is nothing to work on, whatever else lies at the line
+  if (l.before && Number(l.before.atLineQty) <= 0) return toFetch(l) ? 'material' : 'waiting';
+  return l.before || hasMaterial(l) || l.materials.length === 0 ? 'ready' : 'material';
+};
+const TONE = { material: 'warning', waiting: 'neutral', along: 'neutral', ready: 'info', running: 'info', done: 'success' } as const;
+const stepName = (tx: ProductionTexts, l: FloorLine): string => {
+  const step = stepOf(l);
+  if (step === 'waiting') return tx.floor.waitingFor(l.before!.processName);
+  if (step === 'along') return tx.floor.reportedAt(l.progress.reportedBy?.processName ?? '');
+  return tx.floor.steps[step];
+};
 
 export function ProductionFloorScreen() {
   const tx = useText(productionText);
@@ -199,6 +228,7 @@ export function ProductionFloorScreen() {
   return (
     <EnterprisePage title={tx.floor.title}>
       {told}
+      <OpenDifferences plant={plant} />
       <Card className="mb-4 grid grid-cols-[220px_minmax(0,320px)] gap-4 p-5 max-md:grid-cols-1 max-md:p-4">
         <div className="flex flex-col gap-1.5">
           <span aria-hidden="true" className="text-[13px] font-medium text-ink">
@@ -271,8 +301,7 @@ function nextAct(tx: ProductionTexts, l: FloorLine, permissions: readonly string
 
 function StepBadge({ line }: { line: FloorLine }) {
   const tx = useText(productionText);
-  const step = stepOf(line);
-  return <Badge tone={TONE[step]}>{tx.floor.steps[step]}</Badge>;
+  return <Badge tone={TONE[stepOf(line)]}>{stepName(tx, line)}</Badge>;
 }
 
 function CenterCard({
@@ -333,8 +362,12 @@ function CenterCard({
       id: 'material',
       header: tx.floor.atLine,
       cell: (l) => {
-        const there = l.materials.filter((m) => Number(m.atLineQty) > 0);
-        return there.length ? there.map((m) => formatQty(m.atLineQty, m.baseUomCode)).join(' + ') : '—';
+        const there = [
+          ...(l.before && Number(l.before.atLineQty) > 0 ? [formatQty(l.before.atLineQty, l.uomCode)] : []),
+          // a leftover is the same item as what the process before made: counted once
+          ...l.materials.filter((m) => !m.leftover && Number(m.atLineQty) > 0).map((m) => formatQty(m.atLineQty, m.baseUomCode)),
+        ];
+        return there.length ? there.join(' + ') : '—';
       },
     },
     ...(phone ? [act] : []),
@@ -413,8 +446,17 @@ function LinePage({
           </CardContent>
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
-          <TakeMaterial line={l} permissions={permissions} onDone={tell} />
-          <Run line={l} permissions={permissions} onDone={tell} latest={latest} />
+          {l.progress.counted === false ? (
+            <InlineAlert tone="info" title={tx.floor.reportedAt(l.progress.reportedBy?.processName ?? '')}>
+              {tx.floor.reportedAtNote(l.progress.reportedBy?.processName ?? '')}
+            </InlineAlert>
+          ) : (
+            <>
+              <TakeMaterial line={l} permissions={permissions} onDone={tell} />
+              <Run line={l} permissions={permissions} onDone={tell} latest={latest} />
+              <Leftover line={l} permissions={permissions} onDone={tell} />
+            </>
+          )}
         </div>
       </div>
     </EnterprisePage>
@@ -434,8 +476,21 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
     retry: false,
   });
   const columns: EoraColumn<Material>[] = [
-    { id: 'itemName', header: tx.materialName, lead: true, textCol: true, cell: (m) => m.itemName, title: (m) => m.itemName },
-    { id: 'requiredQty', header: tx.floor.needed, numeric: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
+    {
+      id: 'itemName',
+      header: tx.materialName,
+      lead: true,
+      textCol: true,
+      cell: (m) => m.itemName,
+      title: (m) => m.itemName,
+      sub: (m) => (m.leftover ? tx.floor.leftover : undefined),
+    },
+    {
+      id: 'requiredQty',
+      header: l.ownMaterials ? tx.floor.neededHere : tx.floor.needed,
+      numeric: true,
+      cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} />,
+    },
     { id: 'issuedQty', header: tx.floor.taken, numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },
     { id: 'atLineQty', header: tx.floor.atLine, numeric: true, critical: true, cell: (m) => <Quantity value={m.atLineQty} uom={m.baseUomCode} /> },
   ];
@@ -445,6 +500,12 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
         <CardTitle>{tx.floor.stepMaterial}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {l.before ? (
+          <dl className="m-0 flex flex-wrap items-baseline gap-x-2 text-[13.5px]">
+            <dt className="text-ink-2">{tx.floor.from(l.before.processName)}</dt>
+            <dd className="m-0 font-medium text-ink tabular-nums">{`${l.before.itemName}, ${tx.floor.here(formatQty(l.before.atLineQty, l.uomCode))}`}</dd>
+          </dl>
+        ) : null}
         {/* the form names each material with the same figures */}
         {open ? null : (
           <DataTable
@@ -456,7 +517,7 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
             status="ready"
             sort={[]}
             onSortChange={() => undefined}
-            empty={<EmptyState title={tx.floor.noMaterialNeeded} />}
+            empty={<EmptyState title={l.ownMaterials ? tx.floor.noMaterialToFetch : tx.floor.noMaterialNeeded} />}
           />
         )}
         {!canTake ? (
@@ -482,7 +543,12 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
         ) : (
           <IssueForm
             propose={{ owner: l.materialOwner }}
-            order={order.data.data}
+            // with several processes only what this one uses is offered, its leftovers too
+            order={
+              l.ownMaterials
+                ? { ...order.data.data, materials: l.materials.map((m, i) => ({ ...m, lineNo: i, atProductionQty: m.atLineQty })) }
+                : order.data.data
+            }
             workCenter={l.workCenterId}
             onIssued={(message) => {
               setOpen(false);
@@ -578,11 +644,15 @@ function Run({
             </div>
           ) : canRun ? (
             <>
-              {!hasMaterial(l) && l.materials.length > 0 ? <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p> : null}
+              {stepOf(l) === 'waiting' ? (
+                <p className="m-0 text-[13px] text-ink-2">{tx.floor.waitingNote(l.before!.processName)}</p>
+              ) : stepOf(l) === 'material' ? (
+                <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p>
+              ) : null}
               <Button
                 variant={stepOf(l) === 'ready' ? 'primary' : undefined}
                 className="self-start max-md:h-11"
-                disabled={starting}
+                disabled={starting || stepOf(l) === 'waiting'}
                 onClick={() => void start()}
               >
                 <Play aria-hidden="true" className="size-4" />

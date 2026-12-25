@@ -2,6 +2,7 @@
 
 import { TextScreen } from '@/modules/master/master-screen';
 import { UnplannedOutputScreen } from './unplanned-output';
+import { CountDifferencesScreen } from './count-differences';
 import { ProductionFloorScreen } from './floor/screen';
 import { ReworkOrdersScreen } from './rework-orders';
 import { productionPostings, ProductionRunsScreen } from './runs';
@@ -16,5 +17,6 @@ export function ProductionScreen({ item }: { item: string }) {
   if (item === 'postings') return <TextScreen texts={productionText} config={productionPostings} />;
   if (item === 'rework-orders') return <ReworkOrdersScreen />;
   if (item === 'unplanned-output') return <UnplannedOutputScreen />;
+  if (item === 'count-differences') return <CountDifferencesScreen />;
   return null;
 }

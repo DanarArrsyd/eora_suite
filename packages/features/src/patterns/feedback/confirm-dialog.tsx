@@ -14,7 +14,8 @@ type Props = {
   confirmLabel: string;
   tone?: 'danger' | 'primary';
   /** Sensitive corrections require a written reason (audit). */
-  reason?: { label: string; minLength: number };
+  /** `proposed` is filled in at first and may be changed. */
+  reason?: { label: string; minLength: number; proposed?: string };
   onConfirm: (reason?: string) => Promise<void> | void;
 };
 
@@ -24,7 +25,8 @@ type Props = {
  */
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, tone = 'primary', reason, onConfirm }: Props) {
   const tx = useText(patternsText);
-  const [text, setText] = React.useState('');
+  const [typed, setTyped] = React.useState<string | null>(null);
+  const text = typed ?? reason?.proposed ?? '';
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string>();
   const [touched, setTouched] = React.useState(false);
@@ -34,7 +36,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
   const change = (v: boolean) => {
     if (busy) return;
     if (!v) {
-      setText('');
+      setTyped(null);
       setError(undefined);
       setTouched(false);
     }
@@ -72,7 +74,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
             </A.Description>
             {reason ? (
               <Field label={reason.label} required error={reasonError}>
-                {(c) => <Textarea {...c} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => setTouched(true)} rows={3} />}
+                {(c) => <Textarea {...c} value={text} onChange={(e) => setTyped(e.target.value)} onBlur={() => setTouched(true)} rows={3} />}
               </Field>
             ) : null}
             {error ? <InlineAlert tone="danger" title={error} /> : null}

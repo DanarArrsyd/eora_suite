@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, mockApi, problem, SESSION, test, type Page } from './fixtures';
+import { choose, expect, mockApi, problem, SESSION, test, type Page } from './fixtures';
 
 /** A21 PR-5 (D-171, doc 57 §6): Production from the SPK line. The server is mocked; ProductionFloorTest covers the list. */
 const ID = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -144,6 +144,7 @@ async function setup(page: Page, permissions: string[], { lines = [LINE, OTHER] 
     '/query/core.items?*',
     page1([{ id: ID(70), code: 'SCRAP-SPCC', name: 'SPCC scrap', baseUomCode: 'KG', baseUomDecimals: 3, status: 'ACTIVE', version: 1 }]),
   );
+  await mockApi(page, '/query/production.count_differences?*', page1([]));
   await page.route(`**/api/v1/production/runs/${RUN.id}`, (route) => route.fulfill({ status: 200, json: { data: state.run } }));
   for (const [path, json] of [
     ['inventory/material-issues', { documentId: ID(80), docNo: 'ISS-P1-2026-0004', productionDate: '2026-12-23', replayed: false }],
@@ -409,4 +410,186 @@ test('Indonesian on a phone; an operator reads, no permission is told', async ({
   await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['delivery.shipment.view'] } });
   await page.goto('/production/floor');
   await expect(page.getByText('Production is not available for your roles')).toBeVisible();
+});
+
+/* A22 (D-173, doc 58 §4.1, §4.5): a work order with several processes. */
+const blank = (atLineQty: string) => ({ processName: 'Blanking', itemId: ID(25), itemCode: 'DMO001-BLANK', itemName: 'BRACKET FRONT (BLANK)', atLineQty });
+const BEND = {
+  ...LINE,
+  id: ID(5),
+  processName: 'Bending',
+  plannedQty: '1000',
+  progress: { ...LINE.progress, remainingQty: '1000', counted: true, reportedBy: null },
+  ownMaterials: true,
+  before: blank('0'),
+  materials: [] as unknown[],
+};
+const leftoverBlank = {
+  ...coil('0'),
+  itemId: ID(25),
+  itemCode: 'DMO001-BLANK',
+  itemName: 'BRACKET FRONT (BLANK)',
+  requiredQty: '200',
+  uomCode: 'PCS',
+  baseUomCode: 'PCS',
+  leftover: true,
+};
+const BEND_RUN = {
+  ...RUN,
+  stage: { no: 2, processName: 'Bending', last: true, outputItemCode: null, outputItemName: null },
+  atWorkCenter: [
+    {
+      itemId: ID(25),
+      itemCode: 'DMO001-BLANK',
+      itemName: 'BRACKET FRONT (BLANK)',
+      lotId: ID(65),
+      lotNo: 'L2612-0009',
+      qty: '1000',
+      uomCode: 'PCS',
+      uomDecimals: 0,
+      fromBefore: true,
+    },
+  ],
+};
+const bending = { ...BEND, before: blank('1000'), progress: { ...BEND.progress, openRunId: RUN.id, openRunCode: RUN.code } };
+const AT_BEND = `/production/floor?line=${BEND.id}`;
+const blanksLeft = (page: Page) => page.getByRole('textbox', { name: 'Left of BRACKET FRONT (BLANK) L2612-0009 (PCS)' });
+
+test('a process waits for the one before it, and one that is not counted says where it is reported', async ({ page }) => {
+  const along = {
+    ...BEND,
+    id: ID(6),
+    processName: 'Trimming',
+    before: null,
+    progress: { ...BEND.progress, counted: false, reportedBy: { opSeq: 30, processName: 'Bending' } },
+  };
+  const s = await setup(page, SUP, { lines: [BEND, along] });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/production/floor');
+  const table = page.getByRole('table', { name: 'SPK lines of PRS-01' });
+  await expect(table).toContainText('Waiting for Blanking');
+  await expect(table).toContainText('Reported at Bending');
+  await axe(page);
+  await page.goto(AT_BEND);
+  await expect(page.getByText(/^Nothing from Blanking at the line yet/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
+  await page.goto(`/production/floor?line=${along.id}`);
+  await expect(page.getByText(/^The pieces of this process are counted at Bending/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start' })).toHaveCount(0);
+  // blanks at the line: it can start, although it fetches nothing
+  s.lines = [{ ...BEND, before: blank('1000') }];
+  await page.goto(AT_BEND);
+  await expect(page.getByText('BRACKET FRONT (BLANK), 1,000 PCS here')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeEnabled();
+});
+
+test('leftover blanks are proposed at the process that uses them, the coil is not', async ({ page }) => {
+  const s = await setup(page, MAT, { lines: [{ ...BEND, materials: [leftoverBlank] }] });
+  await mockApi(page, '/query/inventory.stock?*', page1([{ ...lot(45, 'L2611-0004', '200'), itemId: ID(25), uomCode: 'PCS', uomDecimals: 0 }]));
+  await page.goto(AT_BEND);
+  await expect(page.getByRole('textbox', { name: 'DMO001-BLANK quantity 1 (PCS)' })).toHaveValue('200');
+  await expect(page.getByText('COIL-12')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Take material' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Take material' }).click();
+  await expect(page.getByText('ISS-P1-2026-0004 issued to PRS-01')).toBeVisible();
+  expect(s.posts[0]!.body).toMatchObject({ lines: [{ itemId: ID(25), lotId: ID(65), qty: '200' }] });
+});
+
+test('50 blanks nobody accounted for are shown while typing and saved, with a reason or without (4.5)', async ({ page }) => {
+  const s = await setup(page, PRL, { lines: [bending], run: BEND_RUN });
+  await page.goto(AT_BEND);
+  // pieces are counted: no scale, and nothing left unmeasured
+  await expect(page.getByRole('textbox', { name: 'Scale or counter' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /not measured/ })).toHaveCount(0);
+  await blanksLeft(page).fill('150');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('790');
+  await expect(page.getByText('60 PCS not accounted for')).toBeVisible();
+  await page.getByRole('textbox', { name: 'NG reject (PCS)' }).fill('10');
+  await expect(page.getByText('50 PCS not accounted for')).toBeVisible();
+  await expect(page.getByText('850 PCS used, 800 PCS made. The reason may follow later.')).toBeVisible();
+  await axe(page);
+  // a note needs a reason
+  await page.getByRole('textbox', { name: 'Note on the difference' }).fill('Red bin');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByText('Choose a reason for the note, or clear the note.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Note on the difference' }).fill('');
+  const send = async () => {
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save result' }).click();
+  };
+  s.answers['production/postings'] = { status: 502 };
+  await send();
+  await expect(page.getByText(/The server did not answer/)).toBeVisible();
+  s.answers['production/postings'] = {
+    status: 201,
+    json: { data: { documentId: ID(81), docNo: 'PRD-P1-2026-0005', replayed: false, lotNo: 'FG-1', difference: { id: ID(90), qty: '50', cause: null } } },
+  };
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('PRD-P1-2026-0005 posted, output lot FG-1. A difference of 50 PCS was recorded.')).toBeVisible();
+  expect(s.posts[1]).toEqual(s.posts[0]);
+  expect(s.posts[0]!.body).toMatchObject({
+    consumptions: [{ itemId: ID(25), lotId: ID(65), method: 'COUNTED_REMAINING', qty: '150', evidence: 'Counted' }],
+    goodQty: '790',
+    ngRejectQty: '10',
+  });
+  expect(s.posts[0]!.body).not.toHaveProperty('differenceCause');
+});
+
+test('a reason chosen at once goes with the result; more made than used is stopped before it is sent', async ({ page }) => {
+  const s = await setup(page, PRL, {
+    lines: [bending],
+    run: { ...BEND_RUN, stage: { no: 2, processName: 'Bending', last: false, outputItemCode: 'DMO001-BEND', outputItemName: 'BRACKET FRONT (BEND)' } },
+  });
+  await page.goto(AT_BEND);
+  await blanksLeft(page).fill('150');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('900');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByText(/^900 PCS made, but only 850 PCS used of the process before/)).toBeVisible();
+  expect(s.posts).toHaveLength(0);
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('800');
+  await choose(page, page.getByRole('combobox', { name: 'Reason' }), 'Trial or setup');
+  await page.getByRole('button', { name: 'Save result' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Save result' }).click();
+  await expect(page.getByText(/800 PCS good went to the line of the next process as BRACKET FRONT \(BEND\)/)).toBeVisible();
+  expect(s.posts[0]!.body).toMatchObject({ goodQty: '800', differenceCause: 'SETUP' });
+});
+
+test('the leader counts what is left and sends it back; the request then waits for the warehouse', async ({ page }) => {
+  const s = await setup(page, [...PRL, 'materials.return.submit', 'materials.return.view'], {
+    lines: [{ ...BEND, before: blank('200'), progress: { ...BEND.progress, doneQty: '800', remainingQty: '200' } }],
+  });
+  await mockApi(
+    page,
+    '/query/inventory.material_at_production?*',
+    page1([
+      { id: ID(95), itemId: ID(25), itemName: 'BRACKET FRONT (BLANK)', lotId: ID(65), lotNo: 'L2612-0009', workCenterId: ID(30), qty: '200', uomCode: 'PCS' },
+    ]),
+  );
+  await mockApi(page, '/query/materials.returns?*', page1([]));
+  await page.route('**/api/v1/inventory/material-returns', (route) => {
+    s.posts.push({ path: 'returns', key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+    return route.fulfill({ status: 201, json: { data: { documentId: ID(96), replayed: false, status: 'SUBMITTED' } } });
+  });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(AT_BEND);
+  await blanksLeft(page).fill('250');
+  await page.getByRole('button', { name: 'Return to the warehouse' }).click();
+  await expect(page.getByText('More than what is here.')).toBeVisible();
+  await blanksLeft(page).fill('150');
+  await expect(page.getByText(/^50 PCS less than expected/)).toBeVisible();
+  await axe(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await mockApi(page, '/query/materials.returns?*', page1([{ id: ID(96), lotNo: 'L2612-0009', askedQty: '150', uomCode: 'PCS' }]));
+  await page.getByRole('button', { name: 'Return to the warehouse' }).click();
+  await page.getByRole('alertdialog', { name: 'Return 150 PCS to the warehouse?' }).getByRole('button', { name: 'Return to the warehouse' }).click();
+  await expect(page.getByText('Return of 150 PCS is waiting for the warehouse.')).toBeVisible();
+  expect(s.posts[0]!.body).toEqual({ workOrderId: WO.id, workCenterId: ID(30), itemId: ID(25), lotId: ID(65), qty: '150', nothingLeft: true, note: null });
+});
+
+test('open differences are told on the list, only while there are any', async ({ page }) => {
+  await setup(page, PRL);
+  await mockApi(page, '/query/production.count_differences?*', { status: 200, json: { data: [{ id: ID(97) }], meta: { ...META, total: 3 } } });
+  await page.goto('/production/floor');
+  await expect(page.getByText('3 count differences without a reason')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See them' })).toHaveAttribute('href', '/production/count-differences?causeMissing=true');
 });

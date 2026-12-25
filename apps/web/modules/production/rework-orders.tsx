@@ -69,6 +69,8 @@ type Result = {
   code: string;
   status: 'POSTED' | 'REVERSED';
   productionDate: string;
+  /** Final QC, or for pieces of a process its line or a materials rack (D-173). */
+  goodLocationCode?: string | null;
   goodQty: string;
   rejectQty: string;
   rejectReasonCode: string | null;
@@ -79,6 +81,8 @@ type Result = {
 };
 
 type ReworkOrder = Omit<ReworkRow, 'goodQty' | 'rejectQty'> & {
+  /** Pieces of a process, not of a finished part. */
+  ofProcess?: boolean;
   plantId: string;
   uomDecimals: number;
   postedQty: string;
@@ -406,12 +410,17 @@ function OrderPage({ id }: { id: string }) {
     setRejectNote('');
     setNgLocationId('');
     setNote('');
-    changed(posted.data.replayed ? tx.resultAlready(posted.data.docNo) : tx.resultPosted(posted.data.docNo, toQc ? tx.goodToQc : ''));
+    changed(
+      posted.data.replayed
+        ? tx.resultAlready(posted.data.docNo)
+        : tx.resultPosted(posted.data.docNo, toQc ? (r.ofProcess ? tx.goodToProcess : tx.goodToQc) : ''),
+    );
   };
 
   const columns: EoraColumn<Result>[] = [
     { id: 'code', header: tx.result, lead: true, cell: (p) => <span className="font-mono">{p.code}</span>, sub: (p) => formatDay(p.productionDate) },
     { id: 'goodQty', header: tx.good, numeric: true, critical: true, cell: (p) => <Quantity value={p.goodQty} uom={r.uomCode} /> },
+    { id: 'goodLocationCode', header: tx.goodWentTo, cell: (p) => <span className="font-mono">{p.goodLocationCode ?? '—'}</span> },
     { id: 'rejectQty', header: tx.rejectedPieces, numeric: true, critical: true, cell: (p) => <Quantity value={p.rejectQty} uom={r.uomCode} /> },
     {
       id: 'reason',
@@ -480,7 +489,7 @@ function OrderPage({ id }: { id: string }) {
                 <CardTitle>{tx.postRepairResult}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="m-0 mb-3 text-[13px] text-ink-2">{tx.goodToFinalQc}</p>
+                <p className="m-0 mb-3 text-[13px] text-ink-2">{r.ofProcess ? tx.goodBackToProcess : tx.goodToFinalQc}</p>
                 <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
                   <Field label={tx.goodIn(r.uomCode)}>
                     {(control) => (

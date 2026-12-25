@@ -235,3 +235,105 @@ test('material issue offers company lots and lots of the work order customer onl
   await expect(page.getByRole('option', { name: 'RM-A01 · RM-DPM-181126-0001 · 500.000 KG available · DPM (customer)', exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: /RM-SJM-/ })).toHaveCount(0);
 });
+
+/* A22 (D-173 (3), (7)): production counted the pieces of a process to the end. */
+const LEFT = {
+  id: ID(82),
+  code: 'RTN request',
+  docNo: null,
+  version: 1,
+  status: 'SUBMITTED',
+  plantId: ID(2),
+  plantCode: 'P1',
+  workOrderId: WO.id,
+  workOrderCode: WO.code,
+  workCenterCode: 'BND-01',
+  fromLocationCode: 'MAP-BND-01',
+  itemCode: 'BRK-A100-BLANK',
+  itemName: 'Bracket front A100 (BLANK)',
+  lotNo: 'L2612-0009',
+  askedQty: '200',
+  nothingLeft: true,
+  countedAgainstQty: '200',
+  receivedQty: null,
+  differenceQty: null,
+  uomCode: 'PCS',
+  uomDecimals: 0,
+  toLocationCode: null,
+  note: null,
+  effectiveDate: '2026-12-25',
+  requestedById: ID(91),
+  requestedByName: 'Production lead',
+  submittedAt: '2026-12-25T03:00:00Z',
+  decidedByName: null,
+  decidedAt: null,
+  rejectReason: null,
+};
+
+async function leftoverPage(page: Page, answer: { status: number; json: unknown }) {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', ME(['materials.return.view', 'materials.return.post', 'master.org.view']));
+  await mockApi(page, '/query/materials.returns?*', page1([LEFT]));
+  await mockApi(page, '/query/core.locations?*', page1([{ id: ID(52), code: 'RM-A02', name: 'Rack A02', plantCode: 'P1', status: 'ACTIVE', version: 1 }]));
+  await page.route('**/api/v1/inventory/material-returns/**', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: answer.status,
+      contentType: answer.status < 300 ? 'application/json' : 'application/problem+json',
+      body: JSON.stringify(answer.json),
+    });
+  });
+  await page.goto(`/materials/material-return?request=${LEFT.id}`);
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: /^Receive BRK-A100-BLANK/ });
+  await choose(page, drawer.getByRole('combobox', { name: 'Into rack' }), 'P1 / RM-A02 · Rack A02');
+  return { writes, drawer, qty: drawer.getByRole('textbox', { name: 'Received quantity (PCS)' }) };
+}
+
+test('leftovers counted to the end: 150 found of 200 warns, then takes 50 off the line with a reason (4.2)', async ({ page }) => {
+  const { writes, drawer, qty } = await leftoverPage(page, {
+    status: 201,
+    json: { data: { documentId: LEFT.id, docNo: 'RTN-P1-2026-0002', replayed: false, difference: { id: ID(97), qty: '50', cause: 'PREVIOUS_COUNT' } } },
+  });
+  await expect(drawer.getByText(/^Production counted 200 PCS, all there was/)).toBeVisible();
+  await qty.fill('150');
+  await drawer.getByRole('textbox', { name: 'Note on the difference' }).fill('Counted twice');
+  await drawer.getByRole('button', { name: 'Receive' }).click();
+  await expect(drawer.getByText('Choose a reason for the note, or clear the note.').first()).toBeVisible();
+  await choose(page, drawer.getByRole('combobox', { name: 'Reason for the difference' }), 'Earlier count was wrong');
+  await axe(page);
+  await drawer.getByRole('button', { name: 'Receive' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('50 PCS not found will be taken off the line and recorded as a difference.');
+  await ask.getByRole('button', { name: 'Receive' }).click();
+  await expect(page.getByText('RTN-P1-2026-0002 received; a difference of 50 PCS was recorded')).toBeVisible();
+  expect(writes).toEqual([{ toLocationId: ID(52), qty: '150', differenceCause: 'PREVIOUS_COUNT', differenceNote: 'Counted twice' }]);
+});
+
+test('nothing found is allowed for a counted return; an outdated count can be refused', async ({ page }) => {
+  const { writes, drawer, qty } = await leftoverPage(page, {
+    status: 409,
+    json: { type: 'about:blank', title: 'The count is outdated: refuse this return and ask for a new one.', status: 409, code: 'COUNT_OUTDATED' },
+  });
+  await qty.fill('0');
+  await drawer.getByRole('button', { name: 'Receive' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('200 PCS not found will be taken off the line');
+  await ask.getByRole('button', { name: 'Receive' }).click();
+  await expect(page.getByText('The count is outdated; nothing was received')).toBeVisible();
+  expect(writes).toEqual([{ toLocationId: ID(52), qty: '0' }]);
+  await page.getByRole('button', { name: 'Refuse return' }).click();
+  const refuse = page.getByRole('alertdialog');
+  await expect(refuse.getByRole('textbox')).toHaveValue('The count is outdated; please count again');
+  await refuse.getByRole('button', { name: 'Refuse return' }).click();
+  await expect.poll(() => writes).toHaveLength(2);
+  expect(writes[1]).toEqual({ reason: 'The count is outdated; please count again' });
+});
+
+test('who asked for the return cannot receive it, and is told why', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(['materials.return.view', 'materials.return.post', 'master.org.view'], LEFT.requestedById));
+  await mockApi(page, '/query/materials.returns?*', page1([LEFT]));
+  await page.goto(`/materials/material-return?request=${LEFT.id}`);
+  await expect(page.getByText('You asked for this return')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Receive', exact: true })).toHaveCount(0);
+});

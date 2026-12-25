@@ -16,6 +16,8 @@ export const id: SameKeys<typeof en> = {
   enoughForPcs: '± pcs',
   atProduction: 'Di produksi',
   waitingQc: 'Tunggu QC',
+  semiFinished: 'Setengah jadi',
+  atLine: (qty: string | number) => `${qty} di line`,
   qcReleased: 'QC OK',
   onHold: 'Hold',
   inRepair: 'Repair',
