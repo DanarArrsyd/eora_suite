@@ -143,7 +143,7 @@ final class MaterialReturnsQuery extends QueryDefinition
             new ExportColumn('Lot', 'lotNo'),
             new ExportColumn('Asked', 'askedQty', ExportColumn::DECIMAL),
             new ExportColumn('Received', 'receivedQty', ExportColumn::DECIMAL),
-            new ExportColumn('Counted to the end', 'nothingLeft'),
+            new ExportColumn('Everything counted', 'nothingLeft'),
             new ExportColumn('Difference', 'differenceQty', ExportColumn::DECIMAL),
             new ExportColumn('Unit', 'uomCode'),
             new ExportColumn('Received into', 'toLocationCode'),

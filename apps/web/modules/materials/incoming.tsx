@@ -533,10 +533,10 @@ function BackFromProduction({ plant, canReceive }: { plant: string; canReceive: 
         size="sm"
         variant={canReceive ? 'primary' : undefined}
         className="max-md:h-11"
-        aria-label={`${canReceive ? tx.receive : tx.open} ${r.itemName} ${r.lotNo ?? tx.noLot}`}
+        aria-label={`${canReceive ? tx.receive : tx.seeReturn} ${r.itemName} ${r.lotNo ?? tx.noLot}`}
         onClick={() => router.push(`/materials/material-return?request=${r.id}`)}
       >
-        {canReceive ? tx.receive : tx.open}
+        {canReceive ? tx.receive : tx.seeReturn}
       </Button>
     ),
   };

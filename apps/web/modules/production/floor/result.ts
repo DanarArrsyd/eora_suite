@@ -67,9 +67,11 @@ export function balanceOf(
   lots: readonly LotHere[],
   entries: Readonly<Record<string, LotEntry>>,
   made: Made,
+  /** Only scrap was made (a trial or a setup): no pieces typed then means none. */
+  scrapOnly = false,
 ): { used: string; made: string; missing: bigint; difference: string } | null {
   const pieces = lots.filter((m) => m.fromBefore);
-  if (pieces.length === 0 || made.some((v) => v !== '' && !isQty(v)) || made.every((v) => v === '')) return null;
+  if (pieces.length === 0 || made.some((v) => v !== '' && !isQty(v)) || (!scrapOnly && made.every((v) => v === ''))) return null;
   let used = 0n;
   for (const m of pieces) {
     const e = entries[lotKey(m)] ?? EMPTY_ENTRY;

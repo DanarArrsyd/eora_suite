@@ -350,7 +350,14 @@ function IssuePage({ initialWo }: { initialWo: string }) {
       </Card>
 
       {o ? (
-        <IssueForm key={o.id} order={withLeftovers(o, workCenter)} workCenter={workCenter} onIssued={setNotice} onLost={setLost} />
+        // another process may take other materials: what was entered for the first one does not go along
+        <IssueForm
+          key={issueKey(withLeftovers(o, workCenter))}
+          order={withLeftovers(o, workCenter)}
+          workCenter={workCenter}
+          onIssued={setNotice}
+          onLost={setLost}
+        />
       ) : woId && order.isPending ? (
         <LoadingState title={tx.loadingWorkOrder} />
       ) : (
@@ -359,6 +366,9 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     </EnterprisePage>
   );
 }
+
+/** The order with the materials offered: they differ between the processes of one work order. */
+const issueKey = (o: WorkOrder) => [o.id, ...o.materials.map((m) => m.itemId).sort()].join('|');
 
 /**
  * The lots of a work order's materials that go to one of its work centers: on the Material Issue page and, with the oldest
@@ -391,7 +401,7 @@ export function IssueForm({
   const frozen = attempt.lost !== null;
   React.useEffect(() => onLost?.(frozen), [frozen, onLost]);
   const stock = useQuery({
-    queryKey: ['master', 'inventory.stock', 'issue', o.id],
+    queryKey: ['master', 'inventory.stock', 'issue', issueKey(o)],
     queryFn: async ({ signal }) => {
       const rows = await queryAll<StockLine & { itemId: string }>(
         'inventory.stock',
@@ -909,7 +919,7 @@ function ReturnPage({ id }: { id: string }) {
           title={tx.countOutdated}
           className="mb-4"
           action={
-            <Button size="sm" onClick={() => setRefusing(true)}>
+            <Button size="sm" className="max-md:h-11" onClick={() => setRefusing(true)}>
               {tx.refuseReturn}
             </Button>
           }

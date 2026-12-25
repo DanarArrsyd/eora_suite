@@ -295,7 +295,7 @@ test('leftovers counted to the end: 150 found of 200 warns, then takes 50 off th
     status: 201,
     json: { data: { documentId: LEFT.id, docNo: 'RTN-P1-2026-0002', replayed: false, difference: { id: ID(97), qty: '50', cause: 'PREVIOUS_COUNT' } } },
   });
-  await expect(drawer.getByText(/^Production counted 200 PCS, all there was/)).toBeVisible();
+  await expect(drawer.getByText(/^Production counted 200 PCS, same as the records/)).toBeVisible();
   await qty.fill('150');
   await drawer.getByRole('textbox', { name: 'Note on the difference' }).fill('Counted twice');
   await drawer.getByRole('button', { name: 'Receive' }).click();
@@ -304,7 +304,7 @@ test('leftovers counted to the end: 150 found of 200 warns, then takes 50 off th
   await axe(page);
   await drawer.getByRole('button', { name: 'Receive' }).click();
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('50 PCS not found will be taken off the line and recorded as a difference.');
+  await expect(ask).toContainText('50 PCS not found is taken off the stock at the line and recorded as a difference');
   await ask.getByRole('button', { name: 'Receive' }).click();
   await expect(page.getByText('RTN-P1-2026-0002 received; a difference of 50 PCS was recorded')).toBeVisible();
   expect(writes).toEqual([{ toLocationId: ID(52), qty: '150', differenceCause: 'PREVIOUS_COUNT', differenceNote: 'Counted twice' }]);
@@ -318,7 +318,7 @@ test('nothing found is allowed for a counted return; an outdated count can be re
   await qty.fill('0');
   await drawer.getByRole('button', { name: 'Receive' }).click();
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('200 PCS not found will be taken off the line');
+  await expect(ask).toContainText('200 PCS not found is taken off the stock at the line');
   await ask.getByRole('button', { name: 'Receive' }).click();
   await expect(page.getByText('The count is outdated; nothing was received')).toBeVisible();
   expect(writes).toEqual([{ toLocationId: ID(52), qty: '0' }]);

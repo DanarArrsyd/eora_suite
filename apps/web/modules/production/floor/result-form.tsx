@@ -14,7 +14,7 @@ import { NgPlaceField } from '@/modules/quality/repair-parts';
 import type { RunRow } from '../runs';
 import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from '../scrap-lines';
 import { productionText } from '../text';
-import { DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './difference';
+import { withOutcome, DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './difference';
 import { balanceOf, consumptionsOf, EMPTY_ENTRY, entryProblem, lotKey, type LotEntry, type LotHere } from './result';
 
 /*
@@ -93,6 +93,7 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
     lots,
     entries,
     PIECES.map((k) => pieces[k]),
+    scrap.length > 0,
   );
   const missing = balance !== null && balance.missing > 0n;
   // pieces are counted: a scale is asked for only when something is weighed
@@ -139,13 +140,13 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
       )) as Posted;
       const outputs = r.pairedOutput ? data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
       onPosted(
-        [
+        withOutcome(
+          tx,
           data.replayed
             ? tx.alreadyPosted(data.docNo)
             : tx.wasPosted(data.docNo, outputs ? tx.outputLots(outputs) : data.lotNo ? tx.outputLotIs(data.lotNo) : ''),
-          ...(toNext && Number(what.goodQty) > 0 ? [tx.floor.goodToNext(formatQty(what.goodQty!, r.uomCode), r.stage?.outputItemName ?? '')] : []),
-          ...(data.difference ? [tx.floor.differenceSaved(formatQty(data.difference.qty, r.uomCode))] : []),
-        ].join(toNext || data.difference ? '. ' : ''),
+          { toNext, good: what.goodQty, item: r.stage?.outputItemName, difference: data.difference?.qty, uom: r.uomCode },
+        ),
       );
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors.overReportReason) setOverAsked(true);
@@ -277,7 +278,7 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
           ) : null}
           {missing ? (
             <div className="mt-4">
-              <DifferenceFields balance={balance} uom={r.uomCode} value={difference} onChange={setDifference} />
+              <DifferenceFields balance={balance} uom={r.uomCode} value={difference} checked={checked} onChange={setDifference} />
             </div>
           ) : null}
           {reworks || rejects ? (

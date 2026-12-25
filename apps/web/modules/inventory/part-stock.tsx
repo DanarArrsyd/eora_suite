@@ -120,7 +120,18 @@ export const partStock = (tx: InventoryTexts, demand: boolean, semiFinished = fa
       pcs('estimatedPcs', tx.enoughForPcs),
       { id: 'atProductionQty', header: tx.atProduction, numeric: true, cell: (r) => material(r, r.atProductionQty) },
       // pieces between two processes (D-173); only where there are any
-      ...(semiFinished ? [{ ...pcs('semiFinishedQty', tx.semiFinished), sub: (r: PartStockRow) => perProcess(tx, r) || undefined }] : []),
+      ...(semiFinished
+        ? [
+            pcs('semiFinishedQty', tx.semiFinished),
+            {
+              id: 'semiFinishedSteps',
+              header: tx.perProcess,
+              textCol: true,
+              cell: (r: PartStockRow) => perProcess(tx, r) || '—',
+              title: (r: PartStockRow) => perProcess(tx, r),
+            },
+          ]
+        : []),
       pcs('pendingQc', tx.waitingQc),
       pcs('qcReleased', tx.qcReleased),
       pcs('onHold', tx.onHold),

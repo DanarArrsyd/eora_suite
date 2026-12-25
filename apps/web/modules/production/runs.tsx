@@ -37,7 +37,7 @@ import { formatQty, formatDay } from '@/components/format';
 import { optionsOf } from '@/components/text/fields';
 import { serverReasons } from '@/modules/ppic/server-reasons';
 import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from './scrap-lines';
-import { DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './floor/difference';
+import { withOutcome, DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './floor/difference';
 import { balanceOf, lotKey } from './floor/result';
 import { productionText, type ProductionTexts } from './text';
 
@@ -511,19 +511,20 @@ function RunPage({ id }: { id: string }) {
     ((!r.inspectionRequired && Number(good) > 0) || (Boolean(r.pairedOutput) && !r.pairedOutput?.inspectionRequired && Number(pairedGood) > 0));
   // what was used of the process before against what was made (D-173 (7)); a lot not entered was not used
   const usedLots = r.atWorkCenter.filter((m) => consumptions.some((c) => c.line === lineKey(m)));
-  const balance = usedLots.some((m) => consumptions.some((c) => c.line === lineKey(m) && c.method === BY_DIFFERENCE))
-    ? null
-    : balanceOf(
-        usedLots,
-        Object.fromEntries(
-          usedLots.map((m) => {
-            const c = consumptions.find((x) => x.line === lineKey(m))!;
-            const left = c.method === 'WEIGHED_CONSUMED' && Number(c.qty) <= Number(m.qty) ? String(Number(m.qty) - Number(c.qty)) : c.qty;
-            return [lotKey(m), { left, unmeasured: false, why: '' }];
-          }),
-        ),
-        [good, ngRework, ngReject],
-      );
+  const balance = balanceOf(
+    usedLots,
+    Object.fromEntries(
+      usedLots.map((m) => {
+        const c = consumptions.find((x) => x.line === lineKey(m))!;
+        // by difference takes all of the lot
+        const left =
+          c.method === BY_DIFFERENCE ? '0' : c.method === 'WEIGHED_CONSUMED' && Number(c.qty) <= Number(m.qty) ? String(Number(m.qty) - Number(c.qty)) : c.qty;
+        return [lotKey(m), { left, unmeasured: false, why: '' }];
+      }),
+    ),
+    [good, ngRework, ngReject],
+    scrap.length > 0,
+  );
   const missing = balance !== null && balance.missing > 0n;
   const check = (): string | null => {
     if (r.status === 'CLOSED' && !corrects) return tx.closedOnlyCorrection;
@@ -597,7 +598,9 @@ function RunPage({ id }: { id: string }) {
           ...differenceBody(missing, difference),
         },
       }),
-    )) as { data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[] } };
+    )) as {
+      data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[]; difference?: { qty: string } | null };
+    };
     key.current = `prd-${crypto.randomUUID()}`;
     setConsumptions([]);
     setGood('');
@@ -617,9 +620,13 @@ function RunPage({ id }: { id: string }) {
     setDifference(NO_DIFFERENCE);
     const pairedLots = r.pairedOutput ? posted.data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
     changed(
-      posted.data.replayed
-        ? tx.alreadyPosted(posted.data.docNo)
-        : tx.wasPosted(posted.data.docNo, pairedLots ? tx.outputLots(pairedLots) : posted.data.lotNo ? tx.outputLotIs(posted.data.lotNo) : ''),
+      withOutcome(
+        tx,
+        posted.data.replayed
+          ? tx.alreadyPosted(posted.data.docNo)
+          : tx.wasPosted(posted.data.docNo, pairedLots ? tx.outputLots(pairedLots) : posted.data.lotNo ? tx.outputLotIs(posted.data.lotNo) : ''),
+        { toNext, good, item: r.stage?.outputItemName, difference: posted.data.difference?.qty, uom: r.uomCode },
+      ),
     );
   };
   const act = (action: 'close' | 'cancel', body?: { reason: string }) =>
@@ -872,7 +879,7 @@ function RunPage({ id }: { id: string }) {
 
                 {missing ? (
                   <div className="mt-4">
-                    <DifferenceFields balance={balance} uom={r.uomCode} value={difference} onChange={setDifference} />
+                    <DifferenceFields balance={balance} uom={r.uomCode} value={difference} checked={problem !== null} onChange={setDifference} />
                   </div>
                 ) : null}
 

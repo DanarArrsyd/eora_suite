@@ -416,7 +416,7 @@ test('two processes at one work center: the run asks which one (A22)', async ({ 
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/production/runs?open=1&wo=${ID(3)}`);
-  await expect(page.getByText('Several processes run at this work center. Choose the one to run.')).toBeVisible();
+  await expect(page.getByText('Choose the process to run.')).toBeVisible();
   const open = page.getByRole('button', { name: 'Open run' });
   await expect(open).toBeDisabled();
   await choose(page, page.getByRole('combobox', { name: 'Process' }), '2. Bending · 1,000 PCS');

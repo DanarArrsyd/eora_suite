@@ -91,7 +91,7 @@ export const countDifferences = (tx: ProductionTexts): MasterResource<Difference
     { id: 'workOrderCode', header: tx.workOrder, sortable: true, cell: (r) => <span className="font-mono">{r.workOrderCode}</span> },
     { id: 'workCenterCode', header: tx.workCenter, sortable: true, cell: (r) => r.workCenterCode },
     { id: 'plantCode', header: tx.plant, sortable: true, cell: (r) => r.plantCode },
-    { id: 'documentCode', header: tx.posting, cell: (r) => <span className="font-mono">{r.documentCode}</span> },
+    { id: 'documentCode', header: tx.differences.document, cell: (r) => <span className="font-mono">{r.documentCode}</span> },
     { id: 'lotNo', header: tx.lot, cell: (r) => r.lotNo ?? '—' },
     { id: 'countedByName', header: tx.differences.countedBy, cell: (r) => r.countedByName ?? '—' },
   ],
@@ -108,7 +108,7 @@ export const countDifferences = (tx: ProductionTexts): MasterResource<Difference
     { label: tx.differences.date, value: formatDay(r.date) },
     { label: tx.process, value: `${r.processName} · ${r.workCenterCode}` },
     { label: tx.workOrder, value: <span className="font-mono">{r.workOrderCode}</span> },
-    { label: tx.posting, value: <span className="font-mono">{r.documentCode}</span> },
+    { label: tx.differences.document, value: <span className="font-mono">{r.documentCode}</span> },
     { label: tx.differences.countedBy, value: r.countedByName ?? '—' },
     ...(r.causeByName ? [{ label: tx.differences.filledInBy, value: r.causeByName }] : []),
   ],
@@ -157,7 +157,10 @@ export function OpenDifferences({ plant }: { plant: string }) {
       title={tx.differences.openCount(n)}
       className="mb-4"
       action={
-        <Link className="text-[13px] font-medium text-link hover:underline" href={`${BASE}?causeMissing=true`}>
+        <Link
+          className="text-[13px] font-medium text-link hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          href={`${BASE}?causeMissing=true&plantId=${plant}`}
+        >
           {tx.differences.see}
         </Link>
       }

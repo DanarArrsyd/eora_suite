@@ -46,7 +46,8 @@ export function Leftover({ line: l, permissions, onDone }: { line: FloorLine; pe
       queryAll<Asked>('materials.returns', { workOrderId: l.workOrderId, itemId: l.before!.itemId, status: ['SUBMITTED'] }, signal, 'submittedAt'),
     enabled: shown && seesReturns,
   });
-  if (shown && lots.isError) return <InlineAlert tone="danger" title={tx.floor.leftoverNotLoaded} />;
+  // a failed refresh keeps the forms: one of them may hold a request whose answer never came
+  if (shown && lots.isError && !lots.data) return <InlineAlert tone="danger" title={tx.floor.leftoverNotLoaded} />;
   if (!shown || !lots.data?.length || (seesReturns && asked.isPending)) return null;
   const waiting = asked.data ?? [];
   return (
@@ -84,12 +85,16 @@ function ReturnLot({ lot, workOrderId, onDone }: { lot: Lot; workOrderId: string
   const client = useQueryClient();
   const [count, setCount] = React.useState('');
   const [problem, setProblem] = React.useState<string | null>(null);
+  const [checked, setChecked] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
+  const field = React.useRef<HTMLInputElement>(null);
   const [busy, setBusy] = React.useState(false);
   const attempt = useAttempt<Body>('rtn');
   const name = `${lot.itemName} ${lot.lotNo ?? tx.noLot}`;
   const whole = /^\d{1,12}$/.test(count);
   const missing = whole && scaled(count) < scaled(lot.qty) ? plain(scaled(lot.qty) - scaled(count)) : null;
+
+  const wrong = !whole ? tx.floor.problems.notQty : scaled(count) > scaled(lot.qty) ? tx.floor.problems.tooMuch : undefined;
 
   const send = async (what: Body) => {
     setBusy(true);
@@ -109,17 +114,18 @@ function ReturnLot({ lot, workOrderId, onDone }: { lot: Lot; workOrderId: string
       className="mt-3 flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        const why = !whole ? tx.floor.problems.notQty : scaled(count) > scaled(lot.qty) ? tx.floor.problems.tooMuch : null;
-        setProblem(why);
-        if (!why) setAsking(true);
+        setChecked(true);
+        if (wrong) field.current?.focus();
+        else setAsking(true);
       }}
     >
-      <fieldset disabled={busy || attempt.lost !== null} className="m-0 flex min-w-0 flex-wrap items-end gap-3 border-0 p-0">
-        <Field label={tx.floor.countedNow(lot.uomCode)} className="w-44 max-md:w-full">
+      <fieldset disabled={busy || attempt.lost !== null} className="m-0 flex min-w-0 flex-wrap items-start gap-3 border-0 p-0">
+        <Field label={tx.floor.countedNow(lot.uomCode)} error={checked ? wrong : undefined} className="w-44 max-md:w-full">
           {(control) => (
             <Input
               {...control}
-              aria-label={tx.floor.leftOf(name, lot.uomCode)}
+              ref={field}
+              aria-label={`${tx.floor.countedNow(lot.uomCode)} ${name}`}
               inputMode="numeric"
               autoComplete="off"
               className="text-right tabular-nums"
@@ -128,7 +134,7 @@ function ReturnLot({ lot, workOrderId, onDone }: { lot: Lot; workOrderId: string
             />
           )}
         </Field>
-        <Button type="submit" className="max-md:h-11 max-md:w-full">
+        <Button type="submit" aria-label={`${tx.floor.returnToWarehouse} ${name}`} className="max-md:h-11 max-md:w-full">
           {tx.floor.returnToWarehouse}
         </Button>
       </fieldset>
@@ -143,7 +149,7 @@ function ReturnLot({ lot, workOrderId, onDone }: { lot: Lot; workOrderId: string
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={tx.floor.askReturn(formatQty(count || '0', lot.uomCode))}
+        title={Number(count) > 0 ? tx.floor.askReturn(formatQty(count || '0', lot.uomCode)) : tx.floor.askNothingLeft}
         description={missing ? tx.floor.willBeDifference(formatQty(missing, lot.uomCode)) : tx.floor.warehouseReceives}
         confirmLabel={tx.floor.returnToWarehouse}
         onConfirm={async () => {

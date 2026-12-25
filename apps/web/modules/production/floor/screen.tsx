@@ -150,6 +150,19 @@ export function ProductionFloorScreen() {
     // the message stands at the top; on a phone the step that caused it is far below
     requestAnimationFrame(() => said.current?.scrollIntoView({ block: 'nearest' }));
   };
+  // the form that caused it may be gone after the refetch: go on at the message, not at the top of the page
+  React.useEffect(() => {
+    if (!notice) return;
+    const timer = setInterval(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body) said.current?.focus();
+    }, 300);
+    const end = setTimeout(() => clearInterval(timer), 3000);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(end);
+    };
+  }, [notice]);
   const hrefWith = (next: Record<string, string>) => {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries({ date, wc, ...next })) if (v) query.set(k, v);
@@ -177,7 +190,7 @@ export function ProductionFloorScreen() {
     />
   );
   const told = (
-    <div ref={said} role="status">
+    <div ref={said} role="status" tabIndex={-1} className="focus:outline-none">
       {notice ? (
         <InlineAlert
           tone="success"
@@ -301,7 +314,11 @@ function nextAct(tx: ProductionTexts, l: FloorLine, permissions: readonly string
 
 function StepBadge({ line }: { line: FloorLine }) {
   const tx = useText(productionText);
-  return <Badge tone={TONE[stepOf(line)]}>{stepName(tx, line)}</Badge>;
+  return (
+    <Badge tone={TONE[stepOf(line)]} className="max-md:h-auto max-md:py-1 max-md:whitespace-normal">
+      {stepName(tx, line)}
+    </Badge>
+  );
 }
 
 function CenterCard({
@@ -575,6 +592,7 @@ function Run({
   latest: () => Promise<FloorLine | undefined>;
 }) {
   const tx = useText(productionText);
+  const waits = React.useId();
   const client = useQueryClient();
   const canRun = permissions.includes('production.run.post');
   const canPost = permissions.includes('production.posting.post');
@@ -645,7 +663,9 @@ function Run({
           ) : canRun ? (
             <>
               {stepOf(l) === 'waiting' ? (
-                <p className="m-0 text-[13px] text-ink-2">{tx.floor.waitingNote(l.before!.processName)}</p>
+                <p id={waits} className="m-0 text-[13px] text-ink-2">
+                  {tx.floor.waitingNote(l.before!.processName)}
+                </p>
               ) : stepOf(l) === 'material' ? (
                 <p className="m-0 text-[13px] text-ink-2">{tx.floor.materialFirst}</p>
               ) : null}
@@ -653,6 +673,7 @@ function Run({
                 variant={stepOf(l) === 'ready' ? 'primary' : undefined}
                 className="self-start max-md:h-11"
                 disabled={starting || stepOf(l) === 'waiting'}
+                aria-describedby={stepOf(l) === 'waiting' ? waits : undefined}
                 onClick={() => void start()}
               >
                 <Play aria-hidden="true" className="size-4" />

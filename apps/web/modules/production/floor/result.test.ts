@@ -61,6 +61,8 @@ describe('pieces of the process before (doc 58 §4.5)', () => {
   it('says nothing before the numbers are there, or for coil', () => {
     expect(balance('', ['800', '', ''])).toBeNull();
     expect(balance('150', ['', '', ''])).toBeNull();
+    // a trial that made only scrap made no pieces
+    expect(balanceOf([blank], { [lotKey(blank)]: entry({ left: '150' }) }, ['', '', ''], true)?.difference).toBe('850');
     expect(balance('150', ['8x', '', ''])).toBeNull();
     expect(balance('1200', ['800', '', ''])).toBeNull();
     expect(balanceOf([coil], { [lotKey(coil)]: entry({ left: '10' }) }, ['800'])).toBeNull();

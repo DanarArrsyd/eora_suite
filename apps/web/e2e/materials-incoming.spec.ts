@@ -230,7 +230,7 @@ test('leftovers of production wait on the same page, and only while there are an
   ];
   await page.reload();
   await expect(page.getByText('Back from production').first()).toBeVisible();
-  await expect(page.getByText('Counted to the end').first()).toBeVisible();
+  await expect(page.getByText('Everything counted').first()).toBeVisible();
   await axe(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Receive BRACKET FRONT (BLANK) L2612-0009' }).click();
