@@ -213,3 +213,41 @@ it('does not count a customer\'s own leftover twice when the company may top tha
     psDemand($this, $t, $f, '1600', $due, $x);
     expect(psGenerate($this, $f, $due)['materialShort'][0])->toMatchArray(['needQty' => '600', 'plannedQty' => '400', 'shortQty' => '200']);
 })->group('integration', 'production');
+
+it('tells production what each line works on: before, during and after the process before it', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']]);
+    $spk = psSpk($this, $t, $f, [[1, '1000'], [2, '1000']]);
+    $floor = fn () => array_map(fn (array $l) => [$l['ownMaterials'], $l['before'] === null ? null : [$l['before']['processName'], $l['before']['itemCode'], $l['before']['atLineQty']], array_column($l['materials'], 'leftover', 'itemCode')],
+        spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines'));
+    expect($floor())->toBe([[true, null, ['COIL-9' => false]], [true, ['Blanking (BLANK)', 'DMO001-BLANK', '0'], []]]);
+    rtSwitch($this, $t, 'MAT');
+    $b = psBlanked($this, $t, $f);
+    expect($floor()[1][1])->toBe(['Blanking (BLANK)', 'DMO001-BLANK', '1000']);
+    $run = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $spk['lines'][1]['id']])->assertCreated()->json('data');
+    expect(array_column($run['atWorkCenter'], 'fromBefore', 'itemCode'))->toBe(['DMO001-BLANK' => true]);
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '200']], ['goodQty' => '800'], 'sk-floor-bend')->assertCreated();
+    psCloseRun($this, $run['id']);
+    // put away for the next day: production and the older issue page both offer them to this work order
+    $asked = psReturn($this, $f, $b['blankItem'], $b['blankLot'], '200', 'sk-floor-away')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'MAT');
+    psClear();
+    psReceiveReturn($this, $f, $asked, '200', 'sk-floor-away-2')->assertCreated();
+    expect($floor()[1])->toBe([true, ['Blanking (BLANK)', 'DMO001-BLANK', '0'], ['DMO001-BLANK' => true]])
+        ->and(array_map(fn (array $l) => [$l['itemCode'], $l['openQty'], $l['workCenterId']], spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->json('data.leftovers')))->toBe([['DMO001-BLANK', '200', $f['wc']['id']]]);
+})->group('integration', 'production');
+
+it('shows semi-finished pieces per part, in racks and at lines, and never as FG', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '200']);
+    $row = fn (string $filter = '') => spa($this)->getJson('/api/v1/query/inventory.part_stock?filter[itemId]='.$f['item']['id'].$filter)->assertOk()->json('data');
+    expect([$row()[0]['semiFinishedQty'], $row()[0]['semiFinishedSteps']])->toEqual([0, []])->and($row('&filter[hasSemiFinished]=true'))->toBe([]);
+    $lot = psLeftover($this, $t, $f, '200', '100');
+    $wo = psOrder($this, $t, $f, ['qty' => '150']);
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'qty' => '50']], 'sk-stock-line', 'wc', $wo['id'])->assertCreated();
+    expect($row('&filter[hasSemiFinished]=true'))->toHaveCount(1)
+        ->and([$row()[0]['semiFinishedQty'], $row()[0]['semiFinishedSteps'], $row()[0]['fg'], $row()[0]['pendingQc']])->toEqual([200, [['step' => 'BLANK', 'rackQty' => 150, 'lineQty' => 50]], 0, 0]);
+})->group('integration', 'production');

@@ -343,6 +343,8 @@ final class ReworkOrderController
             'itemId' => (string) $o->item_id, 'itemCode' => (string) $o->item_code, 'itemName' => (string) $o->item_name,
             'lotId' => $o->lot_id === null ? null : (string) $o->lot_id, 'lotNo' => $o->lot_no === null ? null : (string) $o->lot_no,
             'locationId' => (string) $o->location_id, 'locationCode' => (string) $o->location_code, 'uomCode' => (string) $o->uom, 'uomDecimals' => (int) $o->decimals,
+            // pieces of a process go back to it, never to final QC (D-173 (4))
+            'ofProcess' => $db->selectOne('select 1 as ok from item_stages where stage_item_id = ?', [$o->item_id]) !== null,
             'customerReturn' => (bool) $o->customer_return, 'qty' => (string) $o->q, 'postedQty' => (string) $o->done,
             'remainingQty' => $open ? (string) $db->selectOne('select trim_scale(?::numeric - ?::numeric)::text as r', [$o->q, $done])->r : '0',
             'note' => $o->note === null ? null : (string) $o->note, 'createdByName' => $o->created_by_name === null ? null : (string) $o->created_by_name,

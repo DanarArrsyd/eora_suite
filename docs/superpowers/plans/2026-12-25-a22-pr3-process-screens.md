@@ -10,9 +10,9 @@
 
 **Spec:** `docs/58-MULTI-PROCESS-SCOPE.md` P-5, P-6, P-10, P-12, P-16, P-17; §4, §5, §6; D-173, D-174; `docs/57-SIMPLE-WORKFLOW-SCOPE.md`; `docs/uiux/`. PR-1 is #190, PR-2 is #191.
 
-**Status:** waiting for the owner's approval. No code yet.
+**Status:** approved by the owner on 2026-12-25: two pull requests, the switch kept until the UAT on the office PC has passed.
 
-## Asked of the owner
+## Asked of the owner, approved as proposed
 
 | # | Question | Proposal |
 |---|---|---|

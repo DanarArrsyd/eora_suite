@@ -23,7 +23,7 @@ use stdClass;
  */
 class PartStockQuery extends QueryDefinition
 {
-    public const array NUMBERS = ['rmQty', 'estimatedPcs', 'atProductionQty', 'pendingQc', 'qcReleased', 'onHold', 'inRepair', 'fg', 'kanbanToday', 'deliveredToday', 'remainingToday', 'overdue'];
+    public const array NUMBERS = ['rmQty', 'estimatedPcs', 'atProductionQty', 'semiFinishedQty', 'pendingQc', 'qcReleased', 'onHold', 'inRepair', 'fg', 'kanbanToday', 'deliveredToday', 'remainingToday', 'overdue'];
 
     public function resource(): string
     {
@@ -62,6 +62,15 @@ class PartStockQuery extends QueryDefinition
                           coalesce(sum(b.qty), 0) as total
                      from stock_balances b join locations l on l.id = b.location_id
                     where b.plant_id = p.id and b.item_id = i.id and b.qty > 0) st
+                 cross join lateral (
+                   select coalesce(sum(k.rack + k.line), 0) as qty,
+                          coalesce(jsonb_agg(jsonb_build_object('step', k.step_key, 'rackQty', trim_scale(k.rack), 'lineQty', trim_scale(k.line)) order by k.step_key), '[]'::jsonb) as steps
+                     from (select sg.step_key, coalesce(sum(b.qty) filter (where l.location_type = 'RM_WAREHOUSE'), 0) as rack,
+                                  coalesce(sum(b.qty) filter (where l.location_type = 'MAT_AT_PROD'), 0) as line
+                             from item_stages sg
+                             join stock_balances b on b.item_id = sg.stage_item_id and b.plant_id = p.id and b.qty > 0 and b.stock_status = 'UNRESTRICTED'
+                             join locations l on l.id = b.location_id and l.location_type in ('RM_WAREHOUSE', 'MAT_AT_PROD')
+                            where sg.item_id = i.id group by sg.step_key) k) sf
                  join lateral (
                    select count(*) as n,
                           case when count(*) = 1 then min(mu.code) end as uom,
@@ -84,7 +93,7 @@ class PartStockQuery extends QueryDefinition
                         where b.plant_id = p.id and b.item_id = x.material_id and b.qty > 0 and b.stock_status = 'UNRESTRICTED'
                           and l.location_type in ('RM_WAREHOUSE', 'MAT_AT_PROD')
                           and (lt.owner_customer_id is null or lt.owner_customer_id in (select oc.customer_id from {$mapped}))) s
-                    where x.plant_id = p.id and x.item_id = i.id) mt on st.total > 0 or (i.status = 'ACTIVE' and (
+                    where x.plant_id = p.id and x.item_id = i.id) mt on st.total > 0 or sf.qty > 0 or (i.status = 'ACTIVE' and (
                    mk.item_id is not null
                    or i.id <> all (array(select ma.item_id from ".PartIdentity::makers()." ma))
                    or exists (select 1 from sales_order_lines ol join delivery_schedule_lines s on s.so_line_id = ol.id
@@ -131,13 +140,20 @@ class PartStockQuery extends QueryDefinition
             new Field('onHold', 'trim_scale(st.on_hold)', sortable: true),
             new Field('inRepair', 'trim_scale(st.in_repair)', sortable: true),
             new Field('fg', 'trim_scale(st.fg)', sortable: true),
+            // pieces of its processes (D-173, doc 58 P-12), in racks and at lines: never part of FG or of what the material makes
+            new Field('semiFinishedQty', 'trim_scale(sf.qty)'),
+            new Field('semiFinishedSteps', 'sf.steps::text'),
+            new Field('hasSemiFinished', '(sf.qty > 0)', Field::BOOLEAN, filterable: true),
             new Field('version', 'i.version', Field::INTEGER),
         ];
     }
 
     public function row(stdClass $row): array
     {
-        return CtSql::numbers((array) $row, self::NUMBERS);
+        $r = CtSql::numbers((array) $row, self::NUMBERS);
+        $r['semiFinishedSteps'] = json_decode((string) $r['semiFinishedSteps'], true, flags: JSON_THROW_ON_ERROR);
+
+        return $r;
     }
 
     public function title(): string
@@ -159,6 +175,7 @@ class PartStockQuery extends QueryDefinition
             new ExportColumn('Material used by other parts', 'materialShared', ExportColumn::BOOLEAN),
             new ExportColumn('Raw material, estimated pieces', 'estimatedPcs', ExportColumn::DECIMAL),
             new ExportColumn('At production', 'atProductionQty', ExportColumn::DECIMAL),
+            new ExportColumn('Semi-finished', 'semiFinishedQty', ExportColumn::DECIMAL),
             new ExportColumn('Waiting for QC', 'pendingQc', ExportColumn::DECIMAL),
             new ExportColumn('QC released, not received', 'qcReleased', ExportColumn::DECIMAL),
             new ExportColumn('On hold', 'onHold', ExportColumn::DECIMAL),
