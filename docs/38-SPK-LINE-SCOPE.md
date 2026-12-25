@@ -243,6 +243,6 @@ Berlaku untuk WO yang dirilis selama `EORA_PROCESS_STAGES` menyala (bawaan sejak
 - **Generate SPK** merencanakan tiap proses dari yang terakhir ke belakang: kebutuhan proses berikutnya dikurangi sisa di rak. Proses yang rencananya 0 tidak mendapat baris.
 - **Lembar utuh:** proses yang memakai sheet dibulatkan ke atas. Bila itu proses terakhir atau satu-satunya, qty WO ikut dibulatkan (800 menjadi 806); bila bahannya kurang, dibulatkan ke bawah.
 - Hari berikutnya Generate SPK tidak menambah rencana yang sudah ada di SPK; sisanya dibawa oleh carry-over.
-- **Editor SPK** mengisi *Planned qty* dengan yang masih harus dibuat proses itu, dikurangi SPK lain. SPK yang sudah ditutup dihitung sebesar hasilnya. Angka yang sudah diketik planner tidak diganti.
+- **Editor SPK** mengisi *Planned qty* dengan yang masih harus dibuat proses itu, dikurangi SPK lain, hasil run tanpa SPK, dan sisa yang ternyata sudah tidak ada. SPK yang sudah ditutup dihitung sebesar hasilnya. Angka yang sudah diketik planner tidak diganti.
 - **Hasil Generate** menampilkan yang dibutuhkan, qty WO, jumlah lembar, dan sisa yang dipakai.
-- **PDF dan Excel** menulis sisa yang harus diambil dari rak, mis. `200 PCS FORM`, sekali per SPK di baris pertama proses yang memakainya. Di Excel kolomnya *Material*, paling kanan.
+- **PDF dan Excel** menulis sisa yang harus diambil dari rak, mis. `200 PCS FORM`, di baris pertama proses yang memakainya. Bila prosesnya dibagi ke beberapa SPK, hanya bagian yang belum tertulis di SPK sebelumnya. Di Excel kolomnya *Material*, paling kanan.

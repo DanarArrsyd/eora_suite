@@ -60,6 +60,8 @@ it('calculates a draft: FG on hand used once, firm and net forecast netted, lot-
         }
         $db->update('update work_centers set available_hours_per_shift = 0.1 where id = ?', [$f['wc']['id']]);
     });
+    // and the same with its processes counted one by one
+    config(['eora.process_stages' => true]);
     $m = mpsAct($this, $m, 'recalculate')->assertOk()->json('data');
     expect(array_map(static fn (array $c) => [$c['workCenterCode'], $c['availableHours'], $c['loadPercent'], $c['status']], $m['capacity']))
         ->toBe([['PRS-01', '0.5', 134, 'OVERLOAD'], ['WLD-01', '40', 2, 'OK']])

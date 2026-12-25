@@ -581,7 +581,7 @@ test('the editor proposes what each process still has to make; a process that is
   const qty = () => page.getByRole('textbox', { name: 'Planned qty (PCS)' });
   await choose(page, combo(), /Blanking \(op 10\)/);
   await expect(qty()).toHaveValue('806');
-  await expect(page.getByText('The process makes 806 PCS.')).toBeVisible();
+  await expect(page.getByText('806 PCS of 806 PCS not planned yet.')).toBeVisible();
   // proposed again for another operation, until the planner types one
   await choose(page, combo(), /Bending \(op 30\)/);
   await expect(qty()).toHaveValue('400');
@@ -590,10 +590,13 @@ test('the editor proposes what each process still has to make; a process that is
   await qty().fill('500');
   await choose(page, combo(), /Blanking \(op 10\)/);
   await expect(qty()).toHaveValue('500');
-  // a second line of the same process gets the rest
+  // a second line of the same process gets the rest, and a proposal follows its operation whatever changed since
   await page.getByRole('button', { name: 'Add line' }).click();
   await choose(page, combo().nth(1), /Blanking \(op 10\)/);
   await expect(qty().nth(1)).toHaveValue('306');
+  await qty().first().fill('600');
+  await choose(page, combo().nth(1), /Bending \(op 30\)/);
+  await expect(qty().nth(1)).toHaveValue('400');
   await axe(page);
 });
 

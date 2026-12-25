@@ -203,6 +203,8 @@ function RunPage({ id }: { id: string }) {
 
   const make = r.items.flatMap((i) => i.orders.filter((o) => o.kind === 'MAKE').map((o) => ({ item: i, order: o })));
   const buy = r.items.flatMap((i) => i.orders.filter((o) => o.kind === 'BUY').map((o) => ({ item: i, order: o })));
+  // a column of their own, only where a part has several
+  const withStages = make.some(({ order }) => (order.stages ?? []).length > 1);
   const releasing = canRelease && r.releasable;
   const open = make.filter(({ order }) => order.workOrder === null).map(({ order }) => order.id);
   const toggle = (orderId: string) => setPicked(picked.includes(orderId) ? picked.filter((x) => x !== orderId) : [...picked, orderId]);
@@ -366,6 +368,7 @@ function RunPage({ id }: { id: string }) {
                     <th className="px-2 py-2 font-medium">{tx.item}</th>
                     <th className="px-2 py-2 font-medium">{tx.customer}</th>
                     <th className="px-2 py-2 text-right font-medium">{tx.quantity}</th>
+                    {withStages ? <th className="px-2 py-2 font-medium">{tx.processes}</th> : null}
                     <th className="px-2 py-2 font-medium">{tx.due}</th>
                     <th className="px-2 py-2 font-medium">{tx.start}</th>
                     <th className="px-2 py-2 font-medium">{tx.from}</th>
@@ -404,15 +407,19 @@ function RunPage({ id }: { id: string }) {
                             )}
                           </span>
                         ) : null}
-                        {(order.stages ?? []).length > 1
-                          ? order.stages!.map((x) => (
-                              <span key={x.no} className="block text-[12.5px] font-normal text-ink-2">
-                                {tx.stageOf(x.outputItemCode ?? item.itemCode, formatQty(x.plannedQty, item.uomCode))}
-                                {Number(x.fromStockQty) > 0 ? ` · ${tx.stageFromRack(formatQty(x.fromStockQty, item.uomCode))}` : ''}
-                              </span>
-                            ))
-                          : null}
                       </td>
+                      {withStages ? (
+                        <td className="px-2 py-2 text-[12.5px] tabular-nums">
+                          {(order.stages ?? []).length > 1
+                            ? order.stages!.map((x) => (
+                                <span key={x.no} className="block text-[12.5px] whitespace-nowrap">
+                                  {tx.stageOf(x.outputItemCode ?? item.itemCode, formatQty(x.plannedQty, item.uomCode))}
+                                  {Number(x.fromStockQty) > 0 ? ` · ${tx.stageFromRack(formatQty(x.fromStockQty, item.uomCode))}` : ''}
+                                </span>
+                              ))
+                            : null}
+                        </td>
+                      ) : null}
                       <td className="px-2 py-2 tabular-nums">
                         {formatDay(order.dueDate)} <span className="text-ink-2">W{isoWeek(order.weekStart)}</span>
                       </td>
@@ -429,12 +436,16 @@ function RunPage({ id }: { id: string }) {
                       </td>
                       <td className="px-2 py-2">
                         {order.workOrder ? (
-                          <a className="font-mono text-link" href={`/ppic/work-orders?order=${order.workOrder.id}`}>
-                            {order.workOrder.code}
+                          <>
+                            <a className="font-mono text-link" href={`/ppic/work-orders?order=${order.workOrder.id}`}>
+                              {order.workOrder.code}
+                            </a>
                             {order.workOrder.qty && Number(order.workOrder.qty) !== Number(order.qty) ? (
-                              <span className="block font-sans text-[12.5px] text-ink-2 tabular-nums">{formatQty(order.workOrder.qty, item.uomCode)}</span>
+                              <span className="block font-sans text-[12.5px] text-ink-2 tabular-nums">
+                                {tx.woQuantity(formatQty(order.workOrder.qty, item.uomCode))}
+                              </span>
                             ) : null}
-                          </a>
+                          </>
                         ) : (
                           <span className="text-ink-2">—</span>
                         )}

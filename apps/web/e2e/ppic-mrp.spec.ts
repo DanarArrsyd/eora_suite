@@ -286,7 +286,12 @@ test('a planned work order names its processes, the leftover they use and the la
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/ppic/mrp?run=${ID(1)}`);
   const row = page.getByRole('table', { name: 'Planned work orders' }).getByRole('row', { name: /^BRK-A100/ });
-  for (const text of ['BRK-A100-BLANK 806 PCS', 'BRK-A100 1,000 PCS · 200 PCS from a rack', '1,001 PCS', 'Planned leftover no longer in stock'])
+  for (const text of [
+    'BRK-A100-BLANK 806 PCS',
+    'BRK-A100 1,000 PCS · 200 PCS from a rack',
+    'Work order quantity 1,001 PCS',
+    'Planned leftover no longer in stock',
+  ])
     await expect(row).toContainText(text);
   await axe(page);
 });

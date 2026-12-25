@@ -223,7 +223,7 @@ final class DailyRecoveryController
                 $this->state($db, 'daily_recovery_plans', $planId), ['workOrderId' => $wo['id']], $plant);
         }
 
-        return response()->json(['data' => ['workOrderId' => $wo['id'], 'workOrderCode' => $wo['code'], 'workOrderQty' => $wo['qty'], 'replayed' => false]], 201);
+        return response()->json(['data' => ['workOrderId' => $wo['id'], 'workOrderCode' => $wo['code'], 'workOrderQty' => $wo['qty'], 'roundedFromQty' => $wo['roundedFromQty'], 'replayed' => false]], 201);
     }
 
     private function plant(EoraPostgresConnection $db, string $id, string $permission): string

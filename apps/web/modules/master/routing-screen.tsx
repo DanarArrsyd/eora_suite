@@ -511,6 +511,17 @@ function VersionBody({
       cell: (o) => o.processTypeName,
       sub: (o) => [o.processTypeCode, o.description].filter(Boolean).join(', '),
     },
+    { id: 'stepKey', header: 'Step key', cell: (o) => <span className="font-mono">{o.stepKey ?? '—'}</span> },
+    // only where the processes have stock of their own (D-173)
+    ...(version.operations.some((o) => o.makesItemCode)
+      ? [
+          {
+            id: 'makes',
+            header: 'Makes',
+            cell: (o: Operation) => (o.makesItemCode ? <span className="font-mono">{o.makesItemCode}</span> : 'Counted at the next process'),
+          },
+        ]
+      : []),
     { id: 'workCenter', header: 'Work center', cell: (o) => o.workCenterCode },
     { id: 'setup', header: 'Setup (min)', numeric: true, cell: (o) => Number(o.stdSetupMinutes).toLocaleString('en-US') },
     {
@@ -553,16 +564,6 @@ function VersionBody({
       cell: (o) => (o.inspections.length ? o.inspections.map((i) => i.characteristic).join(', ') : o.inspectionRequired ? 'Required' : '—'),
     },
     { id: 'countPoint', header: 'Reports quantity', cell: (o) => (o.isCountPoint ? 'Yes' : 'No') },
-    // only where the processes have stock of their own (D-173)
-    ...(version.operations.some((o) => o.makesItemCode)
-      ? [
-          {
-            id: 'makes',
-            header: 'Makes',
-            cell: (o: Operation) => (o.makesItemCode ? <span className="font-mono">{o.makesItemCode}</span> : 'Counted at the next process'),
-          },
-        ]
-      : []),
   ];
   const wrong = version.operations.filter((o) => o.problems?.length);
 

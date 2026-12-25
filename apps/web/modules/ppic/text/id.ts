@@ -85,6 +85,7 @@ export const id: SameKeys<typeof en> = {
   piecesPerSheet: 'Pcs per sheet',
   processesOf: (code: string | number) => `Proses ${code}`,
   madeForSheets: (asked: string, made: string) => `Butuh ${asked}; jumlahnya jadi ${made} supaya sheet utuh`,
+  woQuantity: (qty: string) => `Qty work order ${qty}`,
   savedCode: (code: string | number) => `${code} tersimpan`,
   stageOf: (item: string, qty: string) => `${item} ${qty}`,
   stageFromRack: (qty: string) => `${qty} dari rak`,

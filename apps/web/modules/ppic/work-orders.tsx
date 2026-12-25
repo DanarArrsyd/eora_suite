@@ -47,6 +47,8 @@ import { planningText, type PlanningTexts } from './text';
 type Status = 'DRAFT' | 'SUBMITTED' | 'RELEASED' | 'IN_PROGRESS' | 'ON_HOLD' | 'PRODUCTION_COMPLETE' | 'CLOSED' | 'CANCELLED';
 
 export type WorkOrderRow = {
+  /** Only in the answer of a save that changed the quantity for whole sheets (D-174): what was asked for. */
+  roundedFromQty?: string | null;
   id: string;
   code: string;
   version: number;
@@ -168,12 +170,11 @@ const statusOptions = (tx: PlanningTexts): Option[] => [
   { value: 'CANCELLED', label: tx.cancelled },
 ];
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
-/** Said when the server made the quantity larger so that its sheets are whole (D-174). */
-const wholeSheets = (tx: PlanningTexts, asked: string, made: string, uom: string) =>
-  Number(made) > Number(asked) ? tx.madeForSheets(formatQty(asked, uom), formatQty(made, uom)) : null;
-/** The page of a work order; `asked` only when it makes more than was asked for. */
-export const orderHref = (base: string, id: string, asked: string | undefined, made: string) =>
-  `${base}?order=${id}${asked && Number(made) > Number(asked) ? `&asked=${asked}` : ''}`;
+/** Said when the server changed the quantity so that its sheets are whole (D-174): it answers what was asked for. */
+const wholeSheets = (tx: PlanningTexts, asked: string | null | undefined, made: string, uom: string) =>
+  asked ? tx.madeForSheets(formatQty(asked, uom), formatQty(made, uom)) : null;
+/** The page of a work order just made; `asked` when its quantity was made another one for whole sheets. */
+export const orderHref = (base: string, id: string, asked?: string | null) => `${base}?order=${id}${asked ? `&asked=${asked}` : ''}`;
 const BLANK = { plantId: '', itemId: '', qty: '', dueDate: '', reasonCode: '', note: '', scheduleLineId: '', productionCustomerId: '' };
 
 function fields(tx: PlanningTexts, minDate?: string): MasterResource<WorkOrderRow>['fields'] {
@@ -246,7 +247,7 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
     createLabel: tx.newWorkOrder,
     searchPlaceholder: tx.searchWorkOrder,
     rowLabel: (r) => `${r.code} ${r.itemCode}`,
-    openHref: (r) => orderHref(base, r.id, (r as { asked?: string }).asked, r.qty),
+    openHref: (r) => orderHref(base, r.id, r.roundedFromQty),
     defaultSort: [{ id: 'createdAt', desc: true }],
     filters: [
       PLANT_FILTER,
@@ -286,8 +287,8 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
     toForm: () => BLANK,
     check: async (v): Promise<Record<string, string>> => (v.reasonCode === 'OTHER' && (v.note ?? '').trim().length < 3 ? { note: tx.explainOther } : {}),
     savedMessage: (result) => tx.drafted((result as { data: WorkOrderRow }).data.code),
-    create: async (v) => {
-      const { data } = (await call(() =>
+    create: (v) =>
+      call(() =>
         api.POST('/planning/work-orders', {
           body: {
             plantId: v.plantId!,
@@ -300,10 +301,7 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
             productionCustomerId: v.productionCustomerId || null,
           },
         }),
-      )) as unknown as { data: WorkOrderRow };
-      // its page tells when it was made larger than asked
-      return { data: { ...data, asked: v.qty } };
-    },
+      ),
     update: () => Promise.reject(new Error('A work order is changed on its own page.')),
   };
 }
@@ -333,13 +331,13 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const [notice, setNotice] = React.useState<string | null>(null);
-  // came from Daily Recovery, which asked for this many
-  const askedFor = useSearchParams()?.get('asked') ?? '';
   // asked but not released (Ask and release): the order waits, and the reason is shown as a warning
   const [held, setHeld] = React.useState<string | null>(null);
   // editing the draft has its own address (`?form=edit`, D-140): reloadable, shareable, closed by the browser's Back
-  const formUrl = useFormParam();
+  // `asked` came with the creation; an edit gives another quantity
+  const formUrl = useFormParam(['asked']);
   const editing = formUrl.form === 'edit';
+  const asked = formUrl.get('asked') ?? '';
   const [ask, setAsk] = React.useState<null | 'submit' | 'both' | 'withdraw' | 'release' | 'return' | 'cancel' | 'close' | 'exception'>(null);
   // D-167: the Supervisor in single-operator mode releases their own work order, in one step if they like (S-3)
   const own = useSelfApproval();
@@ -413,12 +411,11 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     fields: fields(tx, o.plantToday).filter((f) => !f.createOnly && !(o.plannedFrom && (f.key === 'itemId' || f.key === 'reasonCode'))),
     drawerTitle: () => tx.editCode(o.code),
     savedMessage: (result) => {
-      const { data, asked } = result as { data: WorkOrderRow; asked: string };
-      return [tx.savedCode(data.code), wholeSheets(tx, asked, data.qty, data.uomCode)].filter(Boolean).join('. ');
+      const { data } = result as { data: WorkOrderRow };
+      return [tx.savedCode(data.code), wholeSheets(tx, data.roundedFromQty, data.qty, data.uomCode)].filter(Boolean).join('. ');
     },
-    update: async (_row: WorkOrderRow, v: FormValues) => ({
-      asked: v.qty!,
-      ...((await call(() =>
+    update: (_row: WorkOrderRow, v: FormValues) =>
+      call(() =>
         api.PATCH('/planning/work-orders/{order}', {
           params: { path: { order: id } },
           headers: ifMatch(o.version),
@@ -433,8 +430,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
             productionCustomerId: v.productionCustomerId || null,
           },
         }),
-      )) as object),
-    }),
+      ),
     toForm: (r) => ({
       plantId: r.plantId,
       itemId: r.itemId,
@@ -608,8 +604,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           }
         />
       ) : null}
-      {o.status === 'DRAFT' && /^\d+(\.\d+)?$/.test(askedFor) && wholeSheets(tx, askedFor, o.qty, o.uomCode) ? (
-        <InlineAlert tone="info" title={wholeSheets(tx, askedFor, o.qty, o.uomCode)} className="mb-4" />
+      {o.status === 'DRAFT' && /^\d+(\.\d+)?$/.test(asked) && Number(asked) !== Number(o.qty) ? (
+        <InlineAlert tone="info" title={wholeSheets(tx, asked, o.qty, o.uomCode)} className="mb-4" />
       ) : null}
       {held ? (
         <InlineAlert tone="warning" title={tx.askedNotReleased} className="mb-4">

@@ -190,6 +190,8 @@ type Draft = {
   machineId: string;
   shiftId: string;
   plannedQty: string;
+  /** The quantity is the one proposed, not typed: it follows the operation. */
+  proposed?: boolean;
   priority: string;
   setupMinutes: string;
   qcSampleMinutes: string;
@@ -1304,13 +1306,12 @@ function LinesEditor({
                             value={r.operation}
                             onValueChange={(v) => {
                               const o = operations.find((x) => opKey(x.workOrderId, x.operationId) === v);
-                              const had = operations.find((x) => opKey(x.workOrderId, x.operationId) === r.operation);
                               // a quantity the planner typed stays; one proposed for the operation before follows the new one
-                              const untouched = r.plannedQty === '' || (had !== undefined && r.plannedQty === openFor(had, i));
+                              const untouched = r.plannedQty === '' || r.proposed;
                               set(i, {
                                 operation: v,
                                 setupMinutes: r.setupMinutes === '' && o ? o.setupMinutes : r.setupMinutes,
-                                ...(untouched && o ? { plannedQty: openFor(o, i) } : {}),
+                                ...(untouched && o ? { plannedQty: openFor(o, i), proposed: true } : {}),
                               });
                             }}
                             options={opOptions}
@@ -1350,11 +1351,13 @@ function LinesEditor({
                         op?.plannedQty
                           ? op.reportedBy
                             ? `Counted at ${op.reportedBy.processName}.`
-                            : `The process makes ${formatQty(op.plannedQty, op.uomCode)}.`
+                            : `${formatQty(op.openQty ?? op.plannedQty, op.uomCode)} of ${formatQty(op.plannedQty, op.uomCode)} not planned yet.`
                           : undefined
                       }
                     >
-                      {(c) => <Input {...c} inputMode="decimal" value={r.plannedQty} onChange={(e) => set(i, { plannedQty: e.target.value })} />}
+                      {(c) => (
+                        <Input {...c} inputMode="decimal" value={r.plannedQty} onChange={(e) => set(i, { plannedQty: e.target.value, proposed: false })} />
+                      )}
                     </Field>
                     <Field label="Priority">
                       {(c) => <Input {...c} inputMode="numeric" value={r.priority} onChange={(e) => set(i, { priority: e.target.value })} />}

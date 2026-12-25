@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Production\Http;
 
 use App\Modules\Planning\Http\WorkOrderController;
+use App\Modules\Planning\Routing\StageLeftovers;
 use App\Modules\Production\Application\SpkGenerator;
 use App\Modules\Production\Application\SpkHours;
 use App\Modules\Production\Application\SpkPdf;
@@ -200,18 +201,21 @@ final class SpkController
                     w.due_date::text as due_date, o.id as operation_id, o.op_seq, pt.name as process_name, o.std_setup_minutes,
                     trim_scale(o.std_good_output_per_hour)::text as sph, trim_scale(o.std_cycle_seconds)::text as cycle_seconds, o.cycle_basis, o.parts_per_cycle,
                     -- with several processes: what the one that reports this operation has to make (D-173)
-                    trim_scale(coalesce(st.planned_qty, w.qty))::text as target, case when st.routing_operation_id <> o.id then st.op_seq end as reported_seq, st.process_name as reported_name
+                    trim_scale(coalesce(st.planned_qty, w.qty))::text as target, case when st.routing_operation_id <> o.id then st.op_seq end as reported_seq, st.process_name as reported_name, st.id as stage_id
                from work_orders w join items i on i.id = w.item_id join uoms u on u.id = w.uom_id
                join routing_operations o on o.routing_version_id = w.routing_version_id and o.work_center_id = ?
                join process_types pt on pt.id = o.process_type_id
                join routing_versions v on v.id = w.routing_version_id left join items pi on pi.id = v.paired_item_id
-               left join lateral (select s.planned_qty, s.routing_operation_id, s.op_seq, sp.name as process_name from work_order_stages s join routing_operations so on so.id = s.routing_operation_id
+               left join lateral (select s.id, s.planned_qty, s.routing_operation_id, s.op_seq, sp.name as process_name from work_order_stages s join routing_operations so on so.id = s.routing_operation_id
                                     join process_types sp on sp.id = so.process_type_id where s.work_order_id = w.id and s.op_seq >= o.op_seq order by s.op_seq limit 1) st on true
               where w.plant_id = ? and w.status in ('RELEASED', 'IN_PROGRESS')
               order by w.due_date, w.wo_no, o.op_seq limit 500",
             [$h->work_center_id, $h->plant_id],
         );
         $covered = $this->coveredElsewhere($db, $h);
+        $loose = $this->madeWithoutSpk($db, $h);
+        // leftovers planned with and gone: nothing to work on, so not proposed (as Generate SPK does)
+        $gone = array_column(StageLeftovers::all($db, (string) $h->plant_id)[1], 'qty', 'stage');
 
         return response()->json(['data' => [
             'operations' => array_map(static fn (stdClass $o) => [
@@ -220,9 +224,9 @@ final class SpkController
                 'pairedItemCode' => $o->paired_item_code === null ? null : (string) $o->paired_item_code, 'qty' => (string) $o->qty, 'uomCode' => (string) $o->uom_code,
                 'dueDate' => (string) $o->due_date, 'operationId' => (string) $o->operation_id, 'opSeq' => (int) $o->op_seq, 'processName' => (string) $o->process_name,
                 'setupMinutes' => SpkHours::plain((string) $o->std_setup_minutes), 'sph' => SpkHours::sph($o),
-                // what the process has to make, and what of it no other SPK plans or has made
+                // what the process has to make, and what of it is neither planned on another SPK nor made
                 'plannedQty' => (string) $o->target,
-                'openQty' => SpkHours::plain(self::rest((string) $o->target, $covered[$o->work_order_id.'|'.$o->operation_id] ?? '0')),
+                'openQty' => SpkHours::plain(self::rest((string) $o->target, $covered[$o->work_order_id.'|'.$o->operation_id] ?? '0', $loose[$o->stage_id ?? $o->work_order_id] ?? '0', $gone[$o->stage_id ?? ''] ?? '0')),
                 'reportedBy' => $o->reported_seq === null ? null : ['opSeq' => (int) $o->reported_seq, 'processName' => (string) $o->reported_name],
             ], $operations),
             'machines' => array_map(static fn (stdClass $m) => ['id' => (string) $m->id, 'code' => (string) $m->code, 'name' => (string) $m->name],
@@ -234,11 +238,30 @@ final class SpkController
     }
 
     /** @return numeric-string what is left of a target, never below zero */
-    private static function rest(string $target, string $covered): string
+    private static function rest(string $target, string ...$taken): string
     {
-        $left = bcsub(SpkHours::num($target), SpkHours::num($covered), 6);
+        $left = array_reduce($taken, static fn (string $t, string $q): string => bcsub(SpkHours::num($t), SpkHours::num($q), 6), $target);
 
-        return bccomp($left, '0', 6) > 0 ? $left : '0';
+        return bccomp(SpkHours::num($left), '0', 6) > 0 ? SpkHours::num($left) : '0';
+    }
+
+    /**
+     * Good and NG pieces of runs that were opened without an SPK line, by process, or by work order when it has none; of a
+     * pair the part with more pieces.
+     *
+     * @return array<string, string>
+     */
+    private function madeWithoutSpk(EoraPostgresConnection $db, stdClass $h): array
+    {
+        return array_column($db->select(
+            "select x.k, max(x.qty)::text as qty from (
+                select coalesce(r.stage_id, w.id)::text as k, m.item_id, sum(m.qty_signed) as qty
+                  from production_runs r join work_orders w on w.id = r.work_order_id and w.status in ('RELEASED', 'IN_PROGRESS')
+                  join inventory_documents d on d.source_id = r.id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
+                  join inventory_movements m on m.document_id = d.id and m.qty_signed > 0 and m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT')
+                 where w.plant_id = ? and r.spk_line_id is null group by 1, 2) x group by x.k",
+            [$h->plant_id],
+        ), 'qty', 'k');
     }
 
     /**

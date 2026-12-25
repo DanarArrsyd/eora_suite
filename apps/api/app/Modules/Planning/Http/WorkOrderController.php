@@ -119,7 +119,7 @@ final class WorkOrderController
         )->id;
         $this->audit->record($db, 'work_order.created', 'work_order', $id, null, $this->state($db, 'work_orders', $id), ['woNo' => $woNo], (string) $plant->id);
 
-        return $this->respondOrder($db, $id, 201);
+        return $this->respondOrder($db, $id, 201, self::roundedFrom((string) $data['qty'], $fields));
     }
 
     /** One WO with its pegged schedule line, release snapshot and material lines (404 outside the reader's plants). */
@@ -173,7 +173,7 @@ final class WorkOrderController
         $fields = $this->checked($db, (string) $wo->plant_id, $merged, isset($data['qty']) || isset($data['itemId']));
         $this->update($db, 'work_orders', 'work_order', (string) $wo->id, $expected, $fields, 'work_order.updated', (string) $wo->plant_id);
 
-        return $this->respondOrder($db, (string) $wo->id);
+        return $this->respondOrder($db, (string) $wo->id, roundedFrom: self::roundedFrom((string) $merged['qty'], $fields));
     }
 
     /** DRAFT → SUBMITTED (If-Match): the requester asks a second person to release it. */
@@ -586,9 +586,23 @@ final class WorkOrderController
     }
 
     /** The WO (list representation) with its material lines; ETag = WO version. */
-    private function respondOrder(EoraPostgresConnection $db, string $id, int $status = 200): JsonResponse
+    /**
+     * The quantity asked for, when whole sheets made it another one (D-174); the only thing `checked` changes in it.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private static function roundedFrom(string $asked, array $fields): ?string
+    {
+        $made = $fields['qty'] ?? null;
+
+        return is_numeric($asked) && is_string($made) && is_numeric($made) && bccomp($asked, $made, 6) !== 0 ? self::plain($asked) : null;
+    }
+
+    private function respondOrder(EoraPostgresConnection $db, string $id, int $status = 200, ?string $roundedFrom = null): JsonResponse
     {
         $row = $this->rows->find($db, new WorkOrdersQuery, $id) ?? throw new LogicException('Written row not visible.');
+        // only in the answer of the save that rounded it
+        $row['roundedFromQty'] = $roundedFrom;
         $pair = $db->selectOne(
             'select i.code, v.pairs_per_sheet from work_orders w left join mrp_orders mo on mo.id = w.mrp_order_id
                join routing_versions v on v.id = coalesce(w.routing_version_id, mo.paired_routing_version_id) join items i on i.id = v.paired_item_id

@@ -14,7 +14,8 @@ use stdClass;
  *
  * - Material per operation: the WO's BOM lines mapped to the operation by the BOM–routing map in force for its BOM and
  *   routing versions (the latest approved); a WO without such a map has all its material at its first operation.
- * - Leftovers of the process before that wait in a rack (D-173 (3)) stand beside it, once per SPK, by the key of the process.
+ * - Leftovers of the process before that wait in a rack (D-173 (3)) stand beside it, by the key of the process:
+ *   once per SPK, and only what the earlier SPKs of that process do not need them for.
  * - Quantity: planned × required ÷ WO quantity — the WO's own ratio, scrap allowance included.
  */
 final class SpkPrintData
@@ -91,12 +92,17 @@ final class SpkPrintData
             ];
         }
 
-        // the first line of the process fetches them; never more than the process plans on this SPK
+        // the first line of the process fetches them: what its earlier SPKs do not already need them for, never more than it plans here
         foreach ($db->select(
-            "select distinct on (n.id) l.id as line_id, trim_scale(least(n.required_qty, sum(l.planned_qty) over (partition by l.spk_id, n.id)))::text as qty, u.code as uom, g.step_key
-               from spk_lines l join work_order_stages s on s.work_order_id = l.work_order_id and s.routing_operation_id = l.routing_operation_id
-               join work_order_needs n on n.stage_id = s.id and n.leftover join item_stages g on g.stage_item_id = n.item_id join uoms u on u.id = n.uom_id
-              where l.id in ({$in}) and n.required_qty > 0 order by n.id, l.priority, l.line_no",
+            "select x.line_id, trim_scale(least(x.required_qty - x.earlier, x.here))::text as qty, x.uom, x.step_key from (
+               select distinct on (n.id, l.spk_id) l.id as line_id, n.required_qty, u.code as uom, g.step_key, sum(l.planned_qty) over (partition by l.spk_id, n.id) as here,
+                      (select coalesce(sum(e.planned_qty), 0) from spk_lines e join spk_headers eh on eh.id = e.spk_id
+                        where e.work_order_id = l.work_order_id and e.routing_operation_id = l.routing_operation_id and eh.production_date < h.production_date
+                          and eh.status in ('DRAFT', 'RELEASED', 'CLOSED') and not exists (select 1 from spk_headers r where r.previous_id = eh.id and r.status = 'DRAFT')) as earlier
+                 from spk_lines l join spk_headers h on h.id = l.spk_id join work_order_stages s on s.work_order_id = l.work_order_id and s.routing_operation_id = l.routing_operation_id
+                 join work_order_needs n on n.stage_id = s.id and n.leftover join item_stages g on g.stage_item_id = n.item_id join uoms u on u.id = n.uom_id
+                where l.id in ({$in}) order by n.id, l.spk_id, l.priority, l.line_no) x
+              where x.required_qty > x.earlier",
             $ids,
         ) as $n) {
             $id = (string) $n->line_id;

@@ -83,6 +83,7 @@ export const en = {
   piecesPerSheet: 'Pieces per sheet',
   processesOf: (code: string | number) => `Processes of ${code}`,
   madeForSheets: (asked: string, made: string) => `Needed ${asked}; the quantity is ${made} so that sheets are whole`,
+  woQuantity: (qty: string) => `Work order quantity ${qty}`,
   savedCode: (code: string | number) => `${code} saved`,
   stageOf: (item: string, qty: string) => `${item} ${qty}`,
   stageFromRack: (qty: string) => `${qty} from a rack`,

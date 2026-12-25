@@ -281,6 +281,9 @@ test('a draft made larger for whole sheets says so; one without processes shows 
   await page.route('**/api/v1/planning/work-orders/**', (route) => route.fulfill({ status: 200, json: { data: { ...WO, qty: '806' } } }));
   await page.goto(`/ppic/work-orders?order=${ID(1)}&asked=800`);
   await expect(page.getByText('Needed 800 PCS; the quantity is 806 PCS so that sheets are whole')).toBeVisible();
+  // an edit gives another quantity: the old one is not told any more
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await expect(page).toHaveURL(/order=[^&]+&form=edit$/);
   await expect(page.getByRole('table', { name: /^Processes of/ })).toHaveCount(0);
   await page.goto(`/ppic/work-orders?order=${ID(1)}&asked=806`);
   await expect(page.getByRole('heading', { level: 1, name: 'WO-P1-2026-0001' })).toBeVisible();

@@ -89,7 +89,7 @@ test('daily recovery persists batch and shift edits, exposes lot sources and cre
     }
     if (path === `/planning/daily-recovery/${ID(7)}/actions/create-work-order`) {
       expect(route.request().headers()['if-match']).toBe('"2"');
-      return route.fulfill({ status: 201, json: { data: { workOrderId: ID(8), workOrderQty: '520', replayed: false } } });
+      return route.fulfill({ status: 201, json: { data: { workOrderId: ID(8), workOrderQty: '520', roundedFromQty: '506', replayed: false } } });
     }
     if (path.startsWith('/query/core.customers'))
       return route.fulfill({ json: { data: [{ id: ID(1), code: 'DPM', name: 'Customer DPM' }], meta: { total: 1 } } });

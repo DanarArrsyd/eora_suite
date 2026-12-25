@@ -268,11 +268,26 @@ it('proposes to the planner what each process still has to make, and prints the 
     $next = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => rtDayFrom($f['today'], 1)])->assertCreated()->json('data');
     expect($options($next['id']))->toBe([[10, '800', '300', null], [20, '1000', '1000', 'Blanking'], [30, '1000', '0', null]]);
 
+    // what production made on a run without an SPK is done too
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '50']], 'sk-loose-coil', 'wc', $wo['id'])->assertCreated();
+    psClear();
+    rtSwitch($this, $t, 'PRL');
+    $run = psRun($this, $t, $f, 1, $wo['id'])->assertCreated()->json('data.id');
+    psPost($this, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => '100'], 'sk-loose-post')->assertCreated();
+    psClear();
+    rtSwitch($this, $t, 'PPC');
+    expect($options($next['id'])[0])->toBe([10, '800', '200', null]);
+    // the leftover is on the first SPK of its process only: that one plans more than the 200
+    $lines = array_map(fn (array $l) => ['workOrderId' => $wo['id'], 'routingOperationId' => psOps($t, $f)[2], 'machineId' => $f['m1']['id'], 'plannedQty' => $l[0], 'priority' => 1], [['300']]);
+    $next = spa($this)->putJson("/api/v1/production/spk/{$next['id']}", ['lines' => $lines], ['If-Match' => '"'.$next['version'].'"'])->assertOk()->json('data');
+    expect(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $next['lines']), 'material')))->toBe([null]);
+
     // the leftover stands once, at the first line of the process that uses it
     expect(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $spk['lines']), 'material')))->toBe(['250 KG', '200 PCS BLANK', null]);
     $stages = fn () => array_map(fn (array $s) => [$s['goodQty'], $s['ngQty'], $s['atLineQty']], spa($this)->getJson("/api/v1/planning/work-orders/{$wo['id']}")->assertOk()->json('data.stages'));
-    expect($stages())->toBe([['0', '0', null], ['0', '0', '0']]);
+    expect($stages())->toBe([['100', '0', null], ['0', '0', '100']]);
     rtSwitch($this, $t, 'MAT');
     psIssue($this, $f, [['itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'qty' => '200']], 'sk-plan-line', 'wc', $wo['id'])->assertCreated();
-    expect($stages())->toBe([['0', '0', null], ['0', '0', '200']]);
+    expect($stages())->toBe([['100', '0', null], ['0', '0', '300']]);
 })->group('integration', 'production');
