@@ -135,13 +135,13 @@ final class DailyRecoveryPlanner
             order by w.due_date,w.id", [$today, $today, $plant]);
         $allOrders = [...$workOrders, ...$secondParts];
         // the WO's customer as the issue guard reads it: its production customer, else the customer of its delivery
-        $commitments = $db->select("select w.id as work_order_id, wm.component_item_id as item_id, coalesce(w.production_customer_id,h.customer_id) as customer_id,
-              greatest(0,wm.required_qty - coalesce(issued.qty,0))::text as qty
-            from work_order_materials wm join work_orders w on w.id = wm.work_order_id
+        $commitments = $db->select("select w.id as work_order_id, wm.item_id, coalesce(w.production_customer_id,h.customer_id) as customer_id,
+              greatest(0,wm.required_qty - greatest(coalesce(issued.qty,0),0))::text as qty
+            from work_order_needs wm join work_orders w on w.id = wm.work_order_id
             left join delivery_schedule_lines s on s.id = w.schedule_line_id left join sales_order_lines ol on ol.id = s.so_line_id
             left join sales_order_headers h on h.id = ol.sales_order_id
             left join lateral (select sum(m.qty_signed) as qty from inventory_movements m join locations l on l.id = m.location_id
-                where m.wo_id = w.id and m.item_id = wm.component_item_id and l.location_type = 'MAT_AT_PROD'
+                where m.wo_id = w.id and m.item_id = wm.item_id and l.location_type = 'MAT_AT_PROD'
                   and m.movement_code in ('ISSUE_TO_PROD','RETURN_FROM_PROD')) issued on true
             where w.plant_id = ? and w.status in ('RELEASED','IN_PROGRESS','ON_HOLD') order by wm.id", [$plant]);
         // FG supply per item and owner (`COMPANY` or a customer id); material per `owner|item` (MaterialCapacity)
@@ -253,6 +253,8 @@ final class DailyRecoveryPlanner
         $fingerprint = hash('sha256', json_encode([$plant, $today, $target, $requirements, $stocks, $workOrders, $production, $commitments, $parameterFingerprint, $bomInputs, $conversions, $paired,
             // who supplies which material and who may be topped up change the material capacity too (D-141 D-3)
             $this->materials->ownerInputs(),
+            // how the parts with several processes or whole sheets are planned (D-173, D-174); nothing for the others
+            ...$this->materials->stageInputs($db, $plant, array_values(array_unique(array_map(static fn (stdClass $p): string => (string) $p->item_id, $parts))), $target),
             // only when a work order makes a second finished part: saved fingerprints without one stay as they are
             ...($secondParts === [] ? [] : [$secondParts])], JSON_THROW_ON_ERROR));
         $rows = [];

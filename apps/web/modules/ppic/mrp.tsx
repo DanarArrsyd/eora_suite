@@ -100,6 +100,7 @@ const warnings = (tx: PlanningTexts): Record<string, string> => ({
   LEAD_TIME_NOT_CONFIGURED: tx.leadTimeMissing,
   NO_BOM: tx.noBom,
   UOM_CONVERSION_MISSING: tx.conversionMissing,
+  LEFTOVER_MISSING: tx.leftoverMissing,
 });
 const BASE = '/ppic/mrp';
 

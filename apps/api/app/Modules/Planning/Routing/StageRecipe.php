@@ -12,7 +12,7 @@ use stdClass;
  * The counted processes of a part with the BOM lines each one uses, as `StagePlan` takes them (A22 PR-2, D-173, D-174). A
  * part with one process is one stage. A paired output (D-164) has no recipe: it is planned in whole cycles already.
  *
- * @phpstan-type RecipeLine array{line: string, per: numeric-string, sheet: bool, perSheet: ?numeric-string, item: string, itemType: string, uom: string, baseUom: string}
+ * @phpstan-type RecipeLine array{line: string, per: numeric-string, sheet: bool, perSheet: ?numeric-string, item: string, itemType: string, uom: string, baseUom: string, decimals: int}
  * @phpstan-type RecipeStage array{output: ?string, lines: list<RecipeLine>, operation: ?string}
  */
 final class StageRecipe
@@ -30,10 +30,10 @@ final class StageRecipe
             return [];
         }
         $lines = $db->select(
-            "select l.id, l.component_item_id, i.item_type, l.uom_id, i.base_uom_id, l.gross_qty_per::text as per, u.code = 'SHEET' as sheet, p.pieces::text as pieces,
+            "select l.id, l.component_item_id, i.item_type, l.uom_id, i.base_uom_id, bu.decimals, l.gross_qty_per::text as per, u.code = 'SHEET' as sheet, p.pieces::text as pieces,
                     coalesce((select o.op_seq from bom_routing_maps mp join bom_routing_map_lines ml on ml.map_id = mp.id join routing_operations o on o.id = ml.routing_operation_id
                        where mp.bom_version_id = l.bom_version_id and mp.routing_version_id = ? and mp.status = 'APPROVED' and ml.bom_line_id = l.id limit 1), 0) as op_seq
-               from bom_lines l join bom_versions b on b.id = l.bom_version_id join items i on i.id = l.component_item_id join uoms u on u.id = l.uom_id
+               from bom_lines l join bom_versions b on b.id = l.bom_version_id join items i on i.id = l.component_item_id join uoms u on u.id = l.uom_id join uoms bu on bu.id = i.base_uom_id
                -- the line's own conversion, else the one of this part from this material
                left join lateral (select (v.inputs -> 'blanks_per_sheet' ->> 'value')::numeric * (v.inputs -> 'parts_per_blank' ->> 'value')::numeric as pieces
                                     from conversion_profiles cp join conversion_profile_versions v on v.profile_id = cp.id
@@ -64,7 +64,7 @@ final class StageRecipe
             $per = MpsItemInput::num($l->per);
             $used[$at][] = ['line' => (string) $l->id, 'per' => $per, 'sheet' => (bool) $l->sheet,
                 'perSheet' => ! $l->sheet ? null : ($l->pieces !== null && bccomp(MpsItemInput::num($l->pieces), '0', 6) > 0 ? bcadd(MpsItemInput::num($l->pieces), '0', 0) : self::perSheet($per)),
-                'item' => (string) $l->component_item_id, 'itemType' => (string) $l->item_type, 'uom' => (string) $l->uom_id, 'baseUom' => (string) $l->base_uom_id];
+                'item' => (string) $l->component_item_id, 'itemType' => (string) $l->item_type, 'uom' => (string) $l->uom_id, 'baseUom' => (string) $l->base_uom_id, 'decimals' => (int) $l->decimals];
         }
         if ($ops === []) {
             return [['output' => null, 'lines' => $used[0] ?? [], 'operation' => null]];

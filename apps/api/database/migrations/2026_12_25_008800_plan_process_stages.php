@@ -67,10 +67,10 @@ return new class extends Migration
 
             -- what a released work order must be issued; `leftover`: pieces of the process before, from a rack
             CREATE VIEW work_order_needs WITH (security_invoker = true) AS
-              SELECT m.tenant_id, m.work_order_id, m.stage_id, m.line_no, m.component_item_id AS item_id, m.uom_id, m.required_qty, false AS leftover
+              SELECT m.tenant_id, m.id, m.work_order_id, m.stage_id, m.line_no, m.component_item_id AS item_id, m.uom_id, m.required_qty, false AS leftover
                 FROM work_order_materials m
               UNION ALL
-              SELECT s.tenant_id, s.work_order_id, s.id, 0, p.output_item_id, i.base_uom_id, s.from_stock_qty, true
+              SELECT s.tenant_id, s.id, s.work_order_id, s.id, 0, p.output_item_id, i.base_uom_id, s.from_stock_qty, true
                 FROM work_order_stages s JOIN work_order_stages p ON p.tenant_id = s.tenant_id AND p.work_order_id = s.work_order_id AND p.stage_no = s.stage_no - 1
                 JOIN items i ON i.tenant_id = p.tenant_id AND i.id = p.output_item_id
                WHERE s.from_stock_qty > 0;

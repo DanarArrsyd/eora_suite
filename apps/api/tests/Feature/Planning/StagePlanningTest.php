@@ -136,3 +136,77 @@ it('refuses in the database a plan or a need that does not add up', function () 
         "select trim_scale(eora_material_need(?, (select id from work_order_stages where work_order_id = ? and stage_no = 1), 800, 0.076923, (select id from uoms where code = 'SHEET'), {$pieces}, ?))::text as q", [$t['tenant'], $f['wo']['id'], $given])->q);
     expect($need('13', '61.5384'))->toBe('62')->and($need('null', '62'))->toBe('62')->and($need('null', '61'))->toBe('61.999938');
 })->group('integration', 'planning');
+
+/** An approved MPS and an MRP run for 1000 more parts than the fixture's work order covers. Ends signed in as the planner. */
+function spRun(object $test, array $t, array $f): array
+{
+    psClear();
+    $f['ppc'] = rtSwitch($test, $t, 'PPC');
+    [$mps] = mrpApprovedMps($test, $t, $f);
+
+    return spa($test)->postJson('/api/v1/planning/mrp-runs', ['mpsVersionId' => $mps['id']])->assertCreated()->json('data');
+}
+
+it('asks in MRP for coil for 800 when 200 blanks are in a rack, and says why', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '200']);
+    $lot = psLeftover($this, $t, $f, '200', '100');
+    psDemand($this, $t, $f, '1200', rtDayFrom($f['today'], 10));
+    $run = spRun($this, $t, $f);
+    $order = mrpItem($run, 'DMO001')['orders'][0];
+    expect($order['qty'])->toBe('1000')->and($order['stages'])->toBe([['no' => 1, 'outputItemCode' => 'DMO001-BLANK', 'plannedQty' => '800', 'fromStockQty' => '0'], ['no' => 2, 'outputItemCode' => null, 'plannedQty' => '1000', 'fromStockQty' => '200']])
+        ->and(array_column(mrpItem($run, 'COIL-9')['requirements'], 'qty'))->toBe(['400']);
+
+    // released to a Draft: the next run counts its need the same way, and leaves the 200 to it
+    spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => [$order['id']]])->assertOk();
+    $again = spa($this)->postJson('/api/v1/planning/mrp-runs', ['mpsVersionId' => $run['mpsVersionId']])->assertCreated()->json('data');
+    expect(mrpItem($again, 'COIL-9')['plannedWorkOrderNeed'])->toBe('400');
+
+    // released to production, and then somebody takes 50 of the 200 out of stock
+    $wo = spa($this)->getJson('/api/v1/query/planning.work_orders?filter[status]=DRAFT')->assertOk()->json('data.0');
+    $sent = woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk()->json('data');
+    psClear();
+    rtSwitch($this, $t, 'CSA');
+    woAct($this, $wo['id'], 'release', $sent['version'])->assertOk();
+    expect(psPlan($t, $wo['id']))->toBe([['800', '0'], ['1000', '200']]);
+    rtSwitch($this, $t, 'INV');
+    $asked = spa($this)->postJson('/api/v1/inventory/adjustments', ['plantId' => $f['plant'], 'itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'locationId' => $f['rack'], 'stockStatus' => 'UNRESTRICTED',
+        'direction' => 'MINUS', 'qty' => '50', 'reasonCode' => 'DAMAGE'], ['Idempotency-Key' => 'sp-adjust-01'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'CSA');
+    adApprove($this, $asked, 'sp-adjust-ok1')->assertSuccessful();
+    rtSwitch($this, $t, 'PPC');
+    $late = spa($this)->postJson('/api/v1/planning/mrp-runs', ['mpsVersionId' => $run['mpsVersionId']])->assertCreated()->json('data');
+    expect(mrpItem($late, 'DMO001')['warnings'])->toContain('LEFTOVER_MISSING')->and(mrpItem($late, 'COIL-9')['warnings'])->toBe([]);
+})->group('integration', 'planning');
+
+it('plans a leftover for the first of two orders only, and whole sheets for both', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '260'], '0.076923');
+    rtSwitch($this, $t, 'MAT');
+    psLeftover($this, $t, $f, '260', '20');
+    $customer = psDemand($this, $t, $f, '860', rtDayFrom($f['today'], 8));
+    $part = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne('select id from customer_items where customer_id = ?', [$customer])->id);
+    rtSwitch($this, $t, 'DLV');
+    $so = spa($this)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $customer])->assertCreated()->json('data');
+    $so = spa($this)->putJson("/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [['customerItemId' => $part, 'customerPoNo' => 'LATER', 'customerPoLine' => '10', 'schedules' => [['requirementDate' => rtDayFrom($f['today'], 22), 'qty' => '600']]]]],
+        ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk();
+    $run = spRun($this, $t, $f);
+    // 600 - 260 = 340: 27 sheets make 351; the second one 600: 47 sheets make 611
+    expect(array_map(fn (array $o) => array_map(fn (array $s) => [$s['plannedQty'], $s['fromStockQty']], $o['stages']), mrpItem($run, 'DMO001')['orders']))->toBe([[['351', '0'], ['600', '260']], [['611', '0'], ['600', '0']]])
+        ->and(array_column(mrpItem($run, 'COIL-9')['requirements'], 'qty'))->toBe(['27', '47']);
+})->group('integration', 'planning');
+
+it('makes a work order from the plan for whole sheets when the only process uses them (D-174)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK']], null, ['qty' => '13'], '0.076923');
+    psDemand($this, $t, $f, '813', rtDayFrom($f['today'], 10));
+    $run = spRun($this, $t, $f);
+    $order = mrpItem($run, 'DMO001')['orders'][0];
+    expect($order['qty'])->toBe('800')->and($order['stages'])->toBe([])->and(array_column(mrpItem($run, 'COIL-9')['requirements'], 'qty'))->toBe(['62']);
+    spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => [$order['id']]])->assertOk();
+    expect(spa($this)->getJson('/api/v1/query/planning.work_orders?filter[status]=DRAFT')->assertOk()->json('data.0.qty'))->toBe('806');
+})->group('integration', 'planning');

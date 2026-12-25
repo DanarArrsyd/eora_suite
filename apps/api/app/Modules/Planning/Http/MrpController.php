@@ -224,6 +224,12 @@ final class MrpController
             $pegs[(string) $p->order_id][] = ['requirementId' => $p->requirement_id === null ? null : (string) $p->requirement_id, 'qty' => (string) $p->qty];
         }
         $workloads = MpsCapacity::pairedWorkloads($db, $id);
+        // why an order of a part with several processes asks for less material: leftovers of its processes (D-173 (3))
+        $stages = [];
+        foreach ($db->select('select s.mrp_order_id, s.stage_no, i.code, trim_scale(s.planned_qty)::text as planned, trim_scale(s.from_stock_qty)::text as from_stock
+                                from mrp_order_stages s left join items i on i.id = s.output_item_id where s.mrp_run_id = ? order by s.stage_no', [$id]) as $s) {
+            $stages[(string) $s->mrp_order_id][] = ['no' => (int) $s->stage_no, 'outputItemCode' => $s->code === null ? null : (string) $s->code, 'plannedQty' => (string) $s->planned, 'fromStockQty' => (string) $s->from_stock];
+        }
         foreach ($db->select(
             "select o.id, o.mrp_item_id, o.kind, o.source, o.week_start::text as week, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start,
                     o.warnings::text as warnings, b.version_no as bom_version, w.id as wo_id, w.wo_no, w.status as wo_status, c.code as customer_code, c.name as customer_name
@@ -241,7 +247,7 @@ final class MrpController
             $items[(string) $o->mrp_item_id]['orders'][] = ['id' => (string) $o->id, 'kind' => (string) $o->kind, 'source' => (string) $o->source,
                 'weekStart' => (string) $o->week, 'qty' => (string) $o->qty, 'dueDate' => (string) $o->due, 'startDate' => (string) $o->start,
                 'bomVersionNo' => $o->bom_version === null ? null : (int) $o->bom_version, 'warnings' => self::list((string) $o->warnings), 'pegs' => $pegs[(string) $o->id] ?? [],
-                'pairedWorkload' => $workloads[(string) $o->id] ?? null,
+                'pairedWorkload' => $workloads[(string) $o->id] ?? null, 'stages' => $stages[(string) $o->id] ?? [],
                 'customerCode' => $o->customer_code === null ? null : (string) $o->customer_code, 'customerName' => $o->customer_name === null ? null : (string) $o->customer_name,
                 'workOrder' => $o->wo_id === null ? null : ['id' => (string) $o->wo_id, 'code' => (string) $o->wo_no, 'status' => (string) $o->wo_status]];
         }

@@ -10,6 +10,10 @@ use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Mps\WorkingDays;
 use App\Modules\Planning\Recovery\MaterialCapacity;
 use App\Modules\Planning\Routing\PairedOutputs;
+use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StageLeftovers;
+use App\Modules\Planning\Routing\StagePlan;
+use App\Modules\Planning\Routing\StageRecipe;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use DateTimeImmutable;
@@ -40,6 +44,9 @@ use stdClass;
  *
  * Two items made by one operation share its orders (D-132, D-164): MRP nets both sides into orders on the item that has the
  * routing, on top of the MPS's paired orders when the MPS plans them (finished pairs).
+ *
+ * @phpstan-import-type RecipeStage from StageRecipe
+ * @phpstan-import-type Planned from StagePlan
  *
  * @phpstan-type MpsOrder array{mps: string, qty: numeric-string, due: string, start: string, week: string, warnings: list<string>, customers: array<string, numeric-string>, paired: bool}
  */
@@ -92,6 +99,15 @@ final class MrpPlanner
     /** @var array<string, bool> "customer|item" => the customer supplies a material somewhere in the item's BOM */
     private array $ownMaterial = [];
 
+    /** @var array<string, numeric-string> "owner|item" => leftovers of a process nobody plans with yet (D-173 (3)) */
+    private array $leftovers = [];
+
+    /** @var array<string, array<string, ?numeric-string>> Draft from the plan => BOM line => what it needs in the base unit (null: no conversion) */
+    private array $draftNeeds = [];
+
+    /** @var array<string, list<RecipeStage>> item|date => its processes */
+    private array $stages = [];
+
     /**
      * Plans the run from the planned orders of its MPS.
      */
@@ -109,6 +125,7 @@ final class MrpPlanner
         }
         $this->ownMaterial = [];
         $this->pairs = PairedOutputs::between($db, $plant, $today, $end);
+        $this->loadLeftovers($db);
 
         // the MPS's items (with or without planned orders) and its planned orders
         $mps = [];
@@ -652,13 +669,27 @@ final class MrpPlanner
             [$item, $on, $on],
         );
         $lines = [];
+        $stages = [];
+        $plan = [];
         if ($bom === null) {
             if ($pair !== null) {
                 throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Paired BOM missing', 'Approve the blanking BOM before running MRP.');
             }
             $warnings[] = 'NO_BOM';
         } else {
-            $components = $db->select(
+            $stages = $pair === null && $explode ? $this->stagesOn($db, $item, $on) : [];
+            if ($stages !== []) {
+                // its processes, with leftovers first and whole sheets (D-173, D-174)
+                $plan = $this->planStages($stages, MpsItemInput::num($qty), $customer);
+                foreach ($this->stageNeeds($db, $stages, $plan, $on) as $line => [$component, $need]) {
+                    if ($need === null) {
+                        $warnings[] = 'UOM_CONVERSION_MISSING';
+                    } elseif (bccomp($need, '0', 6) > 0) {
+                        $lines[] = [$component, $line, $need];
+                    }
+                }
+            }
+            $components = $stages !== [] ? [] : $db->select(
                 "select l.id, l.component_item_id, l.uom_id, trim_scale(l.gross_qty_per)::text as per, i.base_uom_id, i.item_type, u.code as unit
                    from bom_lines l join items i on i.id = l.component_item_id join uoms u on u.id = l.uom_id
                   where l.bom_version_id = ? and i.item_type <> 'SCRAP' order by l.line_no",
@@ -685,6 +716,11 @@ final class MrpPlanner
             }
         }
         $id = $this->insertOrder($db, $item, 'MAKE', $source, $mps, $week, $qty, $due, $start, $bom === null ? null : (string) $bom->id, array_values(array_unique($warnings)), $pair?->id, $customer);
+        foreach (count($stages) > 1 ? $plan : [] as $i => $p) {
+            $db->insert('insert into mrp_order_stages (tenant_id, mrp_run_id, mrp_order_id, stage_no, output_item_id, planned_qty, from_stock_qty) values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?)',
+                [$this->runId, $id, $i + 1, str_starts_with($stages[$i]['output'] ?? '', 'new:') ? null : $stages[$i]['output'], $p['planned'],
+                    array_reduce($p['fromStock'], static fn (string $t, string $q): string => bcadd(MpsItemInput::num($t), $q, 6), '0')]);
+        }
         foreach ($explode ? $lines : [] as [$component, $line, $need]) {
             // a component is needed for the customer the order is made for (its child work order inherits it)
             $this->pending[$component][] = ['parent' => $id, 'line' => $line, 'date' => $start, 'qty' => $need, 'customer' => $customer];
@@ -740,7 +776,7 @@ final class MrpPlanner
         // work orders released from the plan, still Draft / Waiting for release, have no material lines yet: they need their
         // components through the BOM in force (the one their release will take), on their current start (D-125)
         foreach ($db->select(
-            "select w.id, w.production_customer_id as customer, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per
+            "select w.id, l.id as line, w.production_customer_id as customer, trim_scale(case when rv.pairs_per_sheet is null then w.qty * l.gross_qty_per
                                        when (select u.code from uoms u where u.id = l.uom_id) = 'SHEET' then w.qty / rv.pairs_per_sheet
                                        else w.qty / rv.pairs_per_sheet * l.gross_qty_per end)::text as need, l.uom_id, i.base_uom_id, w.due_date::text as due,
                     (select p.production_lead_time_days from item_plan_parameters p where p.plant_id = w.plant_id and p.item_id = w.item_id) as lead
@@ -761,11 +797,15 @@ final class MrpPlanner
                 and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id))",
             [$this->today, $this->today, $item, $this->today, $this->today, $this->plant],
         ) as $d) {
-            $need = $this->toBase($db, $item, (string) $d->uom_id, (string) $d->base_uom_id, MpsItemInput::num($d->need), $this->today);
+            $need = isset($this->draftNeeds[(string) $d->id]) ? ($this->draftNeeds[(string) $d->id][(string) $d->line] ?? null)
+                : $this->toBase($db, $item, (string) $d->uom_id, (string) $d->base_uom_id, MpsItemInput::num($d->need), $this->today);
             if ($need === null) {
                 $this->itemWarnings[$item]['UOM_CONVERSION_MISSING'] = true;
 
                 continue;
+            }
+            if (bccomp($need, '0', 6) <= 0) {
+                continue; // leftovers of the process cover it
             }
             // needed on the Draft's start as it stands now (its due date − the item's production lead time), so dated supply
             // (a child work order, inbound) by then covers it and a rescheduled Draft moves its needs
@@ -898,6 +938,69 @@ final class MrpPlanner
         }
 
         return $level;
+    }
+
+    /**
+     * The leftovers of the plant and what the Drafts already released from the plan will take of them, earliest first: they are
+     * released before anything this run plans.
+     */
+    private function loadLeftovers(EoraPostgresConnection $db): void
+    {
+        $this->leftovers = $this->draftNeeds = $this->stages = [];
+        if (! StageItems::enabled()) {
+            return;
+        }
+        [$this->leftovers, $missing] = StageLeftovers::all($db, $this->plant);
+        foreach ($missing as $part) {
+            $this->itemWarnings[$part]['LEFTOVER_MISSING'] = true;
+        }
+        foreach ($db->select(
+            "select w.id, w.item_id, trim_scale(w.qty)::text as qty, w.production_customer_id as customer from work_orders w
+              where w.plant_id = ? and w.status in ('DRAFT', 'SUBMITTED')
+                and (w.mrp_order_id is not null or exists (select 1 from daily_recovery_plans dp where dp.work_order_id = w.id)) order by w.due_date, w.id",
+            [$this->plant],
+        ) as $w) {
+            $stages = $this->stagesOn($db, (string) $w->item_id, $this->today);
+            if ($stages !== []) {
+                $plan = $this->planStages($stages, MpsItemInput::num($w->qty), $w->customer === null ? null : (string) $w->customer);
+                $this->draftNeeds[(string) $w->id] = array_map(static fn (array $n): ?string => $n[1], $this->stageNeeds($db, $stages, $plan, $this->today));
+            }
+        }
+    }
+
+    /** @return list<RecipeStage> */
+    private function stagesOn(EoraPostgresConnection $db, string $item, string $date): array
+    {
+        return $this->stages["{$item}|{$date}"] ??= StageItems::enabled() ? StageRecipe::inForce($db, $this->plant, $item, $date) : [];
+    }
+
+    /**
+     * @param  list<RecipeStage>  $stages
+     * @param  numeric-string  $qty
+     * @return list<Planned>
+     */
+    private function planStages(array $stages, string $qty, ?string $customer): array
+    {
+        return StagePlan::of($qty, $stages, $this->leftovers, StageLeftovers::owners($customer, $stages, ['supplied' => $this->supplied, 'topUp' => $this->topUp]));
+    }
+
+    /**
+     * @param  list<RecipeStage>  $stages
+     * @param  list<Planned>  $plan
+     * @return array<string, array{string, ?numeric-string}> BOM line => component and its need in the base unit; scrap is made, not needed
+     */
+    private function stageNeeds(EoraPostgresConnection $db, array $stages, array $plan, string $date): array
+    {
+        $out = [];
+        foreach ($stages as $i => $stage) {
+            foreach ($stage['lines'] as $n => $l) {
+                if ($l['itemType'] !== 'SCRAP') {
+                    $out[$l['line']] = [$l['item'], $this->toBase($db, $l['item'], $l['uom'], $l['baseUom'], $plan[$i]['needs'][$n]['qty'], $date)];
+                }
+            }
+        }
+
+        return $out;
     }
 
     private function reset(): void

@@ -249,3 +249,35 @@ function psProgress(object $test, string $spk): array
 {
     return array_map(fn (array $l) => [$l['progress']['goodQty'], $l['progress']['doneQty'], $l['progress']['remainingQty']], spa($test)->getJson("/api/v1/production/spk/{$spk}")->assertOk()->json('data.lines'));
 }
+
+/** A firm delivery of the part, so that Generate SPK has something to plan. Ends signed in as the planner. */
+function psDemand(object $test, array $t, array $f, string $qty, string $due): string
+{
+    [$customer, $part] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f) {
+        $customer = (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-D', 'Sample customer') returning id", [$t['tenant']])->id;
+
+        return [$customer, (string) $db->selectOne("insert into customer_items (tenant_id, customer_id, item_id, customer_part_no, effective_from) values (?, ?, ?, 'D-100', '2026-01-01') returning id", [$t['tenant'], $customer, $f['item']['id']])->id];
+    });
+    psClear();
+    rtSwitch($test, $t, 'DLV');
+    $so = spa($test)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $customer])->assertCreated()->json('data');
+    $so = spa($test)->putJson("/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [['customerItemId' => $part, 'customerPoNo' => 'GEN-PO', 'customerPoLine' => '10',
+        'schedules' => [['requirementDate' => $due, 'qty' => $qty]]]]], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk();
+    rtSwitch($test, $t, 'PPC');
+
+    return $customer;
+}
+
+function psGenerate(object $test, array $f, string $date): array
+{
+    return spa($test)->postJson('/api/v1/production/spk/generate', ['plantId' => $f['plant'], 'productionDate' => $date])->assertOk()->json('data');
+}
+
+/** @return list<array{0: int, 1: string}> operation and planned pieces of a work order's SPK lines */
+function psPlannedLines(array $t, string $wo): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_map(fn (object $l) => [(int) $l->op_seq, (string) $l->q], $db->select(
+        "select o.op_seq, trim_scale(sum(l.planned_qty))::text as q from spk_lines l join spk_headers h on h.id = l.spk_id and h.status <> 'CANCELLED' join routing_operations o on o.id = l.routing_operation_id
+          where l.work_order_id = ? group by o.op_seq order by o.op_seq", [$wo])));
+}

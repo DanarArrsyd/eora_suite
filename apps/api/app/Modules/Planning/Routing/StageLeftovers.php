@@ -8,6 +8,7 @@ use App\Modules\Planning\ControlTower\CtSql;
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Recovery\MaterialCapacity;
 use App\Platform\Database\EoraPostgresConnection;
+use stdClass;
 
 /**
  * Pieces of a process that lie in a materials rack and that no open work order counts on (A22 PR-2, D-173 (3)), by owner:
@@ -22,10 +23,30 @@ final class StageLeftovers
      */
     public static function read(EoraPostgresConnection $db, string $plant, array $items, bool $lock = false): array
     {
+        return self::balance($db, $plant, $items, $lock)[0];
+    }
+
+    /**
+     * Every leftover of a plant, and the parts (work order's item) with an open work order whose planned leftovers are no
+     * longer there: used by somebody else, adjusted or never put back.
+     *
+     * @return array{array<string, numeric-string>, list<string>}
+     */
+    public static function all(EoraPostgresConnection $db, string $plant): array
+    {
+        return self::balance($db, $plant, array_values(array_map(static fn (stdClass $r): string => (string) $r->id, $db->select('select stage_item_id as id from item_stages'))), false);
+    }
+
+    /**
+     * @param  list<string>  $items
+     * @return array{array<string, numeric-string>, list<string>}
+     */
+    private static function balance(EoraPostgresConnection $db, string $plant, array $items, bool $lock): array
+    {
         $items = array_values(array_unique(array_filter($items, static fn (string $i): bool => ! str_starts_with($i, 'new:'))));
         sort($items);
         if ($items === []) {
-            return [];
+            return [[], []];
         }
         foreach ($lock ? $items : [] as $item) {
             $db->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["stage-leftovers:{$plant}:{$item}"]);
@@ -40,9 +61,10 @@ final class StageLeftovers
         ) as $r) {
             $left[($r->owner ?? MaterialCapacity::COMPANY).'|'.$r->item_id] = MpsItemInput::num($r->qty);
         }
+        $missing = [];
         // what released work orders still take of them: their customer's own first, then the company's
         foreach ($db->select(
-            'select n.item_id, '.CtSql::WO_CUSTOMER." as customer, trim_scale(n.required_qty - least(greatest(g.net, 0), n.required_qty))::text as qty
+            'select n.item_id, w.item_id as part, '.CtSql::WO_CUSTOMER." as customer, trim_scale(n.required_qty - least(greatest(g.net, 0), n.required_qty))::text as qty
                from work_order_needs n join work_orders w on w.id = n.work_order_id
                cross join lateral (select coalesce(sum(m.qty_signed), 0) as net from inventory_movements m join locations l on l.id = m.location_id and l.location_type = 'MAT_AT_PROD'
                                     where m.wo_id = n.work_order_id and m.item_id = n.item_id and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')) g
@@ -56,9 +78,12 @@ final class StageLeftovers
                 $left["{$owner}|{$r->item_id}"] = bcsub($there, $take, 6);
                 $open = bcsub($open, $take, 6);
             }
+            if (bccomp($open, '0', 6) > 0) {
+                $missing[(string) $r->part] = true;
+            }
         }
 
-        return array_filter($left, static fn (string $q): bool => bccomp($q, '0', 6) > 0);
+        return [array_filter($left, static fn (string $q): bool => bccomp($q, '0', 6) > 0), array_keys($missing)];
     }
 
     /**
