@@ -118,7 +118,7 @@ final class CtSql
            join work_orders w on w.tenant_id = r.tenant_id and w.id = r.wo_id
            cross join lateral (select ".self::WO_CUSTOMER." as customer_id) c
            -- net issued to the WO, once per component
-           cross join lateral (select greatest(coalesce(sum(m.qty_signed), 0), 0) as net from inventory_movements m
+           cross join lateral (select coalesce(sum(m.qty_signed), 0) as net from inventory_movements m
                                  join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'MAT_AT_PROD'
                                 where m.tenant_id = r.tenant_id and m.wo_id = r.wo_id and m.item_id = r.component_item_id
                                   and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')) iss

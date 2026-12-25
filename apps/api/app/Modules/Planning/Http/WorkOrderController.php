@@ -170,7 +170,7 @@ final class WorkOrderController
             'scheduleLineId' => array_key_exists('scheduleLineId', $data) ? $data['scheduleLineId'] : $wo->schedule_line_id,
             'productionCustomerId' => array_key_exists('productionCustomerId', $data) ? $data['productionCustomerId'] : $wo->production_customer_id,
         ];
-        $fields = $this->checked($db, (string) $wo->plant_id, $merged);
+        $fields = $this->checked($db, (string) $wo->plant_id, $merged, isset($data['qty']) || isset($data['itemId']));
         $this->update($db, 'work_orders', 'work_order', (string) $wo->id, $expected, $fields, 'work_order.updated', (string) $wo->plant_id);
 
         return $this->respondOrder($db, (string) $wo->id);
@@ -483,7 +483,7 @@ final class WorkOrderController
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function checked(EoraPostgresConnection $db, string $plant, array $data): array
+    private function checked(EoraPostgresConnection $db, string $plant, array $data, bool $newQty = true): array
     {
         $item = $db->selectOne(
             'select i.id, i.item_type, i.status, i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?',
@@ -501,7 +501,7 @@ final class WorkOrderController
             throw ValidationException::withMessages(['qty' => (int) $item->decimals === 0 ? "Enter a whole number of {$item->uom}." : "Enter {$item->uom} with at most {$item->decimals} decimals."]);
         }
         $today = $this->today($db, $plant);
-        if (StageItems::enabled() && $data['reasonCode'] !== 'UNPLANNED') {
+        if ($newQty && StageItems::enabled() && $data['reasonCode'] !== 'UNPLANNED') {
             // D-174: made for whole sheets when its last process uses them; the planner sees the quantity before the release
             $qty = RecoveryCalculation::plain(StagePlan::whole($qty, StageRecipe::inForce($db, $plant, (string) $item->id, $today)));
         }
@@ -604,6 +604,8 @@ final class WorkOrderController
             'uomCode' => (string) $m->uom_code,
             'grossQtyPer' => (string) $m->gross_qty_per,
             'requiredQty' => (string) $m->required_qty,
+            // sheets only: how many pieces one gives; null when the BOM quantity is no whole number of pieces a sheet
+            'piecesPerSheet' => $m->pieces_per_sheet === null ? null : (string) $m->pieces_per_sheet,
             'conversionProfileVersion' => $m->cp_version === null ? null : (int) $m->cp_version,
             // D-110: issued so far (issues less their reversals) and what is still at the work centers (less returns), in the
             // material's base unit — the unit the ledger posts in, which may differ from the BOM line's unit
@@ -612,7 +614,7 @@ final class WorkOrderController
             'baseUomCode' => (string) $m->base_uom_code,
         ], $db->select(
             "select m.line_no, m.component_item_id, i.code as item_code, i.name as item_name, u.code as uom_code, trim_scale(m.gross_qty_per)::text as gross_qty_per,
-                    trim_scale(m.required_qty)::text as required_qty, v.version_no as cp_version,
+                    trim_scale(m.required_qty)::text as required_qty, trim_scale(m.pieces_per_sheet)::text as pieces_per_sheet, v.version_no as cp_version,
                     trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_production, 0))::text as at_production_qty,
                     bu.code as base_uom_code
                from work_order_materials m join items i on i.id = m.component_item_id join uoms u on u.id = m.uom_id join uoms bu on bu.id = i.base_uom_id

@@ -77,13 +77,9 @@ final class StagePlan
      */
     public static function wholeDown(string $qty, array $stages): string
     {
-        foreach ($stages === [] ? [] : $stages[count($stages) - 1]['lines'] as $line) {
-            if ($line['perSheet'] !== null) {
-                $qty = bcmul(bcdiv($qty, $line['perSheet'], 0), $line['perSheet'], 6);
-            }
-        }
+        $per = $stages === [] ? null : self::perSheet($stages[count($stages) - 1]['lines']);
 
-        return $qty;
+        return $per === null ? $qty : bcmul(bcdiv($qty, $per, 0), $per, 6);
     }
 
     /**
@@ -93,12 +89,23 @@ final class StagePlan
      */
     private static function up(string $qty, array $lines): string
     {
-        $most = $qty;
+        $per = self::perSheet($lines);
+
+        return $per === null ? $qty : bcmul(self::sheets($qty, $per), $per, 6);
+    }
+
+    /**
+     * The sheet a process is planned in: with several, the one that gives most pieces, so a quantity once rounded stays as it
+     * is; the others are asked for whole as well.
+     *
+     * @param  list<Line>  $lines
+     * @return ?numeric-string
+     */
+    private static function perSheet(array $lines): ?string
+    {
+        $most = null;
         foreach ($lines as $line) {
-            if ($line['perSheet'] !== null) {
-                $whole = bcmul(self::sheets($qty, $line['perSheet']), $line['perSheet'], 6);
-                $most = bccomp($whole, $most, 6) > 0 ? $whole : $most;
-            }
+            $most = $line['perSheet'] !== null && ($most === null || bccomp($line['perSheet'], $most, 6) > 0) ? $line['perSheet'] : $most;
         }
 
         return $most;

@@ -34,10 +34,11 @@ return new class extends Migration
             ALTER TABLE work_order_materials DROP CONSTRAINT work_order_materials_required_qty_check;
             ALTER TABLE work_order_materials ADD CONSTRAINT work_order_materials_required_qty_check CHECK (required_qty >= 0);
 
-            -- the need of a material line: whole sheets, else plan × gross; a sheet without a known yield is whole or as before
+            -- the need of a material line: whole sheets, their yield that of the BOM line, else plan × gross; a sheet without a whole
+            -- yield is whole or as before
             CREATE OR REPLACE FUNCTION eora_material_need(tenant uuid, stage uuid, wo_qty numeric, gross numeric, uom uuid, pieces numeric, given numeric)
               RETURNS numeric LANGUAGE sql STABLE SET search_path = '' AS $fn$
-              SELECT CASE WHEN pieces IS NOT NULL THEN CASE WHEN x.sheet THEN pg_catalog.ceil(x.plan / pieces) END
+              SELECT CASE WHEN pieces IS NOT NULL THEN CASE WHEN x.sheet AND pg_catalog.abs(pieces * gross - 1) <= 0.001 THEN pg_catalog.ceil(x.plan / pieces) END
                           WHEN x.sheet AND given = pg_catalog.ceil(pg_catalog.round(x.plan * gross, 6)) THEN given
                           ELSE pg_catalog.round(x.plan * gross, 6) END
                 FROM (SELECT coalesce((SELECT s.planned_qty FROM public.work_order_stages s WHERE s.tenant_id = tenant AND s.id = stage), wo_qty) AS plan,
@@ -65,15 +66,24 @@ return new class extends Migration
             CREATE CONSTRAINT TRIGGER check_stage_plan AFTER INSERT ON work_order_stages DEFERRABLE INITIALLY DEFERRED
               FOR EACH ROW EXECUTE FUNCTION eora_check_stage_plan();
 
-            -- what a released work order must be issued; `leftover`: pieces of the process before, from a rack
+            -- what a released work order must be issued. `leftover`: pieces of the process before, from a rack: those its release
+            -- planned with and those it put away itself, as far as its next process still has to work on them (`open_qty`, still to
+            -- fetch). `required_qty` less what was issued to it net of returns is what it still needs, as for a material line
             CREATE VIEW work_order_needs WITH (security_invoker = true) AS
-              SELECT m.tenant_id, m.id, m.work_order_id, m.stage_id, m.line_no, m.component_item_id AS item_id, m.uom_id, m.required_qty, false AS leftover
+              SELECT m.tenant_id, m.id, m.work_order_id, m.stage_id, m.line_no, m.component_item_id AS item_id, m.uom_id, m.required_qty, false AS leftover, NULL::numeric AS open_qty
                 FROM work_order_materials m
               UNION ALL
-              SELECT s.tenant_id, s.id, s.work_order_id, s.id, 0, p.output_item_id, i.base_uom_id, s.from_stock_qty, true
-                FROM work_order_stages s JOIN work_order_stages p ON p.tenant_id = s.tenant_id AND p.work_order_id = s.work_order_id AND p.stage_no = s.stage_no - 1
+              SELECT s.tenant_id, s.id, s.work_order_id, s.id, 0, p.output_item_id, i.base_uom_id, f.net + o.qty, true, o.qty
+                FROM work_order_stages s JOIN work_orders w ON w.tenant_id = s.tenant_id AND w.id = s.work_order_id
+                JOIN work_order_stages p ON p.tenant_id = s.tenant_id AND p.work_order_id = s.work_order_id AND p.stage_no = s.stage_no - 1
                 JOIN items i ON i.tenant_id = p.tenant_id AND i.id = p.output_item_id
-               WHERE s.from_stock_qty > 0;
+                CROSS JOIN LATERAL (
+                  SELECT coalesce(sum(m.qty_signed) FILTER (WHERE m.movement_code IN ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')), 0) AS net,
+                         coalesce(-sum(m.qty_signed) FILTER (WHERE m.movement_code = 'CONSUME'), 0) AS used, coalesce(sum(m.qty_signed), 0) AS at_line
+                    FROM inventory_movements m JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = m.location_id AND l.location_type = 'MAT_AT_PROD'
+                   WHERE m.tenant_id = s.tenant_id AND m.wo_id = s.work_order_id AND m.item_id = p.output_item_id) f
+                CROSS JOIN LATERAL (SELECT greatest(least(s.from_stock_qty - f.net, coalesce(s.planned_qty, w.qty) - f.used - f.at_line), 0) AS qty) o
+               WHERE s.from_stock_qty > 0 OR f.net <> 0;
             GRANT SELECT ON work_order_needs TO eora_app;
 
             CREATE TABLE mrp_order_stages (

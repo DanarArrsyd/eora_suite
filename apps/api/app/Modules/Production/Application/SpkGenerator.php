@@ -9,6 +9,7 @@ use App\Modules\Planning\Recovery\DailyRecoveryPlanner;
 use App\Modules\Planning\Recovery\RecoveryCalculation;
 use App\Modules\Planning\Routing\PairedOutputs;
 use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StageLeftovers;
 use App\Modules\Planning\Routing\StagePlan;
 use App\Modules\Planning\Routing\StageRecipe;
 use App\Platform\Audit\AuditRecorder;
@@ -66,6 +67,8 @@ final class SpkGenerator
             $shifts = [['id' => null, 'code' => null, 'hours' => null]]; // no shift calendar at all: one shift without times
         }
         $today = $this->calendar->resolve($db, $plant, new DateTimeImmutable)->productionDate;
+        // leftovers a work order was planned with and that are gone: its next process gets no plan for them (D-173)
+        $gone = array_column(StageLeftovers::all($db, $plant)[1], 'qty', 'stage');
         $orders = $db->select(
             "select w.id, w.wo_no, w.item_id, i.code as item_code, trim_scale(w.qty)::text as qty, w.routing_version_id, v.paired_item_id, c.code as customer_code,
                     -- good output posted for the WO before today (runs without an SPK too); today's output is still inside today's plans
@@ -102,9 +105,9 @@ final class SpkGenerator
                                           and not exists (select 1 from spk_headers r where r.previous_id = h.id and r.status = 'DRAFT')))), 0)::text as planned_ahead,
                         -- the process that reports this operation (D-173): what it has to make, what of its input is in a rack (once,
                         -- at its first operation), and the good pieces it made before today
-                        coalesce(st.planned_qty, w.qty)::text as target, coalesce(st.from_stock, 0)::text as from_stock, st.posted::text as stage_posted
+                        coalesce(st.planned_qty, w.qty)::text as target, coalesce(st.from_stock, 0)::text as from_stock, st.id as stage_id, st.posted::text as stage_posted
                    from routing_operations o join work_centers wc on wc.id = o.work_center_id join work_orders w on w.id = ?
-                   left join lateral (select s.planned_qty, case when not exists (select 1 from routing_operations e where e.routing_version_id = o.routing_version_id and e.op_seq < o.op_seq
+                   left join lateral (select s.id, s.planned_qty, case when not exists (select 1 from routing_operations e where e.routing_version_id = o.routing_version_id and e.op_seq < o.op_seq
                                                 and e.op_seq > coalesce((select max(b.op_seq) from work_order_stages b where b.work_order_id = s.work_order_id and b.op_seq < s.op_seq), -1)) then s.from_stock_qty end as from_stock,
                                              (select coalesce(sum(m.qty_signed), 0) from production_runs r join inventory_documents d on d.source_id = r.id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                                                 join inventory_movements m on m.document_id = d.id and m.movement_code = 'OUTPUT_GOOD' and m.qty_signed > 0
@@ -120,10 +123,11 @@ final class SpkGenerator
                 // this operation's lines on SPKs of the day, per shift; its lines on earlier days count as ready from the first shift,
                 // its lines on later days cover the operation but are no input for the next one today
                 $mine = $this->plannedByShift($db, (string) $wo->id, (string) $op->id, $date, $shifts);
-                if ($cap !== null && bccomp(SpkHours::num($op->from_stock), '0', 6) > 0) {
+                $fromStock = bcsub(SpkHours::num($op->from_stock), SpkHours::num($gone[$op->stage_id] ?? '0'), 6);
+                if ($cap !== null && bccomp($fromStock, '0', 6) > 0) {
                     // leftovers in a rack are ready from the first shift, on top of what the process before makes
-                    $cap = bcadd($cap, SpkHours::num($op->from_stock), 6);
-                    $supply[0] = bcadd(SpkHours::num($supply[0]), SpkHours::num($op->from_stock), 6);
+                    $cap = bcadd($cap, $fromStock, 6);
+                    $supply[0] = bcadd(SpkHours::num($supply[0]), $fromStock, 6);
                 }
                 // output posted before today went through every operation (with processes: through those of its own); with the plans from today on it covers the operation
                 // (its older SPK lines are the same pieces, so they do not add), and what exceeds the SPK lines is ready input
@@ -267,6 +271,7 @@ final class SpkGenerator
 
             return true;
         }
+        $asked = $qty;
         if ($perCycle === null && StageItems::enabled()) {
             // whole sheets when the last process uses them (D-174): the need up to them, a material that is short down
             $stages = StageRecipe::inForce($db, $plant, (string) $row['itemId'], $this->calendar->resolve($db, $plant, new DateTimeImmutable)->calendarDate);
@@ -311,7 +316,9 @@ final class SpkGenerator
 
             return false;
         }
-        $out['workOrders'][] = ['id' => (string) $wo['id'], 'code' => (string) $wo['code']] + $who + ['qty' => SpkHours::plain($qty)];
+        $out['workOrders'][] = ['id' => (string) $wo['id'], 'code' => (string) $wo['code']] + $who + ['qty' => SpkHours::plain($qty),
+            // what was needed: less than what is made when sheets are whole (D-174)
+            'needQty' => SpkHours::plain($asked)];
 
         return true;
     }

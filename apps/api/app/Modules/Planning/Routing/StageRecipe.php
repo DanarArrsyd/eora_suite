@@ -17,7 +17,7 @@ use stdClass;
  */
 final class StageRecipe
 {
-    /** 1 ÷ gross within this share of a whole number is pieces per sheet: 1 ÷ 0.076923 is 13. */
+    /** Pieces × gross within this of one sheet is a whole number of pieces: 13 × 0.076923 (as `eora_material_need` checks it). */
     private const string TOLERANCE = '0.001';
 
     /**
@@ -63,7 +63,7 @@ final class StageRecipe
             }
             $per = MpsItemInput::num($l->per);
             $used[$at][] = ['line' => (string) $l->id, 'per' => $per, 'sheet' => (bool) $l->sheet,
-                'perSheet' => ! $l->sheet ? null : ($l->pieces !== null && bccomp(MpsItemInput::num($l->pieces), '0', 6) > 0 ? bcadd(MpsItemInput::num($l->pieces), '0', 0) : self::perSheet($per)),
+                'perSheet' => ! $l->sheet ? null : self::perSheet($per, $l->pieces === null ? null : MpsItemInput::num($l->pieces)),
                 'item' => (string) $l->component_item_id, 'itemType' => (string) $l->item_type, 'uom' => (string) $l->uom_id, 'baseUom' => (string) $l->base_uom_id, 'decimals' => (int) $l->decimals];
         }
         if ($ops === []) {
@@ -72,7 +72,7 @@ final class StageRecipe
         $stages = [];
         foreach ($ops as $i => $op) {
             // the item of a routing approved before items were made is known at its first release: it has no leftovers yet
-            $stages[] = ['output' => $i === count($ops) - 1 ? null : ($made[$op->key] ?? "new:{$op->key}"), 'lines' => $used[$i] ?? [], 'operation' => (string) $op->id];
+            $stages[] = ['output' => $i === count($ops) - 1 ? null : ($made[$op->key] ?? "new:{$paired->item_id}:{$op->key}"), 'lines' => $used[$i] ?? [], 'operation' => (string) $op->id];
         }
 
         return $stages;
@@ -97,19 +97,25 @@ final class StageRecipe
     }
 
     /**
+     * Pieces of one sheet: the conversion's when it agrees with the BOM, else what the BOM quantity itself says. A BOM quantity
+     * with an allowance, or of several blanks a piece, is no whole number of pieces: then the need is plan × gross, rounded up.
+     *
      * @param  numeric-string  $gross  sheets for one piece
+     * @param  ?numeric-string  $pieces  of the conversion
      * @return ?numeric-string
      */
-    private static function perSheet(string $gross): ?string
+    private static function perSheet(string $gross, ?string $pieces): ?string
     {
         if (bccomp($gross, '0', 6) <= 0) {
             return null;
         }
-        $exact = bcdiv('1', $gross, 9);
-        $whole = bcadd($exact, '0.5', 0);
-        $off = bcsub($exact, $whole, 9);
+        $whole = bcadd($pieces ?? bcdiv('1', $gross, 9), $pieces === null ? '0.5' : '0', 0);
+        $off = bcsub(bcmul($whole, $gross, 9), '1', 9);
         $off = bccomp($off, '0', 9) < 0 ? bcmul($off, '-1', 9) : $off;
+        if (bccomp($whole, '1', 0) >= 0 && bccomp($off, self::TOLERANCE, 9) <= 0) {
+            return $whole;
+        }
 
-        return bccomp($whole, '1', 0) >= 0 && bccomp($off, bcmul($whole, self::TOLERANCE, 9), 9) <= 0 ? $whole : null;
+        return $pieces === null ? null : self::perSheet($gross, null);
     }
 }

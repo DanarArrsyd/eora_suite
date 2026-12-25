@@ -174,6 +174,8 @@ final class MrpPlanner
         ) as $r) {
             $safety[] = (string) $r->item_id;
         }
+        // a part whose work order misses its leftovers is shown, also without anything else to plan for it
+        array_push($safety, ...array_map(strval(...), array_keys($this->itemWarnings)));
         $safety = array_values(array_unique($safety));
         // every item once, by low-level code: all its parents are exploded before it is netted
         $levels = $this->levels($db, array_values(array_unique([...array_keys($mps), ...$safety])));
@@ -680,7 +682,7 @@ final class MrpPlanner
             $stages = $pair === null && $explode ? $this->stagesOn($db, $item, $on) : [];
             if ($stages !== []) {
                 // its processes, with leftovers first and whole sheets (D-173, D-174)
-                $plan = $this->planStages($stages, MpsItemInput::num($qty), $customer);
+                $plan = $this->planStages($stages, StagePlan::whole(MpsItemInput::num($qty), $stages), $customer); // as its work order will be made
                 foreach ($this->stageNeeds($db, $stages, $plan, $on) as $line => [$component, $need]) {
                     if ($need === null) {
                         $warnings[] = 'UOM_CONVERSION_MISSING';
@@ -951,8 +953,8 @@ final class MrpPlanner
             return;
         }
         [$this->leftovers, $missing] = StageLeftovers::all($db, $this->plant);
-        foreach ($missing as $part) {
-            $this->itemWarnings[$part]['LEFTOVER_MISSING'] = true;
+        foreach ($missing as $m) {
+            $this->itemWarnings[$m['part']]['LEFTOVER_MISSING'] = true;
         }
         foreach ($db->select(
             "select w.id, w.item_id, trim_scale(w.qty)::text as qty, w.production_customer_id as customer from work_orders w

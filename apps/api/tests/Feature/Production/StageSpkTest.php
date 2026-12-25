@@ -58,9 +58,9 @@ it('generates 800 blanks and 1000 bent parts when 200 blanks are in a rack (4.2)
     $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '200']);
     psLeftover($this, $t, $f, '200', '100');
     $due = rtDayFrom($f['today'], 5);
-    psDemand($this, $t, $f, '1200', $due); // the fixture's work order covers 200 of it
+    psDemand($this, $t, $f, '1000', $due);
     $gen = psGenerate($this, $f, $due);
-    expect($gen['workOrders'])->toHaveCount(1)->and($gen['workOrders'][0]['qty'])->toBe('1000')->and($gen['materialShort'])->toBe([])
+    expect($gen['workOrders'])->toHaveCount(1)->and($gen['workOrders'][0])->toMatchArray(['qty' => '1000', 'needQty' => '1000'])->and($gen['materialShort'])->toBe([])
         ->and(psPlannedLines($t, $gen['workOrders'][0]['id']))->toBe([[10, '800'], [20, '1000']]);
     $again = psGenerate($this, $f, $due);
     expect($again['workOrders'])->toBe([])->and($again['spks'])->toBe([]);
@@ -72,7 +72,7 @@ it('counts the leftover as material: 500 KG of coil and 200 blanks make 1200, no
     $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '200']);
     psLeftover($this, $t, $f, '200', '100');
     $due = rtDayFrom($f['today'], 5);
-    psDemand($this, $t, $f, '1600', $due);
+    psDemand($this, $t, $f, '1400', $due);
     $gen = psGenerate($this, $f, $due);
     expect($gen['materialShort'][0])->toMatchArray(['needQty' => '1400', 'plannedQty' => '1200', 'shortQty' => '200'])
         ->and(psPlannedLines($t, $gen['workOrders'][0]['id']))->toBe([[10, '1000'], [20, '1200']]);
@@ -91,7 +91,7 @@ it('plans whole sheets: 806 blanks for 800 parts, and a leftover that covers all
     AccessFixtures::roles($u);
     $g = psFixture($this, $u, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '1000']);
     psLeftover($this, $u, $g, '1000', '500');
-    psDemand($this, $u, $g, '1500', $due);
+    psDemand($this, $u, $g, '500', $due);
     $made = psGenerate($this, $g, $due);
     expect($made['workOrders'][0]['qty'])->toBe('500')->and(psPlannedLines($u, $made['workOrders'][0]['id']))->toBe([[20, '500']])->and($made['skipped'])->toBe([]);
 })->group('integration', 'production');
@@ -103,7 +103,8 @@ it('makes the work order of a one-process part for whole sheets, down to them wh
     $due = rtDayFrom($f['today'], 5);
     psDemand($this, $t, $f, '813', $due);
     $gen = psGenerate($this, $f, $due);
-    expect($gen['workOrders'][0]['qty'])->toBe('806')->and($gen['materialShort'])->toBe([])->and(psNeeds($t, $gen['workOrders'][0]['id']))->toBe(['COIL-9' => '62', 'NUT-9' => '806']);
+    // the planner is told what was needed and what is made
+    expect($gen['workOrders'][0])->toMatchArray(['qty' => '806', 'needQty' => '800'])->and($gen['materialShort'])->toBe([])->and(psNeeds($t, $gen['workOrders'][0]['id']))->toBe(['COIL-9' => '62', 'NUT-9' => '806']);
 
     $u = TenantFixtures::provision();
     AccessFixtures::roles($u);
@@ -119,7 +120,7 @@ it('plans a process that is not counted with the one that reports it', function 
     $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'TRIM', 'isCountPoint' => false], ['stepKey' => 'BEND']], null, ['qty' => '200']);
     psLeftover($this, $t, $f, '200', '100');
     $due = rtDayFrom($f['today'], 5);
-    psDemand($this, $t, $f, '1200', $due);
+    psDemand($this, $t, $f, '1000', $due);
     // the 200 blanks go into the trimming, which the bending reports
     expect(psPlannedLines($t, psGenerate($this, $f, $due)['workOrders'][0]['id']))->toBe([[10, '800'], [20, '1000'], [30, '1000']]);
 })->group('integration', 'production');
@@ -157,4 +158,58 @@ it('keeps the material of a process that is not counted with the one that report
     expect(array_map(fn (array $l) => array_column($l['materials'], 'requiredQty', 'itemCode'), $floor))->toBe([['COIL-9' => '62'], ['COIL-9' => '62'], [], []]);
     $print = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $spk['lines']), 'material'));
     expect($print)->toBe(['31 SHEET', '31 SHEET', null, null]);
+})->group('integration', 'production');
+
+it('plans only what is left of a leftover that is partly gone, and still names the coil for more blanking', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '1000']);
+    $lot = psLeftover($this, $t, $f, '500', '250');
+    $wo = psOrder($this, $t, $f, ['qty' => '500']);
+    expect(psPlan($t, $wo['id']))->toBe([['0', '0'], ['500', '500']]);
+    psClear();
+    rtSwitch($this, $t, 'INV');
+    $asked = spa($this)->postJson('/api/v1/inventory/adjustments', ['plantId' => $f['plant'], 'itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'locationId' => $f['rack'], 'stockStatus' => 'UNRESTRICTED',
+        'direction' => 'MINUS', 'qty' => '200', 'reasonCode' => 'DAMAGE'], ['Idempotency-Key' => 'sk-gone-0001'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'CSA');
+    adApprove($this, $asked, 'sk-gone-ok-1')->assertSuccessful();
+    rtSwitch($this, $t, 'PPC');
+    $gen = psGenerate($this, $f, rtDayFrom($f['today'], 5));
+    expect(psPlannedLines($t, $wo['id']))->toBe([[20, '300']])->and($gen['skipped'][0]['reason'])->toStartWith('200 not planned');
+    // the planner blanks the 200 by hand: production and the print name the coil
+    $spk = psSpk($this, $t, $f, [[1, '200']], $wo['id']);
+    $line = spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines.0');
+    expect(array_column($line['materials'], 'itemCode'))->toBe(['COIL-9'])
+        ->and(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $spk['lines']), 'material')))->toBe(['100 KG']);
+})->group('integration', 'production');
+
+it('reads a process that is not counted from the SPK in force, never from a cancelled revision', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK', 'isCountPoint' => false], ['stepKey' => 'BEND']]);
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '500']], 'sk-revised-01')->assertCreated();
+    $spk = psSpk($this, $t, $f, [[1, '1000'], [2, '1000']]);
+    $draft = spa($this)->postJson("/api/v1/production/spk/{$spk['id']}/actions/revise", ['reason' => 'Less today'], ['If-Match' => '"'.$spk['version'].'"'])->assertSuccessful()->json('data');
+    $line = $draft['lines'][0];
+    $draft = spa($this)->putJson("/api/v1/production/spk/{$draft['id']}", ['lines' => [['lineKey' => $line['lineKey'], 'workOrderId' => $line['workOrderId'], 'routingOperationId' => $line['routingOperationId'],
+        'machineId' => $line['machineId'], 'plannedQty' => '500', 'priority' => 1]]], ['If-Match' => '"'.$draft['version'].'"'])->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/spk/{$draft['id']}/actions/cancel", ['reason' => 'Keep the plan'], ['If-Match' => '"'.$draft['version'].'"'])->assertOk();
+    psClear();
+    rtSwitch($this, $t, 'PRL');
+    $run = spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $spk['lines'][1]['id']])->assertCreated()->json('data.id');
+    psPost($this, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => '1000'], 'sk-revised-02')->assertCreated();
+    expect(psProgress($this, $spk['id']))->toBe([['0', '1000', '0'], ['1000', '1000', '0']]);
+})->group('integration', 'production');
+
+it('does not count a customer\'s own leftover twice when the company may top that customer up', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $x = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into customers (tenant_id, code, name, company_material_topup) values (?, 'OEM-X', 'Sample customer', true) returning id", [$t['tenant']])->id);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], null, ['qty' => '200', 'productionCustomerId' => $x]);
+    psLeftover($this, $t, ['lot' => psReceive($this, $f, $f['coil']['id'], '100', 'sk-topup-coil', $x)] + $f, '200', '100');
+    // it takes the 200 blanks and 400 of the 600 KG of company coil; 200 KG are left: 400 pieces
+    expect(psPlan($t, psOrder($this, $t, $f, ['productionCustomerId' => $x])['id']))->toBe([['800', '0'], ['1000', '200']]);
+    $due = rtDayFrom($f['today'], 5);
+    psDemand($this, $t, $f, '1600', $due, $x);
+    expect(psGenerate($this, $f, $due)['materialShort'][0])->toMatchArray(['needQty' => '600', 'plannedQty' => '400', 'shortQty' => '200']);
 })->group('integration', 'production');

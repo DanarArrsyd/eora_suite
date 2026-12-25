@@ -262,7 +262,7 @@ final class MaterialCapacity
             // the pieces of a process are the material they were made from: whose they are decides like for that (D-141 D-3)
             $serves = $owner !== self::COMPANY || array_filter($recipe, fn (array $l): bool => ! $this->companyServes($customer, $l['item'])) === [];
             $recipe = [];
-            foreach (StagePlan::of($qty, $stages, $pool, $serves ? [$owner] : []) as $i => $plan) {
+            foreach (StagePlan::of(StagePlan::whole($qty, $stages), $stages, $pool, $serves ? [$owner] : []) as $i => $plan) {
                 foreach ($stages[$i]['lines'] as $n => $l) {
                     $need = $l['itemType'] === 'SCRAP' ? '0' : $this->conversions->toBase($db, $l['item'], $l['uom'], $l['baseUom'], $plan['needs'][$n]['qty'], $date);
                     if ($need === null) {
@@ -271,11 +271,6 @@ final class MaterialCapacity
                         return false;
                     }
                     $recipe[] = ['item' => $l['item'], 'type' => $l['itemType'], 'per' => $need, 'denominator' => null, 'decimals' => $l['decimals'], 'need' => $need];
-                }
-                // what whole sheets make too much is there for the next need of this part
-                if ($stages[$i]['output'] !== null && bccomp($plan['surplus'], '0', 6) > 0) {
-                    $key = $owner.'|'.$stages[$i]['output'];
-                    $pool[$key] = bcadd($pool[$key] ?? '0', $plan['surplus'], 6);
                 }
             }
         }

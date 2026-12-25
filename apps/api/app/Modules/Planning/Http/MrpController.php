@@ -232,12 +232,12 @@ final class MrpController
         }
         foreach ($db->select(
             "select o.id, o.mrp_item_id, o.kind, o.source, o.week_start::text as week, trim_scale(o.qty)::text as qty, o.due_date::text as due, o.start_date::text as start,
-                    o.warnings::text as warnings, b.version_no as bom_version, w.id as wo_id, w.wo_no, w.status as wo_status, c.code as customer_code, c.name as customer_name
+                    o.warnings::text as warnings, b.version_no as bom_version, w.id as wo_id, w.wo_no, w.status as wo_status, trim_scale(w.qty)::text as wo_qty, c.code as customer_code, c.name as customer_name
                from mrp_orders o left join bom_versions b on b.id = o.bom_version_id left join customers c on c.id = o.customer_id
                left join mps_planned_orders mp on mp.id = o.mps_planned_order_id
                -- its live work order, released from this run or (for an MPS order, the same customer's part or a whole order)
                -- from another run of the same MPS
-               left join lateral (select w.id, w.wo_no, w.status from work_orders w join mrp_orders x on x.id = w.mrp_order_id
+               left join lateral (select w.id, w.wo_no, w.status, w.qty from work_orders w join mrp_orders x on x.id = w.mrp_order_id
                                    where w.status <> 'CANCELLED' and (x.id = o.id or (o.mps_planned_order_id is not null and x.mps_planned_order_id = o.mps_planned_order_id
                                          and (x.customer_id is not distinct from o.customer_id or x.qty >= mp.qty or o.qty >= mp.qty)))
                                    order by w.id limit 1) w on true
@@ -249,7 +249,9 @@ final class MrpController
                 'bomVersionNo' => $o->bom_version === null ? null : (int) $o->bom_version, 'warnings' => self::list((string) $o->warnings), 'pegs' => $pegs[(string) $o->id] ?? [],
                 'pairedWorkload' => $workloads[(string) $o->id] ?? null, 'stages' => $stages[(string) $o->id] ?? [],
                 'customerCode' => $o->customer_code === null ? null : (string) $o->customer_code, 'customerName' => $o->customer_name === null ? null : (string) $o->customer_name,
-                'workOrder' => $o->wo_id === null ? null : ['id' => (string) $o->wo_id, 'code' => (string) $o->wo_no, 'status' => (string) $o->wo_status]];
+                'workOrder' => $o->wo_id === null ? null : ['id' => (string) $o->wo_id, 'code' => (string) $o->wo_no, 'status' => (string) $o->wo_status,
+                    // more than the order when its last process uses whole sheets (D-174)
+                    'qty' => (string) $o->wo_qty]];
         }
         $row['items'] = array_values($items);
         $r = $db->selectOne('select r.mps_version_id, m.status from mrp_runs r join mps_versions m on m.id = r.mps_version_id where r.id = ?', [$id]);

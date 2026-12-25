@@ -53,3 +53,12 @@ it('makes a work order for whole sheets only when its last process uses them (D-
     expect((float) StagePlan::whole('800', [$sheet]))->toBe(806.0)->and((float) StagePlan::whole('806', [$sheet]))->toBe(806.0)->and((float) StagePlan::wholeDown('800', [$sheet]))->toBe(793.0)
         ->and(StagePlan::whole('800', [$coil]))->toBe('800')->and(StagePlan::whole('800', [['output' => 'BLK'] + $sheet, $coil]))->toBe('800')->and(StagePlan::whole('800', []))->toBe('800');
 });
+
+it('rounds a quantity once, also with two sheet materials, and down to what stays', function () {
+    $stages = [['output' => null, 'lines' => [spLine('0.076923', true, '13'), spLine('0.1', true, '10')]]];
+    $up = StagePlan::whole('800', $stages);
+    $down = StagePlan::wholeDown('800', $stages);
+    expect((float) $up)->toBe(806.0)->and((float) StagePlan::whole($up, $stages))->toBe(806.0)->and((float) StagePlan::whole($down, $stages))->toBe((float) $down)
+        // 62 of the one, 81 of the other
+        ->and(spPlan($up, $stages)[1])->toBe([['62', '81']]);
+});

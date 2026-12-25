@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Planning\Routing\StageLeftovers;
 use App\Platform\Database\EoraPostgresConnection;
 use Illuminate\Database\QueryException;
 use Symfony\Component\Process\Process;
@@ -152,7 +153,7 @@ it('asks in MRP for coil for 800 when 200 blanks are in a rack, and says why', f
     AccessFixtures::roles($t);
     $f = psFixture($this, $t, SP_TWO, null, ['qty' => '200']);
     $lot = psLeftover($this, $t, $f, '200', '100');
-    psDemand($this, $t, $f, '1200', rtDayFrom($f['today'], 10));
+    psDemand($this, $t, $f, '1000', rtDayFrom($f['today'], 10));
     $run = spRun($this, $t, $f);
     $order = mrpItem($run, 'DMO001')['orders'][0];
     expect($order['qty'])->toBe('1000')->and($order['stages'])->toBe([['no' => 1, 'outputItemCode' => 'DMO001-BLANK', 'plannedQty' => '800', 'fromStockQty' => '0'], ['no' => 2, 'outputItemCode' => null, 'plannedQty' => '1000', 'fromStockQty' => '200']])
@@ -186,7 +187,7 @@ it('plans a leftover for the first of two orders only, and whole sheets for both
     $f = psFixture($this, $t, SP_TWO, null, ['qty' => '260'], '0.076923');
     rtSwitch($this, $t, 'MAT');
     psLeftover($this, $t, $f, '260', '20');
-    $customer = psDemand($this, $t, $f, '860', rtDayFrom($f['today'], 8));
+    $customer = psDemand($this, $t, $f, '600', rtDayFrom($f['today'], 8));
     $part = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne('select id from customer_items where customer_id = ?', [$customer])->id);
     rtSwitch($this, $t, 'DLV');
     $so = spa($this)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $customer])->assertCreated()->json('data');
@@ -202,11 +203,135 @@ it('plans a leftover for the first of two orders only, and whole sheets for both
 it('makes a work order from the plan for whole sheets when the only process uses them (D-174)', function () {
     $t = TenantFixtures::provision();
     AccessFixtures::roles($t);
-    $f = psFixture($this, $t, [['stepKey' => 'BLANK']], null, ['qty' => '13'], '0.076923');
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK']], 'BLANK', ['qty' => '13'], '0.076923');
     psDemand($this, $t, $f, '813', rtDayFrom($f['today'], 10));
     $run = spRun($this, $t, $f);
     $order = mrpItem($run, 'DMO001')['orders'][0];
-    expect($order['qty'])->toBe('800')->and($order['stages'])->toBe([])->and(array_column(mrpItem($run, 'COIL-9')['requirements'], 'qty'))->toBe(['62']);
+    expect($order['qty'])->toBe('800')->and($order['stages'])->toBe([])->and(array_column(mrpItem($run, 'COIL-9')['requirements'], 'qty'))->toBe(['62'])
+        // the nuts of the 806 it will make, not of the 800 that are needed
+        ->and(array_column(mrpItem($run, 'NUT-9')['requirements'], 'qty'))->toBe(['806']);
     spa($this)->postJson("/api/v1/planning/mrp-runs/{$run['id']}/actions/release", ['orderIds' => [$order['id']]])->assertOk();
+    expect(mrpItem(spa($this)->getJson("/api/v1/planning/mrp-runs/{$run['id']}")->json('data'), 'DMO001')['orders'][0]['workOrder']['qty'])->toBe('806');
     expect(spa($this)->getJson('/api/v1/query/planning.work_orders?filter[status]=DRAFT')->assertOk()->json('data.0.qty'))->toBe('806');
+})->group('integration', 'planning');
+
+it('keeps blanks a running work order put away for that work order (4.2, the same one goes on)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, SP_TWO);
+    $b = psBlanked($this, $t, $f);
+    $bend = psRun($this, $t, $f, 2)->assertCreated()->json('data.id');
+    psPost($this, $bend, [$b['blankItem'] => [$b['blankLot'], '200']], ['goodQty' => '800'], 'sp-day-one')->assertCreated();
+    $asked = psReturn($this, $f, $b['blankItem'], $b['blankLot'], '200', 'sp-put-away')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'MAT');
+    psClear();
+    psReceiveReturn($this, $f, $asked, '200', 'sp-put-away-2')->assertCreated();
+    // another work order gets none of them
+    $next = psOrder($this, $t, $f);
+    expect(psPlan($t, $next['id']))->toBe([['1000', '0'], ['1000', '0']]);
+    // production sees that the first one still has 200 to fetch, and it may
+    psSpk($this, $t, $f, [[2, '200']]);
+    expect(array_map(fn (array $m) => [$m['itemCode'], $m['requiredQty'], $m['issuedQty']], spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines.0.materials')))->toBe([['DMO001-BLANK', '200', '0']]);
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => $b['blankItem'], 'lotId' => $b['blankLot'], 'qty' => '200']], 'sp-day-two')->assertCreated();
+    expect(psPlan($t, psOrder($this, $t, $f)['id']))->toBe([['1000', '0'], ['1000', '0']]);
+})->group('integration', 'planning');
+
+it('frees what a running work order made too much', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '800'], '0.076923');
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '62']], 'sp-over-issue')->assertCreated();
+    psClear();
+    rtSwitch($this, $t, 'PRL');
+    $lot = psPost($this, psRun($this, $t, $f, 1)->assertCreated()->json('data.id'), [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => '806'], 'sp-over-blank')->assertCreated()->json('data.lotId');
+    $blank = psStages($t, $f['wo']['id'])[0]['output_item_id'];
+    psPost($this, psRun($this, $t, $f, 2)->assertCreated()->json('data.id'), [$blank => [$lot, '6']], ['goodQty' => '800'], 'sp-over-bend')->assertCreated();
+    $asked = psReturn($this, $f, $blank, $lot, '6', 'sp-over-return')->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'MAT');
+    psReceiveReturn($this, $f, $asked, '6', 'sp-over-receive')->assertCreated();
+    expect(psPlan($t, psOrder($this, $t, $f, ['qty' => '100'])['id']))->toBe([['104', '0'], ['100', '6']]);
+})->group('integration', 'planning');
+
+it('keeps the allowance of the BOM when the conversion of the sheet says something else', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    // 13 a sheet and 5 % allowance: 800 x 0.080769 = 64.6
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '800'], '0.080769');
+    psSheetProfile($this, $t, $f, '13');
+    expect(psNeeds($t, psOrder($this, $t, $f, ['qty' => '800'])['id']))->toBe(['COIL-9' => '65']);
+
+    // and takes the conversion when both agree
+    $u = TenantFixtures::provision();
+    AccessFixtures::roles($u);
+    $g = psFixture($this, $u, SP_TWO, null, ['qty' => '800'], '0.076923');
+    psSheetProfile($this, $u, $g, '13');
+    $wo = psOrder($this, $u, $g, ['qty' => '800']);
+    expect(psNeeds($u, $wo['id']))->toBe(['COIL-9' => '62'])->and($wo['materials'][0]['piecesPerSheet'])->toBe('13');
+})->group('integration', 'planning');
+
+it('does not change the quantity of a draft when only its note is changed', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK']], null, ['qty' => '13'], '0.076923');
+    config(['eora.process_stages' => false]);
+    rtSwitch($this, $t, 'PPC');
+    $wo = spa($this)->postJson('/api/v1/planning/work-orders', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'qty' => '800', 'dueDate' => rtDayFrom($f['today'], 5), 'reasonCode' => 'NO_MPS_YET'])->assertCreated()->json('data');
+    config(['eora.process_stages' => true]);
+    patchWith($this, "/api/v1/planning/work-orders/{$wo['id']}", ['note' => 'Urgent'], $wo['version'])->assertOk()->assertJsonPath('data.qty', '800');
+})->group('integration', 'planning');
+
+it('tells about a customer\'s missing leftover instead of taking the company\'s', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $x = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Sample customer') returning id", [$t['tenant']])->id);
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '200', 'productionCustomerId' => $x]);
+    $lot = psLeftover($this, $t, ['lot' => psReceive($this, $f, $f['coil']['id'], '100', 'sp-their-coil-2', $x)] + $f, '200', '100');
+    $wo = psOrder($this, $t, $f, ['productionCustomerId' => $x]);
+    expect(psPlan($t, $wo['id']))->toBe([['800', '0'], ['1000', '200']]);
+    [$blank, $left] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($f) {
+        $item = (string) $db->selectOne("select id from items where code = 'DMO001-BLANK'")->id;
+
+        return [$item, StageLeftovers::all($db, $f['plant'])];
+    });
+    expect($left)->toBe([[], []]);
+    psClear();
+    rtSwitch($this, $t, 'INV');
+    $adjust = function (string $direction, ?string $lot, string $qty, string $key) use ($f, $t, $blank) {
+        rtSwitch($this, $t, 'INV');
+        $id = spa($this)->postJson('/api/v1/inventory/adjustments', ['plantId' => $f['plant'], 'itemId' => $blank, 'lotId' => $lot, 'locationId' => $f['rack'], 'stockStatus' => 'UNRESTRICTED',
+            'direction' => $direction, 'qty' => $qty, 'reasonCode' => 'COUNT_CORRECTION'], ['Idempotency-Key' => $key])->assertCreated()->json('data.documentId');
+        psClear();
+        rtSwitch($this, $t, 'CSA');
+        adApprove($this, $id, "{$key}-ok")->assertSuccessful();
+    };
+    $company = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into lots (tenant_id, item_id, lot_no, origin, owner_company_id) select tenant_id, ?, 'COMPANY-1', 'OUTPUT', owner_company_id from lots where id = ? returning id", [$blank, $f['lot']])->id);
+    $adjust('PLUS', $company, '100', 'sp-company-blanks');
+    $adjust('MINUS', $lot, '50', 'sp-customer-less');
+    [$free, $missing] = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => StageLeftovers::all($db, $f['plant']));
+    expect(array_map(floatval(...), $free))->toBe(["COMPANY|{$blank}" => 100.0])->and(array_map(fn (array $m) => [$m['workOrder'], (float) $m['qty']], $missing))->toBe([[$wo['id'], 50.0]]);
+})->group('integration', 'planning');
+
+it('refuses in the database an inserted plan or need that does not add up', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, SP_TWO, null, ['qty' => '800'], '0.076923');
+    rtSwitch($this, $t, 'PPC');
+    $wo = spa($this)->postJson('/api/v1/planning/work-orders', ['plantId' => $f['plant'], 'itemId' => $f['item']['id'], 'qty' => '800', 'dueDate' => rtDayFrom($f['today'], 5), 'reasonCode' => 'NO_MPS_YET'])->assertCreated()->json('data');
+    woAct($this, $wo['id'], 'submit', $wo['version'])->assertOk();
+    $csa = rtSwitch($this, $t, 'CSA');
+    $release = fn (string $last, string $need, string $pieces) => fn () => asApp($t, $csa['id'], function (EoraPostgresConnection $db) use ($wo, $f, $last, $need, $pieces) {
+        $db->update("update work_orders set status = 'RELEASED', released_by = (select c.actor from ctx_api.context() c), released_at = now(), bom_version_id = ?, routing_version_id = ? where id = ?", [$f['bom']['id'], $f['rv']['id'], $wo['id']]);
+        $db->insert('insert into work_order_stages (tenant_id, plant_id, work_order_id, stage_no, routing_operation_id, op_seq, work_center_id, output_item_id, planned_qty)
+            select s.tenant_id, s.plant_id, ?, s.stage_no, s.routing_operation_id, s.op_seq, s.work_center_id, s.output_item_id, case s.stage_no when 1 then 806 else ?::numeric end from work_order_stages s where s.work_order_id = ? order by s.stage_no', [$wo['id'], $last, $f['wo']['id']]);
+        $db->insert('insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, pieces_per_sheet, stage_id)
+            select m.tenant_id, ?, m.line_no, m.bom_line_id, m.component_item_id, m.uom_id, m.gross_qty_per, m.scrap_allowance, ?, ?, (select id from work_order_stages where work_order_id = ? and stage_no = 1) from work_order_materials m where m.work_order_id = ?',
+            [$wo['id'], $need, $pieces, $wo['id'], $f['wo']['id']]);
+        $db->statement('set constraints all immediate');
+        throw new RuntimeException('accepted');
+    });
+    expect($release('799', '62', '13'))->toThrow(QueryException::class, 'the plan of the processes adds up')
+        ->and($release('800', '61.5384', '13'))->toThrow(QueryException::class, 'material lines are written by the release')
+        ->and($release('800', '1', '1000'))->toThrow(QueryException::class, 'material lines are written by the release')
+        ->and($release('800', '62', '13'))->toThrow(RuntimeException::class, 'accepted');
 })->group('integration', 'planning');

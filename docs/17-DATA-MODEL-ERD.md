@@ -159,7 +159,7 @@ Physical tables of the thin flow; all tenant-scoped with forced RLS on the signe
 
 ### A22 PR-2 as built (D-173, D-174, migration 008800)
 - `work_order_stages.planned_qty`, `from_stock_qty` (what each process has to make, and what of its input comes from a rack; written by the release, checked at commit; empty on older rows) and `work_order_materials.pieces_per_sheet` (whole sheets; the need may be 0).
-- `work_order_needs` (view, the reader's own rows): everything a released work order must be issued, material lines and leftovers. Daily Recovery, the Control Tower and the shop floor read it.
+- `work_order_needs` (view, the reader's own rows): everything a released work order must be issued, material lines and leftovers. Leftovers are those its release planned with and those it put away itself while its next process still has to work on them, so nobody else plans with them. Daily Recovery, the Control Tower and the shop floor read it.
 - `mrp_order_stages` (insert-only, a child of the run): plan and leftover per process of a planned order.
 
 ## 3. Tenant isolation checklist (per table)

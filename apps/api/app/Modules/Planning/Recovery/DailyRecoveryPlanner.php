@@ -6,6 +6,8 @@ namespace App\Modules\Planning\Recovery;
 
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Routing\PairedOutputs;
+use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StageLeftovers;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
 use DateTimeImmutable;
@@ -136,14 +138,14 @@ final class DailyRecoveryPlanner
         $allOrders = [...$workOrders, ...$secondParts];
         // the WO's customer as the issue guard reads it: its production customer, else the customer of its delivery
         $commitments = $db->select("select w.id as work_order_id, wm.item_id, coalesce(w.production_customer_id,h.customer_id) as customer_id,
-              greatest(0,wm.required_qty - greatest(coalesce(issued.qty,0),0))::text as qty
+              greatest(0,wm.required_qty - coalesce(issued.qty,0))::text as qty
             from work_order_needs wm join work_orders w on w.id = wm.work_order_id
             left join delivery_schedule_lines s on s.id = w.schedule_line_id left join sales_order_lines ol on ol.id = s.so_line_id
             left join sales_order_headers h on h.id = ol.sales_order_id
             left join lateral (select sum(m.qty_signed) as qty from inventory_movements m join locations l on l.id = m.location_id
                 where m.wo_id = w.id and m.item_id = wm.item_id and l.location_type = 'MAT_AT_PROD'
                   and m.movement_code in ('ISSUE_TO_PROD','RETURN_FROM_PROD')) issued on true
-            where w.plant_id = ? and w.status in ('RELEASED','IN_PROGRESS','ON_HOLD') order by wm.id", [$plant]);
+            where w.plant_id = ? and w.status in ('RELEASED','IN_PROGRESS','ON_HOLD') and not wm.leftover order by wm.id", [$plant]);
         // FG supply per item and owner (`COMPANY` or a customer id); material per `owner|item` (MaterialCapacity)
         $pool = [];
         $materialPool = [];
@@ -162,6 +164,16 @@ final class DailyRecoveryPlanner
                 $materialPool[$owner.'|'.$item] = bcadd($materialPool[$owner.'|'.$item] ?? '0', bcsub(MpsItemInput::num($stock->qty), MpsItemInput::num($stock->allocated), 6), 6);
             }
         }
+        // pieces of a process (D-173): what no open work order counts on, the same number a release would find
+        $leftovers = StageItems::enabled() ? StageLeftovers::all($db, $plant)[0] : [];
+        foreach (StageItems::enabled() ? $db->select('select stage_item_id as id from item_stages') : [] as $stage) {
+            foreach (array_keys($materialPool) as $key) {
+                if (str_ends_with($key, '|'.$stage->id)) {
+                    unset($materialPool[$key]);
+                }
+            }
+        }
+        $materialPool = $leftovers + $materialPool;
         // what released work orders still need is reserved per work order as one-owner runs: their customer's own first
         $owners = [];
         $needs = [];
@@ -254,7 +266,10 @@ final class DailyRecoveryPlanner
             // who supplies which material and who may be topped up change the material capacity too (D-141 D-3)
             $this->materials->ownerInputs(),
             // how the parts with several processes or whole sheets are planned (D-173, D-174); nothing for the others
-            ...$this->materials->stageInputs($db, $plant, array_values(array_unique(array_map(static fn (stdClass $p): string => (string) $p->item_id, $parts))), $target),
+            ...$this->materials->stageInputs($db, $plant, array_values(array_unique([...array_map(static fn (stdClass $p): string => (string) $p->item_id, $parts),
+                // and the semi-finished ones made on the way
+                ...array_map(static fn (stdClass $b): string => (string) $b->item_id, $bomInputs)])), $target),
+            ...($leftovers === [] ? [] : [$leftovers]),
             // only when a work order makes a second finished part: saved fingerprints without one stay as they are
             ...($secondParts === [] ? [] : [$secondParts])], JSON_THROW_ON_ERROR));
         $rows = [];

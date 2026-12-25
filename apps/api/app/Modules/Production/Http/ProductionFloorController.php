@@ -124,11 +124,11 @@ final class ProductionFloorController
         }
         $out = [];
         foreach ($db->select(
-            "select k.line, n.item_id, i.code as item_code, i.name as item_name, u.code as uom, bu.code as base_uom, trim_scale(n.required)::text as required_qty,
+            "select k.line, n.item_id, i.code as item_code, i.name as item_name, u.code as uom, bu.code as base_uom, trim_scale(case when n.open is null then n.required else coalesce(f.issued, 0) + n.open end)::text as required_qty,
                     trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_line, 0))::text as at_line_qty
                from unnest(?::uuid[], ?::uuid[], ?::uuid[], ?::uuid[]) as k (wo, wc, op, line)
                left join work_order_stages st on st.work_order_id = k.wo and st.routing_operation_id = k.op
-               join lateral (select m.item_id, m.uom_id, sum(m.required_qty) as required, min(m.line_no) as line_no
+               join lateral (select m.item_id, m.uom_id, sum(m.required_qty) as required, sum(m.open_qty) as open, min(m.line_no) as line_no
                                from work_order_needs m where m.work_order_id = k.wo
                                 and (m.stage_id = st.id or not exists (select 1 from work_order_stages x where x.work_order_id = k.wo)) group by 1, 2) n on true
                join items i on i.id = n.item_id join uoms u on u.id = n.uom_id join uoms bu on bu.id = i.base_uom_id
@@ -136,7 +136,6 @@ final class ProductionFloorController
                                          sum(g.qty_signed) filter (where gl.work_center_id = k.wc and g.stock_status = 'UNRESTRICTED') as at_line
                                     from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD'
                                    where g.wo_id = k.wo and g.item_id = n.item_id) f on true
-              where n.required > 0 or f.at_line > 0
               order by n.line_no",
             array_map(static fn (int $i): string => '{'.implode(',', array_column($pairs, $i)).'}', [0, 1, 2, 3]),
         ) as $m) {

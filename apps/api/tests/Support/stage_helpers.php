@@ -198,18 +198,42 @@ function psCloseRun(object $test, string $run): void
     spa($test)->postJson("/api/v1/production/runs/{$run}/actions/close", [], ['If-Match' => '"'.$r['version'].'"'])->assertOk();
 }
 
-/** Blanks of the fixture's work order put in a rack: what an earlier order left. Ends signed in as materials. */
+/** Blanks an earlier work order left in a rack: the fixture's, closed since, so nobody needs them any more. Ends signed in as materials. */
 function psLeftover(object $test, array $t, array $f, string $qty, string $coil): string
 {
     psIssue($test, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => $coil]], 'ps-left-issue')->assertCreated();
     rtSwitch($test, $t, 'PRL');
-    $lot = psPost($test, psRun($test, $t, $f, 1)->assertCreated()->json('data.id'), [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => $qty, 'overReportReason' => 'Thin coil'], 'ps-left-blank')->assertCreated()->json('data.lotId');
+    $run = psRun($test, $t, $f, 1)->assertCreated()->json('data.id');
+    $lot = psPost($test, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => $qty, 'overReportReason' => 'Thin coil'], 'ps-left-blank')->assertCreated()->json('data.lotId');
+    psCloseRun($test, $run);
     $asked = psReturn($test, $f, psStages($t, $f['wo']['id'])[0]['output_item_id'], $lot, $qty, 'ps-left-return')->assertCreated()->json('data.documentId');
     rtSwitch($test, $t, 'MAT');
     psClear();
     psReceiveReturn($test, $f, $asked, $qty, 'ps-left-receive')->assertCreated();
+    rtSwitch($test, $t, 'PPC');
+    $wo = spa($test)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->json('data');
+    woAct($test, $wo['id'], 'close', $wo['version'])->assertOk();
+    rtSwitch($test, $t, 'MAT');
+    psClear();
 
     return $lot;
+}
+
+/** A validated conversion for the fixture's sheet: pieces a sheet. Ends signed in as the planner. */
+function psSheetProfile(object $test, array $t, array $f, string $pieces): void
+{
+    psClear();
+    rtSwitch($test, $t, 'SUP');
+    spa($test)->putJson('/api/v1/core/items/'.$f['coil']['id'].'/material-spec', ['grade' => 'SPCC', 'thicknessMm' => 1.2, 'widthMm' => 1219, 'lengthMm' => 2438, 'densityGCm3' => 7.85])->assertSuccessful();
+    $v = spa($test)->postJson('/api/v1/planning/conversion-profile-versions', ['itemId' => $f['item']['id'], 'inputItemId' => $f['coil']['id'], 'effectiveFrom' => rtDay($t)])->assertCreated()->json('data');
+    $mm = fn (string $x) => ['value' => $x, 'unit' => 'mm'];
+    $v = patchWith($test, '/api/v1/planning/conversion-profile-versions/'.$v['id'], ['inputs' => ['thickness_mm' => $mm('1.2'), 'width_mm' => $mm('1219'), 'length_mm' => $mm('2438'),
+        'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'], 'blanks_per_sheet' => ['value' => $pieces, 'unit' => 'blank/sheet'], 'parts_per_blank' => ['value' => '1', 'unit' => 'pc/blank'],
+        'setup_sheets' => ['value' => '0', 'unit' => 'sheet']]], $v['version'])->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/submit")->assertOk();
+    rtSwitch($test, $t, 'QCS');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/validate")->assertOk();
+    rtSwitch($test, $t, 'PPC');
 }
 
 /** @return list<array{0: string, 1: string}> planned and from stock of each process of a work order */
@@ -251,10 +275,10 @@ function psProgress(object $test, string $spk): array
 }
 
 /** A firm delivery of the part, so that Generate SPK has something to plan. Ends signed in as the planner. */
-function psDemand(object $test, array $t, array $f, string $qty, string $due): string
+function psDemand(object $test, array $t, array $f, string $qty, string $due, ?string $customer = null): string
 {
-    [$customer, $part] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f) {
-        $customer = (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-D', 'Sample customer') returning id", [$t['tenant']])->id;
+    [$customer, $part] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f, $customer) {
+        $customer ??= (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-D', 'Sample customer') returning id", [$t['tenant']])->id;
 
         return [$customer, (string) $db->selectOne("insert into customer_items (tenant_id, customer_id, item_id, customer_part_no, effective_from) values (?, ?, ?, 'D-100', '2026-01-01') returning id", [$t['tenant'], $customer, $f['item']['id']])->id];
     });

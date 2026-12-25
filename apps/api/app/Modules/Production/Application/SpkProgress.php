@@ -119,7 +119,9 @@ final readonly class SpkProgress
                         and y.routing_operation_id = x.routing_operation_id and (y.priority, y.line_no) < (x.priority, x.line_no))::text as before,
                     (select json_agg(y.line_key) from spk_lines y where y.spk_id = x.spk_id and y.work_order_id = x.work_order_id
                         and y.routing_operation_id = st.routing_operation_id)::text as counted
-               from (select distinct on (l.line_key) l.* from spk_lines l where l.line_key in ('.implode(',', array_fill(0, count($keys), '?::uuid')).') order by l.line_key, l.id desc) x
+               from (select distinct on (l.line_key) l.* from spk_lines l join spk_headers h on h.id = l.spk_id and h.status <> \'CANCELLED\' where l.line_key in ('.implode(',', array_fill(0, count($keys), '?::uuid')).'
+                        -- the SPK in force; a draft of its revision counts only where it is all there is
+                        ) order by l.line_key, h.status = \'DRAFT\', l.id desc) x
                join routing_operations o on o.id = x.routing_operation_id
                join lateral (select s.op_seq, s.routing_operation_id from work_order_stages s where s.work_order_id = x.work_order_id and s.op_seq >= o.op_seq order by s.op_seq limit 1) st
                  on st.routing_operation_id <> x.routing_operation_id
