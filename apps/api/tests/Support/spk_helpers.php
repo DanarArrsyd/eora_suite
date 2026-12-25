@@ -11,6 +11,8 @@ use Tests\Support\AccessFixtures;
 /** @return array<string, mixed> mfFixture (a released WO) + the weld line with 7 hours per shift, signed in as PPC */
 function spkFixture(object $test, array $t): array
 {
+    // welding at a line of its own, counted there
+    config(['tests.second_operation_at' => 'wc2']);
     $f = mfFixture($test, $t);
     $company = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($f) {
         $db->update('update work_centers set available_hours_per_shift = 7 where id = ?', [$f['wc2']['id']]);

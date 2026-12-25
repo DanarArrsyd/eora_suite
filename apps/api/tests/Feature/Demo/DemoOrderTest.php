@@ -20,6 +20,7 @@ beforeEach(function () {
 });
 
 it('runs one order from sales order to a partial shipment as the demo roles, once however often it runs', function () {
+    config(['eora.process_stages' => true]); // two processes, whatever the switch says
     $code = demoCode();
     $this->artisan('eora:demo:seed', ['--code' => $code, '--password' => DEMO_PASSWORD])->assertSuccessful();
     $tenant = demoState($code)['tenant'];

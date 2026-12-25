@@ -98,6 +98,7 @@ it('answers 404 for another tenant\'s routing, item and work center, records acc
 it('finds routings by an operation\'s process, filters by plant, work center and status, sorts by item and pages consistently (B2-AT-12)', function () {
     orgUser($this, $this->t, 'SUP');
     $s = rtSetup($this, $this->t);
+    config(['tests.second_operation_at' => 'wc2']);
     rtDraft($this, $this->t, $s); // BRK-100: BLANK on PRS-01, Final inspection on WLD-01
     impThrough($this, $this->t, impFile(IMP_ITEM_HEADER, impItems(120)));
     $rows = array_map(fn (int $i) => gapRoutingRow($this->t, sprintf('PART-%04d', $i)), range(1, 120));

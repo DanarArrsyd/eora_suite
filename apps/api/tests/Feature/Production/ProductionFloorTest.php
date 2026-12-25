@@ -13,14 +13,14 @@ use Tests\Support\TenantFixtures;
  * work order, for everyone who works on the shop floor. Reads only; the transactions are the existing ones.
  */
 
-/** A released SPK of today on PRS-01 planning op 10 of a work order with 60 KG of coil and 200 nuts at the line. */
+/** A released SPK of today on PRS-01 planning op 20 of a work order with 60 KG of coil and 200 nuts at the line. */
 function pfFixture(object $test, array $t): array
 {
     $f = prFixture($test, $t);
     $ppc = rtSwitch($test, $t, 'PPC');
-    $op10 = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
-        'select o.id from routing_operations o join work_orders w on w.routing_version_id = o.routing_version_id where w.id = ? and o.op_seq = 10', [$f['wo']['id']])->id);
-    $line = ['workOrderId' => $f['wo']['id'], 'routingOperationId' => $op10, 'machineId' => $f['m1']['id'], 'plannedQty' => '150', 'priority' => 1, 'note' => 'Die 12'];
+    $op20 = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
+        'select o.id from routing_operations o join work_orders w on w.routing_version_id = o.routing_version_id where w.id = ? and o.op_seq = 20', [$f['wo']['id']])->id);
+    $line = ['workOrderId' => $f['wo']['id'], 'routingOperationId' => $op20, 'machineId' => $f['m1']['id'], 'plannedQty' => '150', 'priority' => 1, 'note' => 'Die 12'];
 
     return $f + ['ppc' => $ppc, 'line' => $line];
 }
