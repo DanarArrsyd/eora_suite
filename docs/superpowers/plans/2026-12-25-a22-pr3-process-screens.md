@@ -144,8 +144,8 @@ Date         Part            Process   Work order        Difference   Reason
 - Work order page: a table of its processes (plan, made, from a rack, at the line), and sheets with pieces per sheet. A quantity changed to whole sheets is said after saving.
 - MRP: an order shows its processes with what comes from stock, and the quantity of its work order when it differs. Daily Recovery says the quantity of the work order it made.
 
-- [ ] Failing tests with 800, 806 and 62, and with 200 from a rack; pairs and one-process parts as before.
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat: plans per process on the SPK, work order and MRP pages (A22)`.
+- [x] Failing tests with 800, 806 and 62, and with 200 from a rack; pairs and one-process parts as before.
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat: plans per process on the SPK, work order and MRP pages (A22)`.
 
 ### Task 7: Routing
 
@@ -155,8 +155,8 @@ Date         Part            Process   Work order        Difference   Reason
 - A version shows which semi-finished items it makes, before approval as well: `DMO001-BLANK`.
 - The texts of these checks get keys in both languages, in the import too. The import template explains `Step key` and `Count point`.
 
-- [ ] Failing tests: both errors at their field; the items listed; an import with a repeated key names the row.
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat: count points and process items on the routing page (A22)`.
+- [x] Failing tests: both errors at their field; the items listed; an import with a repeated key names the row.
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat: count points and process items on the routing page (A22)`.
 
 ### Task 8: Switch on
 
@@ -168,15 +168,15 @@ Date         Part            Process   Work order        Difference   Reason
 - `stack-e2e`: from a routing with two processes to FG, with 200 put away, through the real API.
 - Demo tenant: one part with two processes and one with sheets, so the UAT has data.
 
-- [ ] Full backend suite with the switch on **and** with it off, both green. Migrations up, down and up are unchanged since #191.
-- [ ] Commit `feat: parts with several processes are on (A22, D-173)`.
+- [x] Full backend suite with the switch on **and** with it off, both green. Migrations up, down and up are unchanged since #191.
+- [x] Commit `feat: parts with several processes are on (A22, D-173)`.
 
 ### Task 9: Guides, UAT and close
 
-- [ ] Guides PRL, OPR, MAT, PPC, SUP, INV, QCI: what changes for each (doc 58 §5), in the words of the screens.
-- [ ] `docs/uat/M7-UAT.md` §A22: about 30 steps from 222 on, with the numbers of doc 58 §4, criteria 1 to 11 each named at the step that shows it. Run on the demo tenant by Claude first; results in the Hasil column; the owner's run on the office PC follows.
-- [ ] Docs 15, 16, 17, 24, 38, 44 (A22 done), 57 §6, 58 (status), runbook M6 (the switch and the way back), HANDOFF.
-- [ ] Checks and two reviews as in Task 5. Push and PR on the owner's word.
+- [x] Guides PRL, OPR, MAT, PPC, SUP, INV, QCI: what changes for each (doc 58 §5), in the words of the screens.
+- [x] `docs/uat/M7-UAT.md` §A22: about 30 steps from 222 on, with the numbers of doc 58 §4, criteria 1 to 11 each named at the step that shows it. Run on the demo tenant by Claude first; results in the Hasil column; the owner's run on the office PC follows.
+- [x] Docs 15, 16, 17, 24, 38, 44 (A22 done), 57 §6, 58 (status), runbook M6 (the switch and the way back), HANDOFF.
+- [x] Checks and two reviews as in Task 5. Push and PR on the owner's word.
 
 ## After PR-4
 
