@@ -60683,6 +60683,8 @@ export interface operations {
                             locationCode: string;
                             uomCode: string;
                             uomDecimals: number;
+                            /** @description pieces of a process go back to it, never to final QC (D-173 (4)) */
+                            ofProcess: boolean;
                             customerReturn: boolean;
                             qty: string;
                             postedQty: string;
@@ -61208,6 +61210,8 @@ export interface operations {
                             locationCode: string;
                             uomCode: string;
                             uomDecimals: number;
+                            /** @description pieces of a process go back to it, never to final QC (D-173 (4)) */
+                            ofProcess: boolean;
                             customerReturn: boolean;
                             qty: string;
                             postedQty: string;

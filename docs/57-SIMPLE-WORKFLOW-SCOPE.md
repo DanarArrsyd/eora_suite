@@ -40,7 +40,7 @@ Kanban ──► SPK (qty otomatis, planner klik Rilis) ──► Produksi ─�
 | **Repair** | Rework Orders yang sudah ada | Rework Orders | RPR |
 | **Kirim** | kanban hari itu, satu posting, §5 | Allocation & Pick, Shipments | DLV, FGW |
 
-Master Data dan Administration tetap di tempatnya. Menu aktif lain pindah ke grup **Lanjutan**: MPS, MRP, Forecast, Daily Recovery, Work Orders, WO Close Exceptions, Sales Orders, lot, retur, Unplanned Output, ledger, adjustment, opening balance, reversal, tutup bulan, trace dan rekonsiliasi.
+Master Data dan Administration tetap di tempatnya. Menu aktif lain pindah ke grup **Lanjutan**: MPS, MRP, Forecast, Daily Recovery, Work Orders, WO Close Exceptions, Sales Orders, lot, retur, Unplanned Output, Count Differences (A22, D-173), ledger, adjustment, opening balance, reversal, tutup bulan, trace dan rekonsiliasi.
 
 ## 3. Layar Stok Part
 

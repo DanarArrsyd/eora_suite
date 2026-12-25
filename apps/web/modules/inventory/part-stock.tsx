@@ -2,14 +2,16 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { useMe } from '@eora/features/auth';
 import type { EoraColumn } from '@eora/features/patterns';
 import { LoadingState, useText } from '@eora/ui';
+import { formatNumber } from '@/components/format';
 import { Quantity } from '@/components/quantity';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { partColumns, type PartIdentity } from '@/modules/master/part-identity';
 import { PLANT_FILTER } from '@/modules/master/resources';
-import { queryOptions } from '@/modules/master/source';
+import { queryOptions, querySource } from '@/modules/master/source';
 import type { MasterResource, MasterRow } from '@/modules/master/types';
 import { inventoryText, type InventoryTexts } from './text';
 
@@ -30,6 +32,8 @@ export type PartStockRow = MasterRow &
     rmQty: number | null;
     estimatedPcs: number | null;
     atProductionQty: number | null;
+    semiFinishedQty?: number;
+    semiFinishedSteps?: { step: string; rackQty: number; lineQty: number }[];
     pendingQc: number;
     qcReleased: number;
     onHold: number;
@@ -43,7 +47,13 @@ export type PartStockRow = MasterRow &
 
 const DEMAND = 'demand.sales_order.view';
 
-export const partStock = (tx: InventoryTexts, demand: boolean): MasterResource<PartStockRow> => {
+/** `BLANK 200 (50 at the line)`: what each process has made that the next one has not used. */
+const perProcess = (tx: InventoryTexts, r: PartStockRow) =>
+  (r.semiFinishedSteps ?? [])
+    .map((s) => `${s.step} ${formatNumber(s.rackQty + s.lineQty, r.uomCode)}${s.lineQty ? ` (${tx.atLine(formatNumber(s.lineQty, r.uomCode))})` : ''}`)
+    .join(', ');
+
+export const partStock = (tx: InventoryTexts, demand: boolean, semiFinished = false): MasterResource<PartStockRow> => {
   // finished parts are counted in pieces: the unit is written only when it is another one, so the row fits the screen
   const pcs = (id: keyof PartStockRow & string, header: string, sortable = false): EoraColumn<PartStockRow> => ({
     id,
@@ -109,6 +119,19 @@ export const partStock = (tx: InventoryTexts, demand: boolean): MasterResource<P
       },
       pcs('estimatedPcs', tx.enoughForPcs),
       { id: 'atProductionQty', header: tx.atProduction, numeric: true, cell: (r) => material(r, r.atProductionQty) },
+      // pieces between two processes (D-173); only where there are any
+      ...(semiFinished
+        ? [
+            pcs('semiFinishedQty', tx.semiFinished),
+            {
+              id: 'semiFinishedSteps',
+              header: tx.perProcess,
+              textCol: true,
+              cell: (r: PartStockRow) => perProcess(tx, r) || '—',
+              title: (r: PartStockRow) => perProcess(tx, r),
+            },
+          ]
+        : []),
       pcs('pendingQc', tx.waitingQc),
       pcs('qcReleased', tx.qcReleased),
       pcs('onHold', tx.onHold),
@@ -143,7 +166,17 @@ export function PartStockScreen() {
   const tx = useText(inventoryText);
   const me = useMe();
   const demand = me.data?.permissions.includes(DEMAND) ?? false;
-  const config = React.useMemo(() => partStock(tx, demand), [tx, demand]);
+  const some = useQuery({
+    queryKey: ['master', 'inventory.part_stock', 'semi-finished'],
+    queryFn: ({ signal }) =>
+      querySource<PartStockRow>('inventory.part_stock').list(
+        { filters: { hasSemiFinished: 'true' }, search: '', sort: [], page: 1, pageSize: 1, view: '' },
+        signal,
+      ),
+    enabled: me.data?.permissions.includes('inventory.stock.view') ?? false,
+  });
+  const semiFinished = (some.data?.meta.total ?? 0) > 0;
+  const config = React.useMemo(() => partStock(tx, demand, semiFinished), [tx, demand, semiFinished]);
   // the permission decides which list is read, so nothing is asked before it is known
   if (me.isPending) return <LoadingState title={tx.loading} />;
   return <MasterScreen key={config.resource} config={config} />;

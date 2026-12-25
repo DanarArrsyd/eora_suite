@@ -14,7 +14,8 @@ import { NgPlaceField } from '@/modules/quality/repair-parts';
 import type { RunRow } from '../runs';
 import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from '../scrap-lines';
 import { productionText } from '../text';
-import { consumptionsOf, EMPTY_ENTRY, entryProblem, lotKey, type LotEntry, type LotHere } from './result';
+import { withOutcome, DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './difference';
+import { balanceOf, consumptionsOf, EMPTY_ENTRY, entryProblem, lotKey, type LotEntry, type LotHere } from './result';
 
 /*
  * The result of a run in one form (D-171, doc 57 §6): every lot at the work center is listed with its unit, the user enters
@@ -24,9 +25,13 @@ import { consumptionsOf, EMPTY_ENTRY, entryProblem, lotKey, type LotEntry, type 
 export type RunHere = RunRow & {
   atWorkCenter: LotHere[];
   pairedOutput?: { itemCode: string; itemName: string; inspectionRequired: boolean } | null;
+  /** The process of a work order with several (D-173): only the last makes the part. */
+  stage?: { no: number; processName: string; last: boolean; outputItemCode: string | null; outputItemName: string | null } | null;
 };
 type ResultBody = NonNullable<paths['/production/postings']['post']['requestBody']>['content']['application/json'];
-type Posted = { data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[] } };
+type Posted = {
+  data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[]; difference?: { qty: string } | null };
+};
 
 export const useRun = (id: string | null) =>
   useQuery({
@@ -56,6 +61,7 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
   const [overAsked, setOverAsked] = React.useState(false);
   const [overReason, setOverReason] = React.useState('');
   const [note, setNote] = React.useState('');
+  const [difference, setDifference] = React.useState<Difference>(NO_DIFFERENCE);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [checked, setChecked] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
@@ -75,27 +81,41 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
   const positive = (k: keyof Pieces) => Number(pieces[k]) > 0;
   const reworks = positive('ngRework') || positive('pairedNgRework');
   const rejects = positive('ngReject') || positive('pairedNgReject');
+  // the good pieces of a process that is not the last go to the line of the next one by themselves
+  const toNext = r.stage?.last === false;
   const needsDestination =
+    !toNext &&
     r.itemType === 'SEMI_FINISHED' &&
     ((!r.inspectionRequired && positive('good')) || (Boolean(r.pairedOutput) && !r.pairedOutput?.inspectionRequired && positive('pairedGood')));
   const badPieces = (v: string) => v !== '' && !(r.uomDecimals === 0 ? /^\d{1,12}$/ : new RegExp(`^\\d{1,12}(\\.\\d{1,${r.uomDecimals}})?$`)).test(v);
 
+  const balance = balanceOf(
+    lots,
+    entries,
+    PIECES.map((k) => pieces[k]),
+    scrap.length > 0,
+  );
+  const missing = balance !== null && balance.missing > 0n;
+  // pieces are counted: a scale is asked for only when something is weighed
+  const countedOnly = lots.length > 0 && lots.every((m) => m.fromBefore);
+
   const check = (): string | null => {
     if (lots.some((m) => wrong(m))) return tx.floor.fixMarked;
-    const used = consumptionsOf(lots, entries, evidence);
+    const used = consumptionsOf(lots, entries, evidence, tx.floor.counted);
     if (used.length === 0) return tx.floor.nothingUsed;
-    if (used.some((c) => c.method !== 'UNMEASURED_BY_DIFFERENCE') && !evidence.trim()) return tx.floor.enterScale;
+    if (used.some((c) => c.method !== 'UNMEASURED_BY_DIFFERENCE' && !c.evidence)) return tx.floor.enterScale;
     if (PIECES.some((k) => badPieces(pieces[k]))) return tx.floor.fixMarked;
     const scrapWrong = scrapProblem(tx, scrap, scrapItems.data);
     if (scrapWrong) return scrapWrong;
     if (!PIECES.some(positive) && scrap.length === 0) return tx.enterMade;
+    if (balance && balance.missing < 0n) return tx.floor.madeMore(formatQty(balance.made, r.uomCode), formatQty(balance.used, r.uomCode));
     if (needsDestination && !semiFinishedLocationId) return tx.chooseSemiFinished;
-    return null;
+    return differenceProblem(tx, missing, difference);
   };
 
   const request = (): ResultBody => ({
     runId: r.id,
-    consumptions: consumptionsOf(lots, entries, evidence),
+    consumptions: consumptionsOf(lots, entries, evidence, tx.floor.counted),
     goodQty: pieces.good || null,
     ngReworkQty: pieces.ngRework || null,
     ngRejectQty: pieces.ngReject || null,
@@ -109,6 +129,7 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
     note: note.trim() || null,
     ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
     ...(overAsked && overReason.trim() ? { overReportReason: overReason.trim() } : {}),
+    ...differenceBody(missing, difference),
   });
   const post = async (what: ResultBody) => {
     setBusy(true);
@@ -119,9 +140,13 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
       )) as Posted;
       const outputs = r.pairedOutput ? data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
       onPosted(
-        data.replayed
-          ? tx.alreadyPosted(data.docNo)
-          : tx.wasPosted(data.docNo, outputs ? tx.outputLots(outputs) : data.lotNo ? tx.outputLotIs(data.lotNo) : ''),
+        withOutcome(
+          tx,
+          data.replayed
+            ? tx.alreadyPosted(data.docNo)
+            : tx.wasPosted(data.docNo, outputs ? tx.outputLots(outputs) : data.lotNo ? tx.outputLotIs(data.lotNo) : ''),
+          { toNext, good: what.goodQty, item: r.stage?.outputItemName, difference: data.difference?.qty, uom: r.uomCode },
+        ),
       );
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors.overReportReason) setOverAsked(true);
@@ -164,7 +189,7 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
       <fieldset disabled={busy || attempt.lost !== null} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
         <section>
           <h3 className={heading}>{tx.floor.materialLeft}</h3>
-          <p className="m-0 mt-1 text-[13px] text-ink-2">{tx.floor.materialLeftNote}</p>
+          <p className="m-0 mt-1 text-[13px] text-ink-2">{countedOnly ? tx.floor.countLeftNote : tx.floor.materialLeftNote}</p>
           <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
             {lots.map((m) => {
               const e = entryOf(m);
@@ -180,14 +205,16 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
                     <p className="m-0 mt-0.5 text-[13px] text-ink-2 tabular-nums">
                       <span className="font-mono">{m.lotNo ?? tx.noLot}</span> · {tx.floor.here(formatQty(m.qty, m.uomCode))}
                     </p>
-                    <label className="mt-2 flex min-h-6 items-center gap-2 text-[13px] text-ink max-md:min-h-11">
-                      <Checkbox
-                        aria-label={tx.floor.unmeasuredOf(name)}
-                        checked={e.unmeasured}
-                        onChange={(ev) => setEntry(m, { unmeasured: ev.target.checked })}
-                      />
-                      {tx.floor.unmeasured}
-                    </label>
+                    {m.fromBefore ? null : (
+                      <label className="mt-2 flex min-h-6 items-center gap-2 text-[13px] text-ink max-md:min-h-11">
+                        <Checkbox
+                          aria-label={tx.floor.unmeasuredOf(name)}
+                          checked={e.unmeasured}
+                          onChange={(ev) => setEntry(m, { unmeasured: ev.target.checked })}
+                        />
+                        {tx.floor.unmeasured}
+                      </label>
+                    )}
                   </div>
                   {e.unmeasured ? (
                     <Field label={tx.whyNotMeasured} error={w ? tx.floor.problems[w] : undefined}>
@@ -225,9 +252,11 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
               {tx.notMeasuredNote}
             </InlineAlert>
           ) : null}
-          <Field label={tx.floor.scale} hint={tx.floor.scaleHint} className="mt-3 max-w-sm">
-            {(control) => <Input {...control} maxLength={200} value={evidence} onChange={(e) => setEvidence(e.target.value)} />}
-          </Field>
+          {countedOnly ? null : (
+            <Field label={tx.floor.scale} hint={tx.floor.scaleHint} className="mt-3 max-w-sm">
+              {(control) => <Input {...control} maxLength={200} value={evidence} onChange={(e) => setEvidence(e.target.value)} />}
+            </Field>
+          )}
         </section>
 
         <section>
@@ -246,6 +275,11 @@ export function ResultForm({ run: r, onPosted, onLost }: { run: RunHere; onPoste
                 {piece('pairedNgReject', tx.secondReject)}
               </div>
             </fieldset>
+          ) : null}
+          {missing ? (
+            <div className="mt-4">
+              <DifferenceFields balance={balance} uom={r.uomCode} value={difference} checked={checked} onChange={setDifference} />
+            </div>
           ) : null}
           {reworks || rejects ? (
             <div className="mt-3 grid grid-cols-2 gap-3 empty:hidden max-md:grid-cols-1">

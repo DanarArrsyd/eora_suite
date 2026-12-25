@@ -37,6 +37,8 @@ import { formatQty, formatDay } from '@/components/format';
 import { optionsOf } from '@/components/text/fields';
 import { serverReasons } from '@/modules/ppic/server-reasons';
 import { scrapBody, ScrapLines, scrapProblem, useScrapItems, type Scrap } from './scrap-lines';
+import { withOutcome, DifferenceFields, differenceBody, differenceProblem, NO_DIFFERENCE, type Difference } from './floor/difference';
+import { balanceOf, lotKey } from './floor/result';
 import { productionText, type ProductionTexts } from './text';
 
 /*
@@ -88,8 +90,10 @@ type AtWorkCenter = {
   qty: string;
   uomCode: string;
   uomDecimals: number;
+  fromBefore?: boolean;
 };
 type Run = RunRow & {
+  stage?: { no: number; processName: string; last: boolean; outputItemCode: string | null; outputItemName: string | null } | null;
   atWorkCenter: AtWorkCenter[];
   plantToday: string;
   pairedOutput?: { itemCode: string; itemName: string; inspectionRequired: boolean } | null;
@@ -260,6 +264,8 @@ type WorkOrder = {
   qty: string;
   uomCode: string;
   workCenters: { id: string; code: string; name: string; opSeq: number }[];
+  /** Its processes, when it has several (D-173). */
+  stages?: { id: string; no: number; processName: string; workCenterId: string; plannedQty: string }[];
 };
 
 function OpenRunPage({ initialWo }: { initialWo: string }) {
@@ -269,6 +275,7 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
   const router = useRouter();
   const [woId, setWoId] = React.useState(initialWo);
   const [wcId, setWcId] = React.useState('');
+  const [stage, setStage] = React.useState('');
   const [note, setNote] = React.useState('');
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -290,6 +297,8 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
   });
   const o = order.data?.data;
   const workCenter = wcId || o?.workCenters[0]?.id || '';
+  const stages = (o?.stages ?? []).filter((s) => s.workCenterId === workCenter);
+  const stageId = stages.length > 1 ? stage : (stages[0]?.id ?? '');
 
   if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!can) {
@@ -303,7 +312,9 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
     setBusy(true);
     try {
       const created = (await call(() =>
-        api.POST('/production/runs', { body: { workOrderId: woId, workCenterId: workCenter, machineId: null, note: note.trim() || null } }),
+        api.POST('/production/runs', {
+          body: { workOrderId: woId, workCenterId: workCenter, machineId: null, note: note.trim() || null, ...(stageId ? { stageId } : {}) },
+        }),
       )) as unknown as { data: { id: string } };
       router.push(`/production/runs?run=${created.data.id}`);
     } catch (e) {
@@ -338,6 +349,7 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
                   onValueChange={(v) => {
                     setWoId(v);
                     setWcId('');
+                    setStage('');
                     setProblem(null);
                   }}
                   placeholder={orders.isPending ? tx.loadingDots : tx.chooseWorkOrder}
@@ -355,19 +367,35 @@ function OpenRunPage({ initialWo }: { initialWo: string }) {
                 <Select
                   {...control}
                   value={workCenter}
-                  onValueChange={setWcId}
+                  onValueChange={(v) => {
+                    setWcId(v);
+                    setStage('');
+                  }}
                   disabled={!o}
                   placeholder={tx.chooseWorkCenter}
                   options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
               )}
             </Field>
+            {stages.length > 1 ? (
+              <Field label={tx.process} required hint={tx.whichProcess} className="col-span-2 max-md:col-span-1">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={stage}
+                    onValueChange={setStage}
+                    placeholder={tx.chooseProcess}
+                    options={stages.map((s) => ({ value: s.id, label: `${s.no}. ${s.processName} · ${formatQty(s.plannedQty, o!.uomCode)}` }))}
+                  />
+                )}
+              </Field>
+            ) : null}
             <Field label={tx.note} className="col-span-2 max-md:col-span-1" hint={tx.openNoteHint}>
               {(control) => <Input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </div>
           <div className="mt-4 flex justify-end">
-            <Button variant="primary" disabled={!woId || !workCenter || busy} onClick={() => void open()}>
+            <Button variant="primary" disabled={!woId || !workCenter || (stages.length > 1 && !stage) || busy} onClick={() => void open()}>
               {busy ? tx.opening : tx.openRun}
             </Button>
           </div>
@@ -412,6 +440,7 @@ function RunPage({ id }: { id: string }) {
   const [overReason, setOverReason] = React.useState('');
   const [corrects, setCorrects] = React.useState('');
   const [note, setNote] = React.useState('');
+  const [difference, setDifference] = React.useState<Difference>(NO_DIFFERENCE);
   // one key per posting attempt: a retried post replays instead of posting twice (ADR-0014)
   const key = React.useRef(`prd-${crypto.randomUUID()}`);
 
@@ -475,9 +504,28 @@ function RunPage({ id }: { id: string }) {
 
   const reworks = Number(ngRework) > 0 || Number(pairedNgRework) > 0;
   const rejects = Number(ngReject) > 0 || Number(pairedNgReject) > 0;
+  const toNext = r.stage?.last === false;
   const needsDestination =
+    !toNext &&
     r.itemType === 'SEMI_FINISHED' &&
     ((!r.inspectionRequired && Number(good) > 0) || (Boolean(r.pairedOutput) && !r.pairedOutput?.inspectionRequired && Number(pairedGood) > 0));
+  // what was used of the process before against what was made (D-173 (7)); a lot not entered was not used
+  const usedLots = r.atWorkCenter.filter((m) => consumptions.some((c) => c.line === lineKey(m)));
+  const balance = balanceOf(
+    usedLots,
+    Object.fromEntries(
+      usedLots.map((m) => {
+        const c = consumptions.find((x) => x.line === lineKey(m))!;
+        // by difference takes all of the lot
+        const left =
+          c.method === BY_DIFFERENCE ? '0' : c.method === 'WEIGHED_CONSUMED' && Number(c.qty) <= Number(m.qty) ? String(Number(m.qty) - Number(c.qty)) : c.qty;
+        return [lotKey(m), { left, unmeasured: false, why: '' }];
+      }),
+    ),
+    [good, ngRework, ngReject],
+    scrap.length > 0,
+  );
+  const missing = balance !== null && balance.missing > 0n;
   const check = (): string | null => {
     if (r.status === 'CLOSED' && !corrects) return tx.closedOnlyCorrection;
     if (consumptions.length === 0) return tx.enterConsumed;
@@ -517,7 +565,8 @@ function RunPage({ id }: { id: string }) {
     if (needsDestination && !semiFinishedLocationId) {
       return tx.chooseSemiFinished;
     }
-    return null;
+    if (balance && balance.missing < 0n) return tx.floor.madeMore(formatQty(balance.made, r.uomCode), formatQty(balance.used, r.uomCode));
+    return differenceProblem(tx, missing, difference);
   };
 
   const post = async () => {
@@ -546,9 +595,12 @@ function RunPage({ id }: { id: string }) {
           note: note.trim() || null,
           ...(noScrap && scrap.length === 0 ? { noScrap: true } : {}),
           ...(overAsked && overReason.trim() ? { overReportReason: overReason.trim() } : {}),
+          ...differenceBody(missing, difference),
         },
       }),
-    )) as { data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[] } };
+    )) as {
+      data: { docNo: string; replayed: boolean; lotNo: string | null; outputLots?: { itemCode: string; lotNo: string }[]; difference?: { qty: string } | null };
+    };
     key.current = `prd-${crypto.randomUUID()}`;
     setConsumptions([]);
     setGood('');
@@ -565,11 +617,16 @@ function RunPage({ id }: { id: string }) {
     setOverReason('');
     setCorrects('');
     setNote('');
+    setDifference(NO_DIFFERENCE);
     const pairedLots = r.pairedOutput ? posted.data.outputLots?.map((lot) => `${lot.itemCode} · ${lot.lotNo}`).join(', ') : null;
     changed(
-      posted.data.replayed
-        ? tx.alreadyPosted(posted.data.docNo)
-        : tx.wasPosted(posted.data.docNo, pairedLots ? tx.outputLots(pairedLots) : posted.data.lotNo ? tx.outputLotIs(posted.data.lotNo) : ''),
+      withOutcome(
+        tx,
+        posted.data.replayed
+          ? tx.alreadyPosted(posted.data.docNo)
+          : tx.wasPosted(posted.data.docNo, pairedLots ? tx.outputLots(pairedLots) : posted.data.lotNo ? tx.outputLotIs(posted.data.lotNo) : ''),
+        { toNext, good, item: r.stage?.outputItemName, difference: posted.data.difference?.qty, uom: r.uomCode },
+      ),
     );
   };
   const act = (action: 'close' | 'cancel', body?: { reason: string }) =>
@@ -629,10 +686,11 @@ function RunPage({ id }: { id: string }) {
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: tx.workOrder, value: <span className="font-mono">{r.workOrderCode}</span> },
     { label: tx.makes, value: r.pairedOutput ? `${r.itemCode} + ${r.pairedOutput.itemCode}` : `${r.itemCode} · ${r.itemName}` },
+    ...(r.stage ? [{ label: tx.process, value: r.stage.processName }] : []),
     { label: tx.workCenter, value: `${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''} · ${r.plantCode}` },
     {
       label: tx.goodGoesTo,
-      value: r.inspectionRequired ? tx.toQcWaiting : r.itemType === 'SEMI_FINISHED' ? tx.toMaterials : tx.toQcReleased,
+      value: toNext ? tx.toNextProcess : r.inspectionRequired ? tx.toQcWaiting : r.itemType === 'SEMI_FINISHED' ? tx.toMaterials : tx.toQcReleased,
     },
     { label: tx.madeSoFar, value: tx.madeSummary(r.goodQty, r.ngReworkQty, formatQty(r.ngRejectQty, r.uomCode)) },
     { label: tx.opened, value: `${when(r.openedAt)}${r.openedByName ? ` · ${r.openedByName}` : ''}` },
@@ -816,6 +874,12 @@ function RunPage({ id }: { id: string }) {
                 {needsDestination ? (
                   <div className="mt-3">
                     <SemiFinishedLocationField plantId={r.plantId} value={semiFinishedLocationId} onValueChange={setSemiFinishedLocationId} />
+                  </div>
+                ) : null}
+
+                {missing ? (
+                  <div className="mt-4">
+                    <DifferenceFields balance={balance} uom={r.uomCode} value={difference} checked={problem !== null} onChange={setDifference} />
                   </div>
                 ) : null}
 

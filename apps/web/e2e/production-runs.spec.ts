@@ -377,3 +377,52 @@ for (const paired of [false, true]) {
     ]);
   });
 }
+
+test('two processes at one work center: the run asks which one (A22)', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockApi(page, '/auth/me', ME(PRL));
+  await mockApi(
+    page,
+    '/query/planning.work_orders?*',
+    page1([{ id: ID(3), code: RUN.workOrderCode, itemCode: RUN.itemCode, itemName: RUN.itemName, qty: '1000', uomCode: 'PCS' }]),
+  );
+  const stage = (no: number, processName: string) => ({ id: ID(60 + no), no, processName, workCenterId: ID(30), plannedQty: '1000' });
+  await page.route('**/api/v1/planning/work-orders/**', (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        data: {
+          id: ID(3),
+          code: RUN.workOrderCode,
+          itemCode: RUN.itemCode,
+          itemName: RUN.itemName,
+          qty: '1000',
+          uomCode: 'PCS',
+          workCenters: [{ id: ID(30), code: 'PRS-200', name: 'Press 200T', opSeq: 10 }],
+          stages: [stage(1, 'Blanking'), stage(2, 'Bending')],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v1/production/runs', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { data: { id: ID(1) } } });
+  });
+  await page.route('**/api/v1/production/runs/**', (route) =>
+    route.fulfill({
+      status: 200,
+      json: { data: { ...RUN, stage: { no: 2, processName: 'Bending', last: false, outputItemCode: 'BRK-A100-BEND', outputItemName: 'Bracket (BEND)' } } },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/production/runs?open=1&wo=${ID(3)}`);
+  await expect(page.getByText('Choose the process to run.')).toBeVisible();
+  const open = page.getByRole('button', { name: 'Open run' });
+  await expect(open).toBeDisabled();
+  await choose(page, page.getByRole('combobox', { name: 'Process' }), '2. Bending · 1,000 PCS');
+  await axe(page);
+  await open.click();
+  await expect(page.getByRole('heading', { level: 1, name: RUN.code })).toBeVisible();
+  await expect(page.getByText('The line of the next process, at once')).toBeVisible();
+  expect(writes).toEqual([{ workOrderId: ID(3), workCenterId: ID(30), machineId: null, note: null, stageId: ID(62) }]);
+});

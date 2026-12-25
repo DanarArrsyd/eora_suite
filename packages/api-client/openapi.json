@@ -132608,6 +132608,10 @@
                                                 "uomDecimals": {
                                                     "type": "integer"
                                                 },
+                                                "ofProcess": {
+                                                    "type": "boolean",
+                                                    "description": "pieces of a process go back to it, never to final QC (D-173 (4))"
+                                                },
                                                 "customerReturn": {
                                                     "type": "boolean"
                                                 },
@@ -132676,6 +132680,7 @@
                                                 "locationCode",
                                                 "uomCode",
                                                 "uomDecimals",
+                                                "ofProcess",
                                                 "customerReturn",
                                                 "qty",
                                                 "postedQty",
@@ -133956,6 +133961,10 @@
                                                 "uomDecimals": {
                                                     "type": "integer"
                                                 },
+                                                "ofProcess": {
+                                                    "type": "boolean",
+                                                    "description": "pieces of a process go back to it, never to final QC (D-173 (4))"
+                                                },
                                                 "customerReturn": {
                                                     "type": "boolean"
                                                 },
@@ -134024,6 +134033,7 @@
                                                 "locationCode",
                                                 "uomCode",
                                                 "uomDecimals",
+                                                "ofProcess",
                                                 "customerReturn",
                                                 "qty",
                                                 "postedQty",

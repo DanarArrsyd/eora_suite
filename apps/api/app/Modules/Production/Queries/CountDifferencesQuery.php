@@ -76,7 +76,7 @@ final class CountDifferencesQuery extends QueryDefinition
             new Field('plantCode', 'p.code', sortable: true),
             new Field('itemId', 'w.item_id', Field::UUID, filterable: true),
             new Field('itemCode', 'i.code', sortable: true, search: 'prefix'),
-            new Field('itemName', 'i.name'),
+            new Field('itemName', 'i.name', search: 'contains'),
             PartIdentity::fields('w.item_id')[0],
             new Field('processName', WorkOrderStages::NAME, sortable: true),
             new Field('workCenterId', 's.work_center_id', Field::UUID, filterable: true),

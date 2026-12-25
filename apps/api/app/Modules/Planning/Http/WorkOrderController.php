@@ -643,6 +643,14 @@ final class WorkOrderController
                    join work_centers wc on wc.id = s.work_center_id left join items i on i.id = s.output_item_id where s.work_order_id = ? order by s.stage_no',
                 [$id],
             ));
+        // pieces of a process it still has to fetch from a rack, at the work center that works on them
+        $row['leftovers'] = array_map(static fn (stdClass $n) => ['itemId' => (string) $n->item_id, 'itemCode' => (string) $n->code, 'itemName' => (string) $n->name, 'uomCode' => (string) $n->uom,
+            'workCenterId' => (string) $n->work_center_id, 'openQty' => (string) $n->open_qty], $db->select(
+                'select n.item_id, i.code, i.name, u.code as uom, s.work_center_id, trim_scale(n.open_qty)::text as open_qty
+                   from work_order_needs n join work_order_stages s on s.id = n.stage_id join items i on i.id = n.item_id join uoms u on u.id = n.uom_id
+                  where n.work_order_id = ? and n.leftover and n.open_qty > 0 order by s.stage_no',
+                [$id],
+            ));
         $row['plantToday'] = $this->today($db, (string) $row['plantId']);
         // D-117: what still keeps it open, what is left at production, who closed it, and its latest close exception
         $row['closeBlockers'] = in_array($row['status'], self::CLOSABLE, true) ? $this->closeBlockers($db, $id) : [];

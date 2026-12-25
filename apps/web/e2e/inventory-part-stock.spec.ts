@@ -66,6 +66,7 @@ test('part stock: the whole part and its kanban in one row; opening it shows its
       { ...TWO, ...DEMAND },
     ]),
   );
+  await mockApi(page, '/query/inventory.part_stock?*', list([]));
   await mockApi(page, '/query/inventory.stock?*', list([]));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/inventory/part-stock');
@@ -78,6 +79,8 @@ test('part stock: the whole part and its kanban in one row; opening it shows its
   const two = table.getByRole('row', { name: /DEMO002/ });
   await expect(two).toContainText('2 materials');
   await expect(two).toContainText('—');
+  // no part has pieces between two processes: no column for them
+  await expect(table.getByRole('columnheader', { name: 'Semi-finished' })).toHaveCount(0);
   await axe(page);
 
   const asked = page.waitForRequest((r) => r.url().includes('inventory.part_stock_demand') && r.url().includes('q=1.4x250'));
@@ -101,5 +104,30 @@ test('part stock without demand permission reads the list without kanban, on a p
   await expect(page.getByText('Kanban today')).toHaveCount(0);
   expect(asked.some((u) => u.includes('part_stock_demand'))).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await axe(page);
+});
+
+test('pieces between two processes have their own column, per process, apart from FG', async ({ page }) => {
+  await mockApi(page, '/query/core.plants?*', list([]));
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['inventory.stock.view'] } });
+  await mockApi(
+    page,
+    '/query/inventory.part_stock?*',
+    list([
+      {
+        ...PART,
+        semiFinishedQty: 1250,
+        semiFinishedSteps: [
+          { step: 'BEND', rackQty: 0, lineQty: 50 },
+          { step: 'BLANK', rackQty: 1200, lineQty: 0 },
+        ],
+      },
+    ]),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/inventory/part-stock');
+  const table = page.getByRole('table', { name: 'Part Stock' });
+  await expect(table.getByRole('columnheader', { name: 'Semi-finished' })).toBeVisible();
+  await expect(table.getByRole('row', { name: /DEMO001/ })).toContainText('BEND 50 (50 at the line), BLANK 1,200');
   await axe(page);
 });

@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { api, call, failureMessage, useMe } from '@eora/features/auth';
+import { api, ApiError, call, failureMessage, useMe } from '@eora/features/auth';
 import { ConfirmDialog, DomainStatusBadge, EnterprisePage } from '@eora/features/patterns';
 import {
   Button,
@@ -29,6 +29,9 @@ import { PLANT_FILTER } from '@/modules/master/resources';
 import { queryAll, querySource } from '@/modules/master/source';
 import type { FormValues, MasterResource } from '@/modules/master/types';
 import { when } from '@/modules/master/version-ui';
+import { plain, scaled } from '@/modules/delivery/ship/lots';
+import { causeOptions, differenceBody } from '@/modules/production/floor/difference';
+import { productionText } from '@/modules/production/text';
 import { proposeIssue, type ProposedOwner } from './propose';
 import { unitPrecisionError } from './resources';
 import { ownerLabel } from '@/modules/inventory/owner';
@@ -67,7 +70,7 @@ type IssueRow = {
 
 type ReturnStatus = 'SUBMITTED' | 'REJECTED' | 'POSTED' | 'REVERSED';
 
-type ReturnRow = {
+export type ReturnRow = {
   id: string;
   code: string;
   docNo: string | null;
@@ -83,6 +86,9 @@ type ReturnRow = {
   itemName: string;
   lotNo: string | null;
   askedQty: string;
+  /** Pieces of a process counted to the end (D-173 (7)): what is not found of `countedAgainstQty` is taken off the line. */
+  nothingLeft?: boolean;
+  countedAgainstQty?: string | null;
   receivedQty: string | null;
   differenceQty: string | null;
   uomCode: string;
@@ -202,6 +208,8 @@ export type WorkOrder = {
     /** The unit issued, at-production and issue quantities are in: the material's base unit (the ledger posts in it). */
     baseUomCode: string;
   }[];
+  /** Pieces of a process put away for this work order, at the work center that works on them (D-173). */
+  leftovers?: { itemId: string; itemCode: string; itemName: string; uomCode: string; workCenterId: string; openQty: string }[];
   workCenters: { id: string; code: string; name: string; opSeq: number }[];
 };
 
@@ -224,6 +232,17 @@ type IssueBody = {
   note: string | null;
   lines: { itemId: string; lotId: string | null; fromLocationId: string; qty: string }[];
 };
+
+/** The work order's materials and, at the work center that works on them, the pieces of a process it put away. */
+export const withLeftovers = (o: WorkOrder, workCenter: string): WorkOrder => ({
+  ...o,
+  materials: [
+    ...(o.leftovers ?? [])
+      .filter((l) => l.workCenterId === workCenter)
+      .map((l, i) => ({ ...l, lineNo: -1 - i, requiredQty: l.openQty, issuedQty: '0', atProductionQty: '0', baseUomCode: l.uomCode })),
+    ...o.materials,
+  ],
+});
 
 function IssuePage({ initialWo }: { initialWo: string }) {
   const tx = useText(materialsText);
@@ -331,7 +350,14 @@ function IssuePage({ initialWo }: { initialWo: string }) {
       </Card>
 
       {o ? (
-        <IssueForm key={o.id} order={o} workCenter={workCenter} onIssued={setNotice} onLost={setLost} />
+        // another process may take other materials: what was entered for the first one does not go along
+        <IssueForm
+          key={issueKey(withLeftovers(o, workCenter))}
+          order={withLeftovers(o, workCenter)}
+          workCenter={workCenter}
+          onIssued={setNotice}
+          onLost={setLost}
+        />
       ) : woId && order.isPending ? (
         <LoadingState title={tx.loadingWorkOrder} />
       ) : (
@@ -340,6 +366,9 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     </EnterprisePage>
   );
 }
+
+/** The order with the materials offered: they differ between the processes of one work order. */
+const issueKey = (o: WorkOrder) => [o.id, ...o.materials.map((m) => m.itemId).sort()].join('|');
 
 /**
  * The lots of a work order's materials that go to one of its work centers: on the Material Issue page and, with the oldest
@@ -372,7 +401,7 @@ export function IssueForm({
   const frozen = attempt.lost !== null;
   React.useEffect(() => onLost?.(frozen), [frozen, onLost]);
   const stock = useQuery({
-    queryKey: ['master', 'inventory.stock', 'issue', o.id],
+    queryKey: ['master', 'inventory.stock', 'issue', issueKey(o)],
     queryFn: async ({ signal }) => {
       const rows = await queryAll<StockLine & { itemId: string }>(
         'inventory.stock',
@@ -623,7 +652,13 @@ export const materialReturns = (tx: MaterialsTexts): MasterResource<ReturnRow> =
     { id: 'workCenterCode', header: tx.workCenter, cell: (r) => r.workCenterCode },
     { id: 'itemCode', header: tx.material, sortable: true, cell: (r) => <span className="font-mono">{r.itemCode}</span> },
     { id: 'lotNo', header: tx.lot, cell: (r) => r.lotNo ?? tx.withoutLot },
-    { id: 'askedQty', header: tx.asked, numeric: true, cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} /> },
+    {
+      id: 'askedQty',
+      header: tx.asked,
+      numeric: true,
+      cell: (r) => <Quantity value={r.askedQty} uom={r.uomCode} />,
+      sub: (r) => (r.nothingLeft ? tx.countedToEnd : undefined),
+    },
     { id: 'receivedQty', header: tx.received, numeric: true, critical: true, cell: (r) => (r.receivedQty ? `${formatQty(r.receivedQty, r.uomCode)}` : '—') },
     { id: 'status', header: tx.status, sortable: true, cell: (r) => <DomainStatusBadge domain="document" status={r.status} /> },
   ],
@@ -696,6 +731,7 @@ function ReturnPage({ id }: { id: string }) {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [receiving, setReceiving] = React.useState(false);
   const [refusing, setRefusing] = React.useState(false);
+  const [outdated, setOutdated] = React.useState(false);
 
   const row = useQuery({
     queryKey: ['master', 'materials.returns', 'one', id],
@@ -746,6 +782,11 @@ function ReturnPage({ id }: { id: string }) {
     setNotice(message);
     void client.invalidateQueries({ queryKey: ['master'] });
   };
+  /** What the warehouse does not find of a counted return; null when all of it came back, or for an ordinary return. */
+  const notFound = (v: FormValues): string | null => {
+    const less = r.nothingLeft && /^\d+$/.test(v.qty ?? '') ? scaled(r.countedAgainstQty ?? r.askedQty) - scaled(v.qty!) : 0n;
+    return less > 0n ? plain(less) : null;
+  };
   const receiveConfig: MasterResource<ReturnRow> = {
     ...materialReturns(tx),
     fields: [
@@ -764,33 +805,56 @@ function ReturnPage({ id }: { id: string }) {
         kind: 'number',
         required: true,
         decimals: r.uomDecimals,
-        positive: true,
-        hint: tx.weighedHint(formatQty(r.askedQty, r.uomCode)),
+        // production counted everything: the warehouse may find none of it
+        positive: !r.nothingLeft,
+        hint: r.nothingLeft
+          ? Number(r.askedQty) < Number(r.countedAgainstQty)
+            ? tx.countedReturn(formatQty(r.askedQty, r.uomCode), formatQty(r.countedAgainstQty!, r.uomCode))
+            : tx.countedAll(formatQty(r.askedQty, r.uomCode))
+          : tx.weighedHint(formatQty(r.askedQty, r.uomCode)),
       },
+      ...(r.nothingLeft
+        ? [
+            { key: 'cause', label: tx.differenceReason, kind: 'select' as const, options: causeOptions(text(productionText)), hint: tx.differenceReasonHint },
+            { key: 'note', label: tx.differenceNote, kind: 'text' as const, maxLength: 500 },
+          ]
+        : []),
     ],
-    toForm: () => ({ toLocationId: '', qty: r.askedQty }),
+    toForm: () => ({ toLocationId: '', qty: r.askedQty, ...(r.nothingLeft ? { cause: '', note: '' } : {}) }),
     rowAction: { label: tx.receive, permission: 'materials.return.post', deniedReason: tx.noReceiving },
     drawerTitle: () => tx.receiveReturn(returnLabel(r)),
     check: async (v): Promise<Record<string, string>> => {
       const precision = v.qty ? unitPrecisionError(v.qty, r.uomCode, r.uomDecimals) : undefined;
-      return precision ? { qty: precision } : {};
+      if (precision) return { qty: precision };
+      return notFound(v) && v.note?.trim() && !v.cause ? { cause: tx.reasonForNote } : {};
     },
     confirm: (v) => ({
       title: tx.askReceiveBack(v.qty ?? '', r.uomCode, r.itemCode),
-      description: tx.receiveNote,
+      description: notFound(v) ? tx.takenOff(formatQty(notFound(v)!, r.uomCode)) : tx.receiveNote,
       confirmLabel: tx.receive,
     }),
     savedMessage: (result) => {
-      const d = (result as Posted).data;
-      return d.replayed ? tx.alreadyReceived(d.docNo) : tx.wasReceived(d.docNo);
+      const d = (result as { data: Posted['data'] & { difference?: { qty: string } | null } }).data;
+      if (d.replayed) return tx.alreadyReceived(d.docNo);
+      return d.difference ? tx.wasTakenOff(d.docNo, formatQty(d.difference.qty, r.uomCode)) : tx.wasReceived(d.docNo);
     },
-    update: (_row: ReturnRow, v: FormValues, ctx) =>
-      call(() =>
-        api.POST('/inventory/material-returns/{return}/receive', {
-          params: { path: { return: id }, header: { 'Idempotency-Key': ctx.idempotencyKey } },
-          body: { toLocationId: v.toLocationId!, qty: v.qty! },
-        }),
-      ),
+    update: async (_row: ReturnRow, v: FormValues, ctx) => {
+      try {
+        return await call(() =>
+          api.POST('/inventory/material-returns/{return}/receive', {
+            params: { path: { return: id }, header: { 'Idempotency-Key': ctx.idempotencyKey } },
+            body: { toLocationId: v.toLocationId!, qty: v.qty!, ...differenceBody(notFound(v) !== null, { cause: v.cause ?? '', note: v.note ?? '' }) },
+          }),
+        );
+      } catch (e) {
+        // the pieces were used or counted again since: this request can only be refused, and asked anew
+        if (e instanceof ApiError && e.code === 'COUNT_OUTDATED') {
+          setOutdated(true);
+          setReceiving(false);
+        }
+        throw e;
+      }
+    },
   };
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: tx.workOrder, value: <span className="font-mono">{r.workOrderCode}</span> },
@@ -849,6 +913,20 @@ function ReturnPage({ id }: { id: string }) {
           }
         />
       ) : null}
+      {outdated ? (
+        <InlineAlert
+          tone="danger"
+          title={tx.countOutdated}
+          className="mb-4"
+          action={
+            <Button size="sm" className="max-md:h-11" onClick={() => setRefusing(true)}>
+              {tx.refuseReturn}
+            </Button>
+          }
+        >
+          {tx.countOutdatedNote}
+        </InlineAlert>
+      ) : null}
       {r.status === 'SUBMITTED' && mine && !selfOk ? (
         <InlineAlert tone="info" title={tx.youAsked} className="mb-4">
           {tx.youAskedNote}
@@ -889,7 +967,7 @@ function ReturnPage({ id }: { id: string }) {
         description={tx.refuseNote}
         confirmLabel={tx.refuseReturn}
         tone="danger"
-        reason={{ label: tx.reason, minLength: 3 }}
+        reason={{ label: tx.reason, minLength: 3, ...(outdated ? { proposed: tx.countOutdatedReason } : {}) }}
         onConfirm={async (why) => {
           try {
             await call(() => api.POST('/inventory/material-returns/{return}/refuse', { params: { path: { return: id } }, body: { reason: why ?? '' } }));
@@ -897,6 +975,7 @@ function ReturnPage({ id }: { id: string }) {
             throw new Error(failureMessage(e, tx.couldNotRefuse));
           }
           setRefusing(false);
+          setOutdated(false);
           changed(tx.wasRefused(returnLabel(r)));
         }}
       />

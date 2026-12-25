@@ -182,3 +182,31 @@ test('quality orders a repair but posts none; cancelling asks for the reason; a 
   await expect(dialog.getByRole('alert')).toBeVisible();
   expect(cancelled).toEqual([{ body: { reason: 'Not worth repairing' }, match: '"1"' }]);
 });
+
+test('repaired pieces of a process go back to their process, not to QC (A22)', async ({ page }) => {
+  const result = {
+    documentId: ID(50),
+    code: 'RWK-P1-2026-0001',
+    status: 'POSTED',
+    productionDate: '2026-12-23',
+    goodQty: '6',
+    goodLocationCode: 'MAP-BND-01',
+    rejectQty: '0',
+    rejectReasonCode: null,
+    rejectNote: null,
+    note: null,
+    postedByName: 'Repair Lead',
+    postedAt: '2026-12-23T02:00:00Z',
+  };
+  await mockApi(page, '/auth/me', ME(RPR));
+  await mockApi(page, '/query/core.locations?*', page1([]));
+  await mockApi(page, `/production/rework-orders/${ID(7)}`, {
+    status: 200,
+    json: { data: { ...ORDER, ofProcess: true, goodQty: '6', postedQty: '6', remainingQty: '4', results: [result] } },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/production/rework-orders?order=${ID(7)}`);
+  await expect(page.getByRole('heading', { level: 1, name: ORDER.code })).toBeVisible();
+  await expect(page.getByText('MAP-BND-01')).toBeVisible();
+  await expect(page.getByText(/final QC/i)).toHaveCount(0);
+});

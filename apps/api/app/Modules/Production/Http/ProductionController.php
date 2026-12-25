@@ -699,8 +699,11 @@ final class ProductionController
             'itemId' => (string) $m->item_id, 'itemCode' => (string) $m->item_code, 'itemName' => (string) $m->item_name,
             'lotId' => $m->lot_id === null ? null : (string) $m->lot_id, 'lotNo' => $m->lot_no === null ? null : (string) $m->lot_no,
             'qty' => (string) $m->qty, 'uomCode' => (string) $m->uom_code, 'uomDecimals' => (int) $m->decimals,
+            // pieces of the process before (D-173): used one for one, so what is neither Good nor NG is a count difference
+            'fromBefore' => (bool) $m->from_before,
         ], $db->select(
-            "select m.item_id, i.code as item_code, i.name as item_name, m.lot_id, l.lot_no, trim_scale(sum(m.qty_signed))::text as qty, u.code as uom_code, u.decimals
+            "select m.item_id, i.code as item_code, i.name as item_name, m.lot_id, l.lot_no, trim_scale(sum(m.qty_signed))::text as qty, u.code as uom_code, u.decimals,
+                    coalesce(m.item_id = prev.output_item_id, false) as from_before
                from production_runs r join locations ml on ml.plant_id = r.plant_id and ml.location_type = 'MAT_AT_PROD' and ml.work_center_id = r.work_center_id
                join inventory_movements m on m.wo_id = r.work_order_id and m.location_id = ml.id and m.stock_status = 'UNRESTRICTED'
                join items i on i.id = m.item_id join uoms u on u.id = i.base_uom_id left join lots l on l.id = m.lot_id
@@ -709,7 +712,7 @@ final class ProductionController
                 -- D-173: of several processes at one line, only what this one consumes
                 and (r.stage_id is null or m.item_id = prev.output_item_id
                      or exists (select 1 from work_order_materials wm where wm.stage_id = r.stage_id and wm.component_item_id = m.item_id))
-              group by m.item_id, i.code, i.name, m.lot_id, l.lot_no, u.code, u.decimals having sum(m.qty_signed) <> 0 order by i.code, l.lot_no",
+              group by m.item_id, i.code, i.name, m.lot_id, l.lot_no, u.code, u.decimals, prev.output_item_id having sum(m.qty_signed) <> 0 order by i.code, l.lot_no",
             [$id],
         ));
         $pair = $db->selectOne(
