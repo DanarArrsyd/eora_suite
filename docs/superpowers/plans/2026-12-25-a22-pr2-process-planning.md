@@ -10,23 +10,21 @@
 
 **Spec:** `docs/58-MULTI-PROCESS-SCOPE.md` P-6, P-7, P-10, P-12 (MRP part), P-15; §4.1 to §4.4; §6 criteria 2, 5, 8, 10; D-173. PR-1 is #190.
 
-**Status:** waiting for the owner's approval and for the answer to the open question below. No code yet.
+**Status:** approved by the owner on 2026-12-25.
 
-## Open question for the owner
+## Owner's answer: whole sheets for every process that uses them
 
-**A part with one process that uses sheets** (800 needed, 13 a sheet). P-15 rounds "the process that uses the sheet"; criterion 8 says a part with one process works as today. Both cannot hold.
+2026-12-25, D-174: a process that uses sheets is always planned in whole sheets, **also when it is the last or the only one**. Its work order is then made for that many pieces: 800 needed, 13 a sheet, gives a work order of **806** and 62 sheets. The 6 finished parts more are wanted. This replaces "a part with one process works as today" (doc 58 §6 criterion 8) for sheets only.
 
-- **(a) Proposed:** the work order asks for **62 sheets** instead of 61.54 and its plan stays **800**. What comes out above 800 is reported as good, as today.
-- (b) The plan becomes 806 too: 6 finished parts more than needed, on every work order.
-- (c) Nothing changes for one-process parts.
-
-The tasks below are written for (a). With (c), Task 2 skips work orders without stages; with (b), the draft's quantity is rounded before the release (Task 4) and the planner sees it.
+- The quantity is rounded when the work order is made or its quantity is changed, by hand, from MRP, from Daily Recovery or by Generate SPK, so the planner sees it before the release. Coil parts and paired outputs are not touched.
+- Material for less than the need: the quantity goes **down** to whole sheets, as a pair does (D-164).
+- A work order of an unplanned output (D-162) keeps the quantity that was reported.
 
 ## Global constraints
 
 - Everything here works only while `config('eora.process_stages')` is true, the rounding of one-process parts included. Off: every number is the one of today. PR-3 turns it on.
-- No stages, so no change except the sheet rounding above, for: one process, paired outputs (D-164, already whole cycles by D-132), work orders with reason `UNPLANNED`, work orders released before.
-- The quantity of a work order never changes. Only the plan of its earlier processes does.
+- No stages, so no change except the sheet rounding above for one process, for: one process, paired outputs (D-164, already whole cycles by D-132), work orders with reason `UNPLANNED`, work orders released before.
+- The quantity of a work order is rounded only when its last process uses sheets. A leftover never changes it; only the plan of the earlier processes follows.
 - Only sheets are rounded, always up, after the leftover is taken off. Coil (KG) is never rounded.
 - Pieces per sheet: `blanks_per_sheet × parts_per_blank` of the conversion profile in force; without one, `1 ÷ gross quantity` of the BOM line when that is within 0.1 % of a whole number (1 ÷ 0.076923 is 13). Neither: the need is rounded up to whole sheets and the plan is left alone.
 - A leftover serves its owner only (D-135, D-141): a customer's own first, then company stock where `MaterialCapacity::companyServes` allows it.
@@ -104,7 +102,7 @@ The tasks below are written for (a). With (c), Task 2 skips work orders without 
 - `StageLeftovers::read(EoraPostgresConnection $db, string $plant, list<string> $items, bool $lock = false): array<string, string>` — `"<owner>|<item>"` → rack stock less the open part of `from_stock_qty` of released work orders (needed − net issued). `$lock` takes `pg_advisory_xact_lock` per plant and item, in item order.
 - `WorkOrderStages::snapshot` writes `planned_qty` and `from_stock_qty`; the work order detail answers `stages: [{id, no, processName, stepKey, workCenterId, workCenterCode, plannedQty, fromStockQty, sheets}]` (PR-3 also needs this list to start a run without an SPK line).
 
-- [ ] Failing tests: 4.2 and 4.4 end to end through the API, stages and material lines with the numbers above; leftover covers all → blanking 0, coil line 0, the work order is issued the blanks, bent and closed; two releases at once in two processes (`tests/Support/`, as `stage_post_and_hold.php`) use 200 together; another customer's leftover is not used; company leftover serves a customer only where it may top up; a single-process sheet part asks for 62 sheets and plans 800; SQL as `eora_app` with 61.54 or a last process below the work order's quantity is refused; switch off → `61.538400` as today.
+- [ ] Failing tests: 4.2 and 4.4 end to end through the API, stages and material lines with the numbers above; leftover covers all → blanking 0, coil line 0, the work order is issued the blanks, bent and closed; two releases at once in two processes (`tests/Support/`, as `stage_post_and_hold.php`) use 200 together; another customer's leftover is not used; company leftover serves a customer only where it may top up; a single-process sheet part of 800 becomes a work order of 806 with 62 sheets, made by hand, changed by hand and from MRP; SQL as `eora_app` with 61.54 or a last process below the work order's quantity is refused; switch off → `61.538400` as today.
 - [ ] Run; FAIL. Implement. Run with `WorkOrderApiTest`, `ProcessStageReleaseTest`, `PairedBlankingTest`; PASS. Commit `feat(api): a release plans each process and uses leftovers first`.
 
 ### Task 3: Progress of an SPK line is its process
@@ -126,7 +124,7 @@ The tasks below are written for (a). With (c), Task 2 skips work orders without 
 - `SpkGenerator`: an operation is planned for its stage's `planned_qty` (one that is not counted: the stage that reports it), not for the work order's quantity. `posted` is the good output of that stage before today. The cap from the operation before it becomes what that one has, plus `from_stock_qty`. An operation planned for 0 gets no line and is not listed as skipped.
 - The fingerprint of Daily Recovery gains the stage recipes, only when a part has stages, so saved plans of other parts stay valid.
 
-- [ ] Failing tests: a need of 1000 with 200 blanks in a rack → work order 1000, lines Blank 800 and Bending 1000; with 13 a sheet, Blank 806; material for 800 and 200 blanks → 1000 planned and nothing short; the same without the blanks → 800 and 200 short; two parts of one coil share it with the leftover counted once; Generate twice on a day adds nothing; the day after Blank 1000 and Bending 800, both planned 1000, Generate adds nothing (their SPK lines still hold the plan) and the carry-over brings Bending 200 and no Blank; two operations at one line, the first not counted → both lines, one place for the result; a saved plan of a one-process part keeps its fingerprint.
+- [ ] Failing tests: a one-process sheet part needs 800 → work order 806, with nuts for 800 only → 793; a need of 1000 with 200 blanks in a rack → work order 1000, lines Blank 800 and Bending 1000; with 13 a sheet, Blank 806; material for 800 and 200 blanks → 1000 planned and nothing short; the same without the blanks → 800 and 200 short; two parts of one coil share it with the leftover counted once; Generate twice on a day adds nothing; the day after Blank 1000 and Bending 800, both planned 1000, Generate adds nothing (their SPK lines still hold the plan) and the carry-over brings Bending 200 and no Blank; two operations at one line, the first not counted → both lines, one place for the result; a saved plan of a one-process part keeps its fingerprint.
 - [ ] Run; FAIL. Implement. Run with `SpkGenerateTest`, `DailyRecoveryTest`, `OwnerAwareRecoveryTest`, `FinishedPairTest`; PASS. Commit `feat(api): Generate SPK plans each process and uses leftovers first`.
 
 ### Task 5: MRP
@@ -155,7 +153,7 @@ The tasks below are written for (a). With (c), Task 2 skips work orders without 
 ### Task 7: Contract, documents and full checks
 
 - [ ] `ProblemResponses.php`, OpenAPI export, regenerated client; messages EN and ID.
-- [ ] Docs 15 (BR-PLN: whole sheets, leftovers first), 17, 24, 38 (progress and Generate), 58 (answer to the open question), HANDOFF.
+- [ ] Docs 15 (BR-PLN: whole sheets, leftovers first), 17, 24, 38 (progress and Generate), 58 (D-174), HANDOFF.
 - [ ] Migration up, down and up on a copy of the demo data, schemas compared, as for PR-1.
 - [ ] Full backend suite with the switch off; `tests/Feature/{Planning,Production,Inventory,Traceability}` with it on, with a fixture of one counted process (the trial of PR-1: change the shared fixture for good, so the switch can go on in PR-3). Every failure left with the switch on is named with its reason.
 - [ ] Prettier, ESLint, type check, web unit tests, Pint, PHPStan.
