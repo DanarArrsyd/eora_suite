@@ -80,6 +80,9 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
    - Barang pengganti retur customer yang belum dikirim muncul sebagai kebutuhan sendiri di MPS (**Replacement of a return**, nomor `CRT-…`) dan di Daily Recovery, tidak dobel dengan jadwal kirim.
 6. Advanced → PPIC / Planning → Work Orders → buka WO Draft → periksa → **Ask for release**. Untuk WO di luar plan: **New work order** dengan alasan.
    - Isi **Production customer** bila WO memakai bahan milik customer. Bahan customer hanya bisa dipakai untuk WO customer itu. Bila WO untuk delivery, customer-nya harus sama.
+   - Part dengan beberapa proses (D-173): setelah rilis, halaman WO punya tabel **Processes** (Proses): rencana, good, NG, yang diambil dari sisa, dan yang menunggu di line. Sisa di rak dipakai dulu, jadi proses awal bisa direncanakan lebih sedikit dari qty WO.
+   - Proses yang memakai sheet direncanakan dalam lembar utuh (D-174). Bila proses terakhir atau satu-satunya yang memakai sheet, qty WO ikut dibulatkan: butuh 800 dengan 13 pcs per lembar menjadi 806 (62 lembar), dan halaman WO menuliskannya.
+   - **Close work order** baru bisa setelah tidak ada sisa di line. Minta produksi mengembalikannya ke gudang.
 7. Advanced → Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
 
 ## Persetujuan
@@ -109,6 +112,7 @@ Catatan:
 
 1. Buka **Daily Work → SPK → SPK Line** → **New SPK**: pilih **Line** dan **Production date** (hari ini atau sesudahnya). Satu line hanya punya satu SPK per hari. **Factory reference** boleh diisi nomor di form kertas.
 2. Di draft: **Add line** → pilih **Work order operation** (hanya WO yang sudah rilis / in progress dengan proses di line ini), **Machine** di line itu, **Shift** (boleh kosong), **Planned qty**, **Priority**. **Setup (min)** diambil dari routing; **QC sample (min)** default 5. Klik **Save SPK**.
+   - **Planned qty** terisi dengan yang masih harus dibuat proses itu, setelah dikurangi SPK lain. Bila di bawahnya tertulis **Counted at**, hasil proses itu dicatat di proses yang disebut; barisnya tetap ada untuk beban mesin.
 3. Panel **Machine load** menghitung jam per mesin: qty ÷ SPH + setup/60 + QC sample/60, dibandingkan jam per shift line (Work Center → hours per shift). Lewat kapasitas ditandai merah, tapi tetap boleh disimpan. Tanpa SPH tertulis *Not calculable*.
 4. **Release to production**: nomor `SPK-{kode perusahaan}-{DDMMYY}-{urut}` diberikan saat rilis, dan tim produksi menerima notifikasi.
 5. Perlu ubah setelah rilis? **Revise** + alasan → draft revisi baru dengan baris yang sama; SPK lama tetap berlaku sampai revisi dirilis, lalu jadi *Superseded* dan nomornya tetap sama. **Close SPK** bila rencana hari itu selesai.
@@ -128,6 +132,7 @@ Bila satu proses membuat dua part sekaligus, rencananya juga satu:
 2. Sistem mengambil kekurangan dari **Daily Recovery** tanggal itu (part finished goods), dengan buffer = nilai terbesar antara buffer Daily Recovery dan **safety stock** di Plan Parameters. Kalau rencana shift Daily Recovery sudah disimpan, qty itu yang dipakai.
 3. Untuk kebutuhan itu sistem membuat **WO dengan reason SPK** dan langsung merilisnya atas nama Anda (tanpa orang kedua, tercatat di audit). Material hanya cukup untuk sebagian? WO dibuat sebesar yang cukup, sisanya muncul di **Material short**.
 4. Semua WO finished goods yang sudah rilis dan jatuh tempo sampai tanggal itu dibagi ke **draft SPK per line**: mesin *preferred* dulu, lalu shift lain, lalu mesin alternatif. Proses 20 boleh di hari yang sama setelah proses 10. Part dan proses yang sama di satu mesin hanya kena setup sekali.
+   - Tabel **Work orders created** menunjukkan **Needed** (yang dibutuhkan), **Quantity** (qty WO setelah lembar utuh), **Sheets** dan **Leftovers used** (sisa di rak yang dipakai, jadi tidak dibuat lagi).
 5. Jam yang tidak muat ditaruh di mesin preferred shift terakhir dan ditampilkan sebagai **Proposed overtime** (mesin, shift, jam, WO, customer); melewati batas OT plant ditandai *over the plant limit*.
 6. Buka tiap draft SPK dari link hasil generate, cek dan ubah seperlunya, lalu **Release to production** seperti biasa. Generate ulang di tanggal yang sama hanya menambah yang belum direncanakan.
 7. Baris WO hasil generate dihapus dari semua SPK (atau draft-nya dibatalkan)? WO itu otomatis dibatalkan selama belum ada issue material atau production run.

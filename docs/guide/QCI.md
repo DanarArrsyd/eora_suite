@@ -42,6 +42,7 @@ Memeriksa bahan masuk dan hasil produksi.
 1. Daily Work → **Incoming Material** (Material Masuk) → **Waiting for release** (Menunggu diloloskan) → **Release** (Loloskan) untuk bahan yang lolos inspeksi masuk. Sebagian lot saja: **Release part of a lot** (Loloskan sebagian lot).
 2. Daily Work → QC → Pending QC Queue → buka lot → **Release / Hold / Rework / Reject** (Loloskan / Hold / Rework / Reject) dengan qty. Bila di sebelah Release tertulis *goes into FG stock* (langsung masuk stok FG), yang lolos langsung menjadi stok FG dan bisa dikirim.
    - Salah putus: Advanced → Inventory → Reversals → isi nomor `QCD-…` atau `FGR-…`. Keputusan dan penerimaan FG dibatalkan sekaligus setelah QCS menyetujui. Tidak bisa lagi bila barangnya sudah dipindah, dialokasikan atau dikirim.
+   - Part dengan beberapa proses hanya masuk antrean ini setelah proses terakhirnya. NG di proses sebelumnya masuk area repair atau NG area, dan setelah direpair kembali ke prosesnya, bukan ke antrean QC.
 3. Release di luar kebijakan (mis. dari Reject) → ajukan, disetujui QCS.
 4. Barang retur customer muncul di Pending QC Queue dengan status **Hold**: yang bisa diperbaiki → **Rework**; yang jelek → **Reject**; yang masih bagus → isi qty dan alasan di *Ask a release out of policy* (Minta pelolosan di luar kebijakan) → **Ask release** (Minta pelolosan). Keputusan ini tidak mengubah hasil WO asalnya.
 5. **Rework** mengirim barang ke area repair, **Reject** ke NG area. Kalau plant punya lebih dari satu area, pilihannya muncul di bawah qty; biarkan bila area biasanya sudah benar.

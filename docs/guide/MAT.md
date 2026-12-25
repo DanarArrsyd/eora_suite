@@ -62,7 +62,10 @@ Master data (item, supplier, satuan) diubah oleh **Supervisor** (D-128); minta k
    - Qty tidak diusulkan bila satuan di BOM berbeda dari satuan stok. Isi sendiri.
    - WO yang tidak ada di SPK: Advanced → Materials → Material Issue.
    - Pilihan lot hanya menampilkan lot **Company** dan lot milik customer WO tersebut. Satu posting produksi memakai bahan satu pemilik saja.
-5. Advanced → Materials → Material Return → terima sisa bahan yang dikembalikan produksi (timbang / hitung).
+   - Part dengan beberapa proses (D-173): yang diminta hanya bahan proses itu. Bila ada **Leftover** (Sisa) proses sebelumnya di rak, sisa itu diusulkan di baris proses yang memakainya, lot terlama dulu.
+5. Sisa yang dikembalikan produksi: Daily Work → **Incoming Material** → **Back from production** (Kembali dari produksi) → **Receive** (Terima) → timbang atau hitung → pilih rak. Semua permintaan juga ada di Advanced → Materials → Material Return.
+   - Bertanda **Everything counted** (Sudah dihitung semua): isi yang benar-benar Anda terima, boleh 0. Yang tidak ditemukan dikurangi dari stok line dan dicatat sebagai selisih; tidak bisa diterima belakangan. Alasannya boleh dikosongkan.
+   - Muncul **The count is outdated** (Hitungan sudah tidak berlaku): tekan **Refuse return** (Tolak pengembalian) supaya produksi menghitung ulang.
 6. Bahan cacat (penyok, karat, spec salah): Advanced → Materials → **Return to Sender** (Retur ke Pengirim) → **New return** (Tambah retur) → pilih baris stok → cek **Returned to** (Dikirim ke) → isi qty dan alasan → **Request return** (Minta retur). Stok baru berkurang setelah INV menyetujui.
    - Tujuan ditentukan lot: bahan milik customer hanya bisa kembali ke customer itu; bahan Company ke supplier di receipt-nya. Bila EORA tidak punya receipt-nya (opening balance atau item tanpa lot), pilih supplier sendiri.
    - Bahan yang sudah di produksi dikembalikan dulu ke gudang lewat Material Return.

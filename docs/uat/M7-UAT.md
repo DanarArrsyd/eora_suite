@@ -456,3 +456,80 @@ Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Ini tidak
 | T-2 | SPK dari WO dengan beberapa proses: di layar Produksi, baris Blanking, Forming dan Nut welding tidak menampilkan nama prosesnya. Hasil proses pertama langsung menjadi part jadi yang menunggu QC. Baris proses sesudahnya tetap **Butuh bahan** tanpa usulan lot, dan sisanya tidak pernah berkurang. | Nama proses **sudah tampil 2026-12-24** (kolom Proses). Aturan hasil per proses menunggu keputusan owner |
 | T-3 | Kanban diturunkan menjadi sebesar yang terkirim, lalu surat jalannya di-reversal: kanban ikut turun (contoh 27 menjadi 7) dan barang di staging tidak punya tujuan. Qty harus diisi ulang di Kanban. | Keputusan owner |
 | T-4 | Kirim: dua jadwal untuk part dan PO yang sama punya nama kolom yang sama bagi pembaca layar; tanggalnya tidak disebut. | Kecil (aksesibilitas). **Diperbaiki 2026-12-24**: tanggalnya disebut |
+
+## A22. Part dengan beberapa proses (D-173, D-174, doc 58)
+
+**Persiapan:** `sup`, `csa`, `ppc`, `mat`, `prl`, `qci` dan `inv`; sakelar `EORA_PROCESS_STAGES` menyala (bawaan). Dua part jadi, contoh dari data demo:
+
+- `BRK-A100` (coil dan nut): Blanking dan Forming di `PRS-200`, Nut welding di `WLD-NUT`. Blanking tidak dihitung sendiri.
+- `BRK-C300` (sheet, 13 pcs per lembar): Blanking dan Forming di `PRS-80`, keduanya dihitung.
+
+Kolom K menunjuk kriteria doc 58 §6.
+
+### Bagian 1: routing dan Work Order
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 222 | `sup`: Master Data → Routings → draft `BRK-A100`. | Kolom **Makes**: Forming membuat `BRK-A100-FORM`, Nut welding membuat `BRK-A100`; Blanking *Counted at the next process*. | | |
+| 223 | Ubah step key dua proses menjadi sama, lalu **Submit**. | **Fix before submitting** menyebut prosesnya. Submit ditolak. Kembalikan seperti semula. | | |
+| 224 | Pada proses Nut welding isi **Reports quantity** = No. | Ditandai: proses terakhir selalu melaporkan jumlahnya. Kembalikan ke Yes. | | |
+| 225 | Submit routing dan BOM kedua part. `csa`: setujui. | Disetujui. Item `BRK-A100-FORM` dan `BRK-C300-BLANK` ada di Master Data → Items. | | |
+| 226 | `ppc`: WO `BRK-A100` 1000, minta rilis. `csa`: rilis. | Halaman WO punya tabel **Proses**: Forming 1000, Nut welding 1000, belum ada hasil. | | |
+| 227 | `ppc`: SPK hari ini untuk `PRS-200` dan `WLD-NUT`, tambah baris dari WO itu. | **Planned qty** terisi 1000. Baris Blanking menulis *Counted at Forming*. | | |
+| 228 | Rilis kedua SPK. | Baris Blanking tetap ada untuk beban mesin. | 9 | |
+
+### Bagian 2: contoh Blank 1000, proses berikutnya 800 (doc 58 §4.1)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 229 | `prl`: Produksi → baris Nut welding. | Status **Menunggu Forming**. Tombol Mulai tidak bisa ditekan dan alasannya tertulis. | | |
+| 230 | Buka baris Blanking. | **Dilaporkan di Forming**, tanpa isian hasil. | | |
+| 231 | `mat`: ambil material di baris Forming. `prl`: Mulai, isi sisa coil dan good 1000 → Simpan hasil. | Pesannya menyebut 1000 pcs pindah ke proses berikutnya. Tidak ada yang masuk antrean QC. | 1 | |
+| 232 | `prl`: baris Nut welding → Mulai → isi sisa barang 200, good 790, NG reject 10 → Simpan hasil. | Tidak ada selisih. 790 menunggu QC, 10 di NG area. | 2 | |
+| 233 | Buka SPK Line, Stok Part dan halaman WO. | Forming: dibuat 1000, sisa 0. Nut welding: dibuat 800, sisa 200. Stok Part: Setengah jadi 200, FG tidak berubah. | 2 | |
+| 234 | `ppc`: coba **Close work order**. | Ditolak: masih ada 200 pcs di line. | 7 | |
+| 235 | `prl`: Selesai → **Sisa di line** → hitung 200 → **Kembalikan ke gudang**. | Permintaan menunggu gudang; stok belum bergerak. | | |
+| 236 | `mat`: Material Masuk → **Kembali dari produksi** → Terima 200 ke rak. | 200 di rak, 0 di line, tanpa selisih. | 2 | |
+| 237 | Minta reversal hasil Forming tadi. | Ditolak: barangnya sudah dipakai proses berikutnya. | 6 | |
+
+### Bagian 3: memakai sisa (doc 58 §4.2)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 238 | `ppc`: tutup WO tadi, lalu WO baru `BRK-A100` 1000 sampai rilis. | Tabel Proses: Forming **800**, Nut welding 1000 dengan 200 **Dari sisa**. Coil diminta untuk 800. | 2 | |
+| 239 | Buat SPK-nya lalu cetak PDF dan Excel. | Di baris Nut welding tertulis `200 PCS FORM` sebagai bahan yang diambil. | | |
+| 240 | `mat`: baris Nut welding → Ambil material. | Sisa 200 diusulkan, lot terlama dulu. Coil tidak ditawarkan di baris ini. | 2 | |
+| 241 | Dua orang mengambil sisa yang sama hampir bersamaan. | Yang kedua ditolak; jumlah yang diambil tidak melebihi 200. | 3 | |
+| 242 | Selesaikan WO itu sampai FG. Buka Backward Trace lot FG-nya. | Terlihat Nut welding, Forming, lalu lot coil; lot sisa dari WO pertama ikut tampil. | 4 | |
+
+### Bagian 4: selisih hitung (doc 58 §4.5)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 243 | WO baru: Forming good 1000. Di Nut welding isi sisa 150, good 800. | **50 PCS belum terjelaskan** muncul saat mengetik. | 11 | |
+| 244 | Isi 50 sebagai NG reject. | Selisihnya hilang. Hapus lagi angkanya. | 11 | |
+| 245 | Simpan tanpa alasan. | Tersimpan. Stok di line 150. Halaman Produksi menyebut satu selisih belum diisi alasannya. | 11 | |
+| 246 | Lanjutan → Produksi → **Selisih Hitung**. | Satu baris 50 pcs dengan **tanggal**, part, proses dan WO; *Belum diisi*. | 11 | |
+| 247 | **Isi alasan** → pilih alasan → simpan. | Alasannya tampil. Jumlah dan stoknya tidak berubah. | 11 | |
+| 248 | `prl`: kembalikan sisa 150. `mat`: terima **100**. | Sebelum konfirmasi disebut bahwa 50 dikurangi dari stok line. Setelahnya rak 100, line 0, selisih 50 tercatat sekali. | 11 | |
+| 249 | Isi good lebih banyak daripada barang yang terpakai. | Ditolak; stok tidak bertambah. | 11 | |
+
+### Bagian 5: sheet dan perencanaan (doc 58 §4.4)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 250 | `ppc`: WO `BRK-C300` 800 sampai rilis. | Blanking **806**, Forming 800, sheet **62**, 13 pcs per lembar. | 10 | |
+| 251 | Kanban 800 `BRK-C300`, lalu **Generate SPK** di tanggal lain. | Tabel *Work orders created* menulis Needed, Quantity dan 62 sheet. | 10 | |
+| 252 | Hitung MPS dan jalankan MRP untuk part yang punya sisa. | Planned order menampilkan tiap proses dan yang diambil dari rak; coil diminta lebih sedikit. | 2 | |
+
+### Bagian 6: yang tidak berubah
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 253 | WO part **satu proses** (`PLT-C300`), dari ambil bahan sampai QC. | Layarnya sama seperti sebelum A22; tidak ada tabel Proses. | 8 | |
+| 254 | WO yang dirilis **sebelum** sakelar menyala: isi hasil dan tutup. | Berjalan dengan cara lama. | 8 | |
+| 255 | Cari kata WIP di menu, judul kolom dan pesan layar yang dipakai di atas. | Tidak ada. | 9 | |
+| 256 | `prl` dan `mat` di HP: langkah 232, 235 dan 236. | Tidak ada geser ke samping; semuanya tersimpan. | | |
+| 257 | Setel `EORA_PROCESS_STAGES=false`, mulai ulang, rilis WO baru. Nyalakan lagi. | WO baru tanpa proses; WO yang sudah punya proses tetap berjalan. | 8 | |
+
+Kriteria 5 (sisa milik customer hanya untuk customer itu) dibuktikan oleh tes otomatis (`StagePlanningTest`, `StageSpkTest`); coba di sini bila ada customer yang memasok bahannya sendiri.

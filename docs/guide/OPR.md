@@ -26,6 +26,7 @@ Membantu pencatatan produksi di lini.
 - **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi yang dibuat tanpa work order.
+- **Count Differences** (Selisih Hitung) — Selisih hitung barang antar proses per tanggal, dan alasannya.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 
@@ -34,6 +35,7 @@ Membantu pencatatan produksi di lini.
 ## Langkah kerja
 
 1. Daily Work → **Production** (Produksi) → lihat baris SPK hari ini: mesin, rencana, sisa, bahan di line dan statusnya. Hasil produksi diisi oleh Production Leader (PRL); kecuali hasil tanpa work order (langkah 3).
+   - Part dengan beberapa proses punya satu baris per proses. **Waiting for** (Menunggu) berarti hasil proses sebelumnya belum ada di line; **Reported at** (Dilaporkan di) berarti hasilnya dicatat di proses yang disebut.
 2. Advanced → Inventory → Material at Production → cek bahan yang ada di work center.
 3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO), bisa dari HP:
    1. Pilih **Work center** dan **Part**. Hanya part dengan BOM dan routing yang sudah disetujui yang muncul; bila part Anda tidak ada, hubungi PPC.

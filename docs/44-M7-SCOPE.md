@@ -39,7 +39,7 @@ Fitur R1 lain (stock count, blanket, dll.; retur masuk M7 lewat A10, D-152) tida
 | A19 | **Mode operator tunggal** | saklar per tenant (default mati): Supervisor menyetujui buatannya sendiri di semua kelompok, ditandai "disetujui sendiri"; role lain tetap butuh orang kedua; SoD-06 tetap — doc 55 | D-167 |
 | A20 | **Tenant bersih untuk data asli** | tenant baru via provision, tenant lama jadi LATIHAN (perintah ganti nama), import master data ke tenant baru, akses latihan dicabut saat go-live — doc 55 | D-168 |
 | A21 | **Alur ringkas** | 8 menu harian, Stok Part satu baris per part, tabel Kanban, kirim sekali posting, QC OK langsung FG; menu lain di grup Lanjutan — doc 57 | D-171 |
-| A22 | **Part dengan beberapa proses** | hasil tiap proses menjadi stok setengah jadi otomatis dalam satu WO; sisa bisa disimpan dan dipakai lagi; *Count point* = NO untuk proses yang langsung lanjut; rencana sheet dibulatkan ke lembar utuh; selisih hitung dicatat dengan penyebabnya — doc 58 | D-173 |
+| A22 | **Part dengan beberapa proses** | hasil tiap proses menjadi stok setengah jadi otomatis dalam satu WO; sisa bisa disimpan dan dipakai lagi; *Count point* = NO untuk proses yang langsung lanjut; rencana sheet dibulatkan ke lembar utuh; selisih hitung dicatat dengan penyebabnya — doc 58. **Kode selesai (PR-1 sampai PR-4)**; UAT §A22 di PC kantor menyusul | D-173 |
 
 ### Fase B — nilai untuk PPIC (setelah Fase A, bagian dari exit M7 — M7-D9 a)
 | # | Pekerjaan | Isi | Dasar |

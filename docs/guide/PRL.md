@@ -31,6 +31,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
 - **Production Runs** (Run Produksi) — Membuka, mencatat, dan menutup run produksi per WO dan work center.
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **Unplanned Output** (Hasil Tanpa WO) — Melaporkan hasil produksi tanpa work order, dan memeriksa laporan orang lain.
+- **Count Differences** (Selisih Hitung) — Selisih hitung barang antar proses per tanggal, dan alasannya.
 
 **Advanced → Inventory** (Lanjutan → Persediaan)
 
@@ -54,9 +55,15 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
    - WO yang membuat dua part (RH/LH): isi hasil part pertama, lalu hasil part kedua di bagian **Second output** (Hasil kedua). Bahan diisi sekali. Tiap part mendapat lot sendiri.
    - **NG rework** masuk area repair, **NG reject** masuk NG area. Kalau plant punya lebih dari satu area, pilihannya muncul di bawah qty.
    - NG rework diperbaiki lewat **Rework Orders** (Rework Order) oleh tim repair (atau Anda); caranya di [panduan Repair](RPR.md). Hasil Good kembali ke antrean QC dan tidak mengubah hasil WO.
+   - **Part dengan beberapa proses** (D-173): tiap proses punya barisnya sendiri. Proses kedua dan seterusnya mengerjakan hasil good proses sebelumnya, bukan coil. Barang itu datang sendiri ke line begitu hasil proses sebelumnya disimpan; sebelum itu statusnya **Waiting for** (Menunggu) nama prosesnya dan **Start** belum bisa ditekan.
+   - Yang diisi di proses itu adalah **sisa barangnya, dihitung per pcs**; tidak perlu timbangan. Bila yang terpakai lebih banyak daripada good + NG, muncul selisihnya, misalnya **50 PCS not accounted for** (50 PCS belum terjelaskan). Cek dulu apakah ada NG yang belum diisi. Kalau memang selisih, simpan saja: alasannya boleh dipilih sekarang atau nanti.
+   - Good + NG lebih banyak daripada yang terpakai tidak bisa disimpan. Hitung ulang, atau koreksi hasil proses sebelumnya.
+   - Baris bertanda **Reported at** (Dilaporkan di) nama proses tidak punya isian: ambil bahan dan isi hasilnya di baris proses yang disebut.
 4. Advanced → Materials → Material Return → minta pengembalian sisa bahan ke gudang.
 5. **Finish** (Selesai) setelah pekerjaannya selesai. Satu run menerima satu hasil per shift: untuk tambahan di shift yang sama, tekan Finish lalu Start lagi; untuk shift berikutnya, **Enter the next shift** (Isi shift berikutnya).
    - Koreksi, pembatalan run, dan bahan yang ditimbang pemakaiannya (bukan sisanya): **Correct or cancel** (Koreksi atau batalkan).
+   - Setelah Finish, sisa barang antar proses tampil di **Left at the line** (Sisa di line). Biarkan untuk run berikutnya, atau hitung lalu **Return to the warehouse** (Kembalikan ke gudang). WO baru bisa ditutup setelah tidak ada sisa di line.
+   - Alasan selisih yang belum diisi: Advanced → Production → **Count Differences** (Selisih Hitung) → **Fill in the reason** (Isi alasan). Jumlahnya tidak bisa diubah di sini. Halaman Production memberi tahu bila masih ada yang kosong.
 6. Hasil produksi **tanpa work order**: Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO). Cara mengisinya di [panduan operator](OPR.md) langkah 3.
 7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan dan alasan → **Accept** (Terima; WO-nya ditutup) atau **Correction needed** (Perlu koreksi) dengan catatan. Batasnya 2 hari kerja.
 8. Setelah **Correction needed**: minta reversal posting-nya di Advanced → Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** (Posting koreksi) dengan angka yang benar → PPC menutup WO-nya.

@@ -235,11 +235,14 @@ Owner 2026-12-07: an SPK left released is closed **by the system** (not a remind
   - `SpkExecutionTest`: PDF download, embedded logo, no remote URL, the form's sections, per-line extras for every line, DRAFT watermark, other tenant.
   - e2e `master.spec.ts` (logo, axe) and `spk-line.spec.ts` (PDF download).
 
-## A22: beberapa proses dan lembar utuh (D-173, D-174, PR-2)
+## A22: beberapa proses dan lembar utuh (D-173, D-174)
 
-Berlaku setelah `EORA_PROCESS_STAGES` menyala.
+Berlaku untuk WO yang dirilis selama `EORA_PROCESS_STAGES` menyala (bawaan sejak A22 PR-4).
 
 - **Kemajuan baris** menghitung hasil proses baris itu sendiri. Proses yang tidak dihitung ikut baris proses yang melaporkannya, di SPK yang sama; carry-over membawa sisa yang sama untuk keduanya.
 - **Generate SPK** merencanakan tiap proses dari yang terakhir ke belakang: kebutuhan proses berikutnya dikurangi sisa di rak. Proses yang rencananya 0 tidak mendapat baris.
 - **Lembar utuh:** proses yang memakai sheet dibulatkan ke atas. Bila itu proses terakhir atau satu-satunya, qty WO ikut dibulatkan (800 menjadi 806); bila bahannya kurang, dibulatkan ke bawah.
 - Hari berikutnya Generate SPK tidak menambah rencana yang sudah ada di SPK; sisanya dibawa oleh carry-over.
+- **Editor SPK** mengisi *Planned qty* dengan yang masih harus dibuat proses itu, dikurangi SPK lain. SPK yang sudah ditutup dihitung sebesar hasilnya. Angka yang sudah diketik planner tidak diganti.
+- **Hasil Generate** menampilkan yang dibutuhkan, qty WO, jumlah lembar, dan sisa yang dipakai.
+- **PDF dan Excel** menulis sisa yang harus diambil dari rak, mis. `200 PCS FORM`, sekali per SPK di baris pertama proses yang memakainya. Di Excel kolomnya *Material*, paling kanan.

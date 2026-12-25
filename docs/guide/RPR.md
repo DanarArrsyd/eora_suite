@@ -27,7 +27,7 @@ Barang masuk area repair dengan status **Rework** dari empat jalan: NG rework ya
 1. Daily Work → Repair → Rework Orders → **New rework order** (Tambah rework order) → pilih **Goods to repair** (Barang yang direpair: part, lot, area) → isi qty → **Create rework order** (Buat rework order). Satu barang hanya bisa punya satu order yang terbuka.
 2. Bila muncul *Goods of different origin lie here* (Di sini ada barang dari asal yang berbeda), di baris itu ada barang retur dan barang produksi sekaligus: buat order untuk barang retur dulu, lalu order terpisah untuk sisanya.
 3. Setelah diperbaiki, buka order → isi **Good** dan **Rejected** (yang tidak bisa diperbaiki, dengan alasan) → **Post result** (Posting hasil). Boleh bertahap; yang belum diisi tetap menunggu.
-4. Barang **Good** kembali ke antrean QC. Barang **Rejected** (Reject) masuk NG area. Order selesai sendiri (**Completed** / Selesai) setelah semua pcs diposting.
+4. Barang **Good** kembali ke antrean QC. Barang dari proses yang bukan terakhir kembali ke prosesnya, bukan ke QC; lokasinya tertulis di daftar hasil. Barang **Rejected** (Reject) masuk NG area. Order selesai sendiri (**Completed** / Selesai) setelah semua pcs diposting.
 5. Kalau sisanya tidak jadi diperbaiki: **Cancel order** (Batalkan rework order) dengan alasan. Hasil yang sudah diposting tetap.
 
 ## Persetujuan

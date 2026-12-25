@@ -109,6 +109,7 @@ Menjaga kebenaran stok: koreksi, reversal, tutup buku, dan pengawasan menyeluruh
 
 1. Advanced → Inventory → Stock Overview / Movement Ledger → pantau stok dan pergerakan.
    - Kolom **Owner** menunjukkan **Company** atau kode customer. Pakai filter **Owner** (Company atau satu customer) untuk melihat bahan per pemilik. Pemilik lot tidak bisa diubah; koreksi lewat reversal dokumen asal.
+   - Part dengan beberapa proses punya stok **Semi-finished** (Setengah jadi) berkode `<kode part>-<proses>`. Di Part Stock tampil di kolom sendiri, tidak termasuk FG. Hitungan fisik yang **kurang** di rak dikoreksi lewat Adjustments; yang **lebih** tidak menambah stok otomatis.
 2. Advanced → Inventory → Adjustments → ajukan koreksi stok dengan alasan (disetujui CSA).
    - Saat go-live: Advanced → Inventory → Opening Balance → **New opening balance**, satu baris per lot / coil / bundel (RM dan blank ke rak RM, FG ke rak FG). Disetujui CSA; lot baru dibuat saat disetujui. Item yang sudah punya transaksi lain di plant itu dikoreksi lewat Adjustments.
 3. Advanced → Inventory → Reversals → setujui pembatalan dokumen yang diajukan orang lain.

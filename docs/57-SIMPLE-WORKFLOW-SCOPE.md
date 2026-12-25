@@ -129,6 +129,7 @@ Pemakaian material **tetap diisi**, karena EORA tidak memotong bahan otomatis da
 - Satu run tetap menerima satu hasil per shift (BR-OUT-08). Setelah hasil disimpan, layar menawarkan **Selesai**.
 - Bila jawaban server tidak sampai, isian dikunci dan tombol **Coba lagi** mengirim isian yang sama persis, jadi tidak tersimpan dua kali. Sebelum memulai run, layar mengecek dulu apakah baris itu sudah dimulai orang lain. Server juga menolak run kedua di baris yang sama selama run pertamanya terbuka (D-172).
 - Koreksi, pembatalan run dan "ditimbang yang terpakai" tetap di halaman Run Produksi (Lanjutan). Pengembalian sisa bahan ke gudang tetap di Pengembalian Bahan (Lanjutan).
+- **Part dengan beberapa proses (A22, D-173):** tiap baris mengambil bahan prosesnya sendiri dan menunggu proses sebelumnya. Selisih hitung tampil saat mengetik. Setelah **Selesai**, sisa di line bisa dikembalikan dari layar ini, dan gudang menerimanya di Material Masuk.
 - WO yang tidak ada di SPK dikerjakan lewat Lanjutan seperti sebelumnya.
 
 **Catatan pelaksanaan (PR-5), Material Masuk:**
