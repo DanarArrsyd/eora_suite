@@ -71,10 +71,10 @@ final class ProductionFloorController
                 'materialOwner' => $owners["{$l->work_order_id}|{$l->work_center_id}"] ?? null,
                 'materials' => array_map(static fn (stdClass $m): array => [
                     'itemId' => (string) $m->item_id, 'itemCode' => (string) $m->item_code, 'itemName' => (string) $m->item_name,
-                    // needed by the whole work order in the BOM's unit; issued and at the line in the unit stock is kept in
+                    // needed by the whole work order (with several processes: by this one) in the BOM's unit; issued and at the line in the unit stock is kept in
                     'requiredQty' => (string) $m->required_qty, 'uomCode' => (string) $m->uom,
                     'issuedQty' => (string) $m->issued_qty, 'atLineQty' => (string) $m->at_line_qty, 'baseUomCode' => (string) $m->base_uom,
-                ], $materials["{$l->work_order_id}|{$l->work_center_id}"] ?? []),
+                ], $materials[(string) $l->id] ?? []),
             ], $lines),
         ]]);
     }
@@ -86,7 +86,7 @@ final class ProductionFloorController
 
         // a revision keeps the line key, so a run started from the superseded SPK is found from the one in force
         return $db->select(
-            "select l.id, l.line_key, h.spk_no, h.status as spk_status, h.production_date::text as day, h.work_center_id, wc.code as work_center_code, wc.name as work_center_name,
+            "select l.id, l.line_key, l.routing_operation_id, h.spk_no, h.status as spk_status, h.production_date::text as day, h.work_center_id, wc.code as work_center_code, wc.name as work_center_name,
                     m.code as machine_code, m.name as machine_name, s.code as shift_code, pt.name as process_name, l.priority, l.note,
                     l.work_order_id, w.wo_no, w.status as wo_status, i.code as item_code, i.name as item_name, {$partNo} as part_no,
                     pi.code as paired_code, pi.name as paired_name, u.code as uom, trim_scale(l.planned_qty)::text as planned_qty
@@ -105,7 +105,10 @@ final class ProductionFloorController
     }
 
     /**
-     * What each work order needs, what was issued to it, and what it has at the line, by work order and work center.
+     * What each work order needs, what was issued to it, and what it has at the line, by SPK line. With several processes a
+     * line lists what its own process uses: its material lines and the leftovers it takes from a rack (D-173). What the process
+     * before puts at the line is not something to fetch; a process that is not counted has its material with the one that
+     * reports it.
      *
      * @param  array<stdClass>  $lines
      * @return array<string, list<stdClass>>
@@ -117,24 +120,27 @@ final class ProductionFloorController
         }
         $pairs = [];
         foreach ($lines as $l) {
-            $pairs["{$l->work_order_id}|{$l->work_center_id}"] = [(string) $l->work_order_id, (string) $l->work_center_id];
+            $pairs[(string) $l->id] = [(string) $l->work_order_id, (string) $l->work_center_id, (string) $l->routing_operation_id, (string) $l->id];
         }
         $out = [];
         foreach ($db->select(
-            "select k.wo, k.wc, n.item_id, i.code as item_code, i.name as item_name, u.code as uom, bu.code as base_uom, trim_scale(n.required)::text as required_qty,
+            "select k.line, n.item_id, i.code as item_code, i.name as item_name, u.code as uom, bu.code as base_uom, trim_scale(n.required)::text as required_qty,
                     trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_line, 0))::text as at_line_qty
-               from unnest(?::uuid[], ?::uuid[]) as k (wo, wc)
-               join lateral (select m.component_item_id as item_id, m.uom_id, sum(m.required_qty) as required, min(m.line_no) as line_no
-                               from work_order_materials m where m.work_order_id = k.wo group by 1, 2) n on true
+               from unnest(?::uuid[], ?::uuid[], ?::uuid[], ?::uuid[]) as k (wo, wc, op, line)
+               left join work_order_stages st on st.work_order_id = k.wo and st.routing_operation_id = k.op
+               join lateral (select m.item_id, m.uom_id, sum(m.required_qty) as required, min(m.line_no) as line_no
+                               from work_order_needs m where m.work_order_id = k.wo
+                                and (m.stage_id = st.id or not exists (select 1 from work_order_stages x where x.work_order_id = k.wo)) group by 1, 2) n on true
                join items i on i.id = n.item_id join uoms u on u.id = n.uom_id join uoms bu on bu.id = i.base_uom_id
                left join lateral (select sum(g.qty_signed) filter (where g.movement_code = 'ISSUE_TO_PROD') as issued,
                                          sum(g.qty_signed) filter (where gl.work_center_id = k.wc and g.stock_status = 'UNRESTRICTED') as at_line
                                     from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD'
                                    where g.wo_id = k.wo and g.item_id = n.item_id) f on true
+              where n.required > 0 or f.at_line > 0
               order by n.line_no",
-            ['{'.implode(',', array_column($pairs, 0)).'}', '{'.implode(',', array_column($pairs, 1)).'}'],
+            array_map(static fn (int $i): string => '{'.implode(',', array_column($pairs, $i)).'}', [0, 1, 2, 3]),
         ) as $m) {
-            $out["{$m->wo}|{$m->wc}"][] = $m;
+            $out[(string) $m->line][] = $m;
         }
 
         return $out;

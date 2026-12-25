@@ -81,25 +81,26 @@ final class CtSql
      * in pools: company stock, shared by every work order, and each customer's own lots, serving only work orders made
      * for that customer (MaterialCapacity). Work orders draw in due-date order: their own customer's pool first, then the
      * company pool. Material UOM only.
+     * A leftover of a process that the release planned with is a need like any material (D-173, work_order_needs).
      * Columns: tenant_id, plant_id, wo_id, wo_no, due_date, component_item_id, still_needed, short_qty.
      */
     public const string SHORTAGE = "(with req as (
          -- one requirement per WO and component (a BOM may repeat a component), in the component's base unit as the
          -- ledger keeps it (the conversion in force at release, as MRP; none = not comparable, left out) (Codex on #111)
-         select w.tenant_id, w.plant_id, w.id as wo_id, w.wo_no, w.due_date, wm.component_item_id, min(wm.line_no) as line_no,
+         select w.tenant_id, w.plant_id, w.id as wo_id, w.wo_no, w.due_date, wm.item_id as component_item_id, min(wm.line_no) as line_no,
                 sum(case when wm.uom_id = ci.base_uom_id then wm.required_qty
                          else (select case when cv.from_uom_id = wm.uom_id then wm.required_qty * cv.factor else wm.required_qty / cv.factor end
                                  from uom_conversions cv
-                                where cv.tenant_id = w.tenant_id and cv.item_id = wm.component_item_id
+                                where cv.tenant_id = w.tenant_id and cv.item_id = wm.item_id
                                   and ((cv.from_uom_id = wm.uom_id and cv.to_uom_id = ci.base_uom_id) or (cv.from_uom_id = ci.base_uom_id and cv.to_uom_id = wm.uom_id))
                                 order by (cv.effective_from <= coalesce(w.released_at::date, current_date)
                                           and (cv.effective_to is null or cv.effective_to >= coalesce(w.released_at::date, current_date))) desc, cv.effective_from desc
                                 limit 1) end) as required
            from work_orders w
-           join work_order_materials wm on wm.tenant_id = w.tenant_id and wm.work_order_id = w.id
-           join items ci on ci.tenant_id = wm.tenant_id and ci.id = wm.component_item_id
+           join work_order_needs wm on wm.tenant_id = w.tenant_id and wm.work_order_id = w.id
+           join items ci on ci.tenant_id = wm.tenant_id and ci.id = wm.item_id
           where w.status in ".self::SUPPLY_WO_STATUSES."
-          group by w.tenant_id, w.plant_id, w.id, w.wo_no, w.due_date, wm.component_item_id),
+          group by w.tenant_id, w.plant_id, w.id, w.wo_no, w.due_date, wm.item_id),
        x as (
          select r.tenant_id, r.plant_id, r.wo_id, r.wo_no, r.due_date, r.component_item_id, r.line_no, c.customer_id,
                 greatest(r.required - iss.net, 0) as still_needed,
@@ -117,7 +118,7 @@ final class CtSql
            join work_orders w on w.tenant_id = r.tenant_id and w.id = r.wo_id
            cross join lateral (select ".self::WO_CUSTOMER." as customer_id) c
            -- net issued to the WO, once per component
-           cross join lateral (select coalesce(sum(m.qty_signed), 0) as net from inventory_movements m
+           cross join lateral (select greatest(coalesce(sum(m.qty_signed), 0), 0) as net from inventory_movements m
                                  join locations l on l.tenant_id = m.tenant_id and l.id = m.location_id and l.location_type = 'MAT_AT_PROD'
                                 where m.tenant_id = r.tenant_id and m.wo_id = r.wo_id and m.item_id = r.component_item_id
                                   and m.movement_code in ('ISSUE_TO_PROD', 'RETURN_FROM_PROD')) iss

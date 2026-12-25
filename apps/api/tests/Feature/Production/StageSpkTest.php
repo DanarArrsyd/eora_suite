@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\Production\Application\SpkPrintData;
+use App\Platform\Database\EoraPostgresConnection;
 use Tests\Support\AccessFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -120,4 +122,39 @@ it('plans a process that is not counted with the one that reports it', function 
     psDemand($this, $t, $f, '1200', $due);
     // the 200 blanks go into the trimming, which the bending reports
     expect(psPlannedLines($t, psGenerate($this, $f, $due)['workOrders'][0]['id']))->toBe([[10, '800'], [20, '1000'], [30, '1000']]);
+})->group('integration', 'production');
+
+it('lists on each line what its own process fetches, the leftover where it is used', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'BEND']], 'BEND', ['qty' => '200']);
+    $lot = psLeftover($this, $t, $f, '200', '100');
+    $wo = psOrder($this, $t, $f);
+    psSpk($this, $t, $f, [[1, '800'], [2, '1000']], $wo['id']);
+    $list = fn () => array_map(fn (array $l) => array_map(fn (array $m) => [$m['itemCode'], $m['requiredQty'], $m['issuedQty']], $l['materials']),
+        spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines'));
+    expect($list())->toBe([[['COIL-9', '400', '0']], [['DMO001-BLANK', '200', '0'], ['NUT-9', '1000', '0']]]);
+    $short = fn () => collect(spa($this)->getJson('/api/v1/query/ct.wo_progress')->assertOk()->json('data'))->firstWhere('id', $wo['id'])['materialShort'];
+    expect($short())->toBeFalse();
+
+    // half of the leftover is written off: that work order is short of material
+    psClear();
+    rtSwitch($this, $t, 'INV');
+    $asked = spa($this)->postJson('/api/v1/inventory/adjustments', ['plantId' => $f['plant'], 'itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'locationId' => $f['rack'], 'stockStatus' => 'UNRESTRICTED',
+        'direction' => 'MINUS', 'qty' => '100', 'reasonCode' => 'DAMAGE'], ['Idempotency-Key' => 'sk-adjust-01'])->assertCreated()->json('data.documentId');
+    rtSwitch($this, $t, 'CSA');
+    adApprove($this, $asked, 'sk-adjust-ok1')->assertSuccessful();
+    rtSwitch($this, $t, 'PPC');
+    expect($short())->toBeTrue();
+})->group('integration', 'production');
+
+it('keeps the material of a process that is not counted with the one that reports it, and prints whole sheets', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'TRIM', 'isCountPoint' => false], ['stepKey' => 'BEND']], null, ['qty' => '800'], '0.076923');
+    $spk = psSpk($this, $t, $f, [[1, '403'], [1, '403'], [2, '800'], [3, '800']]);
+    $floor = spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines');
+    expect(array_map(fn (array $l) => array_column($l['materials'], 'requiredQty', 'itemCode'), $floor))->toBe([['COIL-9' => '62'], ['COIL-9' => '62'], [], []]);
+    $print = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $spk['lines']), 'material'));
+    expect($print)->toBe(['31 SHEET', '31 SHEET', null, null]);
 })->group('integration', 'production');

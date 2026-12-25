@@ -36,8 +36,10 @@ final class SpkPrintData
         $rows = $db->select(
             "with l as (
                select sl.id as line_id, sl.planned_qty, sl.routing_operation_id, w.id as wo_id, w.qty as wo_qty, w.item_id,
-                      w.production_customer_id, w.bom_version_id, w.routing_version_id, h.production_date
+                      w.production_customer_id, w.bom_version_id, w.routing_version_id, h.production_date, st.id as stage_id, st.planned_qty as stage_planned,
+                      exists (select 1 from work_order_stages x where x.work_order_id = w.id) as staged
                  from spk_lines sl join spk_headers h on h.id = sl.spk_id join work_orders w on w.id = sl.work_order_id
+                 left join work_order_stages st on st.work_order_id = w.id and st.routing_operation_id = sl.routing_operation_id
                 where sl.id in ({$in})
              ), m as (
                select distinct on (l.wo_id) l.wo_id, mp.id as map_id
@@ -54,15 +56,16 @@ final class SpkPrintData
                       order by (ci.customer_id = l.production_customer_id) desc nulls last, ci.effective_from desc, ci.customer_part_no
                       limit 1) as paired_part_no,
                     i.code as material_code, u.code as uom_code,
-                    trim_scale(round(l.planned_qty * wom.required_qty / l.wo_qty, 3))::text as material_qty,
+                    trim_scale(case when wom.pieces_per_sheet is not null then ceil(l.planned_qty / wom.pieces_per_sheet)
+                                    else round(l.planned_qty * wom.required_qty / nullif(coalesce(l.stage_planned, l.wo_qty), 0), 3) end)::text as material_qty,
                     cpv.formula_code, cpv.inputs::text as inputs
                from l
                left join m on m.wo_id = l.wo_id
-               left join work_order_materials wom on wom.work_order_id = l.wo_id and (
+               left join work_order_materials wom on wom.work_order_id = l.wo_id and wom.required_qty > 0 and case when l.staged then wom.stage_id = l.stage_id else (
                       (m.map_id is not null and exists (select 1 from bom_routing_map_lines ml
                           where ml.map_id = m.map_id and ml.bom_line_id = wom.bom_line_id and ml.routing_operation_id = l.routing_operation_id))
                    or (m.map_id is null and l.routing_operation_id = (select o.id from routing_operations o
-                          where o.routing_version_id = l.routing_version_id order by o.op_seq limit 1)))
+                          where o.routing_version_id = l.routing_version_id order by o.op_seq limit 1))) end
                left join items i on i.id = wom.component_item_id
                left join uoms u on u.id = wom.uom_id
                left join conversion_profile_versions cpv on cpv.id = wom.conversion_profile_version_id
