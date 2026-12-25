@@ -83,6 +83,8 @@ test('M4 order end to end on the real stack', async ({ browser }) => {
     await expect(tree).toContainText(`Shipped ${shipment} to OEM-A`);
     await expect(tree).toContainText(`${so} 1/1`);
     await expect(tree).toContainText(wo);
+    // through both of its processes (A22, D-173): the part, the pieces of forming, the coil
+    await expect(tree).toContainText('BRK-A100-FORM');
     await expect(tree).toContainText('COIL-SPCC-12');
     await expect(tree).toContainText('supplier lot HEAT-A102');
     const text = (await tree.textContent()) ?? '';

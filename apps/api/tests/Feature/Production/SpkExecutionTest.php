@@ -19,19 +19,19 @@ use Tests\Support\TenantFixtures;
  * closed SPK's remaining is carried to a later day's draft once, by the planner. The SPK posts nothing.
  */
 
-/** prFixture + a released SPK of today on PRS-01 planning op 10 of the WO on M-200 (150 pcs); signed in as PPC. */
+/** prFixture + a released SPK of today on PRS-01 planning op 20 of the WO on M-200, the operation that reports it (150 pcs); signed in as PPC. */
 function spkExecFixture(object $test, array $t): array
 {
     $f = prFixture($test, $t);
     $ppc = rtSwitch($test, $t, 'PPC');
-    $op10 = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
-        'select o.id from routing_operations o join work_orders w on w.routing_version_id = o.routing_version_id where w.id = ? and o.op_seq = 10', [$f['wo']['id']])->id);
+    $op20 = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne(
+        'select o.id from routing_operations o join work_orders w on w.routing_version_id = o.routing_version_id where w.id = ? and o.op_seq = 20', [$f['wo']['id']])->id);
     $spk = spa($test)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => $f['today']])->assertCreated()->json('data');
-    $line = ['workOrderId' => $f['wo']['id'], 'routingOperationId' => $op10, 'machineId' => $f['m1']['id'], 'plannedQty' => '150', 'priority' => 1];
+    $line = ['workOrderId' => $f['wo']['id'], 'routingOperationId' => $op20, 'machineId' => $f['m1']['id'], 'plannedQty' => '150', 'priority' => 1];
     $spk = spa($test)->putJson("/api/v1/production/spk/{$spk['id']}", ['lines' => [$line]], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
     $spk = spa($test)->postJson("/api/v1/production/spk/{$spk['id']}/actions/release", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
 
-    return $f + ['ppc' => $ppc, 'op10' => $op10, 'spk' => $spk, 'line' => $line];
+    return $f + ['ppc' => $ppc, 'op20' => $op20, 'spk' => $spk, 'line' => $line];
 }
 
 it('starts a run from a released SPK line and reads plan vs actual from its postings (doc 38 §10 #5)', function () {
@@ -65,9 +65,9 @@ it('starts a run from a released SPK line and reads plan vs actual from its post
     signIn($this, $f['prl'], $t);
     spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $draft['lines'][0]['id']])->assertStatus(409)->assertJsonPath('code', 'INVALID_STATE_TRANSITION');
     $insert = fn (string $line, ?string $machine) => fn (EoraPostgresConnection $db) => $db->insert(
-        "insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, spk_line_id)
-         values ((select c.tenant from ctx_api.context() c), ?, 'RUN-X-2026-9999', ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?)",
-        [$f['plant'], $f['wo']['id'], $f['wc']['id'], $machine, $line]);
+        "insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, spk_line_id, stage_id)
+         select w.tenant_id, ?, 'RUN-X-2026-9999', w.id, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, (select s.id from work_order_stages s where s.work_order_id = w.id) from work_orders w where w.id = ?",
+        [$f['plant'], $f['wc']['id'], $machine, $line, $f['wo']['id']]);
     expect(fn () => asApp($t, $f['prl']['id'], $insert($draft['lines'][0]['id'], $f['m1']['id'])))->toThrow(QueryException::class, 'starts from a line of a released SPK');
     expect(fn () => asApp($t, $f['prl']['id'], $insert($lineId, null)))->toThrow(QueryException::class, 'runs its work order on its line and machine');
     // what a run was started from never changes
@@ -114,13 +114,13 @@ it('keeps a started line through revisions: same work order, operation and machi
     $line = fn (string $spk, ?string $k, string $qty) => fn (EoraPostgresConnection $db) => $db->insert(
         'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, line_key, setup_minutes)
          values ((select c.tenant from ctx_api.context() c), ?, 7, ?, ?, ?, ?, coalesce(?::uuid, uuidv7()), (select std_setup_minutes from routing_operations where id = ?))',
-        [$spk, $f['wo']['id'], $f['op10'], $f['m1']['id'], $qty, $k, $f['op10']]);
+        [$spk, $f['wo']['id'], $f['op20'], $f['m1']['id'], $qty, $k, $f['op20']]);
     asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->delete('delete from spk_lines where spk_id = ?', [$rev3['id']]));
     expect(fn () => asApp($t, $f['ppc']['id'], $line($rev3['id'], $key, '50')))->toThrow(QueryException::class, 'plans no less than the good and NG pieces');
-    // the started line's setup (the routing's, as saved) is kept by the database too: SQL inserting 0 setup is refused
+    // the started line's setup (the routing's, as saved) is kept by the database too: SQL inserting another setup is refused
     expect(fn () => asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->insert(
         'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, setup_minutes, line_key)
-         values ((select c.tenant from ctx_api.context() c), ?, 8, ?, ?, ?, 500, 0, ?)', [$rev3['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $key])))
+         values ((select c.tenant from ctx_api.context() c), ?, 8, ?, ?, ?, 500, 5, ?)', [$rev3['id'], $f['wo']['id'], $f['op20'], $f['m1']['id'], $key])))
         ->toThrow(QueryException::class, 'keeps its work order, operation, machine, setup and QC sample minutes');
     // a key of another day's SPK is never borrowed to take over its actuals
     $other = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
@@ -141,9 +141,9 @@ it('refuses a second run on a line while one is open, also through a revision, i
     $f = spkExecFixture($this, $t);
     $start = fn (string $line) => spa($this)->postJson('/api/v1/production/runs', ['spkLineId' => $line]);
     $insert = fn (string $line) => fn () => asApp($t, $f['prl']['id'], fn (EoraPostgresConnection $db) => $db->insert(
-        "insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, spk_line_id)
-         values ((select c.tenant from ctx_api.context() c), ?, 'RUN-SQL-0001', ?, ?, ?, (select c.actor from ctx_api.context() c), now(), ?)",
-        [$f['plant'], $f['wo']['id'], $f['wc']['id'], $f['m1']['id'], $line]));
+        "insert into production_runs (tenant_id, plant_id, run_no, work_order_id, work_center_id, machine_id, opened_by, opened_at, spk_line_id, stage_id)
+         select w.tenant_id, ?, 'RUN-SQL-0001', w.id, ?, ?, (select c.actor from ctx_api.context() c), now(), ?, (select s.id from work_order_stages s where s.work_order_id = w.id) from work_orders w where w.id = ?",
+        [$f['plant'], $f['wc']['id'], $f['m1']['id'], $line, $f['wo']['id']]));
     $runs = fn () => AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (int) $db->selectOne('select count(*) as n from production_runs')->n);
     $line = $f['spk']['lines'][0]['id'];
 
@@ -229,7 +229,7 @@ it('carries the remaining of a closed SPK to a later day once, never while its r
     // a planner cannot pretend a line was carried from an SPK that is still open or of a later day
     expect(fn () => asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->insert(
         'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, carried_from_key)
-         values ((select c.tenant from ctx_api.context() c), ?, 9, ?, ?, ?, 1, ?)', [$next['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $next['lines'][0]['lineKey']])))
+         values ((select c.tenant from ctx_api.context() c), ?, 9, ?, ?, ?, 1, ?)', [$next['id'], $f['wo']['id'], $f['op20'], $f['m1']['id'], $next['lines'][0]['lineKey']])))
         ->toThrow(QueryException::class, 'carries over from a closed SPK');
     // the database carries a source line once: a second draft line taking the same remaining is refused (Codex on #114)
     $later = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'],
@@ -237,7 +237,7 @@ it('carries the remaining of a closed SPK to a later day once, never while its r
     expect(fn () => asApp($t, $f['ppc']['id'], fn (EoraPostgresConnection $db) => $db->insert(
         'insert into spk_lines (tenant_id, spk_id, line_no, work_order_id, routing_operation_id, machine_id, planned_qty, setup_minutes, carried_from_key)
          values ((select c.tenant from ctx_api.context() c), ?, 1, ?, ?, ?, 52, (select std_setup_minutes from routing_operations where id = ?), ?)',
-        [$later['id'], $f['wo']['id'], $f['op10'], $f['m1']['id'], $f['op10'], $f['spk']['lines'][0]['lineKey']])))
+        [$later['id'], $f['wo']['id'], $f['op20'], $f['m1']['id'], $f['op20'], $f['spk']['lines'][0]['lineKey']])))
         ->toThrow(QueryException::class, 'carried over once');
 })->group('integration', 'production');
 

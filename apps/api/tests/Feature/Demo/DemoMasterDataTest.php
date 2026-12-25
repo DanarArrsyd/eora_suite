@@ -42,7 +42,7 @@ it('loads the sample master data as the Supervisor, once (D-128)', function () {
                 (select count(*) from import_jobs where status = 'COMMITTED') as jobs,
                 (select count(*) from import_jobs j join users u on u.id = j.created_by_user and u.id = j.submitted_by and u.id = j.committed_by
                   where u.email_display like 'sup@%') as by_supervisor");
-    expect($counts)->items->toBe(8)->customers->toBe(4)->maps->toBe(0)->jobs->toBe(16)->by_supervisor->toBe(16)
+    expect($counts)->items->toBe(9)->customers->toBe(4)->maps->toBe(0)->jobs->toBe(16)->by_supervisor->toBe(16)
         ->and($counts->draft_routings)->toBe($counts->routings)->and($counts->routings)->toBeGreaterThan(0)
         ->and($counts->draft_boms)->toBe($counts->boms)->and($counts->boms)->toBeGreaterThan(0);
 
