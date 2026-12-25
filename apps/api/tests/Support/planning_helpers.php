@@ -40,15 +40,21 @@ function rtSetup(object $test, array $t): array
     return compact('plant', 'item', 'wc', 'wc2', 'm1', 'm2', 'die', 'loose', 'blank', 'check');
 }
 
-/** @return list<array<string, mixed>> a valid two-operation list */
+/**
+ * A valid two-operation list. `tests.second_operation_at` = wc2 puts the second at the weld line, and both are counted.
+ *
+ * @return list<array<string, mixed>>
+ */
 function rtOperations(array $s): array
 {
+    $second = config('tests.second_operation_at', 'wc');
+
     return [
         ['opSeq' => 10, 'processTypeId' => $s['blank']['id'], 'workCenterId' => $s['wc']['id'], 'stdSetupMinutes' => 30, 'stdCycleSeconds' => 4.5,
-            'cycleBasis' => 'PER_STROKE', 'partsPerCycle' => 2, 'requiresTooling' => true, 'isCountPoint' => false,
+            'cycleBasis' => 'PER_STROKE', 'partsPerCycle' => 2, 'requiresTooling' => true, 'isCountPoint' => $second !== 'wc',
             'machines' => [['machineId' => $s['m1']['id'], 'isPreferred' => true]], 'tools' => [['dieId' => $s['die']['id'], 'cavitiesUsed' => 2]]],
-        // with processes (A22) an operation that is not counted needs the next one at its work center
-        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s[config('eora.process_stages') ? 'wc' : 'wc2']['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
+        // the blank goes straight on: one counted process, so one result makes the part (parts with several: stage_helpers.php)
+        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s[$second]['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
             'inspectionRequired' => true, 'inspections' => [['characteristic' => 'Hole position', 'samplingNote' => '1 of 50']]],
     ];
 }

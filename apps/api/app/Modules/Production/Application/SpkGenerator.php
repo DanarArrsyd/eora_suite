@@ -318,7 +318,14 @@ final class SpkGenerator
         }
         $out['workOrders'][] = ['id' => (string) $wo['id'], 'code' => (string) $wo['code']] + $who + ['qty' => SpkHours::plain($qty),
             // what was needed: less than what is made when sheets are whole (D-174)
-            'needQty' => SpkHours::plain($asked)];
+            'needQty' => SpkHours::plain($asked),
+            'sheets' => array_map(static fn (stdClass $m) => ['itemCode' => (string) $m->code, 'qty' => (string) $m->qty], $db->select(
+                'select i.code, trim_scale(sum(m.required_qty))::text as qty from work_order_materials m join items i on i.id = m.component_item_id
+                  where m.work_order_id = ? and m.pieces_per_sheet is not null group by i.code order by i.code', [$wo['id']])),
+            // pieces of its processes that wait in a rack and are not made again (D-173 (3))
+            'leftovers' => array_map(static fn (stdClass $s) => ['itemCode' => (string) $s->code, 'qty' => (string) $s->qty], $db->select(
+                'select i.code, trim_scale(s.from_stock_qty)::text as qty from work_order_stages s join work_order_stages p on p.work_order_id = s.work_order_id and p.stage_no = s.stage_no - 1
+                   join items i on i.id = p.output_item_id where s.work_order_id = ? and s.from_stock_qty > 0 order by s.stage_no', [$wo['id']]))];
 
         return true;
     }

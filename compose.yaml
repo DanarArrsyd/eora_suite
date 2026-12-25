@@ -48,6 +48,7 @@ x-api-env: &api-env
   EORA_CTX_SIGNING_KEY: ${EORA_CTX_KEY_KID1:?set EORA_CTX_KEY_KID1 in .env (scripts/ensure-dev-secrets.sh)}
   # two-step sign-in for approving and administering roles (D-158); `false` only for local work, ignored in production
   EORA_MFA_REQUIRED: ${EORA_MFA_REQUIRED:-true}
+  EORA_PROCESS_STAGES: ${EORA_PROCESS_STAGES:-true}
   # keyed hashes in security events (D-B1-22)
   EORA_PEPPER_KEY: ${EORA_PEPPER_KEY:?set EORA_PEPPER_KEY in .env (scripts/ensure-dev-secrets.sh)}
 

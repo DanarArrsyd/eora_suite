@@ -62,6 +62,29 @@ final readonly class StageItems
     }
 
     /**
+     * What each counted operation makes, by code: the item it has, or before the approval the one it will get; the last one
+     * makes the part. Nothing for a routing without stock between its processes.
+     *
+     * @return array<string, string> routing operation id => item code
+     */
+    public static function codes(EoraPostgresConnection $db, string $version): array
+    {
+        $ops = self::enabled() ? self::counted($db, $version) : [];
+        if ($ops === []) {
+            return [];
+        }
+        $part = $db->selectOne('select i.id, i.code from items i join routings r on r.item_id = i.id join routing_versions v on v.routing_id = r.id where v.id = ?', [$version]);
+        $known = array_column($db->select('select g.step_key, i.code from item_stages g join items i on i.id = g.stage_item_id where g.item_id = ?', [$part->id]), 'code', 'step_key');
+        $last = count($ops) - 1;
+        $out = [];
+        foreach ($ops as $i => $op) {
+            $out[(string) $op->id] = $i === $last ? (string) $part->code : (string) ($known[$op->key] ?? "{$part->code}-{$op->key}");
+        }
+
+        return $out;
+    }
+
+    /**
      * The item of every counted operation but the last, made when it does not exist yet; the same step of a later version
      * gives the same item.
      *

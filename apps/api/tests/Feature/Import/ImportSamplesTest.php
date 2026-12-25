@@ -56,7 +56,7 @@ it('writes the sample files in import order and every row of every file commits'
         "select (select count(*) from items) as items, (select count(*) from routing_operations) as ops, (select count(*) from bom_lines) as lines,
                 (select count(*) from bom_routing_maps where status = 'DRAFT') as maps, (select count(*) from customers) as customers",
     ));
-    expect($counts)->items->toBe(8)->ops->toBe(7)->lines->toBe(4)->maps->toBe(3)->customers->toBe(4);
+    expect($counts)->items->toBe(9)->ops->toBe(7)->lines->toBe(5)->maps->toBe(3)->customers->toBe(4);
 
     // the file with deliberate errors (UAT): one valid row, every other row says what is wrong
     $id = impUpload($this, new UploadedFile($broken, basename($broken), null, null, true))->assertCreated()->json('data.id');

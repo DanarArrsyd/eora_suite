@@ -75,3 +75,28 @@ it('refuses to release a work order whose first process has no material, and say
     $refused = woAct($this, $wo['id'], 'release', $sent['version'])->assertStatus(409)->assertJsonPath('code', 'WO_MASTER_MISSING')->json();
     expect(json_encode($refused))->toContain('Blanking (BLANK) is the first process and uses no material')->and(psStages($t, $wo['id']))->toBe([]);
 })->group('integration', 'production');
+
+it('finishes and closes with the switch on a work order released before it, of one or of three processes', function (array $steps) {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, $steps);
+    config(['eora.process_stages' => false]);
+    $wo = psOrder($this, $t, $f, ['qty' => '100']);
+    config(['eora.process_stages' => true]);
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '50']], 'ps-before-issue', 'wc', $wo['id'])->assertCreated();
+    psClear();
+    rtSwitch($this, $t, 'PRL');
+    $run = spa($this)->postJson('/api/v1/production/runs', ['workOrderId' => $wo['id'], 'workCenterId' => $f['wc']['id']])->assertCreated()->json('data.id');
+    // its result is the part itself, as when it was released
+    $posted = psPost($this, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => '100'], 'ps-before-post')->assertCreated()->json('data');
+    expect(array_sum(psStock($t, 'DMO001')))->toEqual(100)->and($posted['difference'] ?? null)->toBeNull();
+    psCloseRun($this, $run);
+    rtSwitch($this, $t, 'PPC');
+    $now = spa($this)->getJson("/api/v1/planning/work-orders/{$wo['id']}")->assertOk()->json('data');
+    expect($now['stages'])->toBe([]);
+    woAct($this, $wo['id'], 'close', $now['version'])->assertOk()->assertJsonPath('data.status', 'CLOSED');
+})->with([
+    'one process' => [[['stepKey' => 'PROG']]],
+    'three processes' => [[['stepKey' => 'BLANK'], ['stepKey' => 'BEND'], ['stepKey' => 'PIERCE', 'wc' => 'wc2']]],
+])->group('integration', 'production');

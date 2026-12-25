@@ -255,6 +255,14 @@ Semua sesinya berakhir; ia mendaftarkan HP baru saat login berikutnya. Reset ter
 docker compose run --rm db-bootstrap
 ```
 
+### Update ke A22: part dengan beberapa proses
+
+Sejak versi ini, WO baru untuk part dengan beberapa proses menyimpan stok per proses (D-173). Sakelarnya `EORA_PROCESS_STAGES`, menyala bila tidak ditulis di `.env`.
+
+- WO yang dirilis sebelum update tetap berjalan dengan cara lama sampai ditutup.
+- Sebelum UAT §A22 lulus, ada jalan kembali: `cd ~/eora_suite`, `nano .env`, pastikan hanya ada **satu** baris `EORA_PROCESS_STAGES=false`, simpan, lalu `docker compose up -d --wait`. Untuk menyalakannya lagi, ubah menjadi `true` dan jalankan perintah yang sama. WO yang dirilis selama sakelar mati memakai cara lama. WO yang sudah punya proses diselesaikan seperti biasa; tidak ada data yang diubah.
+- Routing yang disetujui sebelum update tidak perlu disetujui ulang; barang setengah jadinya dibuat saat WO pertama dirilis. **Periksa dulu** routing yang punya beberapa proses: setiap proses dengan *Reports quantity* = Yes sekarang diisi hasilnya sendiri, termasuk Final inspection. Proses dengan No yang diikuti work center lain juga tetap dihitung. Bila tidak sesuai, buat versi routing baru sebelum merilis WO.
+
 ## 12. Sebelum data asli (D-148)
 
 Owner menjalankan alur utama `docs/uat/M5-UAT.md` (SO → WO → SPK → run → posting → QC → FG → delivery) di server ini. Setelah lolos, master data dan opening balance asli boleh dimasukkan. Bahan milik customer asli baru diterima setelah `docs/uat/M7-UAT.md` §A1–A3 lolos di tenant demo (doc 37).

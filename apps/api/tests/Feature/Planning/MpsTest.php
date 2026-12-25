@@ -20,6 +20,8 @@ beforeEach(function () {
 });
 
 it('calculates a draft: FG on hand used once, firm and net forecast netted, lot-for-lot on the uncovered day, capacity not configured (D-123)', function () {
+    // two work centers, so the load of each is seen; the work order of this part is one of before its processes had stock
+    config(['tests.second_operation_at' => 'wc2', 'eora.process_stages' => false]);
     $f = mpsFixture($this, $this->t);
     $m = spa($this)->postJson('/api/v1/planning/mps-versions', ['plantId' => $f['plant']])->assertCreated()
         ->assertJsonPath('data.status', 'DRAFT')->assertJsonPath('data.horizonWeeks', 12)->assertJsonPath('data.inputsChanged', false)
@@ -58,6 +60,8 @@ it('calculates a draft: FG on hand used once, firm and net forecast netted, lot-
         }
         $db->update('update work_centers set available_hours_per_shift = 0.1 where id = ?', [$f['wc']['id']]);
     });
+    // and the same with its processes counted one by one
+    config(['eora.process_stages' => true]);
     $m = mpsAct($this, $m, 'recalculate')->assertOk()->json('data');
     expect(array_map(static fn (array $c) => [$c['workCenterCode'], $c['availableHours'], $c['loadPercent'], $c['status']], $m['capacity']))
         ->toBe([['PRS-01', '0.5', 134, 'OVERLOAD'], ['WLD-01', '40', 2, 'OK']])

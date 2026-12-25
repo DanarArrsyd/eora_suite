@@ -48,6 +48,7 @@ final class ImportSamples
                 ['Code' => 'BRK-A100', 'Name' => 'Bracket front A100', 'Item type' => 'FINISHED', 'Base unit' => 'PCS', 'Inspection required' => 'YES',
                     'Drawing no' => 'DWG-A100', 'Drawing rev' => 'B'],
                 ['Code' => 'BRK-B200', 'Name' => 'Bracket rear B200', 'Item type' => 'FINISHED', 'Base unit' => 'PCS', 'Inspection required' => 'YES'],
+                ['Code' => 'BRK-C300', 'Name' => 'Bracket side C300', 'Item type' => 'FINISHED', 'Base unit' => 'PCS', 'Inspection required' => 'YES'],
                 ['Code' => 'SCRAP-SPCC', 'Name' => 'SPCC process scrap', 'Item type' => 'SCRAP', 'Base unit' => 'KG', 'Lot controlled' => 'NO'],
                 ['Code' => 'OIL-PRESS', 'Name' => 'Press oil', 'Item type' => 'CONSUMABLE', 'Base unit' => 'L', 'Lot controlled' => 'NO'],
             ]],
@@ -68,6 +69,7 @@ final class ImportSamples
             ['customer_items', [
                 ['Customer code' => 'OEM-A', 'Customer part no' => 'A-77101-BK', 'Item code' => 'BRK-A100', 'Customer drawing rev' => 'C', 'Effective from' => $from],
                 ['Customer code' => 'OEM-B', 'Customer part no' => 'B552-REAR', 'Item code' => 'BRK-B200', 'Effective from' => $from],
+                ['Customer code' => 'OEM-B', 'Customer part no' => 'B300-SIDE', 'Item code' => 'BRK-C300', 'Effective from' => $from],
                 ['Customer code' => 'TIER1-D', 'Customer part no' => 'D-BRK-A100', 'Item code' => 'BRK-A100', 'Effective from' => $from],
             ]],
             ['suppliers', [
@@ -117,18 +119,21 @@ final class ImportSamples
                 ['Code' => 'FINSP', 'Name' => 'Final inspection', 'Category' => 'INSPECTION', 'Usual work center type' => 'INSPECT'],
             ]],
             ['routings', [
-                $routing('BRK-A100', '10', 'BLANK', 'PRS-200', '4', 'PER_STROKE', ['Setup minutes' => '30', 'Count point' => 'NO', 'Machine' => 'M-PRS200', 'Die' => 'D-A100-BL', 'Cavities used' => '1']),
-                $routing('BRK-A100', '20', 'FORM', 'PRS-200', '5', 'PER_STROKE', ['Setup minutes' => '30', 'Count point' => 'NO', 'Machine' => 'M-PRS200', 'Die' => 'D-A100-FM', 'Cavities used' => '1']),
-                $routing('BRK-A100', '30', 'NUTWELD', 'WLD-NUT', '12', 'PER_PIECE', ['Count point' => 'NO', 'Machine' => 'M-WLD1', 'Die' => 'J-A100-WLD', 'Cavities used' => '1']),
-                $routing('BRK-A100', '40', 'FINSP', 'QC-FINAL', '20', 'PER_PIECE', ['Inspection required' => 'YES']),
-                $routing('BRK-B200', '10', 'PROG', 'PRS-80', '3', 'PER_STROKE', ['Setup minutes' => '45', 'Parts per cycle' => '2', 'Count point' => 'NO', 'Machine' => 'M-PRS80', 'Die' => 'D-B200-PG', 'Cavities used' => '2']),
-                $routing('BRK-B200', '20', 'FINSP', 'QC-FINAL', '10', 'PER_PIECE', ['Inspection required' => 'YES']),
+                // two counted processes (A22, D-173): blanking goes straight on, its pieces are counted at forming
+                $routing('BRK-A100', '10', 'BLANK', 'PRS-200', '4', 'PER_STROKE', ['Step key' => 'BLANK', 'Setup minutes' => '30', 'Count point' => 'NO', 'Machine' => 'M-PRS200', 'Die' => 'D-A100-BL', 'Cavities used' => '1']),
+                $routing('BRK-A100', '20', 'FORM', 'PRS-200', '5', 'PER_STROKE', ['Step key' => 'FORM', 'Setup minutes' => '30', 'Machine' => 'M-PRS200', 'Die' => 'D-A100-FM', 'Cavities used' => '1']),
+                $routing('BRK-A100', '30', 'NUTWELD', 'WLD-NUT', '12', 'PER_PIECE', ['Step key' => 'WELD', 'Machine' => 'M-WLD1', 'Die' => 'J-A100-WLD', 'Cavities used' => '1', 'Inspection required' => 'YES']),
+                $routing('BRK-B200', '10', 'PROG', 'PRS-80', '3', 'PER_STROKE', ['Setup minutes' => '45', 'Parts per cycle' => '2', 'Machine' => 'M-PRS80', 'Die' => 'D-B200-PG', 'Cavities used' => '2', 'Inspection required' => 'YES']),
+                // blanked from sheets, 13 pieces each, so its plan is in whole sheets (D-174)
+                $routing('BRK-C300', '10', 'BLANK', 'PRS-80', '3', 'PER_STROKE', ['Step key' => 'BLANK', 'Setup minutes' => '20', 'Machine' => 'M-PRS80']),
+                $routing('BRK-C300', '20', 'FORM', 'PRS-80', '4', 'PER_STROKE', ['Step key' => 'FORM', 'Setup minutes' => '20', 'Machine' => 'M-PRS80', 'Inspection required' => 'YES']),
                 $routing('PLT-C300', '10', 'BLANK', 'PRS-80', '3', 'PER_STROKE', ['Setup minutes' => '20', 'Machine' => 'M-PRS80']),
             ]],
             ['boms', [
                 $bom('BRK-A100', '10', 'COIL-SPCC-12', '0.32', 'KG', ['Scrap allowance %' => '2']),
                 $bom('BRK-A100', '20', 'NUT-M8', '2', 'PCS'),
                 $bom('BRK-B200', '10', 'SHEET-SPCC-16', '0.45', 'KG', ['Scrap allowance %' => '3']),
+                $bom('BRK-C300', '10', 'SHEET-SPCC-16', '0.076923', 'SHEET'),
                 $bom('PLT-C300', '10', 'SHEET-SPCC-16', '0.02', 'SHEET'),
             ]],
             ['bom_routing_maps', [

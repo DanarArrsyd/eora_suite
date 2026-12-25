@@ -34,7 +34,7 @@ function engOps(array $t, string $reason = ''): array
 
     return [
         ['P1', 'BRK-100', 'R1', 'PRIMARY', $day, '98.5', $reason, '10', 'BLANK', 'BLANK', 'PRS-01', '30', '4.5', 'PER_STROKE', '2', '', '', 'M-200', 'D-100', '2'],
-        ['P1', 'BRK-100', 'R1', 'PRIMARY', $day, '98.5', $reason, '20', '', 'INSP', 'WLD-01', '', '12', 'PER_PIECE', '', 'YES', 'NO', '', '', ''],
+        ['P1', 'BRK-100', 'R1', 'PRIMARY', $day, '98.5', $reason, '20', '', 'INSP', 'WLD-01', '', '12', 'PER_PIECE', '', 'YES', 'YES', '', '', ''],
     ];
 }
 

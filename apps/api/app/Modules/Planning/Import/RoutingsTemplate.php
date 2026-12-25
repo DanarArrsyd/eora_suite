@@ -9,6 +9,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Import\GroupRefused;
 use App\Platform\Import\ImportColumn;
 use App\Platform\Import\RowRules;
+use App\Platform\Messages\Message;
 use LogicException;
 use stdClass;
 
@@ -44,7 +45,7 @@ final class RoutingsTemplate extends EngineeringTemplate
             new ImportColumn('Standard yield %', false, 'Above 0, at most 100, e.g. 98.5; needed before submitting. Same on every row of the version.'),
             new ImportColumn('Change reason', false, 'Required when the routing already exists. Same on every row of the version.'),
             new ImportColumn('Op seq', true, 'Whole number 1–9999, unique in the version, e.g. 10, 20.'),
-            new ImportColumn('Step key', false, 'A-Z, 0-9, "_" or "-", starting with a letter, e.g. BLANK.'),
+            new ImportColumn('Step key', false, 'A-Z, 0-9, "_" or "-", starting with a letter, e.g. BLANK. Different for every process of the routing: it names what the process makes, <item>-<step key>.'),
             new ImportColumn('Process type', true, 'Code of an active process type.'),
             new ImportColumn('Work center', true, 'Code of an active work center of the plant.'),
             new ImportColumn('Setup minutes', false, '0 or more, at most 2 decimals; empty = 0.'),
@@ -53,7 +54,7 @@ final class RoutingsTemplate extends EngineeringTemplate
             new ImportColumn('Cycle basis', true, 'PER_PIECE, PER_STROKE or PER_BATCH.'),
             new ImportColumn('Parts per cycle', false, 'Whole number 1–100000; empty = 1.'),
             new ImportColumn('Inspection required', false, 'YES or NO; empty = NO.'),
-            new ImportColumn('Count point', false, 'YES or NO; empty = YES.'),
+            new ImportColumn('Count point', false, 'YES or NO; empty = YES. NO: the pieces are counted at the next process, which must be at the same work center. The last process is always YES.'),
             new ImportColumn('Machine', false, 'Code of a machine of the work center (preferred machine).'),
             new ImportColumn('Die', false, 'Code of a die of the plant linked to the item; marks the operation as needing tooling.'),
             new ImportColumn('Cavities used', false, 'Whole number 1–1000, with a die.'),
@@ -152,16 +153,16 @@ final class RoutingsTemplate extends EngineeringTemplate
                 $next = isset($rowNos[$i + 1]) ? $group[$rowNos[$i + 1]] : null;
                 $key = strtoupper($row['Step key']) ?: 'OP'.(int) $row['Op seq'];
                 if (isset($keys[$key])) {
-                    $problems[$rowNo][] = "Step key {$key} is used twice in this routing. Each process needs its own.";
+                    $problems[$rowNo][] = Message::of('stage.keyTwice', ['key' => $key])->text();
                 }
                 $keys[$key] = true;
                 if (RowRules::isYes($row['Count point'], true)) {
                     continue;
                 }
                 if ($next === null) {
-                    $problems[$rowNo][] = 'Count point: the last process is always counted.';
+                    $problems[$rowNo][] = Message::of('stage.lastCounted')->text();
                 } elseif (strtoupper($next['Work center']) !== strtoupper($row['Work center'])) {
-                    $problems[$rowNo][] = 'Count point NO needs the next process at the same work center.';
+                    $problems[$rowNo][] = Message::of('stage.countedElsewhere')->text();
                 }
             }
         }

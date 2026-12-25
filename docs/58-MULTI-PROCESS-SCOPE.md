@@ -1,6 +1,6 @@
 # 58 — Part dengan beberapa proses: hasil per proses dan sisa produksi — lembar keputusan
 
-**Status:** **APPROVED (D-173, 2026-12-24)** — owner: "Approve, pakai usulan"; P-1..P-17 sesuai usulan; P-16 diubah owner di hari yang sama: alasan selisih boleh dikosongkan dan diisi belakangan. Masuk M7 Fase A sebagai **A22**, sebelum tenant data asli (A20). Belum ada kode.
+**Status:** **APPROVED (D-173, 2026-12-24)** — owner: "Approve, pakai usulan"; P-1..P-17 sesuai usulan; P-16 diubah owner di hari yang sama: alasan selisih boleh dikosongkan dan diisi belakangan. Masuk M7 Fase A sebagai **A22**, sebelum tenant data asli (A20). **Kode selesai** dalam empat PR (#190, #191, #192 dan PR-4); sakelarnya menyala, dan dilepas setelah UAT §A22 di PC kantor lulus.
 
 **Dasar:** temuan T-2 dari UAT A21 (doc 57, `docs/uat/M7-UAT.md`) dan penjelasan owner 2026-12-24: satu part bisa punya beberapa proses; ada yang langsung lanjut ke proses berikutnya, ada yang disimpan di gudang dulu, dan ada sisa produksi. Contoh owner: Blank 1000, Bending 800, sisa 200. Aturan terkait: D-002 (tidak ada modul atau label WIP), D-059 (barang setengah jadi per tahap sebagai default, tanpa stok antar proses boleh per part), D-063 (WO ditutup setelah sisa bahan di line dikembalikan), D-135 (satu pemilik bahan), D-138/D-139 (SPK Line), D-164 (RH/LH).
 

@@ -456,3 +456,87 @@ Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Ini tidak
 | T-2 | SPK dari WO dengan beberapa proses: di layar Produksi, baris Blanking, Forming dan Nut welding tidak menampilkan nama prosesnya. Hasil proses pertama langsung menjadi part jadi yang menunggu QC. Baris proses sesudahnya tetap **Butuh bahan** tanpa usulan lot, dan sisanya tidak pernah berkurang. | Nama proses **sudah tampil 2026-12-24** (kolom Proses). Aturan hasil per proses menunggu keputusan owner |
 | T-3 | Kanban diturunkan menjadi sebesar yang terkirim, lalu surat jalannya di-reversal: kanban ikut turun (contoh 27 menjadi 7) dan barang di staging tidak punya tujuan. Qty harus diisi ulang di Kanban. | Keputusan owner |
 | T-4 | Kirim: dua jadwal untuk part dan PO yang sama punya nama kolom yang sama bagi pembaca layar; tanggalnya tidak disebut. | Kecil (aksesibilitas). **Diperbaiki 2026-12-24**: tanggalnya disebut |
+
+## A22. Part dengan beberapa proses (D-173, D-174, doc 58)
+
+**Persiapan:** `sup`, `csa`, `ppc`, `mat`, `prl`, `qci`, `inv` dan `dlv`; sakelar `EORA_PROCESS_STAGES` menyala (bawaan). Tiga part jadi dari file contoh:
+
+- `BRK-A100` (coil dan nut): Blanking dan Forming di `PRS-200`, Nut welding di `WLD-NUT`. Blanking tidak dihitung sendiri.
+- `BRK-C300` (sheet, 13 pcs per lembar): Blanking dan Forming di `PRS-80`, keduanya dihitung.
+- `BRK-B200` (sheet): satu proses, Progressive stamping di `PRS-80`.
+
+**Datanya:**
+
+- Di Mac: buat tenant demo **baru** (`eora:demo:seed`, `eora:demo:master`, `eora:demo:stock`, masing-masing dengan `--code` yang sama). Tenant demo lama belum punya `BRK-C300`, dan data contoh hanya bisa dimuat sekali per tenant.
+- Di PC kantor: perintah demo ditolak di server produksi. Impor `BRK-C300` (item, customer part, routing, BOM) dari `docs/uat/samples` lewat **Import**. Bila routing `BRK-A100` sudah disetujui, buat **New version** dengan step key `BLANK`, `FORM`, `WELD`, *Reports quantity* = No hanya di Blanking, tanpa Final inspection.
+- Stok yang sudah lolos inspeksi: coil ±1.000 KG, nut ±5.000, sheet ±130. Sheet dari data demo menunggu `qci` meloloskannya dulu.
+
+Kolom K menunjuk kriteria doc 58 §6.
+
+### Bagian 1: routing dan Work Order
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 222 | `sup`: Master Data → Routings → draft `BRK-A100`. | Kolom **Makes**: Forming membuat `BRK-A100-FORM`, Nut welding membuat `BRK-A100`; Blanking *Counted at the next process*. | | OK (Claude, demo di Mac, 2026-12-26) |
+| 223 | Ubah step key dua proses menjadi sama, lalu **Submit**. | **Fix before submitting** menyebut prosesnya. Submit ditolak. Kembalikan seperti semula. | | OK (Claude, demo di Mac, 2026-12-26) |
+| 224 | Pada proses Nut welding isi **Reports quantity** = No. | Ditandai: proses terakhir selalu melaporkan jumlahnya. Kembalikan ke Yes. | | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 225 | Submit routing dan BOM ketiga part, lalu map BOM–routing `BRK-A100` (coil → Blanking, nut → Nut welding). `csa`: setujui semuanya. | Disetujui. Item `BRK-A100-FORM` dan `BRK-C300-BLANK` ada di Master Data → Items. |  | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 226 | `ppc`: WO `BRK-A100` 1000, minta rilis. `csa`: rilis. | Halaman WO punya tabel **Proses**: Forming 1000, Nut welding 1000, belum ada hasil. | | OK (Claude, demo di Mac, 2026-12-26) |
+| 227 | `ppc`: SPK hari ini untuk `PRS-200` dan `WLD-NUT`, tambah baris dari WO itu. | **Planned qty** terisi 1000. Baris Blanking menulis *Counted at Forming*. | | OK (Claude, demo di Mac, 2026-12-26) |
+| 228 | Rilis kedua SPK. | Baris Blanking tetap ada untuk beban mesin. | 9 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+
+### Bagian 2: contoh Blank 1000, proses berikutnya 800 (doc 58 §4.1)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 229 | `prl`: Produksi → baris Nut welding. | Status **Menunggu Forming**. Tombol Mulai tidak bisa ditekan dan alasannya tertulis. | | OK (Claude, demo di Mac, 2026-12-25) |
+| 230 | Buka baris Blanking. | **Dilaporkan di Forming**, tanpa isian hasil. | | Tes otomatis saja |
+| 231 | `mat`: ambil material di baris Forming. `prl`: Mulai, isi sisa coil dan good 1000 → Simpan hasil. | Pesannya menyebut 1000 pcs pindah ke proses berikutnya. Tidak ada yang masuk antrean QC. | 1 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 232 | `mat`: ambil nut di baris Nut welding. `prl`: baris itu → Mulai → isi sisa barang 200, sisa nut, good 790, NG reject 10 → Simpan hasil. | Tidak ada selisih. 790 menunggu QC, 10 di NG area. | 2 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 233 | Buka SPK Line, Stok Part dan halaman WO. | Forming: dibuat 1000, sisa 0. Nut welding: dibuat 800, sisa 200. Stok Part: Setengah jadi 200, FG tidak berubah. | 2 | OK (Claude, demo di Mac, 2026-12-26) |
+| 234 | `ppc`: buka halaman WO. | **Close work order** tidak bisa ditekan. Penyebabnya tertulis: run yang masih terbuka dan bahan di produksi, dengan 200 `BRK-A100-FORM` di bawahnya. | 7 | OK lewat API; tombolnya belum dicoba |
+| 235 | `prl`: **Selesai** di baris Forming dan Nut welding. Di Nut welding: **Sisa di line** → hitung 200 → **Kembalikan ke gudang**. Sisa coil dan nut lewat Pengembalian Bahan. | Permintaan menunggu gudang; stok belum bergerak. |  | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 236 | `mat`: Material Masuk → **Kembali dari produksi** → Terima 200 ke rak, lalu sisa coil dan nut. | 200 di rak, 0 di line, tanpa selisih. | 2 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 237 | `prl`: minta reversal hasil Forming tadi. `inv`: setujui. | Permintaannya masuk, tetapi persetujuannya ditolak: stoknya sudah bergerak. `inv` lalu menolak permintaan itu. | 6 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+
+### Bagian 3: memakai sisa (doc 58 §4.2)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 238 | `ppc`: tutup WO tadi, lalu WO baru `BRK-A100` 1000 sampai rilis. | Tabel Proses: Forming **800**, Nut welding 1000 dengan 200 **Dari sisa**. Coil diminta untuk 800. | 2 | OK (Claude, demo di Mac, 2026-12-26) |
+| 239 | **Revise** SPK `PRS-200` dan `WLD-NUT` hari ini, tambah baris WO baru, rilis, lalu cetak PDF dan Excel. | Di baris Nut welding tertulis `200 PCS FORM` di samping nut sebagai bahan yang diambil. |  | PDF OK (Claude, demo di Mac, 2026-12-26); Excel belum dilihat |
+| 240 | `mat`: baris Nut welding → Ambil material. Jangan simpan dulu. | Sisa 200 diusulkan, lot terlama dulu. Coil tidak ditawarkan di baris ini. | 2 | OK (Claude, demo di Mac, 2026-12-26) |
+| 241 | Buka form yang sama di browser kedua, lalu simpan di keduanya hampir bersamaan. | Yang kedua ditolak; jumlah yang diambil tidak melebihi 200. | 3 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 242 | Selesaikan WO itu sampai FG. `inv`: Lanjutan → Ketertelusuran → **Lacak Mundur** lot FG-nya. | Terlihat Nut welding, Forming, lalu lot coil; lot sisa dari WO pertama ikut tampil. | 4 | OK (Claude, demo di Mac, 2026-12-26) |
+
+### Bagian 4: selisih hitung (doc 58 §4.5)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 243 | WO baru 1000, tambahkan ke SPK lewat **Revise**. Forming good 1000. Di Nut welding isi sisa 150, good 800. | **50 PCS belum terjelaskan** muncul saat mengetik. | 11 | OK (Claude, demo di Mac, 2026-12-25) |
+| 244 | Isi 50 sebagai NG reject. | Peringatan selisih tidak tampil lagi. Hapus lagi angkanya. | 11 | Tes otomatis saja |
+| 245 | Isi good 900. | Ditolak: yang terpakai hanya 850. Stok tidak bertambah. | 11 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 246 | Kembalikan good ke 800, simpan tanpa alasan. | Tersimpan. Stok di line 150. Halaman Produksi menyebut satu selisih belum diisi alasannya. | 11 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 247 | Lanjutan → Produksi → **Selisih Hitung**. | Satu baris 50 pcs dengan **tanggal**, part, proses dan WO; *Belum diisi*. | 11 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 248 | **Isi alasan** → pilih alasan → simpan. | Alasannya tampil. Jumlah dan stoknya tidak berubah. | 11 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+| 249 | `prl`: Selesai, lalu kembalikan sisa 150. `mat`: terima **100**. | Sebelum konfirmasi disebut bahwa 50 dikurangi dari stok line. Setelahnya rak 100, line 0, dan 50 itu tercatat sebagai selisih kedua. | 11 | OK lewat API (Claude, demo di Mac, 2026-12-26) |
+
+### Bagian 5: sheet dan perencanaan (doc 58 §4.4)
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 250 | `ppc`: WO `BRK-C300` 800 sampai rilis. | Blanking **806**, Forming 800, sheet **62**, 13 pcs per lembar. | 10 | OK (Claude, demo di Mac, 2026-12-26) |
+| 251 | `ppc`: batalkan WO langkah 250. `dlv`: isi Kanban `BRK-C300` 800. `ppc`: **Generate SPK** untuk tanggal itu. | *Work orders created* menulis Needed 800, Quantity 800, 62 sheet. Baris Blanking 806. Quantity tetap 800 karena proses terakhirnya tidak memakai sheet. | 10 | OK lewat API dengan 1600 (Claude, demo di Mac, 2026-12-26): 124 sheet, Blanking 1612 |
+| 252 | Hitung MPS dan jalankan MRP untuk part yang punya sisa. | Planned order menampilkan tiap proses dan yang diambil dari rak; coil diminta lebih sedikit. | 2 | Sebagian (Claude, demo di Mac, 2026-12-26): tiap proses tampil; contoh dengan sisa hanya tes otomatis |
+
+### Bagian 6: yang tidak berubah
+
+| # | Langkah | Yang diharapkan | K | Hasil |
+|---|---|---|---|---|
+| 253 | WO part **satu proses** (`BRK-B200`), dari ambil bahan sampai QC. | Layarnya sama seperti sebelum A22; tidak ada tabel Proses. | 8 | Belum |
+| 254 | WO yang dirilis **sebelum** sakelar menyala: isi hasil dan tutup. | Berjalan dengan cara lama. | 8 | Tes otomatis saja |
+| 255 | Cari kata WIP di menu, judul kolom dan pesan layar yang dipakai di atas. | Tidak ada. | 9 | Belum |
+| 256 | `prl` dan `mat` di HP: langkah 232, 235 dan 236. | Tidak ada geser ke samping; semuanya tersimpan. | | Belum; HP asli |
+| 257 | Setel `EORA_PROCESS_STAGES=false`, mulai ulang, rilis WO baru. Nyalakan lagi. | WO baru tanpa proses; WO yang sudah punya proses tetap berjalan. | 8 | Tes otomatis saja |
+
+Kriteria 5 (sisa milik customer hanya untuk customer itu) dibuktikan oleh tes otomatis (`StagePlanningTest`, `StageSpkTest`); coba di sini bila ada customer yang memasok bahannya sendiri.

@@ -19,7 +19,7 @@ use OpenSpout\Writer\XLSX\Writer;
 final class SpkWorkbook
 {
     /** Column widths of the line table; actual time and remark are filled in by hand on the printout. */
-    private const array WIDTHS = [8, 14, 28, 18, 8, 16, 10, 22, 8, 8, 10, 7, 9, 9, 8, 10, 10, 8, 11, 28, 12, 20];
+    private const array WIDTHS = [8, 14, 28, 18, 8, 16, 10, 22, 8, 8, 10, 7, 9, 9, 8, 10, 10, 8, 11, 28, 12, 20, 30];
 
     private const array STATUS = ['DRAFT' => 'Draft', 'RELEASED' => 'Released', 'CLOSED' => 'Closed', 'CANCELLED' => 'Cancelled', 'SUPERSEDED' => 'Superseded'];
 
@@ -38,8 +38,11 @@ final class SpkWorkbook
         return SpkHours::plain(bcadd(sprintf('%.6F', $float), '0', 6)) === $exact && strlen(str_replace(['-', '.'], '', $exact)) <= 15 ? $float : $exact;
     }
 
-    /** @param  array<string, mixed>  $spk  the SPK as the screen reads it (SpkController::detail) */
-    public static function write(string $path, array $spk, string $company, string $exportedBy, DateTimeZone $zone): void
+    /**
+     * @param  array<string, mixed>  $spk  the SPK as the screen reads it (SpkController::detail)
+     * @param  array<string, array{partNo: ?string, pairedPartNo?: ?string, material: ?string, conv: ?string}>  $extras  SpkPrintData::extras
+     */
+    public static function write(string $path, array $spk, string $company, string $exportedBy, DateTimeZone $zone, array $extras = []): void
     {
         $bold = (new Style)->withFontBold(true);
         $title = (new Style)->withFontBold(true)->withFontSize(14);
@@ -68,7 +71,7 @@ final class SpkWorkbook
         $writer->addRow(Row::fromValues([]));
 
         $writer->addRow(Row::fromValuesWithStyle(['Priority', 'Part', 'Part name', 'Work order', 'Op', 'Process', 'Machine', 'Machine name', 'Shift', 'SPH',
-            'Planned', 'Unit', 'Setup (min)', 'QC sample (min)', 'Hours', 'Made (good + NG)', 'Good', 'NG', 'Remaining', 'Note', 'Actual time (h)', 'Remark'], $bold));
+            'Planned', 'Unit', 'Setup (min)', 'QC sample (min)', 'Hours', 'Made (good + NG)', 'Good', 'NG', 'Remaining', 'Note', 'Actual time (h)', 'Remark', 'Material'], $bold));
         foreach ($spk['lines'] as $l) {
             $p = $l['progress'];
             $good = SpkHours::num($p['goodQty']);
@@ -81,6 +84,7 @@ final class SpkWorkbook
                 $text(trim(($l['note'] ?? '').($l['carriedFromSpk'] ? ' (carried over from '.$l['carriedFromSpk'].')' : '')
                     // one stroke makes both, so this row's remaining may be 0 while its own part is short
                     .(($l['pairedItemCode'] ?? null) === null ? '' : ' Remaining is of both parts: it follows the part with more pieces.'))), null, null,
+                $text($extras[(string) ($l['id'] ?? '')]['material'] ?? null),
             ]));
             if (($l['pairedItemCode'] ?? null) !== null) {
                 // the second part of the same strokes (D-164 R-8), as on the PDF: its own quantity and results; machine, hours and

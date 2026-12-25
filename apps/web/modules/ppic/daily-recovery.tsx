@@ -32,6 +32,7 @@ import { useFormParam } from '@/modules/master/form-url';
 import { Quantity } from '@/components/quantity';
 import { useSavedViews } from '@/components/use-saved-views';
 import { queryOptions } from '@/modules/master/source';
+import { orderHref } from './work-orders';
 
 type Lot = {
   id: string;
@@ -443,7 +444,7 @@ export function DailyRecoveryScreen() {
                 await client.invalidateQueries({ queryKey: ['daily-recovery'] });
                 setNotice('Shift plan saved');
               }}
-              onCreated={(id) => router.push(`/ppic/work-orders?order=${id}`)}
+              onCreated={(id, asked) => router.push(orderHref('/ppic/work-orders', id, asked))}
             />
           ) : null
         }
@@ -469,7 +470,8 @@ function RecoveryDetail({
   canCreateWo: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onSaved: () => Promise<void>;
-  onCreated: (id: string) => void;
+  /** `asked` when whole sheets made the quantity another one (D-174). */
+  onCreated: (id: string, asked: string | null) => void;
 }) {
   const additional = row.workOrderId !== null;
   const [values, setValues] = React.useState({
@@ -531,8 +533,8 @@ function RecoveryDetail({
           params: { path: { plan: row.planId! } },
           headers: { 'If-Match': `"${row.version}"` },
         }),
-      )) as unknown as { data: { workOrderId: string } };
-      onCreated(response.data.workOrderId);
+      )) as unknown as { data: { workOrderId: string; roundedFromQty: string | null } };
+      onCreated(response.data.workOrderId, response.data.roundedFromQty);
     } catch (error) {
       setProblem(failureMessage(error));
     } finally {

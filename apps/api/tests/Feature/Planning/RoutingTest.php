@@ -46,6 +46,7 @@ it('drafts a routing with operations, machines, tools and inspections (B2-AT-02,
 })->group('integration', 'master');
 
 it('uses the approved routing rate on its effective date without applying yield or parts per cycle again (D-130)', function () {
+    config(['tests.second_operation_at' => 'wc2']);
     orgUser($this, $this->t, 'SUP');
     $s = rtSetup($this, $this->t);
     [$routing, $v1] = rtDraft($this, $this->t, $s);

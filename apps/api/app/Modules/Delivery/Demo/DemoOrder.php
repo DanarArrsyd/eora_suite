@@ -204,6 +204,24 @@ final class DemoOrder
             $this->call($tenant, $prl, ProductionController::class, 'close', [], [(string) $run->id], ['If-Match' => '"'.$current->version.'"']);
         }
         $progress("{$posted['docNo']}  296 good, lot {$posted['lotNo']}; run closed");
+        // with several processes (A22) each next one works on those pieces, and the last makes the part
+        $later = $this->system($tenant, fn (EoraPostgresConnection $db) => $db->select(
+            'select s.id, s.stage_no, s.work_center_id as wc, p.output_item_id as input from work_order_stages s join work_order_stages p on p.work_order_id = s.work_order_id and p.stage_no = s.stage_no - 1
+              where s.work_order_id = ? and s.stage_no > 1 order by s.stage_no', [$woId]));
+        foreach ($later as $next) {
+            $run = $this->find($tenant, 'select r.id, r.status from production_runs r join work_order_stages s on s.id = r.stage_id where s.id = ? order by r.opened_at limit 1', [(string) $next->id], false);
+            $run ??= (object) ($this->call($tenant, $prl, ProductionController::class, 'open', ['workOrderId' => $woId, 'workCenterId' => (string) $next->wc]) + ['status' => 'OPEN']);
+            $posted = $this->call($tenant, $prl, ProductionController::class, 'post', [
+                'runId' => (string) $run->id,
+                'consumptions' => [['itemId' => (string) $next->input, 'lotId' => (string) $posted['lotId'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted by hand']],
+                'goodQty' => '296', 'ngReworkQty' => '0', 'ngRejectQty' => '0', 'noScrap' => true,
+            ], [], ['Idempotency-Key' => "demo-m4-production-{$next->stage_no}"]);
+            if ($run->status === 'OPEN') {
+                $current = $this->find($tenant, 'select r.version from production_runs r where r.id = ?', [(string) $run->id], false) ?? throw new RuntimeException('The demo run is gone.');
+                $this->call($tenant, $prl, ProductionController::class, 'close', [], [(string) $run->id], ['If-Match' => '"'.$current->version.'"']);
+            }
+            $progress("{$posted['docNo']}  296 good at the next process, lot {$posted['lotNo']}; run closed");
+        }
         $lot = (string) $posted['lotId'];
 
         // 6. QC releases the good output (qci: another person than who reported it, SoD-01)

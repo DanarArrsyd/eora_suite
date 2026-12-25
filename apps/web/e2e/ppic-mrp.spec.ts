@@ -268,3 +268,30 @@ test('the planner releases ticked planned work orders to WO Drafts', async ({ pa
   expect(posts).toEqual([{ orderIds: [ID(31), ID(32)] }]);
   await axe(page);
 });
+
+test('a planned work order names its processes, the leftover they use and the larger quantity of its work order (A22)', async ({ page }) => {
+  const [first, ...rest] = run.items;
+  const order = {
+    ...first!.orders[0]!,
+    qty: '1000',
+    stages: [
+      { no: 1, outputItemCode: 'BRK-A100-BLANK', plannedQty: '806', fromStockQty: '0' },
+      { no: 2, outputItemCode: null, plannedQty: '1000', fromStockQty: '200' },
+    ],
+    warnings: ['LEFTOVER_MISSING'],
+    workOrder: { id: ID(70), code: 'WO-P1-2026-0009', status: 'DRAFT', qty: '1001' },
+  };
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: ['planning.mrp.view'] } });
+  await mockApi(page, `/planning/mrp-runs/${ID(1)}`, { status: 200, json: { data: { ...run, items: [{ ...first, orders: [order] }, ...rest] } } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/mrp?run=${ID(1)}`);
+  const row = page.getByRole('table', { name: 'Planned work orders' }).getByRole('row', { name: /^BRK-A100/ });
+  for (const text of [
+    'BRK-A100-BLANK 806 PCS',
+    'BRK-A100 1,000 PCS · 200 PCS from a rack',
+    'Work order quantity 1,001 PCS',
+    'Planned leftover no longer in stock',
+  ])
+    await expect(row).toContainText(text);
+  await axe(page);
+});

@@ -119,7 +119,7 @@ final class WorkOrderController
         )->id;
         $this->audit->record($db, 'work_order.created', 'work_order', $id, null, $this->state($db, 'work_orders', $id), ['woNo' => $woNo], (string) $plant->id);
 
-        return $this->respondOrder($db, $id, 201);
+        return $this->respondOrder($db, $id, 201, self::roundedFrom((string) $data['qty'], $fields));
     }
 
     /** One WO with its pegged schedule line, release snapshot and material lines (404 outside the reader's plants). */
@@ -173,7 +173,7 @@ final class WorkOrderController
         $fields = $this->checked($db, (string) $wo->plant_id, $merged, isset($data['qty']) || isset($data['itemId']));
         $this->update($db, 'work_orders', 'work_order', (string) $wo->id, $expected, $fields, 'work_order.updated', (string) $wo->plant_id);
 
-        return $this->respondOrder($db, (string) $wo->id);
+        return $this->respondOrder($db, (string) $wo->id, roundedFrom: self::roundedFrom((string) $merged['qty'], $fields));
     }
 
     /** DRAFT → SUBMITTED (If-Match): the requester asks a second person to release it. */
@@ -586,9 +586,23 @@ final class WorkOrderController
     }
 
     /** The WO (list representation) with its material lines; ETag = WO version. */
-    private function respondOrder(EoraPostgresConnection $db, string $id, int $status = 200): JsonResponse
+    /**
+     * The quantity asked for, when whole sheets made it another one (D-174); the only thing `checked` changes in it.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private static function roundedFrom(string $asked, array $fields): ?string
+    {
+        $made = $fields['qty'] ?? null;
+
+        return is_numeric($asked) && is_string($made) && is_numeric($made) && bccomp($asked, $made, 6) !== 0 ? self::plain($asked) : null;
+    }
+
+    private function respondOrder(EoraPostgresConnection $db, string $id, int $status = 200, ?string $roundedFrom = null): JsonResponse
     {
         $row = $this->rows->find($db, new WorkOrdersQuery, $id) ?? throw new LogicException('Written row not visible.');
+        // only in the answer of the save that rounded it
+        $row['roundedFromQty'] = $roundedFrom;
         $pair = $db->selectOne(
             'select i.code, v.pairs_per_sheet from work_orders w left join mrp_orders mo on mo.id = w.mrp_order_id
                join routing_versions v on v.id = coalesce(w.routing_version_id, mo.paired_routing_version_id) join items i on i.id = v.paired_item_id
@@ -636,11 +650,23 @@ final class WorkOrderController
         // D-173: what each counted process has to make, and what of its input comes from leftovers in a rack
         $row['stages'] = array_map(static fn (stdClass $s) => ['id' => (string) $s->id, 'no' => (int) $s->stage_no, 'processName' => (string) $s->process_name,
             'workCenterId' => (string) $s->work_center_id, 'workCenterCode' => (string) $s->work_center_code, 'outputItemCode' => $s->output_code === null ? null : (string) $s->output_code,
-            'plannedQty' => (string) $s->planned_qty, 'fromStockQty' => (string) $s->from_stock_qty], $db->select(
+            'plannedQty' => (string) $s->planned_qty, 'fromStockQty' => (string) $s->from_stock_qty,
+            // posted so far, and pieces of the process before that wait at its line
+            'goodQty' => (string) $s->good_qty, 'ngQty' => (string) $s->ng_qty, 'atLineQty' => $s->at_line_qty === null ? null : (string) $s->at_line_qty], $db->select(
                 'select s.id, s.stage_no, '.WorkOrderStages::NAME.' as process_name, s.work_center_id, wc.code as work_center_code, i.code as output_code,
-                        trim_scale(coalesce(s.planned_qty, w.qty))::text as planned_qty, trim_scale(s.from_stock_qty)::text as from_stock_qty
+                        trim_scale(coalesce(s.planned_qty, w.qty))::text as planned_qty, trim_scale(s.from_stock_qty)::text as from_stock_qty,
+                        trim_scale(made.good)::text as good_qty, trim_scale(made.ng)::text as ng_qty,
+                        case when p.id is not null then (select trim_scale(coalesce(sum(m.qty_signed), 0))::text from inventory_movements m join locations l on l.id = m.location_id and l.location_type = \'MAT_AT_PROD\'
+                                                          where m.wo_id = s.work_order_id and m.item_id = p.output_item_id) end as at_line_qty
                    from work_order_stages s join work_orders w on w.id = s.work_order_id join routing_operations o on o.id = s.routing_operation_id join process_types t on t.id = o.process_type_id
-                   join work_centers wc on wc.id = s.work_center_id left join items i on i.id = s.output_item_id where s.work_order_id = ? order by s.stage_no',
+                   join work_centers wc on wc.id = s.work_center_id left join items i on i.id = s.output_item_id
+                   left join work_order_stages p on p.work_order_id = s.work_order_id and p.stage_no = s.stage_no - 1
+                   cross join lateral (select coalesce(sum(m.qty_signed) filter (where m.movement_code = \'OUTPUT_GOOD\'), 0) as good,
+                                              coalesce(sum(m.qty_signed) filter (where m.movement_code in (\'OUTPUT_NG_REWORK\', \'OUTPUT_NG_REJECT\')), 0) as ng
+                                         from production_runs r join inventory_documents d on d.source_id = r.id and d.doc_type = \'PRODUCTION_POSTING\' and d.status = \'POSTED\'
+                                         join inventory_movements m on m.document_id = d.id and m.qty_signed > 0 and m.item_id = coalesce(s.output_item_id, w.item_id)
+                                        where r.stage_id = s.id) made
+                  where s.work_order_id = ? order by s.stage_no',
                 [$id],
             ));
         // pieces of a process it still has to fetch from a rack, at the work center that works on them

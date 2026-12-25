@@ -313,3 +313,32 @@ test('a routing is deactivated at its version; a refused activation says why', a
   expect(patches[0]).toEqual({ body: { status: 'INACTIVE' }, ifMatch: '"1"' });
   await expect(page.getByText('This item already has an active primary routing in this plant.')).toBeVisible();
 });
+
+test('a draft shows what each process makes and what to fix before submitting (A22)', async ({ page }) => {
+  await setup(page);
+  const op = (n: number, processTypeName: string, over: Record<string, unknown>) => ({
+    ...OP,
+    id: `op-${n}`,
+    opSeq: n,
+    processTypeName,
+    isFinalOperation: n === 30,
+    problems: [],
+    ...over,
+  });
+  const operations = [
+    op(10, 'Blanking', { stepKey: 'BLANK', makesItemCode: 'BRK-100-BLANK' }),
+    op(20, 'Trimming', { stepKey: 'TRIM', isCountPoint: false, makesItemCode: null }),
+    op(30, 'Bending', { stepKey: 'BLANK', makesItemCode: 'BRK-100', problems: ['Step key BLANK is used twice in this routing. Each process needs its own.'] }),
+  ];
+  await mockApi(page, `/planning/routing-versions/${V2.id}`, { status: 200, json: { data: { ...V2, operations } } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/master/routings?routing=${ROUTING.id}`);
+  const table = page.getByRole('table', { name: 'Operations of version 2' });
+  await expect(table.getByRole('row', { name: /Blanking/ })).toContainText('BRK-100-BLANK');
+  await expect(table.getByRole('row', { name: /Trimming/ })).toContainText('Counted at the next process');
+  await expect(page.getByText('Fix before submitting')).toBeVisible();
+  await expect(page.getByText('Operation 30, Bending:')).toBeVisible();
+  await axe(page);
+  await page.getByRole('button', { name: /^Edit .*Blanking/ }).click();
+  await expect(page.getByText('No: counted at the next process, on the same line.')).toBeVisible();
+});

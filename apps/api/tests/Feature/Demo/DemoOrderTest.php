@@ -20,6 +20,7 @@ beforeEach(function () {
 });
 
 it('runs one order from sales order to a partial shipment as the demo roles, once however often it runs', function () {
+    config(['eora.process_stages' => true]); // two processes, whatever the switch says
     $code = demoCode();
     $this->artisan('eora:demo:seed', ['--code' => $code, '--password' => DEMO_PASSWORD])->assertSuccessful();
     $tenant = demoState($code)['tenant'];
@@ -46,9 +47,9 @@ it('runs one order from sales order to a partial shipment as the demo roles, onc
                     where m.schedule_line_id = s.id and l.location_type = 'V_CUSTOMER'), 0))::text from delivery_schedule_lines s) as line,
                 (select count(*) from genealogy_edges) as edges,
                 (select w.status from work_orders w) as wo");
-    expect($state)->orders->toBe(1)->wos->toBe(1)->edges->toBe(2)->wo->toBe('IN_PROGRESS')->line->toBe('PARTIALLY_FULFILLED 150');
+    expect($state)->orders->toBe(1)->wos->toBe(1)->edges->toBe(3)->wo->toBe('IN_PROGRESS')->line->toBe('PARTIALLY_FULFILLED 150');
     expect(str_replace("@{$code}.test", '', (string) $state->postings))
-        ->toBe('MAT_ISSUE mat, PRODUCTION_POSTING prl, QC_DISPOSITION qci, FG_RECEIPT fgw, PICK fgw, SHIPMENT dlv');
+        ->toBe('MAT_ISSUE mat, PRODUCTION_POSTING prl, PRODUCTION_POSTING prl, QC_DISPOSITION qci, FG_RECEIPT fgw, PICK fgw, SHIPMENT dlv');
     expect(app(BalanceVerification::class)->verify($tenant))->toBe([]);
 })->group('integration', 'demo', 'delivery');
 

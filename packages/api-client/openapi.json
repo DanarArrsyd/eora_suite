@@ -38168,6 +38168,9 @@
                                                 "workOrderQty": {
                                                     "type": "string"
                                                 },
+                                                "roundedFromQty": {
+                                                    "type": "string"
+                                                },
                                                 "replayed": {
                                                     "type": "boolean"
                                                 }
@@ -38176,6 +38179,7 @@
                                                 "workOrderId",
                                                 "workOrderCode",
                                                 "workOrderQty",
+                                                "roundedFromQty",
                                                 "replayed"
                                             ]
                                         }
@@ -164199,7 +164203,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -164569,7 +164717,161 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {
+                                                                                                                                        "anyOf": [
+                                                                                                                                            {},
+                                                                                                                                            {
+                                                                                                                                                "type": [
+                                                                                                                                                    "string",
+                                                                                                                                                    "null"
+                                                                                                                                                ]
+                                                                                                                                            }
+                                                                                                                                        ]
+                                                                                                                                    },
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -165335,7 +165637,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -166101,7 +166547,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -166887,7 +167477,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -167654,7 +168388,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -168443,7 +169321,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -169209,7 +170231,151 @@
                                     "properties": {
                                         "data": {
                                             "type": "object",
-                                            "additionalProperties": {}
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "anyOf": [
+                                                                                            {
+                                                                                                "anyOf": [
+                                                                                                    {
+                                                                                                        "anyOf": [
+                                                                                                            {
+                                                                                                                "anyOf": [
+                                                                                                                    {
+                                                                                                                        "anyOf": [
+                                                                                                                            {
+                                                                                                                                "anyOf": [
+                                                                                                                                    {},
+                                                                                                                                    {
+                                                                                                                                        "type": [
+                                                                                                                                            "object",
+                                                                                                                                            "null"
+                                                                                                                                        ],
+                                                                                                                                        "properties": {
+                                                                                                                                            "itemCode": {
+                                                                                                                                                "type": "string"
+                                                                                                                                            },
+                                                                                                                                            "pairsPerSheet": {
+                                                                                                                                                "type": "integer"
+                                                                                                                                            }
+                                                                                                                                        },
+                                                                                                                                        "required": [
+                                                                                                                                            "itemCode",
+                                                                                                                                            "pairsPerSheet"
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type": "array"
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    },
+                                                                                                                    {
+                                                                                                                        "type": "array"
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "type": "array"
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "type": "array"
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "type": "string"
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "string"
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "type": "array"
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "docNo": {
+                                                                "type": "string"
+                                                            },
+                                                            "reason": {
+                                                                "type": "string"
+                                                            },
+                                                            "rejectReason": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedById": {
+                                                                "type": "string"
+                                                            },
+                                                            "requestedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "decidedByName": {
+                                                                "type": "string"
+                                                            },
+                                                            "at": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "status",
+                                                            "docNo",
+                                                            "reason",
+                                                            "rejectReason",
+                                                            "requestedById",
+                                                            "requestedByName",
+                                                            "decidedByName",
+                                                            "at"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [

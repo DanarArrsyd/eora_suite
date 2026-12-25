@@ -66,6 +66,7 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
 - **Production Postings** (Posting Produksi) — Riwayat posting produksi (konsumsi, hasil, scrap).
 - **SPK Line** — SPK per line per hari yang dirilis PPIC: WO, proses, mesin, qty, prioritas, dan beban jam per mesin.
 - **Unplanned Output** (Hasil Tanpa WO) — Hasil produksi tanpa work order dan pemeriksaannya.
+- **Count Differences** (Selisih Hitung) — Selisih hitung barang antar proses per tanggal, dan alasannya.
 
 **Advanced → Quality** (Lanjutan → Kualitas)
 
@@ -133,6 +134,10 @@ Akun pemilik / kepala operasional. Melihat semua menu yang sudah jalan dan bisa 
    - Part RH/LH yang dibuat bersama dalam satu proses (D-164): buat routing dan BOM di **satu** part saja, lalu di versi routing pilih **Second output** dan **Pieces of each part per cycle** (per lembar, atau per stroke untuk coil). Kedua part harus lot-controlled, satuan PCS, dan sama-sama semi-finished atau sama-sama finished. **Standard Good Output** menghitung kedua part. Untuk coil, BOM berisi **KG per stroke**.
    - Masih ada proses per sisi sesudahnya? Yang dipasangkan adalah item tahapnya (mis. `AMI009-PRG` dan `AMI010-PRG`), dan BOM tiap part finished memakai item tahapnya sendiri. Di template **Items**, isi **Semi-finished stage** (mis. `PRG`) di baris part untuk sekalian membuat item itu.
    - Menambah, melepas, atau mengubah pasangan dilakukan lewat versi routing baru; WO yang sudah rilis tetap memakai versi lamanya.
+   - Part dengan beberapa proses (D-173): isi **Step key** yang berbeda di tiap proses (mis. `BLANK`, `BEND`). Kode itu menamai barang setengah jadinya: `<kode part>-BLANK`, dibuat otomatis saat routing disetujui.
+   - **Reports quantity** (Count point di Excel) = No untuk proses yang langsung lanjut di line yang sama dan tidak perlu dihitung sendiri. Hasilnya dicatat di proses berikutnya, yang harus ada di work center yang sama. Proses terakhir selalu Yes.
+   - Yang masih salah tampil di **Fix before submitting** pada draft routing.
+   - Bahan yang dipakai di proses kedua atau sesudahnya (mis. nut) ditentukan lewat BOM-routing map.
 3. Kerjakan tugas role mana pun dari menu yang sesuai (lihat panduan role terkait).
 4. Setujui pekerjaan orang lain: MPS, rilis WO, koreksi stok, reversal, tutup buku, routing / BOM, conversion data. Banyak sekaligus: centang atau **Select all** di daftar BOMs, Routings, Net weights dan Work Orders (lihat *Banyak sekaligus* di [Panduan Pengguna](README.md)).
 5. Kelola user: Administration → Users → undang, lalu beri role.

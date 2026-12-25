@@ -193,6 +193,11 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'stage.moreThanInput': {
     text: 'Hasilnya {made} pcs, padahal barang dari proses sebelumnya yang terpakai hanya {used} pcs. Periksa hitungannya, atau koreksi hasil proses sebelumnya.',
   },
+  'stage.keyTwice': { text: 'Step key {key} dipakai dua kali di routing ini. Setiap proses perlu step key sendiri.' },
+  'stage.lastCounted': { text: 'Proses terakhir selalu melaporkan jumlahnya: proses itu yang membuat part-nya.' },
+  'stage.countedElsewhere': {
+    text: 'Proses yang tidak melaporkan jumlahnya harus diikuti proses di work center yang sama: barangnya dihitung di sana.',
+  },
   'stage.codeTaken': {
     title: 'Kode item sudah dipakai',
     text: 'Proses ini akan membuat item {code}, tetapi kode itu sudah dipakai item lain. Ganti step key-nya, atau ganti nama item itu.',

@@ -89,7 +89,7 @@ test('daily recovery persists batch and shift edits, exposes lot sources and cre
     }
     if (path === `/planning/daily-recovery/${ID(7)}/actions/create-work-order`) {
       expect(route.request().headers()['if-match']).toBe('"2"');
-      return route.fulfill({ status: 201, json: { data: { workOrderId: ID(8), replayed: false } } });
+      return route.fulfill({ status: 201, json: { data: { workOrderId: ID(8), workOrderQty: '520', roundedFromQty: '506', replayed: false } } });
     }
     if (path.startsWith('/query/core.customers'))
       return route.fulfill({ json: { data: [{ id: ID(1), code: 'DPM', name: 'Customer DPM' }], meta: { total: 1 } } });
@@ -105,7 +105,8 @@ test('daily recovery persists batch and shift edits, exposes lot sources and cre
   await page.getByRole('button', { name: 'Save shift plan', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Create draft work order' })).toBeEnabled();
   await page.getByRole('button', { name: 'Create draft work order' }).click();
-  await expect(page).toHaveURL(new RegExp(`/ppic/work-orders\\?order=${ID(8)}`));
+  // whole sheets made it larger: its page says so
+  await expect(page).toHaveURL(new RegExp(`/ppic/work-orders\\?order=${ID(8)}&asked=506$`));
 });
 
 test('Before Check covers delivery provisionally and exposes stale planning inputs', async ({ page }) => {

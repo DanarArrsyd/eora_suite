@@ -16,6 +16,7 @@ use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Exceptions\DomainProblem;
 use App\Platform\Http\Concurrency;
 use App\Platform\Http\MasterWrites;
+use App\Platform\Messages\Message;
 use App\Platform\Query\QueryRunner;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -411,7 +412,7 @@ final class RoutingController
      * What keeps the processes of a version from having their own stock (D-173): each counted process needs a name of its
      * own, and pieces that are not counted are reported by the next process at the same work center.
      *
-     * @return array<string, string>
+     * @return array<string, Message>
      */
     private static function stageProblems(EoraPostgresConnection $db, string $version): array
     {
@@ -422,16 +423,16 @@ final class RoutingController
             $next = $ops[$i + 1] ?? null;
             $key = $op->step_key ?? 'OP'.$op->op_seq;
             if (isset($keys[$key])) {
-                $problems["operations.{$i}.stepKey"] = "Step key {$key} is used twice. Each process needs its own.";
+                $problems["operations.{$i}.stepKey"] = Message::of('stage.keyTwice', ['key' => $key]);
             }
             $keys[$key] = true;
             if ($op->is_count_point) {
                 continue;
             }
             if ($next === null) {
-                $problems["operations.{$i}.isCountPoint"] = 'The last process is always counted: it makes the part.';
+                $problems["operations.{$i}.isCountPoint"] = Message::of('stage.lastCounted');
             } elseif ($next->work_center_id !== $op->work_center_id) {
-                $problems["operations.{$i}.isCountPoint"] = 'A process that is not counted needs the next one at the same work center.';
+                $problems["operations.{$i}.isCountPoint"] = Message::of('stage.countedElsewhere');
             }
         }
 
@@ -634,14 +635,19 @@ final class RoutingController
                                     from routing_operation_inspections oi join routing_operations o on o.id = oi.operation_id
                                    where o.routing_version_id = ? order by oi.created_at, oi.id');
 
-        $row['operations'] = array_map(static fn (stdClass $o) => [
+        // D-173: what each counted process makes, and what would stop the submit, at its operation
+        $makes = StageItems::codes($db, $id);
+        $problems = $pair === null && $row['status'] === 'DRAFT' && StageItems::enabled() ? self::stageProblems($db, $id) : [];
+        $row['operations'] = array_map(static fn (stdClass $o, int $i) => [
             'id' => $o->id, 'opSeq' => $o->op_seq, 'stepKey' => $o->step_key, 'processTypeId' => $o->process_type_id,
             'processTypeCode' => $o->process_type_code, 'processTypeName' => $o->process_type_name, 'workCenterId' => $o->work_center_id,
             'workCenterCode' => $o->work_center_code, 'description' => $o->description, 'stdSetupMinutes' => $o->std_setup_minutes,
             'stdCycleSeconds' => $o->std_cycle_seconds, 'stdGoodOutputPerHour' => $o->std_good_output_per_hour,
             'cycleBasis' => $o->cycle_basis, 'partsPerCycle' => $o->parts_per_cycle,
             'inspectionRequired' => $o->inspection_required, 'isCountPoint' => $o->is_count_point, 'requiresTooling' => $o->requires_tooling,
-            'isFinalOperation' => $o->is_final_operation,
+            'isFinalOperation' => $o->is_final_operation, 'makesItemCode' => $makes[(string) $o->id] ?? null,
+            'problems' => array_values(array_map(static fn (Message $m): string => $m->text(),
+                array_filter([$problems["operations.{$i}.stepKey"] ?? null, $problems["operations.{$i}.isCountPoint"] ?? null]))),
             'machines' => ($machines[$o->id] ?? collect())->map(static fn ($m) => [
                 'machineId' => $m->machine_id, 'machineCode' => $m->machine_code, 'isPreferred' => $m->is_preferred, 'cycleSecondsOverride' => $m->cycle_seconds_override,
             ])->values()->all(),
@@ -652,7 +658,7 @@ final class RoutingController
             'inspections' => ($inspections[$o->id] ?? collect())->map(static fn ($i) => [
                 'characteristic' => $i->characteristic, 'samplingNote' => $i->sampling_note,
             ])->values()->all(),
-        ], $ops);
+        ], $ops, array_keys($ops));
 
         return Concurrency::withVersion(response()->json(['data' => $row], $status), (int) $row['version']);
     }
