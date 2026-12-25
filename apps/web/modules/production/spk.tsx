@@ -35,7 +35,7 @@ import {
   Select,
   type IsoDate,
 } from '@eora/ui';
-import { formatDay, formatMoment, formatNumber } from '@/components/format';
+import { formatDay, formatMoment, formatNumber, formatQty } from '@/components/format';
 import { Quantity } from '@/components/quantity';
 import { MasterScreen } from '@/modules/master/master-screen';
 import { PLANT_FILTER } from '@/modules/master/resources';
@@ -137,6 +137,9 @@ type LineProgress = {
   openRunId: string | null;
   openRunCode: string | null;
   started: boolean;
+  /** False on a process that is not counted (D-173 (5)): the line of `reportedBy` takes its result. */
+  counted?: boolean;
+  reportedBy?: { opSeq: number; processName: string } | null;
 };
 type MachineLoad = {
   machineId: string;
@@ -170,6 +173,10 @@ type Operation = {
   processName: string;
   setupMinutes: string;
   sph: string | null;
+  /** What its process has to make, and what of it no other SPK plans or has made. */
+  plannedQty?: string;
+  openQty?: string;
+  reportedBy?: { opSeq: number; processName: string } | null;
 };
 type Options = { operations: Operation[]; machines: { id: string; code: string; name: string }[]; shifts: { id: string; code: string; name: string }[] };
 type Draft = {
@@ -377,10 +384,23 @@ function NewSpk() {
   );
 }
 
+type Part = { itemCode: string; qty: string };
+const parts = (all: Part[] | undefined, uom: string) => (all ?? []).map((p) => `${formatQty(p.qty, uom)} ${p.itemCode}`).join(', ') || '—';
+
 type Generated = {
   productionDate: string;
   spks: { id: string; workCenterCode: string; created: boolean; linesAdded: number }[];
-  workOrders: { id: string; code: string; itemCode: string; itemName: string; customerCode: string; qty: string }[];
+  workOrders: {
+    id: string;
+    code: string;
+    itemCode: string;
+    itemName: string;
+    customerCode: string;
+    qty: string;
+    needQty?: string;
+    sheets?: Part[];
+    leftovers?: Part[];
+  }[];
   overtime: {
     machineCode: string;
     workCenterCode: string;
@@ -421,7 +441,11 @@ const WO_COLUMNS: EoraColumn<Generated['workOrders'][number]>[] = [
   { id: 'itemName', header: 'Item name', textCol: true, cell: (w) => w.itemName, title: (w) => w.itemName ?? undefined },
   { id: 'itemCode', header: 'Item code', cell: (w) => w.itemCode },
   { id: 'customerCode', header: 'Customer', cell: (w) => w.customerCode },
-  { id: 'qty', header: 'Quantity', numeric: true, cell: (w) => formatNumber(w.qty, 'PCS') },
+  { id: 'needQty', header: 'Needed', numeric: true, cell: (w) => formatNumber(w.needQty ?? w.qty, 'PCS') },
+  // more than needed when its sheets are whole (D-174)
+  { id: 'qty', header: 'Quantity', numeric: true, critical: true, cell: (w) => formatNumber(w.qty, 'PCS') },
+  { id: 'sheets', header: 'Sheets', cell: (w) => parts(w.sheets, 'SHEET') },
+  { id: 'leftovers', header: 'Leftovers used', cell: (w) => parts(w.leftovers, 'PCS') },
 ];
 const OT_COLUMNS: EoraColumn<Overtime>[] = [
   {
@@ -1022,6 +1046,7 @@ function Made({ line: l }: { line: SpkLine }) {
 /** Beside the made quantity of a line that makes one part; a line that makes two says it per part. */
 function madeSub(l: SpkLine): string | undefined {
   const p = l.progress;
+  if (p.counted === false) return `reported at ${p.reportedBy?.processName ?? 'the next process'}`;
   if (l.pairedItemCode) return undefined;
   if (!p.runs) return 'No run yet';
   return [results(l, p.goodQty, Number(p.ngReworkQty) + Number(p.ngRejectQty)), scrapText(l)].filter(Boolean).join(' · ');
@@ -1100,7 +1125,9 @@ function LinesTable({ spk, mode, canStartRun }: { spk: SpkDetail; mode: Mode; ca
     header: 'Run',
     minWidth: 150,
     cell: (l) =>
-      l.progress.openRunId ? (
+      l.progress.counted === false ? (
+        <span className="text-[13px] text-ink-2">Start at {l.progress.reportedBy?.processName ?? 'the next process'}</span>
+      ) : l.progress.openRunId ? (
         <Button size="sm" onClick={() => router.push(`/production/runs?run=${l.progress.openRunId}`)}>
           Open {l.progress.openRunCode}
         </Button>
@@ -1198,6 +1225,12 @@ function LinesEditor({
   }));
   const machineOptions = (options?.machines ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` }));
   const shiftOptions = (options?.shifts ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }));
+  /** What the process of an operation still has to make, less what the other lines on this screen plan of it; empty when nothing is left. */
+  const openFor = (o: Operation, line: number) => {
+    const others = rows.reduce((n, x, j) => (j !== line && x.operation === opKey(o.workOrderId, o.operationId) ? n + (Number(x.plannedQty) || 0) : n), 0);
+    const left = Number(o.openQty ?? 0) - others;
+    return left > 0 ? String(Number(left.toFixed(6))) : '';
+  };
   const edit = (change: (all: Draft[]) => Draft[]) => {
     onDirtyChange(true);
     setRows(change);
@@ -1271,7 +1304,14 @@ function LinesEditor({
                             value={r.operation}
                             onValueChange={(v) => {
                               const o = operations.find((x) => opKey(x.workOrderId, x.operationId) === v);
-                              set(i, { operation: v, setupMinutes: r.setupMinutes === '' && o ? o.setupMinutes : r.setupMinutes });
+                              const had = operations.find((x) => opKey(x.workOrderId, x.operationId) === r.operation);
+                              // a quantity the planner typed stays; one proposed for the operation before follows the new one
+                              const untouched = r.plannedQty === '' || (had !== undefined && r.plannedQty === openFor(had, i));
+                              set(i, {
+                                operation: v,
+                                setupMinutes: r.setupMinutes === '' && o ? o.setupMinutes : r.setupMinutes,
+                                ...(untouched && o ? { plannedQty: openFor(o, i) } : {}),
+                              });
                             }}
                             options={opOptions}
                             placeholder={loading ? 'Loading…' : 'Choose a work order operation'}
@@ -1303,7 +1343,17 @@ function LinesEditor({
                         />
                       )}
                     </Field>
-                    <Field label={`Planned qty${op ? ` (${op.uomCode})` : ''}`} required>
+                    <Field
+                      label={`Planned qty${op ? ` (${op.uomCode})` : ''}`}
+                      required
+                      hint={
+                        op?.plannedQty
+                          ? op.reportedBy
+                            ? `Counted at ${op.reportedBy.processName}.`
+                            : `The process makes ${formatQty(op.plannedQty, op.uomCode)}.`
+                          : undefined
+                      }
+                    >
                       {(c) => <Input {...c} inputMode="decimal" value={r.plannedQty} onChange={(e) => set(i, { plannedQty: e.target.value })} />}
                     </Field>
                     <Field label="Priority">

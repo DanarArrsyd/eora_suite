@@ -67,7 +67,9 @@ type Order = {
   warnings: string[];
   pegs: { requirementId: string | null; qty: string }[];
   pairedWorkload?: { pairedItemCode: string; sheets: string; cycleUnit?: string; runHours: string; setupMinutes: string } | null;
-  workOrder: { id: string; code: string; status: string } | null;
+  /** Its counted processes (D-173): what each makes and what of its input comes from a rack; none for a part with one process. */
+  stages?: { no: number; outputItemCode: string | null; plannedQty: string; fromStockQty: string }[];
+  workOrder: { id: string; code: string; status: string; qty?: string } | null;
   /** MAKE: the production customer its work order gets; BUY: the customer who must supply the material (null = company) */
   customerCode?: string | null;
   customerName?: string | null;
@@ -402,6 +404,14 @@ function RunPage({ id }: { id: string }) {
                             )}
                           </span>
                         ) : null}
+                        {(order.stages ?? []).length > 1
+                          ? order.stages!.map((x) => (
+                              <span key={x.no} className="block text-[12.5px] font-normal text-ink-2">
+                                {tx.stageOf(x.outputItemCode ?? item.itemCode, formatQty(x.plannedQty, item.uomCode))}
+                                {Number(x.fromStockQty) > 0 ? ` · ${tx.stageFromRack(formatQty(x.fromStockQty, item.uomCode))}` : ''}
+                              </span>
+                            ))
+                          : null}
                       </td>
                       <td className="px-2 py-2 tabular-nums">
                         {formatDay(order.dueDate)} <span className="text-ink-2">W{isoWeek(order.weekStart)}</span>
@@ -421,6 +431,9 @@ function RunPage({ id }: { id: string }) {
                         {order.workOrder ? (
                           <a className="font-mono text-link" href={`/ppic/work-orders?order=${order.workOrder.id}`}>
                             {order.workOrder.code}
+                            {order.workOrder.qty && Number(order.workOrder.qty) !== Number(order.qty) ? (
+                              <span className="block font-sans text-[12.5px] text-ink-2 tabular-nums">{formatQty(order.workOrder.qty, item.uomCode)}</span>
+                            ) : null}
                           </a>
                         ) : (
                           <span className="text-ink-2">—</span>

@@ -33,7 +33,7 @@ import { recordText } from '@/modules/master/text';
 import { ApprovalPanel, when } from '@/modules/master/version-ui';
 import { ApprovalNotice } from '@/components/approval-notice';
 import { Quantity } from '@/components/quantity';
-import { formatDay, formatQty } from '@/components/format';
+import { formatDay, formatNumber, formatQty } from '@/components/format';
 import { serverReason } from './server-reasons';
 import { planningText, type PlanningTexts } from './text';
 
@@ -93,6 +93,8 @@ type Material = {
   uomCode: string;
   grossQtyPer: string;
   requiredQty: string;
+  /** Sheets only: pieces one sheet gives. */
+  piecesPerSheet?: string | null;
   conversionProfileVersion: number | null;
   /** D-110: issued so far (less reversals) and still at the work centers (less returns). */
   issuedQty: string;
@@ -113,7 +115,22 @@ type CloseException = {
   at: string;
 };
 
+/** A counted process of a work order (D-173): its plan and what was posted; the first has none before it to wait for. */
+type Stage = {
+  id: string;
+  no: number;
+  processName: string;
+  workCenterCode: string;
+  outputItemCode: string | null;
+  plannedQty: string;
+  fromStockQty: string;
+  goodQty: string;
+  ngQty: string;
+  atLineQty: string | null;
+};
+
 type WorkOrder = WorkOrderRow & {
+  stages?: Stage[];
   pairedOutput?: { itemCode: string; pairsPerSheet: number } | null;
   materials: Material[];
   plantToday: string;
@@ -151,6 +168,12 @@ const statusOptions = (tx: PlanningTexts): Option[] => [
   { value: 'CANCELLED', label: tx.cancelled },
 ];
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
+/** Said when the server made the quantity larger so that its sheets are whole (D-174). */
+const wholeSheets = (tx: PlanningTexts, asked: string, made: string, uom: string) =>
+  Number(made) > Number(asked) ? tx.madeForSheets(formatQty(asked, uom), formatQty(made, uom)) : null;
+/** The page of a work order; `asked` only when it makes more than was asked for. */
+export const orderHref = (base: string, id: string, asked: string | undefined, made: string) =>
+  `${base}?order=${id}${asked && Number(made) > Number(asked) ? `&asked=${asked}` : ''}`;
 const BLANK = { plantId: '', itemId: '', qty: '', dueDate: '', reasonCode: '', note: '', scheduleLineId: '', productionCustomerId: '' };
 
 function fields(tx: PlanningTexts, minDate?: string): MasterResource<WorkOrderRow>['fields'] {
@@ -223,7 +246,7 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
     createLabel: tx.newWorkOrder,
     searchPlaceholder: tx.searchWorkOrder,
     rowLabel: (r) => `${r.code} ${r.itemCode}`,
-    openHref: (r) => `${base}?order=${r.id}`,
+    openHref: (r) => orderHref(base, r.id, (r as { asked?: string }).asked, r.qty),
     defaultSort: [{ id: 'createdAt', desc: true }],
     filters: [
       PLANT_FILTER,
@@ -263,8 +286,8 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
     toForm: () => BLANK,
     check: async (v): Promise<Record<string, string>> => (v.reasonCode === 'OTHER' && (v.note ?? '').trim().length < 3 ? { note: tx.explainOther } : {}),
     savedMessage: (result) => tx.drafted((result as { data: WorkOrderRow }).data.code),
-    create: (v) =>
-      call(() =>
+    create: async (v) => {
+      const { data } = (await call(() =>
         api.POST('/planning/work-orders', {
           body: {
             plantId: v.plantId!,
@@ -277,7 +300,10 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
             productionCustomerId: v.productionCustomerId || null,
           },
         }),
-      ),
+      )) as unknown as { data: WorkOrderRow };
+      // its page tells when it was made larger than asked
+      return { data: { ...data, asked: v.qty } };
+    },
     update: () => Promise.reject(new Error('A work order is changed on its own page.')),
   };
 }
@@ -307,6 +333,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const [notice, setNotice] = React.useState<string | null>(null);
+  // came from Daily Recovery, which asked for this many
+  const askedFor = useSearchParams()?.get('asked') ?? '';
   // asked but not released (Ask and release): the order waits, and the reason is shown as a warning
   const [held, setHeld] = React.useState<string | null>(null);
   // editing the draft has its own address (`?form=edit`, D-140): reloadable, shareable, closed by the browser's Back
@@ -384,8 +412,13 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     // a work order from the plan keeps its item and has no planning-exception reason (D-125)
     fields: fields(tx, o.plantToday).filter((f) => !f.createOnly && !(o.plannedFrom && (f.key === 'itemId' || f.key === 'reasonCode'))),
     drawerTitle: () => tx.editCode(o.code),
-    update: (_row: WorkOrderRow, v: FormValues) =>
-      call(() =>
+    savedMessage: (result) => {
+      const { data, asked } = result as { data: WorkOrderRow; asked: string };
+      return [tx.savedCode(data.code), wholeSheets(tx, asked, data.qty, data.uomCode)].filter(Boolean).join('. ');
+    },
+    update: async (_row: WorkOrderRow, v: FormValues) => ({
+      asked: v.qty!,
+      ...((await call(() =>
         api.PATCH('/planning/work-orders/{order}', {
           params: { path: { order: id } },
           headers: ifMatch(o.version),
@@ -400,7 +433,8 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
             productionCustomerId: v.productionCustomerId || null,
           },
         }),
-      ),
+      )) as object),
+    }),
     toForm: (r) => ({
       plantId: r.plantId,
       itemId: r.itemId,
@@ -452,9 +486,33 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     { id: 'itemCode', header: tx.materialCode, cell: (m) => <span className="font-mono">{m.itemCode}</span> },
     { id: 'grossQtyPer', header: tx.perPiece, numeric: true, cell: (m) => <Quantity value={m.grossQtyPer} uom={m.uomCode} /> },
     { id: 'requiredQty', header: tx.required, numeric: true, critical: true, cell: (m) => <Quantity value={m.requiredQty} uom={m.uomCode} /> },
+    ...(o.materials.some((m) => m.piecesPerSheet)
+      ? [
+          {
+            id: 'piecesPerSheet',
+            header: tx.piecesPerSheet,
+            numeric: true,
+            cell: (m: Material) => (m.piecesPerSheet ? formatNumber(m.piecesPerSheet, 'PCS') : '—'),
+          },
+        ]
+      : []),
     { id: 'issuedQty', header: tx.issued, numeric: true, cell: (m) => <Quantity value={m.issuedQty} uom={m.baseUomCode} /> },
     { id: 'atProductionQty', header: tx.atProduction, numeric: true, cell: (m) => <Quantity value={m.atProductionQty} uom={m.baseUomCode} /> },
     { id: 'conversionProfileVersion', header: tx.conversionProfile, cell: (m) => (m.conversionProfileVersion ? `v${m.conversionProfileVersion}` : '—') },
+  ];
+  // the leftover column only for an order that uses some
+  const stages = o.stages ?? [];
+  const stageColumns: EoraColumn<Stage>[] = [
+    { id: 'processName', header: tx.process, lead: true, cell: (x) => `${x.no}. ${x.processName}` },
+    { id: 'workCenterCode', header: tx.workCenter, cell: (x) => x.workCenterCode },
+    { id: 'plannedQty', header: tx.planned, numeric: true, critical: true, cell: (x) => <Quantity value={x.plannedQty} uom={o.uomCode} /> },
+    { id: 'goodQty', header: tx.good, numeric: true, critical: true, cell: (x) => <Quantity value={x.goodQty} uom={o.uomCode} /> },
+    { id: 'ngQty', header: 'NG', numeric: true, cell: (x) => <Quantity value={x.ngQty} uom={o.uomCode} /> },
+    ...(stages.some((x) => Number(x.fromStockQty) > 0)
+      ? [{ id: 'fromStockQty', header: tx.fromLeftovers, numeric: true, cell: (x: Stage) => <Quantity value={x.fromStockQty} uom={o.uomCode} /> }]
+      : []),
+    { id: 'atLineQty', header: tx.waitingAtLine, numeric: true, cell: (x) => (x.atLineQty === null ? '—' : <Quantity value={x.atLineQty} uom={o.uomCode} />) },
+    { id: 'outputItemCode', header: tx.makes, cell: (x) => <span className="font-mono">{x.outputItemCode ?? o.itemCode}</span> },
   ];
   const status =
     o.status === 'SUBMITTED' || o.status === 'RELEASED' || o.status === 'IN_PROGRESS' || o.status === 'CANCELLED' || o.status === 'CLOSED' ? o.status : 'DRAFT';
@@ -550,6 +608,9 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
           }
         />
       ) : null}
+      {o.status === 'DRAFT' && /^\d+(\.\d+)?$/.test(askedFor) && wholeSheets(tx, askedFor, o.qty, o.uomCode) ? (
+        <InlineAlert tone="info" title={wholeSheets(tx, askedFor, o.qty, o.uomCode)} className="mb-4" />
+      ) : null}
       {held ? (
         <InlineAlert tone="warning" title={tx.askedNotReleased} className="mb-4">
           {held}
@@ -566,29 +627,51 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
         </InlineAlert>
       ) : null}
       <ApprovalNotice kind="work_order" id={o.id} waiting={o.status === 'SUBMITTED'} className="mb-4" />
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-lg:grid-cols-1">
-        <Card>
-          <CardHeader>
-            <CardTitle>{tx.materials}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {o.materials.length === 0 ? (
-              <EmptyState title={tx.materialsAtRelease} />
-            ) : (
-              <DataTable
-                label={tx.materialsOf(o.code)}
-                columns={materialColumns}
-                rows={o.materials}
-                getRowId={(m) => String(m.lineNo)}
-                rowLabel={(m) => `${m.itemCode} ${m.requiredQty} ${m.uomCode}`}
-                status="ready"
-                sort={[]}
-                onSortChange={() => undefined}
-                empty={<EmptyState title={tx.noBomLines} />}
-              />
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-4 max-lg:grid-cols-1">
+        <div className="flex min-w-0 flex-col gap-4">
+          {stages.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{tx.processes}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DataTable
+                  label={tx.processesOf(o.code)}
+                  columns={stageColumns}
+                  rows={stages}
+                  getRowId={(x) => x.id}
+                  rowLabel={(x) => x.processName}
+                  status="ready"
+                  sort={[]}
+                  onSortChange={() => undefined}
+                  empty={null}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>{tx.materials}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {o.materials.length === 0 ? (
+                <EmptyState title={tx.materialsAtRelease} />
+              ) : (
+                <DataTable
+                  label={tx.materialsOf(o.code)}
+                  columns={materialColumns}
+                  rows={o.materials}
+                  getRowId={(m) => String(m.lineNo)}
+                  rowLabel={(m) => `${m.itemCode} ${m.requiredQty} ${m.uomCode}`}
+                  status="ready"
+                  sort={[]}
+                  onSortChange={() => undefined}
+                  empty={<EmptyState title={tx.noBomLines} />}
+                />
+              )}
+            </CardContent>
+          </Card>
+        </div>
         <Card>
           <CardHeader>
             <CardTitle>{tx.workOrder}</CardTitle>

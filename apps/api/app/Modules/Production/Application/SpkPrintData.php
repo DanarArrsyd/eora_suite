@@ -14,6 +14,7 @@ use stdClass;
  *
  * - Material per operation: the WO's BOM lines mapped to the operation by the BOM–routing map in force for its BOM and
  *   routing versions (the latest approved); a WO without such a map has all its material at its first operation.
+ * - Leftovers of the process before that wait in a rack (D-173 (3)) stand beside it, once per SPK, by the key of the process.
  * - Quantity: planned × required ÷ WO quantity — the WO's own ratio, scrap allowance included.
  */
 final class SpkPrintData
@@ -88,6 +89,21 @@ final class SpkPrintData
                 'material' => $material,
                 'conv' => $cur['conv'] ?? self::conversion($r),
             ];
+        }
+
+        // the first line of the process fetches them; never more than the process plans on this SPK
+        foreach ($db->select(
+            "select distinct on (n.id) l.id as line_id, trim_scale(least(n.required_qty, sum(l.planned_qty) over (partition by l.spk_id, n.id)))::text as qty, u.code as uom, g.step_key
+               from spk_lines l join work_order_stages s on s.work_order_id = l.work_order_id and s.routing_operation_id = l.routing_operation_id
+               join work_order_needs n on n.stage_id = s.id and n.leftover join item_stages g on g.stage_item_id = n.item_id join uoms u on u.id = n.uom_id
+              where l.id in ({$in}) and n.required_qty > 0 order by n.id, l.priority, l.line_no",
+            $ids,
+        ) as $n) {
+            $id = (string) $n->line_id;
+            if (isset($out[$id])) {
+                $leftover = "{$n->qty} {$n->uom} {$n->step_key}";
+                $out[$id]['material'] = $out[$id]['material'] === null ? $leftover : $out[$id]['material'].' + '.$leftover;
+            }
         }
 
         return $out;

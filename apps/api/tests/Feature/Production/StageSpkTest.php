@@ -60,7 +60,7 @@ it('generates 800 blanks and 1000 bent parts when 200 blanks are in a rack (4.2)
     $due = rtDayFrom($f['today'], 5);
     psDemand($this, $t, $f, '1000', $due);
     $gen = psGenerate($this, $f, $due);
-    expect($gen['workOrders'])->toHaveCount(1)->and($gen['workOrders'][0])->toMatchArray(['qty' => '1000', 'needQty' => '1000'])->and($gen['materialShort'])->toBe([])
+    expect($gen['workOrders'])->toHaveCount(1)->and($gen['workOrders'][0])->toMatchArray(['qty' => '1000', 'needQty' => '1000', 'sheets' => [], 'leftovers' => [['itemCode' => 'DMO001-BLANK', 'qty' => '200']]])->and($gen['materialShort'])->toBe([])
         ->and(psPlannedLines($t, $gen['workOrders'][0]['id']))->toBe([[10, '800'], [20, '1000']]);
     $again = psGenerate($this, $f, $due);
     expect($again['workOrders'])->toBe([])->and($again['spks'])->toBe([]);
@@ -85,7 +85,7 @@ it('plans whole sheets: 806 blanks for 800 parts, and a leftover that covers all
     $due = rtDayFrom($f['today'], 5);
     psDemand($this, $t, $f, '1320', $due);
     $gen = psGenerate($this, $f, $due);
-    expect($gen['workOrders'][0]['qty'])->toBe('800')->and(psPlannedLines($t, $gen['workOrders'][0]['id']))->toBe([[10, '806'], [20, '800']]);
+    expect($gen['workOrders'][0]['qty'])->toBe('800')->and($gen['workOrders'][0]['sheets'])->toBe([['itemCode' => 'COIL-9', 'qty' => '62']])->and(psPlannedLines($t, $gen['workOrders'][0]['id']))->toBe([[10, '806'], [20, '800']]);
 
     $u = TenantFixtures::provision();
     AccessFixtures::roles($u);
@@ -250,4 +250,29 @@ it('shows semi-finished pieces per part, in racks and at lines, and never as FG'
     psIssue($this, $f, [['itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'qty' => '50']], 'sk-stock-line', 'wc', $wo['id'])->assertCreated();
     expect($row('&filter[hasSemiFinished]=true'))->toHaveCount(1)
         ->and([$row()[0]['semiFinishedQty'], $row()[0]['semiFinishedSteps'], $row()[0]['fg'], $row()[0]['pendingQc']])->toEqual([200, [['step' => 'BLANK', 'rackQty' => 150, 'lineQty' => 50]], 0, 0]);
+})->group('integration', 'production');
+
+it('proposes to the planner what each process still has to make, and prints the leftover to fetch (4.2)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'TRIM', 'isCountPoint' => false], ['stepKey' => 'BEND']], null, ['qty' => '200']);
+    // 200 trimmed blanks of an earlier work order in a rack
+    $lot = psLeftover($this, $t, $f, '200', '100');
+    $wo = psOrder($this, $t, $f, ['qty' => '1000']);
+    expect(psPlan($t, $wo['id']))->toBe([['800', '0'], ['1000', '200']]);
+    $spk = psSpk($this, $t, $f, [[1, '500'], [3, '600'], [3, '400']], $wo['id']);
+    $options = fn (string $id) => collect(spa($this)->getJson("/api/v1/production/spk/{$id}/options")->assertOk()->json('data.operations'))->where('workOrderId', $wo['id'])
+        ->map(fn (array $o) => [$o['opSeq'], $o['plannedQty'], $o['openQty'], $o['reportedBy']['processName'] ?? null])->values()->all();
+    // its own lines are on the screen that asks, so they are not taken off
+    expect($options($spk['id']))->toBe([[10, '800', '800', null], [20, '1000', '1000', 'Blanking'], [30, '1000', '1000', null]]);
+    $next = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => rtDayFrom($f['today'], 1)])->assertCreated()->json('data');
+    expect($options($next['id']))->toBe([[10, '800', '300', null], [20, '1000', '1000', 'Blanking'], [30, '1000', '0', null]]);
+
+    // the leftover stands once, at the first line of the process that uses it
+    expect(AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column(SpkPrintData::extras($db, $spk['lines']), 'material')))->toBe(['250 KG', '200 PCS BLANK', null]);
+    $stages = fn () => array_map(fn (array $s) => [$s['goodQty'], $s['ngQty'], $s['atLineQty']], spa($this)->getJson("/api/v1/planning/work-orders/{$wo['id']}")->assertOk()->json('data.stages'));
+    expect($stages())->toBe([['0', '0', null], ['0', '0', '0']]);
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => psStages($t, $wo['id'])[0]['output_item_id'], 'lotId' => $lot, 'qty' => '200']], 'sk-plan-line', 'wc', $wo['id'])->assertCreated();
+    expect($stages())->toBe([['0', '0', null], ['0', '0', '200']]);
 })->group('integration', 'production');

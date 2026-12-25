@@ -439,7 +439,19 @@ test('spk line: the planner generates the day from Daily Recovery and sees what 
           plantId: SESSION.plants[0]!.id,
           productionDate: '2026-11-21',
           spks: [{ id: ID(10), workCenterCode: 'PRS-200', created: true, linesAdded: 2 }],
-          workOrders: [{ id: ID(31), code: 'WO-P1-2026-0004', itemCode: 'BRK-A100', itemName: 'Bracket front A100', customerCode: 'OEM-W', qty: '50' }],
+          workOrders: [
+            {
+              id: ID(31),
+              code: 'WO-P1-2026-0004',
+              itemCode: 'BRK-A100',
+              itemName: 'Bracket front A100',
+              customerCode: 'OEM-W',
+              qty: '806',
+              needQty: '800',
+              sheets: [{ itemCode: 'SHT-1', qty: '62' }],
+              leftovers: [{ itemCode: 'BRK-A100-BLANK', qty: '200' }],
+            },
+          ],
           overtime: [
             {
               machineCode: 'M-PRS200',
@@ -477,6 +489,9 @@ test('spk line: the planner generates the day from Daily Recovery and sees what 
   await expect(result.getByRole('table', { name: 'Draft SPKs' })).toContainText('PRS-200');
   await expect(result.getByRole('table', { name: 'Draft SPKs' })).toContainText('New draft');
   await expect(result.getByRole('table', { name: 'Work orders created' })).toContainText('WO-P1-2026-0004');
+  // what was needed, what is made for whole sheets, and the leftovers that are not made again
+  for (const text of ['800', '806', '62 SHEET SHT-1', '200 PCS BRK-A100-BLANK'])
+    await expect(result.getByRole('table', { name: 'Work orders created' })).toContainText(text);
   const overtime = result.getByRole('table', { name: 'Proposed overtime' });
   await expect(overtime).toContainText('1.5 h');
   await expect(overtime).toContainText('Day total 1.5 h');
@@ -535,4 +550,67 @@ test('a line that makes two parts shows both results, as far as the part with mo
   expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth && e.clientHeight > 30)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await axe(page);
+});
+
+test('the editor proposes what each process still has to make; a process that is not counted says who reports it (A22)', async ({ page }) => {
+  await mockApi(page, '/auth/me', {
+    status: 200,
+    json: { ...SESSION, permissions: [...SESSION.permissions, 'production.spk.create', 'production.spk.approve'] },
+  });
+  const op = (n: number, processName: string, plannedQty: string, openQty: string, reportedBy: unknown = null) => ({
+    ...OPTIONS.operations[0]!,
+    qty: '1000',
+    operationId: ID(40 + n),
+    opSeq: n * 10,
+    processName,
+    plannedQty,
+    openQty,
+    reportedBy,
+  });
+  const operations = [
+    op(1, 'Blanking', '806', '806'),
+    op(2, 'Trimming', '1000', '1000', { opSeq: 30, processName: 'Bending' }),
+    op(3, 'Bending', '1000', '400'),
+  ];
+  await page.route(`**/api/v1/production/spk/${SPK.id}**`, (route) =>
+    route.fulfill({ status: 200, json: { data: { ...SPK, status: 'DRAFT', lines: [], machineLoad: [] } } }),
+  );
+  await page.route(`**/api/v1/production/spk/${SPK.id}/options`, (route) => route.fulfill({ status: 200, json: { data: { ...OPTIONS, operations } } }));
+  await page.goto(`/ppic/spk-line?spk=${SPK.id}`);
+  const combo = () => page.getByRole('combobox', { name: 'Work order operation' });
+  const qty = () => page.getByRole('textbox', { name: 'Planned qty (PCS)' });
+  await choose(page, combo(), /Blanking \(op 10\)/);
+  await expect(qty()).toHaveValue('806');
+  await expect(page.getByText('The process makes 806 PCS.')).toBeVisible();
+  // proposed again for another operation, until the planner types one
+  await choose(page, combo(), /Bending \(op 30\)/);
+  await expect(qty()).toHaveValue('400');
+  await choose(page, combo(), /Trimming \(op 20\)/);
+  await expect(page.getByText('Counted at Bending.')).toBeVisible();
+  await qty().fill('500');
+  await choose(page, combo(), /Blanking \(op 10\)/);
+  await expect(qty()).toHaveValue('500');
+  // a second line of the same process gets the rest
+  await page.getByRole('button', { name: 'Add line' }).click();
+  await choose(page, combo().nth(1), /Blanking \(op 10\)/);
+  await expect(qty().nth(1)).toHaveValue('306');
+  await axe(page);
+});
+
+test('production cannot start a line whose process is counted at the next one (A22)', async ({ page }) => {
+  await mockApi(page, '/auth/me', { status: 200, json: { ...SESSION, permissions: [...SESSION.permissions, 'production.spk.view', 'production.run.post'] } });
+  const along = {
+    ...LINE,
+    id: ID(21),
+    lineKey: ID(22),
+    processName: 'Trimming',
+    progress: { ...LINE.progress, runs: 0, openRunId: null, counted: false, reportedBy: { opSeq: 30, processName: 'Bending' } },
+  };
+  await page.route(`**/api/v1/production/spk/${SPK.id}**`, (route) =>
+    route.fulfill({ status: 200, json: { data: { ...SPK, status: 'RELEASED', code: 'SPK-STP-191126-0001', lineCount: 1, lines: [along], machineLoad: [] } } }),
+  );
+  await page.goto(`/production/spk-line?spk=${SPK.id}`);
+  await expect(page.getByText('Start at Bending')).toBeVisible();
+  await expect(page.getByText('reported at Bending')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Start run/ })).toHaveCount(0);
 });

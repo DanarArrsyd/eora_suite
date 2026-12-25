@@ -231,3 +231,58 @@ test('work orders: a second person releases it (materials fixed) or returns it w
   await expect(page.getByText('WO-P1-2026-0001 returned to the planner')).toBeVisible();
   expect(writes[1]).toMatchObject({ body: { reason: 'Use next week MPS run' } });
 });
+
+test('a work order with processes shows the plan of each, its leftovers and whole sheets (A22)', async ({ page }) => {
+  const stage = (no: number, processName: string, over: Record<string, unknown>) => ({
+    id: ID(60 + no),
+    no,
+    processName,
+    workCenterId: ID(30),
+    workCenterCode: 'PRS-01',
+    outputItemCode: null,
+    plannedQty: '1000',
+    fromStockQty: '0',
+    goodQty: '0',
+    ngQty: '0',
+    atLineQty: null,
+    ...over,
+  });
+  const wo = {
+    ...WO,
+    status: 'IN_PROGRESS',
+    qty: '1000',
+    materials: [{ ...MATERIALS[0]!, uomCode: 'SHEET', baseUomCode: 'SHEET', requiredQty: '62', piecesPerSheet: '13' }],
+    stages: [
+      stage(1, 'Blanking', { plannedQty: '806', goodQty: '806', outputItemCode: 'BRK-A100-BLANK' }),
+      stage(2, 'Bending', { fromStockQty: '200', goodQty: '790', ngQty: '10', atLineQty: '206' }),
+    ],
+  };
+  await mockApi(page, '/auth/me', ME(PLANNER));
+  await page.route('**/api/v1/planning/work-orders/**', (route) => route.fulfill({ status: 200, json: { data: wo } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ppic/work-orders?order=${ID(1)}`);
+  const table = page.getByRole('table', { name: 'Processes of WO-P1-2026-0001' });
+  const blanking = table.getByRole('row', { name: /Blanking/ });
+  for (const text of ['806 PCS', 'BRK-A100-BLANK']) await expect(blanking).toContainText(text);
+  const bending = table.getByRole('row', { name: /Bending/ });
+  for (const text of ['1,000 PCS', '790 PCS', '10 PCS', '200 PCS', '206 PCS']) await expect(bending).toContainText(text);
+  const material = page.getByRole('table', { name: 'Materials of WO-P1-2026-0001' });
+  await expect(material.getByRole('columnheader', { name: 'Pieces per sheet' })).toBeVisible();
+  await expect(material).toContainText('62');
+  await axe(page);
+  for (const width of [1024, 768, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
+test('a draft made larger for whole sheets says so; one without processes shows no table of them', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(PLANNER));
+  await page.route('**/api/v1/planning/work-orders/**', (route) => route.fulfill({ status: 200, json: { data: { ...WO, qty: '806' } } }));
+  await page.goto(`/ppic/work-orders?order=${ID(1)}&asked=800`);
+  await expect(page.getByText('Needed 800 PCS; the quantity is 806 PCS so that sheets are whole')).toBeVisible();
+  await expect(page.getByRole('table', { name: /^Processes of/ })).toHaveCount(0);
+  await page.goto(`/ppic/work-orders?order=${ID(1)}&asked=806`);
+  await expect(page.getByRole('heading', { level: 1, name: 'WO-P1-2026-0001' })).toBeVisible();
+  await expect(page.getByText(/sheets are whole/)).toHaveCount(0);
+});
