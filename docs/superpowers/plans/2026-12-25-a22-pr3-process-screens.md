@@ -82,8 +82,8 @@ Date         Part            Process   Work order        Difference   Reason
 - A line that is not counted (`progress.counted = false`) has no Start and no result: it says *Reported at Bending*, with its own progress.
 - `IssueForm` takes the materials of the line instead of the whole work order when it is opened from a line, so Bending offers the 200 leftover blanks, oldest lot first, and Blanking the coil. The older Material Issue page also offers leftovers: the work order detail answers them as `leftovers: [{itemId, itemCode, itemName, uomCode, openQty, workCenterId}]`.
 
-- [ ] Failing tests: API values for a line before, during and after Blanking; a leftover is offered at Bending only; Playwright: waiting text, no Start on a line that is not counted, 200 proposed from the oldest lot; a work order without processes gives the same page as before.
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat: Production shows what each process works on (A22)`.
+- [x] Failing tests: API values for a line before, during and after Blanking; a leftover is offered at Bending only; Playwright: waiting text, no Start on a line that is not counted, 200 proposed from the oldest lot; a work order without processes gives the same page as before.
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat: Production shows what each process works on (A22)`.
 
 ### Task 2: The result of a process, with its difference
 
@@ -99,8 +99,8 @@ Date         Part            Process   Work order        Difference   Reason
 - Open run asks for the process when the work order has several at that work center (`stages` of the work order); the run page names its process and takes a reason too.
 - A repair result shows where the good pieces went (`goodLocationCode`); the texts no longer promise final QC for pieces of a process.
 
-- [ ] Failing tests: unit cases 200 → 150 with 790 + 10 (50), with 50 NG added (none), 1000 made of 850 used (refused text), coil (none); Playwright: post with and without a reason, the body sent, a lost answer retried once with the same reason, a run opened for a chosen process.
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat(web): the result of a process and its count difference (A22)`.
+- [x] Failing tests: unit cases 200 → 150 with 790 + 10 (50), with 50 NG added (none), 1000 made of 850 used (refused text), coil (none); Playwright: post with and without a reason, the body sent, a lost answer retried once with the same reason, a run opened for a chosen process.
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat(web): the result of a process and its count difference (A22)`.
 
 ### Task 3: Leftovers back to the warehouse
 
@@ -112,8 +112,8 @@ Date         Part            Process   Work order        Difference   Reason
 - Receiving a counted return says: *Production counted 150 of 200. What you do not find is taken off the line.* The quantity may be 0. With fewer than were there, an optional reason; afterwards the answer names the difference. `COUNT_OUTDATED` offers Refuse, with the reason filled in.
 - The list of returns shows *Counted to the end* and never a write-off as received.
 
-- [ ] Failing tests: the request sent from Production; receive 150 of 200 with the text before confirming; receive 0; outdated count; who asked cannot receive (SoD) and sees why; an ordinary return as before.
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat(web): return and receive leftovers of a process (A22)`.
+- [x] Failing tests: the request sent from Production; receive 150 of 200 with the text before confirming; receive 0; outdated count; who asked cannot receive (SoD) and sees why; an ordinary return as before.
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat(web): return and receive leftovers of a process (A22)`.
 
 ### Task 4: Count differences and Part Stock
 
@@ -123,8 +123,8 @@ Date         Part            Process   Work order        Difference   Reason
 - The Production page shows *3 count differences without a reason* with a link, only when there are any.
 - `inventory.part_stock` answers `semiFinishedQty` and `semiFinishedSteps: [{processName, rackQty, lineQty}]`, UNRESTRICTED only, never added to `fg` or `estimatedPcs`. The column shows the total and the processes below it. It is hidden for a tenant that has none.
 
-- [ ] Failing tests: list, filter, fill in, conflict on an old version, reader without the permission; Part Stock 200 in a rack and 50 at the line give 250, FG unchanged; the query stays within its time limit (`EXPLAIN` noted).
-- [ ] Run; FAIL. Implement. Run; PASS. Commit `feat: count differences and semi-finished stock in sight (A22)`.
+- [x] Failing tests: list, filter, fill in, conflict on an old version, reader without the permission; Part Stock 200 in a rack and 50 at the line give 250, FG unchanged; the query stays within its time limit (`EXPLAIN` noted).
+- [x] Run; FAIL. Implement. Run; PASS. Commit `feat: count differences and semi-finished stock in sight (A22)`.
 
 ### Task 5: Close PR-3
 
