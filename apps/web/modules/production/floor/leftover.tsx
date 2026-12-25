@@ -134,7 +134,7 @@ function ReturnLot({ lot, workOrderId, onDone }: { lot: Lot; workOrderId: string
             />
           )}
         </Field>
-        <Button type="submit" aria-label={`${tx.floor.returnToWarehouse} ${name}`} className="max-md:h-11 max-md:w-full">
+        <Button type="submit" aria-label={`${tx.floor.returnToWarehouse} ${name}`} className="mt-[26px] max-md:mt-0 max-md:h-11 max-md:w-full">
           {tx.floor.returnToWarehouse}
         </Button>
       </fieldset>

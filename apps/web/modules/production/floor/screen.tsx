@@ -439,7 +439,8 @@ function LinePage({
   return (
     <EnterprisePage
       title={partOf(l)}
-      description={tx.runSummary(l.workOrderCode, l.partNo ?? l.itemCode, l.machineCode)}
+      // the lines of one work order differ by their process only
+      description={`${l.ownMaterials ? `${l.processName} · ` : ''}${tx.runSummary(l.workOrderCode, l.partNo ?? l.itemCode, l.machineCode)}`}
       meta={<StepBadge line={l} />}
       actions={
         <Link href={backHref} className={buttonVariants({})}>
@@ -483,6 +484,8 @@ function LinePage({
 function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permissions: readonly string[]; onDone: (message: string) => void }) {
   const tx = useText(productionText);
   const canTake = canTakeMaterial(permissions);
+  // it works on the pieces of the process before only
+  const fetchesNothing = l.ownMaterials === true && l.materials.length === 0;
   // nothing at the line yet: taking material is the step to do
   const [open, setOpen] = React.useState(() => canTake && stepOf(l) === 'material');
   const order = useQuery({
@@ -524,7 +527,9 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
           </dl>
         ) : null}
         {/* the form names each material with the same figures */}
-        {open ? null : (
+        {open ? null : fetchesNothing ? (
+          <p className="m-0 text-[13px] text-ink-2">{tx.floor.noMaterialToFetch}</p>
+        ) : (
           <DataTable
             label={tx.floor.materialOf(l.workOrderCode)}
             columns={columns}
@@ -534,14 +539,14 @@ function TakeMaterial({ line: l, permissions, onDone }: { line: FloorLine; permi
             status="ready"
             sort={[]}
             onSortChange={() => undefined}
-            empty={<EmptyState title={l.ownMaterials ? tx.floor.noMaterialToFetch : tx.floor.noMaterialNeeded} />}
+            empty={<EmptyState title={tx.floor.noMaterialNeeded} />}
           />
         )}
         {!canTake ? (
           stepOf(l) === 'material' ? (
             <p className="m-0 text-[13px] text-ink-2">{tx.floor.warehouseTakes}</p>
           ) : null
-        ) : !open ? (
+        ) : fetchesNothing ? null : !open ? (
           <Button className="self-start" onClick={() => setOpen(true)}>
             {tx.floor.takeMore}
           </Button>

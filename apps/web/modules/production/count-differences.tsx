@@ -131,7 +131,7 @@ export function CountDifferencesScreen() {
   const params = useSearchParams();
   const fresh = React.useRef(!params?.toString());
   React.useEffect(() => {
-    if (fresh.current) router.replace(`${BASE}?causeMissing=true`);
+    if (fresh.current) router.replace(`${BASE}?f.causeMissing=true`);
     fresh.current = false;
   }, [router]);
   return <TextScreen texts={productionText} config={countDifferences} />;
@@ -159,7 +159,7 @@ export function OpenDifferences({ plant }: { plant: string }) {
       action={
         <Link
           className="text-[13px] font-medium text-link hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
-          href={`${BASE}?causeMissing=true&plantId=${plant}`}
+          href={`${BASE}?f.causeMissing=true&f.plantId=${plant}`}
         >
           {tx.differences.see}
         </Link>

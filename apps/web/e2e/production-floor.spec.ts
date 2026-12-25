@@ -603,7 +603,7 @@ test('open differences are told on the list, only while there are any', async ({
   await expect(page.getByText('3 count differences without a reason')).toBeVisible();
   await expect(page.getByRole('link', { name: 'See differences' })).toHaveAttribute(
     'href',
-    `/production/count-differences?causeMissing=true&plantId=${SESSION.activePlantId}`,
+    `/production/count-differences?f.causeMissing=true&f.plantId=${SESSION.activePlantId}`,
   );
 });
 

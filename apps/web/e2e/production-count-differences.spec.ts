@@ -55,10 +55,13 @@ async function setup(page: Page, permissions: string[], locale = 'en') {
 test('a difference shows its date and no reason yet; the leader fills it in, the quantity stays', async ({ page }) => {
   const s = await setup(page, [...VIEW, 'production.posting.post']);
   await page.setViewportSize({ width: 1440, height: 900 });
+  const asked = page.waitForRequest((r) => decodeURIComponent(r.url()).includes('filter[causeMissing]=true'));
   await page.goto('/production/count-differences');
   await expect(page.getByRole('heading', { level: 1, name: 'Count Differences' })).toBeVisible();
   // from the menu: only what still needs a reason
-  await expect(page).toHaveURL(/causeMissing=true/);
+  await expect(page).toHaveURL(/f\.causeMissing=true/);
+  await asked;
+  await expect(page.getByRole('button', { name: 'Clear all' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Count Differences' });
   await expect(table).toContainText('Bending');
   await expect(table).toContainText('50 PCS');
