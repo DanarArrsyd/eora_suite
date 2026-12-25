@@ -66,6 +66,9 @@ it('refuses at submit what would leave a process without a name or a place', fun
     $s = siSetup($this, $t);
     $v = psRouting($this, $t, $s, $steps);
     spa($this)->postJson("/api/v1/planning/routing-versions/{$v['id']}/actions/submit")->assertStatus(422)->assertJsonValidationErrors([$field]);
+    // the draft says it at its operation before anyone submits it
+    $ops = spa($this)->getJson("/api/v1/planning/routing-versions/{$v['id']}")->assertOk()->json('data.operations');
+    expect(array_keys(array_filter(array_column($ops, 'problems'))))->toBe([(int) explode('.', $field)[1]]);
     // while the switch is off a routing is what it always was
     config(['eora.process_stages' => false]);
     spa($this)->postJson("/api/v1/planning/routing-versions/{$v['id']}/actions/submit")->assertOk();
@@ -98,7 +101,18 @@ it('refuses the same by row on import', function () {
     $problems = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => app(RoutingsTemplate::class)->finalize($db, [
         2 => $row(10, 'BLANK', 'PRS-01', 'NO'), 3 => $row(20, 'BEND', 'WLD-01', ''), 4 => $row(30, 'BEND', 'WLD-01', 'NO')]));
     expect($problems)->toBe([
-        2 => ['Count point NO needs the next process at the same work center.'],
-        4 => ['Step key BEND is used twice in this routing. Each process needs its own.', 'Count point: the last process is always counted.'],
+        2 => ['A process that does not report its quantity needs the next one at the same work center: its pieces are counted there.'],
+        4 => ['Step key BEND is used twice in this routing. Each process needs its own.', 'The last process always reports its quantity: it makes the part.'],
     ]);
+})->group('integration', 'planning');
+
+it('names what each process makes, before the approval as well', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $s = siSetup($this, $t);
+    $v = psRouting($this, $t, $s, [['stepKey' => 'BLANK'], ['stepKey' => 'TRIM', 'isCountPoint' => false], ['stepKey' => 'BEND'], ['stepKey' => 'PIERCE', 'wc' => 'wc2']]);
+    $makes = fn () => array_column(spa($this)->getJson("/api/v1/planning/routing-versions/{$v['id']}")->assertOk()->json('data.operations'), 'makesItemCode');
+    expect($makes())->toBe(['DMO001-BLANK', null, 'DMO001-BEND', 'DMO001'])->and(siItems($t))->toBe([]);
+    config(['eora.process_stages' => false]);
+    expect($makes())->toBe([null, null, null, null]);
 })->group('integration', 'planning');

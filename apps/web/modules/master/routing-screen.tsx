@@ -99,6 +99,10 @@ type Operation = {
   machines: { machineId: string; machineCode: string; isPreferred: boolean; cycleSecondsOverride: string | null }[];
   tools: { dieId: string; dieCode: string; quantity: number; cavitiesUsed: number | null; availableInPlant: boolean }[];
   inspections: { characteristic: string; samplingNote: string | null }[];
+  /** What the process makes (D-173): the part for the last one, else a semi-finished item; null when it is not counted. */
+  makesItemCode?: string | null;
+  /** What would stop the submit of this draft. */
+  problems?: string[];
 };
 type VersionDetail = VersionRow & { operations: Operation[]; pairedOutput?: { itemId: string; itemCode: string; pairsPerSheet: number } | null };
 /** One operation as the PUT body expects it. */
@@ -549,7 +553,18 @@ function VersionBody({
       cell: (o) => (o.inspections.length ? o.inspections.map((i) => i.characteristic).join(', ') : o.inspectionRequired ? 'Required' : '—'),
     },
     { id: 'countPoint', header: 'Reports quantity', cell: (o) => (o.isCountPoint ? 'Yes' : 'No') },
+    // only where the processes have stock of their own (D-173)
+    ...(version.operations.some((o) => o.makesItemCode)
+      ? [
+          {
+            id: 'makes',
+            header: 'Makes',
+            cell: (o: Operation) => (o.makesItemCode ? <span className="font-mono">{o.makesItemCode}</span> : 'Counted at the next process'),
+          },
+        ]
+      : []),
   ];
+  const wrong = version.operations.filter((o) => o.problems?.length);
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -620,6 +635,20 @@ function VersionBody({
         {error ? (
           <InlineAlert tone="danger" title="Not saved">
             {error}
+          </InlineAlert>
+        ) : null}
+        {wrong.length ? (
+          <InlineAlert tone="warning" title="Fix before submitting">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {wrong.map((o) => (
+                <li key={o.id}>
+                  <span className="font-medium">
+                    Operation {o.opSeq}, {o.processTypeName}:
+                  </span>{' '}
+                  {o.problems!.join(' ')}
+                </li>
+              ))}
+            </ul>
           </InlineAlert>
         ) : null}
         {!draft ? <p className="m-0 text-[13px] text-ink-2">Operations change only in a Draft version. Use New version to change them.</p> : null}
@@ -1031,7 +1060,7 @@ function OperationForm({
               autoComplete="off"
               spellCheck={false}
               className="[&_input]:font-mono [&_input]:uppercase"
-              hint="Optional, links BOM lines later."
+              hint="Names what the process makes, e.g. BLANK."
             />
           </div>
           <FormSelectField
@@ -1053,7 +1082,7 @@ function OperationForm({
           <FormTextField name="description" label="Description" maxLength={500} autoComplete="off" />
           <OperationCapacityFields />
           <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
-            <FormSelectField name="isCountPoint" label="Reports quantity" required options={YES_NO} />
+            <FormSelectField name="isCountPoint" label="Reports quantity" required options={YES_NO} hint="No: counted at the next process, on the same line." />
             <FormSelectField name="inspectionRequired" label="Inspection" required options={YES_NO} />
             <FormSelectField name="requiresTooling" label="Needs a die" required options={YES_NO} />
           </div>

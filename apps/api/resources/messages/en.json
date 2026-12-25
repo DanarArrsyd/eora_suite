@@ -392,6 +392,15 @@
     "stage.moreThanInput": {
       "text": "{made} pcs were made but only {used} pcs of the process before were used. Check the count, or correct the earlier result."
     },
+    "stage.keyTwice": {
+      "text": "Step key {key} is used twice in this routing. Each process needs its own."
+    },
+    "stage.lastCounted": {
+      "text": "The last process always reports its quantity: it makes the part."
+    },
+    "stage.countedElsewhere": {
+      "text": "A process that does not report its quantity needs the next one at the same work center: its pieces are counted there."
+    },
     "stage.codeTaken": {
       "title": "Item code in use",
       "text": "This process would make item {code}, and another item already has that code. Change the step key, or rename that item."
