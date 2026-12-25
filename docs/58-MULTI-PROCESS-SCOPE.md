@@ -123,7 +123,7 @@ Selama alasannya kosong, 50 itu tetap terlihat di pantauan. Contoh satu baris: *
 5. Sisa milik customer hanya dipakai untuk customer itu.
 6. Hasil satu proses tidak bisa di-reversal selama barangnya sudah dipakai proses berikutnya.
 7. WO tidak bisa ditutup selama masih ada setengah jadi di line.
-8. Part satu proses, RH/LH bersama (D-164), Hasil Tanpa WO, dan WO lama berjalan seperti sekarang.
+8. Part satu proses, RH/LH bersama (D-164), Hasil Tanpa WO, dan WO lama berjalan seperti sekarang. Kecuali (D-174, owner 2026-12-25): bila proses terakhir atau satu-satunya memakai sheet, WO-nya dibulatkan ke lembar utuh (butuh 800, 13 pcs per lembar, WO 806 dan 62 lembar).
 9. Tidak ada layar, menu atau kolom bernama WIP.
 10. Contoh 4.4: kebutuhan 62 lembar, Blank 806, Bending 800, sisa 6.
 11. Contoh 4.5: stok blank menjadi 150 dan selisih 50 tercatat sekali di ketiga titik, juga bila penyebabnya dikosongkan; selisih tanpa alasan tampil di pantauan sampai diisi; hitungan fisik yang lebih dari data tidak menambah stok.

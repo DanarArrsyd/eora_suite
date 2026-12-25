@@ -20975,6 +20975,7 @@ export interface operations {
                         data: {
                             workOrderId: string;
                             workOrderCode: string;
+                            workOrderQty: string;
                             replayed: boolean;
                         };
                     };

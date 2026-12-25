@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Planning\Http;
 
 use App\Modules\Planning\Queries\WorkOrdersQuery;
+use App\Modules\Planning\Recovery\RecoveryCalculation;
+use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StagePlan;
+use App\Modules\Planning\Routing\StageRecipe;
 use App\Modules\Production\Application\WorkOrderStages;
 use App\Modules\Traceability\Variance\WorkOrderReconciler;
 use App\Platform\Access\Authorizer;
@@ -166,7 +170,7 @@ final class WorkOrderController
             'scheduleLineId' => array_key_exists('scheduleLineId', $data) ? $data['scheduleLineId'] : $wo->schedule_line_id,
             'productionCustomerId' => array_key_exists('productionCustomerId', $data) ? $data['productionCustomerId'] : $wo->production_customer_id,
         ];
-        $fields = $this->checked($db, (string) $wo->plant_id, $merged);
+        $fields = $this->checked($db, (string) $wo->plant_id, $merged, isset($data['qty']) || isset($data['itemId']));
         $this->update($db, 'work_orders', 'work_order', (string) $wo->id, $expected, $fields, 'work_order.updated', (string) $wo->plant_id);
 
         return $this->respondOrder($db, (string) $wo->id);
@@ -319,13 +323,14 @@ final class WorkOrderController
             [$this->actor($db), $bom->id, $routing->id, $weight?->id],
             'work_order.released',
         );
-        $this->stages->snapshot($db, (string) $wo->id);
+        $needs = $this->stages->snapshot($db, (string) $wo->id, $today);
         $db->insert(
-            "insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, conversion_profile_version_id, stage_id)
+            "insert into work_order_materials (tenant_id, work_order_id, line_no, bom_line_id, component_item_id, uom_id, gross_qty_per, scrap_allowance, required_qty, pieces_per_sheet, conversion_profile_version_id, stage_id)
              select l.tenant_id, ?, l.line_no, l.id, l.component_item_id, l.uom_id, l.gross_qty_per, l.scrap_allowance,
-                    case when v.pairs_per_sheet is null then round(?::numeric * l.gross_qty_per, 6)
+                    -- D-173, D-174: what the plan of its process needs, in whole sheets
+                    case when n.line is not null then n.required when v.pairs_per_sheet is null then round(?::numeric * l.gross_qty_per, 6)
                          when (select u.code from uoms u where u.id = l.uom_id) = 'SHEET' then w.qty / v.pairs_per_sheet
-                         else round(w.qty / v.pairs_per_sheet * l.gross_qty_per, 6) end,
+                         else round(w.qty / v.pairs_per_sheet * l.gross_qty_per, 6) end, n.per_sheet,
                     (select v.id from conversion_profile_versions v where v.profile_id = l.conversion_profile_id and v.status in ('VALIDATED', 'RETIRED')
                         and v.effective_from <= ?::date and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1),
                     -- D-173: the process its approved BOM-routing map names (not counted: the next counted one), else the first
@@ -334,8 +339,10 @@ final class WorkOrderController
                          where mp.bom_version_id = w.bom_version_id and mp.routing_version_id = w.routing_version_id and mp.status = 'APPROVED' and ml.bom_line_id = l.id limit 1), 0)
                       order by s.op_seq limit 1)
                from bom_lines l join work_orders w on w.bom_version_id = l.bom_version_id and w.id = ?
+               left join unnest(?::uuid[], ?::numeric[], ?::numeric[]) as n (line, required, per_sheet) on n.line = l.id
                join routing_versions v on v.id = w.routing_version_id where l.bom_version_id = ? order by l.line_no",
-            [$wo->id, (string) $wo->qty, $today, $today, $wo->id, $bom->id],
+            [$wo->id, (string) $wo->qty, $today, $today, $wo->id, '{'.implode(',', array_keys($needs)).'}', '{'.implode(',', array_column($needs, 'required')).'}',
+                '{'.implode(',', array_map(static fn (array $n): string => $n['perSheet'] ?? 'NULL', $needs)).'}', $bom->id],
         );
         // D-173: the first process has no pieces to work on, so without a material no result could ever be entered
         $empty = $db->selectOne('select s.id, s.work_center_id from work_order_stages s where s.work_order_id = ? and s.stage_no = 1 and not exists (select 1 from work_order_materials m where m.stage_id = s.id)', [$wo->id]);
@@ -476,7 +483,7 @@ final class WorkOrderController
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function checked(EoraPostgresConnection $db, string $plant, array $data): array
+    private function checked(EoraPostgresConnection $db, string $plant, array $data, bool $newQty = true): array
     {
         $item = $db->selectOne(
             'select i.id, i.item_type, i.status, i.base_uom_id, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?',
@@ -494,6 +501,10 @@ final class WorkOrderController
             throw ValidationException::withMessages(['qty' => (int) $item->decimals === 0 ? "Enter a whole number of {$item->uom}." : "Enter {$item->uom} with at most {$item->decimals} decimals."]);
         }
         $today = $this->today($db, $plant);
+        if ($newQty && StageItems::enabled() && $data['reasonCode'] !== 'UNPLANNED') {
+            // D-174: made for whole sheets when its last process uses them; the planner sees the quantity before the release
+            $qty = RecoveryCalculation::plain(StagePlan::whole($qty, StageRecipe::inForce($db, $plant, (string) $item->id, $today)));
+        }
         if ((string) $data['dueDate'] < $today) {
             throw ValidationException::withMessages(['dueDate' => "Choose today ({$today}) or a later day."]);
         }
@@ -593,6 +604,8 @@ final class WorkOrderController
             'uomCode' => (string) $m->uom_code,
             'grossQtyPer' => (string) $m->gross_qty_per,
             'requiredQty' => (string) $m->required_qty,
+            // sheets only: how many pieces one gives; null when the BOM quantity is no whole number of pieces a sheet
+            'piecesPerSheet' => $m->pieces_per_sheet === null ? null : (string) $m->pieces_per_sheet,
             'conversionProfileVersion' => $m->cp_version === null ? null : (int) $m->cp_version,
             // D-110: issued so far (issues less their reversals) and what is still at the work centers (less returns), in the
             // material's base unit — the unit the ledger posts in, which may differ from the BOM line's unit
@@ -601,7 +614,7 @@ final class WorkOrderController
             'baseUomCode' => (string) $m->base_uom_code,
         ], $db->select(
             "select m.line_no, m.component_item_id, i.code as item_code, i.name as item_name, u.code as uom_code, trim_scale(m.gross_qty_per)::text as gross_qty_per,
-                    trim_scale(m.required_qty)::text as required_qty, v.version_no as cp_version,
+                    trim_scale(m.required_qty)::text as required_qty, trim_scale(m.pieces_per_sheet)::text as pieces_per_sheet, v.version_no as cp_version,
                     trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_production, 0))::text as at_production_qty,
                     bu.code as base_uom_code
                from work_order_materials m join items i on i.id = m.component_item_id join uoms u on u.id = m.uom_id join uoms bu on bu.id = i.base_uom_id
@@ -618,6 +631,16 @@ final class WorkOrderController
                 'select wc.id, wc.code, wc.name, min(o.op_seq) as op_seq from work_orders w
                    join routing_operations o on o.routing_version_id = w.routing_version_id join work_centers wc on wc.id = o.work_center_id
                   where w.id = ? group by wc.id, wc.code, wc.name order by min(o.op_seq)',
+                [$id],
+            ));
+        // D-173: what each counted process has to make, and what of its input comes from leftovers in a rack
+        $row['stages'] = array_map(static fn (stdClass $s) => ['id' => (string) $s->id, 'no' => (int) $s->stage_no, 'processName' => (string) $s->process_name,
+            'workCenterId' => (string) $s->work_center_id, 'workCenterCode' => (string) $s->work_center_code, 'outputItemCode' => $s->output_code === null ? null : (string) $s->output_code,
+            'plannedQty' => (string) $s->planned_qty, 'fromStockQty' => (string) $s->from_stock_qty], $db->select(
+                'select s.id, s.stage_no, '.WorkOrderStages::NAME.' as process_name, s.work_center_id, wc.code as work_center_code, i.code as output_code,
+                        trim_scale(coalesce(s.planned_qty, w.qty))::text as planned_qty, trim_scale(s.from_stock_qty)::text as from_stock_qty
+                   from work_order_stages s join work_orders w on w.id = s.work_order_id join routing_operations o on o.id = s.routing_operation_id join process_types t on t.id = o.process_type_id
+                   join work_centers wc on wc.id = s.work_center_id left join items i on i.id = s.output_item_id where s.work_order_id = ? order by s.stage_no',
                 [$id],
             ));
         $row['plantToday'] = $this->today($db, (string) $row['plantId']);

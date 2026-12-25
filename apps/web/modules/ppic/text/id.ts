@@ -142,6 +142,7 @@ export const id: SameKeys<typeof en> = {
   leadTimeMissing: 'Lead time belum diatur',
   noBom: 'Belum ada BOM yang disetujui',
   conversionMissing: 'Konversi satuan belum ada',
+  leftoverMissing: 'Sisa yang direncanakan sudah tidak ada di stok',
   runsNoun: 'run MRP',
   mrpResults: 'Hasil MRP',
   runs: 'run',

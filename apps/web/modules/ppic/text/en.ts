@@ -141,6 +141,7 @@ export const en = {
   leadTimeMissing: 'Lead time not configured',
   noBom: 'No approved BOM',
   conversionMissing: 'Unit conversion missing',
+  leftoverMissing: 'Planned leftover no longer in stock',
   runsNoun: 'MRP runs',
   mrpResults: 'MRP Results',
   runs: 'runs',

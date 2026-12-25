@@ -6,13 +6,19 @@ namespace App\Modules\Planning\Recovery;
 
 use App\Modules\Planning\Mps\MpsItemInput;
 use App\Modules\Planning\Mrp\MrpPlanner;
+use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StagePlan;
+use App\Modules\Planning\Routing\StageRecipe;
 use App\Platform\Database\EoraPostgresConnection;
 
 /**
  * Estimates whole FG PCS from approved BOMs and the uncommitted component stock, kept per owner (D-141, doc 39): the pool is
  * keyed `owner|item`, owner `COMPANY` or a customer id. A customer's part uses that customer's own material first (D-1);
  * company material serves it when the customer never supplied that material or is marked *company may top up* (D-3).
- * Customer material never serves anyone else.
+ * Customer material never serves anyone else. A part with several processes takes the leftovers of each process first, and a
+ * process that uses sheets whole ones (D-173, D-174).
+ *
+ * @phpstan-import-type RecipeStage from StageRecipe
  */
 final class MaterialCapacity
 {
@@ -29,6 +35,9 @@ final class MaterialCapacity
 
     /** @var array<string,array{other:string,yield:numeric-string}> */
     private array $pairedOutputs = [];
+
+    /** @var array<string, list<RecipeStage>> plant|item|date => its processes (D-173); empty: planned from the BOM alone */
+    private array $stages = [];
 
     /** @var array<string,true> */
     public array $warnings = [];
@@ -248,10 +257,27 @@ final class MaterialCapacity
             return false;
         }
         $covered = true;
+        $stages = $this->stages($db, $plant, $item, $date);
+        if ($stages !== []) {
+            // the pieces of a process are the material they were made from: whose they are decides like for that (D-141 D-3)
+            $serves = $owner !== self::COMPANY || array_filter($recipe, fn (array $l): bool => ! $this->companyServes($customer, $l['item'])) === [];
+            $recipe = [];
+            foreach (StagePlan::of(StagePlan::whole($qty, $stages), $stages, $pool, $serves ? [$owner] : []) as $i => $plan) {
+                foreach ($stages[$i]['lines'] as $n => $l) {
+                    $need = $l['itemType'] === 'SCRAP' ? '0' : $this->conversions->toBase($db, $l['item'], $l['uom'], $l['baseUom'], $plan['needs'][$n]['qty'], $date);
+                    if ($need === null) {
+                        $this->warnings['UOM_CONVERSION_MISSING'] = true;
+
+                        return false;
+                    }
+                    $recipe[] = ['item' => $l['item'], 'type' => $l['itemType'], 'per' => $need, 'denominator' => null, 'decimals' => $l['decimals'], 'need' => $need];
+                }
+            }
+        }
         foreach ($recipe as $line) {
             // paired: whole cycles of the quantity (per side) × material per cycle (one sheet, or the KG of one coil stroke)
-            $need = $line['denominator'] === null ? bcmul($qty, MpsItemInput::num($line['per']), 6)
-                : bcmul(RecoveryCalculation::ceil(bcdiv($qty, MpsItemInput::num($line['denominator']), 6)), MpsItemInput::num($line['per']), 6);
+            $need = isset($line['need']) ? $line['need'] : ($line['denominator'] === null ? bcmul($qty, MpsItemInput::num($line['per']), 6)
+                : bcmul(RecoveryCalculation::ceil(bcdiv($qty, MpsItemInput::num($line['denominator']), 6)), MpsItemInput::num($line['per']), 6));
             // a paired line is already whole cycles × material per cycle, exactly what its work order needs; others round up
             // to what the unit can issue
             if ($line['denominator'] === null) {
@@ -297,6 +323,33 @@ final class MaterialCapacity
         }
 
         return true;
+    }
+
+    /** @return list<RecipeStage> */
+    private function stages(EoraPostgresConnection $db, string $plant, string $item, string $date): array
+    {
+        return $this->stages[$plant.'|'.$item.'|'.$date] ??= StageItems::enabled() ? StageRecipe::inForce($db, $plant, $item, $date) : [];
+    }
+
+    /**
+     * What the processes and whole sheets of these parts are planned from, for the fingerprint of a saved plan; empty for parts
+     * planned from their BOM alone, so plans without such parts stay as they are.
+     *
+     * @param  list<string>  $items
+     * @return list<array<string, list<RecipeStage>>>
+     */
+    public function stageInputs(EoraPostgresConnection $db, string $plant, array $items, string $date): array
+    {
+        sort($items);
+        $out = [];
+        foreach ($items as $item) {
+            $stages = $this->stages($db, $plant, $item, $date);
+            if (count($stages) > 1 || array_filter($stages[0]['lines'] ?? [], static fn (array $l): bool => $l['sheet']) !== []) {
+                $out[$item] = $stages;
+            }
+        }
+
+        return $out === [] ? [] : [$out];
     }
 
     /** @return ?array<int,array{item:string,type:string,per:string,denominator:?string,decimals:int}> */

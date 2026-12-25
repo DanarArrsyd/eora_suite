@@ -47,7 +47,8 @@ function rtOperations(array $s): array
         ['opSeq' => 10, 'processTypeId' => $s['blank']['id'], 'workCenterId' => $s['wc']['id'], 'stdSetupMinutes' => 30, 'stdCycleSeconds' => 4.5,
             'cycleBasis' => 'PER_STROKE', 'partsPerCycle' => 2, 'requiresTooling' => true, 'isCountPoint' => false,
             'machines' => [['machineId' => $s['m1']['id'], 'isPreferred' => true]], 'tools' => [['dieId' => $s['die']['id'], 'cavitiesUsed' => 2]]],
-        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s['wc2']['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
+        // with processes (A22) an operation that is not counted needs the next one at its work center
+        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s[config('eora.process_stages') ? 'wc' : 'wc2']['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
             'inspectionRequired' => true, 'inspections' => [['characteristic' => 'Hole position', 'samplingNote' => '1 of 50']]],
     ];
 }

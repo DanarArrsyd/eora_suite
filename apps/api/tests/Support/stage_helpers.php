@@ -15,9 +15,10 @@ use Tests\Support\AccessFixtures;
  *
  * @param  ?list<array<string, mixed>>  $steps  overrides per operation: stepKey, wc ('wc' or 'wc2'), isCountPoint
  * @param  ?string  $nutAt  the step the nut line is mapped to; no BOM-routing map when null
+ * @param  ?string  $sheetPer  sheets for one piece: the material is a sheet instead of a coil
  * @return array<string, mixed>
  */
-function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt = null, array $wo = []): array
+function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt = null, array $wo = [], ?string $sheetPer = null): array
 {
     config(['eora.process_stages' => true]);
     orgUser($test, $t, 'SUP');
@@ -28,12 +29,12 @@ function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt 
     ));
     $unit = fn (string $code) => (string) AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->selectOne('select id from uoms where code = ?', [$code])->id);
     $item = spa($test)->postJson('/api/v1/core/items', ['code' => 'DMO001', 'name' => 'Bracket front', 'itemType' => 'FINISHED', 'baseUomId' => $unit('PCS'), 'lotControlled' => true, 'inspectionRequired' => true])->assertCreated()->json('data');
-    $coil = spa($test)->postJson('/api/v1/core/items', ['code' => 'COIL-9', 'name' => 'Coil', 'itemType' => 'RAW', 'baseUomId' => $unit('KG'), 'lotControlled' => true])->assertCreated()->json('data');
+    $coil = spa($test)->postJson('/api/v1/core/items', ['code' => 'COIL-9', 'name' => 'Coil', 'itemType' => 'RAW', 'baseUomId' => $unit($sheetPer === null ? 'KG' : 'SHEET'), 'lotControlled' => true])->assertCreated()->json('data');
     $nut = spa($test)->postJson('/api/v1/core/items', ['code' => 'NUT-9', 'name' => 'Nut', 'itemType' => 'RAW', 'baseUomId' => $unit('PCS'), 'lotControlled' => false])->assertCreated()->json('data');
     $s = ['item' => $item, 'coil' => $coil, 'nut' => $nut] + $s;
     $bom = spa($test)->postJson('/api/v1/planning/bom-versions', ['itemId' => $item['id'], 'effectiveFrom' => rtDay($t)])->assertCreated()->json('data');
     $bom = spa($test)->putJson("/api/v1/planning/bom-versions/{$bom['id']}/lines", ['lines' => array_merge(
-        [['lineNo' => 10, 'componentItemId' => $coil['id'], 'grossQtyPer' => '0.5', 'uomId' => $coil['baseUomId']]],
+        [['lineNo' => 10, 'componentItemId' => $coil['id'], 'grossQtyPer' => $sheetPer ?? '0.5', 'uomId' => $coil['baseUomId']]],
         $nutAt === null ? [] : [['lineNo' => 20, 'componentItemId' => $nut['id'], 'grossQtyPer' => '1', 'uomId' => $nut['baseUomId']]],
     )], ['If-Match' => '"'.$bom['version'].'"'])->assertOk()->json('data');
     spa($test)->postJson("/api/v1/planning/bom-versions/{$bom['id']}/actions/submit")->assertOk();
@@ -195,4 +196,112 @@ function psCloseRun(object $test, string $run): void
 {
     $r = spa($test)->getJson("/api/v1/production/runs/{$run}")->assertOk()->json('data');
     spa($test)->postJson("/api/v1/production/runs/{$run}/actions/close", [], ['If-Match' => '"'.$r['version'].'"'])->assertOk();
+}
+
+/** Blanks an earlier work order left in a rack: the fixture's, closed since, so nobody needs them any more. Ends signed in as materials. */
+function psLeftover(object $test, array $t, array $f, string $qty, string $coil): string
+{
+    psIssue($test, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => $coil]], 'ps-left-issue')->assertCreated();
+    rtSwitch($test, $t, 'PRL');
+    $run = psRun($test, $t, $f, 1)->assertCreated()->json('data.id');
+    $lot = psPost($test, $run, [$f['coil']['id'] => [$f['lot'], '0']], ['goodQty' => $qty, 'overReportReason' => 'Thin coil'], 'ps-left-blank')->assertCreated()->json('data.lotId');
+    psCloseRun($test, $run);
+    $asked = psReturn($test, $f, psStages($t, $f['wo']['id'])[0]['output_item_id'], $lot, $qty, 'ps-left-return')->assertCreated()->json('data.documentId');
+    rtSwitch($test, $t, 'MAT');
+    psClear();
+    psReceiveReturn($test, $f, $asked, $qty, 'ps-left-receive')->assertCreated();
+    rtSwitch($test, $t, 'PPC');
+    $wo = spa($test)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->json('data');
+    woAct($test, $wo['id'], 'close', $wo['version'])->assertOk();
+    rtSwitch($test, $t, 'MAT');
+    psClear();
+
+    return $lot;
+}
+
+/** A validated conversion for the fixture's sheet: pieces a sheet. Ends signed in as the planner. */
+function psSheetProfile(object $test, array $t, array $f, string $pieces): void
+{
+    psClear();
+    rtSwitch($test, $t, 'SUP');
+    spa($test)->putJson('/api/v1/core/items/'.$f['coil']['id'].'/material-spec', ['grade' => 'SPCC', 'thicknessMm' => 1.2, 'widthMm' => 1219, 'lengthMm' => 2438, 'densityGCm3' => 7.85])->assertSuccessful();
+    $v = spa($test)->postJson('/api/v1/planning/conversion-profile-versions', ['itemId' => $f['item']['id'], 'inputItemId' => $f['coil']['id'], 'effectiveFrom' => rtDay($t)])->assertCreated()->json('data');
+    $mm = fn (string $x) => ['value' => $x, 'unit' => 'mm'];
+    $v = patchWith($test, '/api/v1/planning/conversion-profile-versions/'.$v['id'], ['inputs' => ['thickness_mm' => $mm('1.2'), 'width_mm' => $mm('1219'), 'length_mm' => $mm('2438'),
+        'density_g_cm3' => ['value' => '7.85', 'unit' => 'g/cm3'], 'blanks_per_sheet' => ['value' => $pieces, 'unit' => 'blank/sheet'], 'parts_per_blank' => ['value' => '1', 'unit' => 'pc/blank'],
+        'setup_sheets' => ['value' => '0', 'unit' => 'sheet']]], $v['version'])->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/submit")->assertOk();
+    rtSwitch($test, $t, 'QCS');
+    spa($test)->postJson("/api/v1/planning/conversion-profile-versions/{$v['id']}/actions/validate")->assertOk();
+    rtSwitch($test, $t, 'PPC');
+}
+
+/** @return list<array{0: string, 1: string}> planned and from stock of each process of a work order */
+function psPlan(array $t, string $wo): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_map(fn (object $s) => [(string) $s->p, (string) $s->f], $db->select(
+        'select trim_scale(planned_qty)::text as p, trim_scale(from_stock_qty)::text as f from work_order_stages where work_order_id = ? order by stage_no', [$wo])));
+}
+
+/** @return array<string, string> what a work order must be issued, by item code */
+function psNeeds(array $t, string $wo): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select(
+        'select i.code, trim_scale(n.required_qty)::text as q from work_order_needs n join items i on i.id = n.item_id where n.work_order_id = ? order by n.line_no', [$wo]), 'q', 'code'));
+}
+
+/** @return list<string> the operations of the fixture's routing, in order */
+function psOps(array $t, array $f): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select('select id from routing_operations where routing_version_id = ? order by op_seq', [$f['rv']['id']]), 'id'));
+}
+
+/** A released SPK of the press line today: per line [operation number, planned]. Ends signed in as the planner. */
+function psSpk(object $test, array $t, array $f, array $lines, ?string $wo = null): array
+{
+    rtSwitch($test, $t, 'PPC');
+    $ops = psOps($t, $f);
+    $spk = spa($test)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => $f['today']])->assertCreated()->json('data');
+    $spk = spa($test)->putJson("/api/v1/production/spk/{$spk['id']}", ['lines' => array_map(fn (array $l, int $i) => ['workOrderId' => $wo ?? $f['wo']['id'], 'routingOperationId' => $ops[$l[0] - 1],
+        'machineId' => $f['m1']['id'], 'plannedQty' => $l[1], 'priority' => $i + 1], $lines, array_keys($lines))], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+
+    return spa($test)->postJson("/api/v1/production/spk/{$spk['id']}/actions/release", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+}
+
+/** @return list<array{0: string, 1: string, 2: string}> good, done and remaining of each line of an SPK */
+function psProgress(object $test, string $spk): array
+{
+    return array_map(fn (array $l) => [$l['progress']['goodQty'], $l['progress']['doneQty'], $l['progress']['remainingQty']], spa($test)->getJson("/api/v1/production/spk/{$spk}")->assertOk()->json('data.lines'));
+}
+
+/** A firm delivery of the part, so that Generate SPK has something to plan. Ends signed in as the planner. */
+function psDemand(object $test, array $t, array $f, string $qty, string $due, ?string $customer = null): string
+{
+    [$customer, $part] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f, $customer) {
+        $customer ??= (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-D', 'Sample customer') returning id", [$t['tenant']])->id;
+
+        return [$customer, (string) $db->selectOne("insert into customer_items (tenant_id, customer_id, item_id, customer_part_no, effective_from) values (?, ?, ?, 'D-100', '2026-01-01') returning id", [$t['tenant'], $customer, $f['item']['id']])->id];
+    });
+    psClear();
+    rtSwitch($test, $t, 'DLV');
+    $so = spa($test)->postJson('/api/v1/demand/sales-orders', ['plantId' => $f['plant'], 'customerId' => $customer])->assertCreated()->json('data');
+    $so = spa($test)->putJson("/api/v1/demand/sales-orders/{$so['id']}/lines", ['lines' => [['customerItemId' => $part, 'customerPoNo' => 'GEN-PO', 'customerPoLine' => '10',
+        'schedules' => [['requirementDate' => $due, 'qty' => $qty]]]]], ['If-Match' => '"'.$so['version'].'"'])->assertOk()->json('data');
+    spa($test)->postJson("/api/v1/demand/sales-orders/{$so['id']}/actions/confirm", [], ['If-Match' => '"'.$so['version'].'"'])->assertOk();
+    rtSwitch($test, $t, 'PPC');
+
+    return $customer;
+}
+
+function psGenerate(object $test, array $f, string $date): array
+{
+    return spa($test)->postJson('/api/v1/production/spk/generate', ['plantId' => $f['plant'], 'productionDate' => $date])->assertOk()->json('data');
+}
+
+/** @return list<array{0: int, 1: string}> operation and planned pieces of a work order's SPK lines */
+function psPlannedLines(array $t, string $wo): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_map(fn (object $l) => [(int) $l->op_seq, (string) $l->q], $db->select(
+        "select o.op_seq, trim_scale(sum(l.planned_qty))::text as q from spk_lines l join spk_headers h on h.id = l.spk_id and h.status <> 'CANCELLED' join routing_operations o on o.id = l.routing_operation_id
+          where l.work_order_id = ? group by o.op_seq order by o.op_seq", [$wo])));
 }

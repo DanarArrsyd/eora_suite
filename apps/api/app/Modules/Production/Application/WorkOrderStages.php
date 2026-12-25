@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Production\Application;
 
+use App\Modules\Planning\ControlTower\CtSql;
+use App\Modules\Planning\Mps\MpsItemInput;
+use App\Modules\Planning\Recovery\MaterialCapacity;
 use App\Modules\Planning\Routing\StageItems;
+use App\Modules\Planning\Routing\StageLeftovers;
+use App\Modules\Planning\Routing\StagePlan;
+use App\Modules\Planning\Routing\StageRecipe;
 use App\Platform\Database\EoraPostgresConnection;
 use stdClass;
 
@@ -21,26 +27,46 @@ final readonly class WorkOrderStages
 
     public function __construct(private StageItems $items) {}
 
-    /** Called by the release, before the material lines are written (they name the process that uses them). */
-    public function snapshot(EoraPostgresConnection $db, string $workOrderId): void
+    /**
+     * Called by the release, before the material lines are written: they name the process that uses them, and are needed for
+     * what that process makes. Leftovers in a rack are planned first (D-173 (3)); nobody else can plan with them meanwhile.
+     *
+     * @return array<string, array{required: numeric-string, perSheet: ?numeric-string}> by BOM line; empty: needed for the work order's quantity
+     */
+    public function snapshot(EoraPostgresConnection $db, string $workOrderId, string $date): array
     {
         if (! StageItems::enabled()) {
-            return;
+            return [];
         }
-        $wo = $db->selectOne('select plant_id, routing_version_id, reason_code from work_orders where id = ?', [$workOrderId]);
+        $wo = $db->selectOne('select w.plant_id, w.routing_version_id, w.bom_version_id, w.reason_code, trim_scale(w.qty)::text as qty, '.CtSql::WO_CUSTOMER.' as customer from work_orders w where w.id = ?', [$workOrderId]);
         if ($wo->reason_code === 'UNPLANNED') {
-            return;
+            return [];
         }
         $version = (string) $wo->routing_version_id;
         // also for a routing approved before its items were made with the approval
         $items = $this->items->ensure($db, $version);
+        $recipe = StageRecipe::of($db, (string) $wo->bom_version_id, $version, $date);
+        if ($recipe === []) {
+            return [];
+        }
+        $leftovers = StageLeftovers::read($db, (string) $wo->plant_id, StageLeftovers::items($recipe), true);
+        $plan = StagePlan::of(MpsItemInput::num($wo->qty), $recipe, $leftovers, StageLeftovers::owners($wo->customer === null ? null : (string) $wo->customer, $recipe, MaterialCapacity::ownerRules($db)));
         foreach (StageItems::counted($db, $version) as $i => $op) {
             $db->insert(
-                'insert into work_order_stages (tenant_id, plant_id, work_order_id, stage_no, routing_operation_id, op_seq, work_center_id, output_item_id)
-                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?)',
-                [$wo->plant_id, $workOrderId, $i + 1, $op->id, $op->op_seq, $op->work_center_id, $items[$op->id] ?? null],
+                'insert into work_order_stages (tenant_id, plant_id, work_order_id, stage_no, routing_operation_id, op_seq, work_center_id, output_item_id, planned_qty, from_stock_qty)
+                 values ((select c.tenant from ctx_api.context() c), ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$wo->plant_id, $workOrderId, $i + 1, $op->id, $op->op_seq, $op->work_center_id, $items[$op->id] ?? null, $plan[$i]['planned'],
+                    array_reduce($plan[$i]['fromStock'], static fn (string $t, string $q): string => bcadd(MpsItemInput::num($t), $q, 6), '0')],
             );
         }
+        $out = [];
+        foreach ($recipe as $i => $stage) {
+            foreach ($stage['lines'] as $n => $line) {
+                $out[$line['line']] = ['required' => $plan[$i]['needs'][$n]['qty'], 'perSheet' => $line['perSheet']];
+            }
+        }
+
+        return $out;
     }
 
     public static function ofRun(EoraPostgresConnection $db, string $runId): ?Stage
