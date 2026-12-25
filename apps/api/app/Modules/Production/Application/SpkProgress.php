@@ -11,7 +11,8 @@ use stdClass;
  * Plan vs actual of one SPK line (doc 38 §3 step 5, slice 3): what the runs started from the line — any revision of it,
  * by its line key — posted. Pieces count per part: the work order's own item and, for a paired WO, the second part (D-164
  * R-8). Planned is pieces of each part and one stroke makes both, so the line is as far as the part with more pieces; the
- * two are never added up. Scrap counts the movements kept in KG only. Read from production postings: the SPK itself never holds stock.
+ * two are never added up. In a work order with several processes a line counts what its own process made (D-173); a process
+ * that is not counted has no result and goes along with the line of the process that reports it, on the same SPK. Scrap counts the movements kept in KG only. Read from production postings: the SPK itself never holds stock.
  */
 final readonly class SpkProgress
 {
@@ -29,6 +30,10 @@ final readonly class SpkProgress
         public ?string $pairedGood = null,
         public ?string $pairedNgRework = null,
         public ?string $pairedNgReject = null,
+        /** Only on a line of a process that is not counted: what the process that reports it made of this line's plan. */
+        public ?string $reported = null,
+        /** @var ?array{opSeq: int, processName: string} */
+        public ?array $reportedBy = null,
     ) {}
 
     /**
@@ -59,16 +64,18 @@ final readonly class SpkProgress
                from spk_lines x join production_runs r on r.tenant_id = x.tenant_id and r.spk_line_id = x.id
                join work_orders w on w.tenant_id = r.tenant_id and w.id = r.work_order_id
                left join routing_versions v on v.tenant_id = w.tenant_id and v.id = w.routing_version_id
+               left join work_order_stages st on st.tenant_id = r.tenant_id and st.id = r.stage_id
                join inventory_documents d on d.tenant_id = r.tenant_id and d.source_id = r.id and d.doc_type = 'PRODUCTION_POSTING' and d.status = 'POSTED'
                join inventory_movements m on m.tenant_id = d.tenant_id and m.document_id = d.id and m.qty_signed > 0
               where x.line_key in ({$in})
-                and ((m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT') and (m.item_id = w.item_id or m.item_id = v.paired_item_id))
+                and ((m.movement_code in ('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT') and (m.item_id = coalesce(st.output_item_id, w.item_id) or m.item_id = v.paired_item_id))
                   or (m.movement_code = 'OUTPUT_SCRAP' and exists (select 1 from uoms u where u.tenant_id = m.tenant_id and u.id = m.uom_id and u.code = 'KG')))
               group by 1, 2",
             $keys,
         ) as $s) {
             $qty[(string) $s->line_key][(string) $s->movement_code] = (string) $s->qty;
         }
+        $alongs = self::alongs($db, $keys);
         $out = [];
         foreach ($keys as $key) {
             $lineRuns = $runs[$key] ?? [];
@@ -89,15 +96,72 @@ final readonly class SpkProgress
                 pairedGood: $q['PAIRED_OUTPUT_GOOD'] ?? null,
                 pairedNgRework: $q['PAIRED_OUTPUT_NG_REWORK'] ?? null,
                 pairedNgReject: $q['PAIRED_OUTPUT_NG_REJECT'] ?? null,
+                reported: $alongs[$key]['reported'] ?? null,
+                reportedBy: $alongs[$key]['by'] ?? null,
             );
         }
 
         return $out;
     }
 
-    /** Good + NG pieces posted, of the part with more of them when the line makes two: what the line's planned quantity may never go below (doc 38 §3, §10 #4). */
+    /**
+     * The lines among these whose process is not counted (D-173 (5)), with what the process that reports them made: of its lines
+     * for the same work order on the same SPK, given to this process's lines in their order, never more than a line plans.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, array{reported: string, by: array{opSeq: int, processName: string}}>
+     */
+    private static function alongs(EoraPostgresConnection $db, array $keys): array
+    {
+        $rows = $db->select(
+            'select x.line_key, trim_scale(x.planned_qty)::text as planned, st.op_seq, t.name as process_name,
+                    (select coalesce(sum(y.planned_qty), 0) from spk_lines y where y.spk_id = x.spk_id and y.work_order_id = x.work_order_id
+                        and y.routing_operation_id = x.routing_operation_id and (y.priority, y.line_no) < (x.priority, x.line_no))::text as before,
+                    (select json_agg(y.line_key) from spk_lines y where y.spk_id = x.spk_id and y.work_order_id = x.work_order_id
+                        and y.routing_operation_id = st.routing_operation_id)::text as counted
+               from (select distinct on (l.line_key) l.* from spk_lines l where l.line_key in ('.implode(',', array_fill(0, count($keys), '?::uuid')).') order by l.line_key, l.id desc) x
+               join routing_operations o on o.id = x.routing_operation_id
+               join lateral (select s.op_seq, s.routing_operation_id from work_order_stages s where s.work_order_id = x.work_order_id and s.op_seq >= o.op_seq order by s.op_seq limit 1) st
+                 on st.routing_operation_id <> x.routing_operation_id
+               join routing_operations so on so.id = st.routing_operation_id join process_types t on t.id = so.process_type_id',
+            $keys,
+        );
+        $of = [];
+        foreach ($rows as $r) {
+            $of[(string) $r->line_key] = $r->counted === null ? [] : array_map(strval(...), (array) json_decode((string) $r->counted, true, 4, JSON_THROW_ON_ERROR));
+        }
+        $counted = self::of($db, array_values(array_unique(array_merge(...array_values($of)))));
+        $out = [];
+        foreach ($rows as $r) {
+            $done = '0';
+            foreach ($of[(string) $r->line_key] as $key) {
+                $done = bcadd($done, SpkHours::num($counted[$key]->done()), 6);
+            }
+            $mine = bcsub($done, SpkHours::num($r->before), 6);
+            $planned = SpkHours::num($r->planned);
+            $mine = match (true) {
+                bccomp($mine, '0', 6) <= 0 => '0',
+                bccomp($mine, $planned, 6) > 0 => $planned,
+                default => $mine,
+            };
+            $out[(string) $r->line_key] = ['reported' => SpkHours::plain($mine), 'by' => ['opSeq' => (int) $r->op_seq, 'processName' => (string) $r->process_name]];
+        }
+
+        return $out;
+    }
+
+    /** Good + NG pieces posted on the line itself: what its plan may never go below. None on a process that is not counted. */
+    public function posted(): string
+    {
+        return $this->reported === null ? $this->done() : '0';
+    }
+
+    /** Good + NG pieces posted, of the part with more of them when the line makes two (doc 38 §3, §10 #4). */
     public function done(): string
     {
+        if ($this->reported !== null) {
+            return $this->reported;
+        }
         $sum = static fn (?string ...$parts): string => array_reduce($parts, static fn (string $t, ?string $q): string => bcadd($t, SpkHours::num($q ?? '0'), 6), '0');
         $own = $sum($this->good, $this->ngRework, $this->ngReject);
         $paired = $sum($this->pairedGood, $this->pairedNgRework, $this->pairedNgReject);
@@ -113,7 +177,7 @@ final readonly class SpkProgress
         return bccomp($left, '0', 6) <= 0 ? '0' : SpkHours::plain($left);
     }
 
-    /** @return array{goodQty: string, pairedGoodQty: string, pairedNgReworkQty: string, pairedNgRejectQty: string, ngReworkQty: string, ngRejectQty: string, scrapKg: string, doneQty: string, remainingQty: string, runs: int, openRuns: int, openRunId: ?string, openRunCode: ?string, started: bool} */
+    /** @return array{goodQty: string, pairedGoodQty: string, pairedNgReworkQty: string, pairedNgRejectQty: string, ngReworkQty: string, ngRejectQty: string, scrapKg: string, doneQty: string, remainingQty: string, runs: int, openRuns: int, openRunId: ?string, openRunCode: ?string, started: bool, counted: bool, reportedBy: ?array{opSeq: int, processName: string}} */
     public function toArray(string $planned): array
     {
         return [
@@ -121,7 +185,7 @@ final readonly class SpkProgress
             'pairedGoodQty' => $this->pairedGood ?? '0', 'pairedNgReworkQty' => $this->pairedNgRework ?? '0', 'pairedNgRejectQty' => $this->pairedNgReject ?? '0',
             'doneQty' => $this->done(), 'remainingQty' => $this->remaining($planned),
             'runs' => $this->runs, 'openRuns' => $this->openRuns, 'openRunId' => $this->openRunId, 'openRunCode' => $this->openRunCode,
-            'started' => $this->started !== null,
+            'started' => $this->started !== null, 'counted' => $this->reported === null, 'reportedBy' => $this->reportedBy,
         ];
     }
 

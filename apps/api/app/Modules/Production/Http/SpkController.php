@@ -581,7 +581,7 @@ final class SpkController
             || bccomp(SpkHours::num($row['qc_sample_minutes']), SpkHours::num($started['qcSampleMinutes']), 2) !== 0)) {
             throw ValidationException::withMessages(["lines.{$i}.setupMinutes" => "Production started this line: keep its setup ({$started['setupMinutes']} min) and QC sample ({$started['qcSampleMinutes']} min) minutes."]);
         }
-        $done = $progress->done();
+        $done = $progress->posted();
         if (bccomp(SpkHours::num($row['planned_qty']), SpkHours::num($done), 6) < 0) {
             throw ValidationException::withMessages(["lines.{$i}.plannedQty" => "Production already posted {$done} good and NG pieces on this line: plan at least that many."]);
         }
@@ -605,7 +605,7 @@ final class SpkController
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Started line changed',
                 'Production started line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $changed)).' since this draft was saved. Keep its work order, operation, machine, setup and QC sample minutes, save and release again.');
         }
-        $short = array_values(array_filter($lines, static fn (stdClass $l) => bccomp(SpkHours::num($l->planned_qty), SpkHours::num($progress[(string) $l->line_key]->done()), 6) < 0));
+        $short = array_values(array_filter($lines, static fn (stdClass $l) => bccomp(SpkHours::num($l->planned_qty), SpkHours::num($progress[(string) $l->line_key]->posted()), 6) < 0));
         if ($short !== []) {
             throw new DomainProblem(409, 'INVALID_STATE_TRANSITION', 'Planned below posted',
                 'Line '.implode(', ', array_map(static fn (stdClass $l) => (string) $l->line_no, $short)).' plans fewer pieces than production already posted on it. Raise its quantity and save before releasing.');

@@ -225,3 +225,27 @@ function psNeeds(array $t, string $wo): array
     return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select(
         'select i.code, trim_scale(n.required_qty)::text as q from work_order_needs n join items i on i.id = n.item_id where n.work_order_id = ? order by n.line_no', [$wo]), 'q', 'code'));
 }
+
+/** @return list<string> the operations of the fixture's routing, in order */
+function psOps(array $t, array $f): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select('select id from routing_operations where routing_version_id = ? order by op_seq', [$f['rv']['id']]), 'id'));
+}
+
+/** A released SPK of the press line today: per line [operation number, planned]. Ends signed in as the planner. */
+function psSpk(object $test, array $t, array $f, array $lines, ?string $wo = null): array
+{
+    rtSwitch($test, $t, 'PPC');
+    $ops = psOps($t, $f);
+    $spk = spa($test)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc']['id'], 'productionDate' => $f['today']])->assertCreated()->json('data');
+    $spk = spa($test)->putJson("/api/v1/production/spk/{$spk['id']}", ['lines' => array_map(fn (array $l, int $i) => ['workOrderId' => $wo ?? $f['wo']['id'], 'routingOperationId' => $ops[$l[0] - 1],
+        'machineId' => $f['m1']['id'], 'plannedQty' => $l[1], 'priority' => $i + 1], $lines, array_keys($lines))], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+
+    return spa($test)->postJson("/api/v1/production/spk/{$spk['id']}/actions/release", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+}
+
+/** @return list<array{0: string, 1: string, 2: string}> good, done and remaining of each line of an SPK */
+function psProgress(object $test, string $spk): array
+{
+    return array_map(fn (array $l) => [$l['progress']['goodQty'], $l['progress']['doneQty'], $l['progress']['remainingQty']], spa($test)->getJson("/api/v1/production/spk/{$spk}")->assertOk()->json('data.lines'));
+}
