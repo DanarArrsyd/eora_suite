@@ -1,3 +1,5 @@
+> **History only (2026-12-26).** This file describes November and early December 2026. The state of today and the next step are in [HANDOFF.md](HANDOFF.md); the backlog is in [doc 51](51-NEXT-WORK-BACKLOG.md).
+
 # Current project handoff — 2026-11-19 (updated after D-136 slice)
 
 > **Update 2026-12-07 late (Claude Code):** M5 closed (D-148, UAT waived by owner, kept as pre-pilot condition). Merged after M5: #114 SPK slice 3, #115 SPK auto-close S-6, #116 Excel SPK; owner stack rebuilt at `e57058e`. Waiting on owner tomorrow: logo + watermark answers (O-010 → SPK PDF), office hosting plan type (O-008: Hostinger/Niagahoster usable only if VPS with root/Docker → then M6 scope draft).
