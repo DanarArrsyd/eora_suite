@@ -583,3 +583,4 @@ Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), rever
 | # | Temuan | Jenis |
 |---|---|---|
 | V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. | Perlu keputusan: peringatan atau larangan |
+| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. | Bug, hanya tampilan |
