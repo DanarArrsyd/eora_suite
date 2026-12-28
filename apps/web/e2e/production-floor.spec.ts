@@ -521,8 +521,24 @@ test('a line of a closed work order offers nothing more, although pieces were le
   await expect(button).toHaveJSProperty('offsetHeight', 28);
   await expect(row).toHaveJSProperty('offsetHeight', 40);
   await page.goto(AT_BEND);
-  await expect(page.getByText(/is closed: no more material or results/)).toBeVisible();
+  await expect(page.getByText(/takes no more material or results/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Start|Take material)/ })).toHaveCount(0);
+});
+
+test('a line of a cancelled work order says so; company material a customer job cannot enter holds nothing up (D-175)', async ({ page }) => {
+  const nut = { ...coil('0'), itemId: ID(21), itemCode: 'NUT-M8', itemName: 'Weld nut M8', uomCode: 'PCS', baseUomCode: 'PCS' };
+  const s = await setup(page, PRL, { lines: [{ ...BEND, workOrderStatus: 'CANCELLED', before: blank('0') }] });
+  await page.goto('/production/floor');
+  const table = page.getByRole('table', { name: 'SPK lines of PRS-01' });
+  await expect(table).toContainText('Work order cancelled');
+  const job = { ...BEND, before: blank('1000'), materialOwner: 'CUSTOMER' };
+  s.lines = [{ ...job, materials: [{ ...nut, neededForResult: false }] }];
+  await page.goto('/production/floor');
+  await expect(table).toContainText('Ready to start');
+  // the customer has nuts of its own in the rack: they are needed
+  s.lines = [{ ...job, materials: [{ ...nut, neededForResult: true }] }];
+  await page.goto('/production/floor');
+  await expect(table).toContainText('Needs material');
 });
 
 test('leftover blanks are proposed at the process that uses them, the coil is not', async ({ page }) => {

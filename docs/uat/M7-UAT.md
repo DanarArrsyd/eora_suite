@@ -593,6 +593,6 @@ Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), rever
 | 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | |
 | 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | |
 | 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | |
-| 264 | Ambil nut, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | |
+| 264 | **Selesai**, ambil nut, **Mulai** lagi, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | |
 | 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | |
-| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. | |
+| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. WO yang dibatalkan bertanda *WO dibatalkan*. | |

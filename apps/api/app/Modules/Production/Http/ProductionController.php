@@ -312,7 +312,7 @@ final class ProductionController
      *
      * @param  array<string, mixed>  $data
      */
-    private function checkStage(EoraPostgresConnection $db, ?Stage $stage, array $data): void
+    private function checkStage(EoraPostgresConnection $db, string $run, ?Stage $stage, array $data): void
     {
         if ($stage === null) {
             return;
@@ -337,10 +337,10 @@ final class ProductionController
         if ($unused !== []) {
             // one result has one owner (D-135): beside a customer's material the company's cannot be entered, so it is not asked for
             $names = array_column($db->select(
-                'select i.name from items i where i.id = any(?::uuid[]) and not exists (
+                'select i.name from items i join production_runs r on r.id = ? where i.id = any(?::uuid[]) and not exists (
                         select 1 from lots c where c.id = any(?::uuid[]) and c.owner_customer_id is not null
-                           and not exists (select 1 from lots o where o.item_id = i.id and o.owner_customer_id = c.owner_customer_id)) order by i.name',
-                ['{'.implode(',', $unused).'}', '{'.implode(',', array_filter(array_column($data['consumptions'], 'lotId'))).'}'],
+                           and not '.WorkOrderStages::customerHas('i.id', 'c.owner_customer_id', 'r.plant_id', 'r.work_order_id', 'r.work_center_id').') order by i.name',
+                [$run, '{'.implode(',', $unused).'}', '{'.implode(',', array_filter(array_column($data['consumptions'], 'lotId'))).'}'],
             ), 'name');
             if ($names === []) {
                 return;
@@ -435,7 +435,7 @@ final class ProductionController
         };
         // D-173: a process with a next one makes its semi-finished item, straight to that one's line for the same work order
         $stage = WorkOrderStages::ofRun($db, (string) $r->id);
-        $this->checkStage($db, $stage, $data);
+        $this->checkStage($db, (string) $r->id, $stage, $data);
         $toNext = null;
         $items = ['' => $r];
         if ($stage?->outputItemId !== null) {

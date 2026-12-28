@@ -16,9 +16,10 @@ use Tests\Support\AccessFixtures;
  * @param  ?list<array<string, mixed>>  $steps  overrides per operation: stepKey, wc ('wc' or 'wc2'), isCountPoint
  * @param  ?string  $nutAt  the step the nut line is mapped to; no BOM-routing map when null
  * @param  ?string  $sheetPer  sheets for one piece: the material is a sheet instead of a coil
+ * @param  bool  $nutLots  the nuts are kept by lot, so a customer can own some
  * @return array<string, mixed>
  */
-function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt = null, array $wo = [], ?string $sheetPer = null): array
+function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt = null, array $wo = [], ?string $sheetPer = null, bool $nutLots = false): array
 {
     config(['eora.process_stages' => true]);
     orgUser($test, $t, 'SUP');
@@ -30,7 +31,7 @@ function psFixture(object $test, array $t, ?array $steps = null, ?string $nutAt 
     $unit = fn (string $code) => (string) AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->selectOne('select id from uoms where code = ?', [$code])->id);
     $item = spa($test)->postJson('/api/v1/core/items', ['code' => 'DMO001', 'name' => 'Bracket front', 'itemType' => 'FINISHED', 'baseUomId' => $unit('PCS'), 'lotControlled' => true, 'inspectionRequired' => true])->assertCreated()->json('data');
     $coil = spa($test)->postJson('/api/v1/core/items', ['code' => 'COIL-9', 'name' => 'Coil', 'itemType' => 'RAW', 'baseUomId' => $unit($sheetPer === null ? 'KG' : 'SHEET'), 'lotControlled' => true])->assertCreated()->json('data');
-    $nut = spa($test)->postJson('/api/v1/core/items', ['code' => 'NUT-9', 'name' => 'Nut', 'itemType' => 'RAW', 'baseUomId' => $unit('PCS'), 'lotControlled' => false])->assertCreated()->json('data');
+    $nut = spa($test)->postJson('/api/v1/core/items', ['code' => 'NUT-9', 'name' => 'Nut', 'itemType' => 'RAW', 'baseUomId' => $unit('PCS'), 'lotControlled' => $nutLots])->assertCreated()->json('data');
     $s = ['item' => $item, 'coil' => $coil, 'nut' => $nut] + $s;
     $bom = spa($test)->postJson('/api/v1/planning/bom-versions', ['itemId' => $item['id'], 'effectiveFrom' => rtDay($t)])->assertCreated()->json('data');
     $bom = spa($test)->putJson("/api/v1/planning/bom-versions/{$bom['id']}/lines", ['lines' => array_merge(
