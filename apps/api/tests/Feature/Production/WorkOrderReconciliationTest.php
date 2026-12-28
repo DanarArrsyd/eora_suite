@@ -234,6 +234,7 @@ it('takes engineering data validated after the posting: a reconcile recalculates
     // posted before any profile or net weight: everything not calculable
     prPost($this, $f, $run['id'], ['noScrap' => true, 'scrap' => [], 'consumptions' => [
         ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01'],
+        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
     ]])->assertCreated();
     viEngineering($this, $this->t, $f);
     viFreshLogins($f['prl']);

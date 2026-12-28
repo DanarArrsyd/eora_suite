@@ -333,9 +333,18 @@ final class ProductionController
             return;
         }
         $used = array_map(static fn (array $line): string => strtolower((string) $line['itemId']), $data['consumptions']);
-        $unused = array_values(array_diff(array_keys($inputs), $used));
+        $unused = array_diff(array_keys($inputs), $used);
         if ($unused !== []) {
-            $names = array_column($db->select('select name from items where id = any(?::uuid[]) order by name', ['{'.implode(',', $unused).'}']), 'name');
+            // one result has one owner (D-135): beside a customer's material the company's cannot be entered, so it is not asked for
+            $names = array_column($db->select(
+                'select i.name from items i where i.id = any(?::uuid[]) and not exists (
+                        select 1 from lots c where c.id = any(?::uuid[]) and c.owner_customer_id is not null
+                           and not exists (select 1 from lots o where o.item_id = i.id and o.owner_customer_id = c.owner_customer_id)) order by i.name',
+                ['{'.implode(',', $unused).'}', '{'.implode(',', array_filter(array_column($data['consumptions'], 'lotId'))).'}'],
+            ), 'name');
+            if ($names === []) {
+                return;
+            }
             throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsMaterial', ['process' => $stage->processName, 'materials' => implode(', ', $names)])]);
         }
     }

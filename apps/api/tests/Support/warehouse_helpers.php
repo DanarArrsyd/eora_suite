@@ -19,8 +19,10 @@ function fgFixture(object $test, array $t): array
     $lots = [];
     foreach (['fg-run-0001', 'fg-run-0002'] as $n => $key) {
         $run = prOpen($test, $f)->assertCreated()->json('data');
-        $lots[] = prPost($test, $f, $run['id'], $n === 0 ? [] : ['consumptions' => [
-            ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '6', 'evidence' => 'Scale S-01'],
+        // each run uses coil and nuts: no good piece without both (D-175)
+        $lots[] = prPost($test, $f, $run['id'], ['consumptions' => [
+            ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => $n === 0 ? '12' : '6', 'evidence' => 'Scale S-01'],
+            ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => $n === 0 ? '100' : '0', 'evidence' => 'Counted by hand'],
         ]], $key)->assertCreated()->json('data.lotId');
     }
     [$fg1, $fg2] = AccessFixtures::run($t, function (EoraPostgresConnection $db) use ($t, $f) {

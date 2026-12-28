@@ -306,9 +306,10 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 
   // 12 px: two paddings hold one 24 px resize edge between columns (D-155, WCAG 2.5.8)
   const cellPad = 'px-3';
-  // one row height for every table (D-160): 34 px rows, 32 px headers
-  const rowH = 'h-[34px]';
-  const hdrH = 'h-8';
+  // one row height for every table (D-160, D-176): 40 px rows, 36 px headers. The padding keeps a control that fills its cell
+  // (a button, a field) clear of the lines above and below; a taller one makes its own row higher.
+  const rowH = 'h-10 md:py-[5px]';
+  const hdrH = 'h-9';
   const leadOffset = selectable ? 'left-11' : 'left-0';
   const stickyShadowStart = scroll.start ? 'shadow-[6px_0_6px_-6px_rgb(15_23_42/0.25)]' : '';
   const stickyShadowEnd = scroll.end ? 'shadow-[-6px_0_6px_-6px_rgb(15_23_42/0.25)]' : '';
@@ -341,8 +342,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 
   return (
     <div
-      style={{ '--hdr-h': '32px' } as React.CSSProperties}
-      className="relative [&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11.5px]"
+      style={{ '--hdr-h': '36px' } as React.CSSProperties}
+      className="relative [&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11.5px] md:[&_td_[data-slot=button]]:h-7"
     >
       {isFetching && !showSkeleton ? (
         <span role="status" className="sr-only">

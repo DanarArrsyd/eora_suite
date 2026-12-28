@@ -144,7 +144,7 @@ const KanbanTableRow = React.memo(function KanbanTableRow({
         const stored = row.byDate[date];
         const done = stored && Number(stored.qty) > 0 && Number(stored.deliveredQty) >= Number(stored.qty);
         return (
-          <td key={date} className={cn('w-16 min-w-16 border-b border-line px-0.5 py-0.5 text-right tabular-nums', date === p.today && 'bg-selected')}>
+          <td key={date} className={cn('w-16 min-w-16 border-b border-line px-1 py-[5px] text-right tabular-nums', date === p.today && 'bg-selected')}>
             {p.editable && date >= p.today ? (
               <DayInput
                 row={row}

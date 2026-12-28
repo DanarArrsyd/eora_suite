@@ -102,13 +102,19 @@ const partOf = (l: FloorLine) => (l.pairedItemName ? `${l.itemName} + ${l.paired
 /** A work order has a line for each of its operations, often on the same machine: only the process (and the shift, when it is split) tells them apart. */
 const lineName = (l: FloorLine) => [partOf(l), l.machineCode, l.processName, l.shiftCode].filter(Boolean).join(' ');
 const hasMaterial = (l: FloorLine) => l.materials.some((m) => Number(m.atLineQty) > 0);
-/** A process of several makes no good piece without each of its materials (D-175); its leftovers come as `before`. */
-const missingHere = (l: FloorLine) => (l.ownMaterials ? l.materials.filter((m) => !m.leftover && Number(m.atLineQty) <= 0) : []);
+/**
+ * A process of several makes no good piece without each of its materials (D-175); its leftovers come as `before`. Beside a
+ * customer's material the company's is not asked for: one result has one owner (D-135).
+ */
+const missingHere = (l: FloorLine) =>
+  l.ownMaterials && l.materialOwner !== 'CUSTOMER' ? l.materials.filter((m) => !m.leftover && Number(m.atLineQty) <= 0) : [];
 
-type Step = 'material' | 'waiting' | 'along' | 'ready' | 'running' | 'done';
+type Step = 'closed' | 'material' | 'waiting' | 'along' | 'ready' | 'running' | 'done';
 const toFetch = (l: FloorLine) => l.materials.some((m) => m.leftover && Number(m.requiredQty) > Number(m.issuedQty));
 const stepOf = (l: FloorLine): Step => {
   if (l.progress.openRunId) return 'running';
+  // nothing is issued to it or run for it any more, whatever was left to make
+  if (l.workOrderStatus === 'CLOSED') return 'closed';
   if (Number(l.progress.remainingQty) <= 0) return 'done';
   if (l.progress.counted === false) return 'along';
   // without pieces of the process before there is nothing to work on, whatever else lies at the line
@@ -116,7 +122,7 @@ const stepOf = (l: FloorLine): Step => {
   if (missingHere(l).length > 0) return 'material';
   return l.before || hasMaterial(l) || l.materials.length === 0 ? 'ready' : 'material';
 };
-const TONE = { material: 'warning', waiting: 'neutral', along: 'neutral', ready: 'info', running: 'info', done: 'success' } as const;
+const TONE = { closed: 'neutral', material: 'warning', waiting: 'neutral', along: 'neutral', ready: 'info', running: 'info', done: 'success' } as const;
 const stepName = (tx: ProductionTexts, l: FloorLine): string => {
   const step = stepOf(l);
   if (step === 'waiting') return tx.floor.waitingFor(l.before!.processName);
@@ -467,7 +473,11 @@ function LinePage({
           </CardContent>
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
-          {l.progress.counted === false ? (
+          {stepOf(l) === 'closed' ? (
+            <InlineAlert tone="info" title={tx.floor.steps.closed}>
+              {tx.floor.closedNote(l.workOrderCode)}
+            </InlineAlert>
+          ) : l.progress.counted === false ? (
             <InlineAlert tone="info" title={tx.floor.reportedAt(l.progress.reportedBy?.processName ?? '')}>
               {tx.floor.reportedAtNote(l.progress.reportedBy?.processName ?? '')}
             </InlineAlert>
