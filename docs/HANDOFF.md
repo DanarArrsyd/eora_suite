@@ -8,9 +8,9 @@ M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code t
 - **A22, parts with several processes (doc 58, D-173, D-174), complete:** #190 (migration `008700`), #191 (`008800`), #192 and #193 (no migration). `EORA_PROCESS_STAGES` is `true` by default, passed on by `compose.yaml`; `false` in `.env` is the way back for new work orders.
 - UAT on the Mac, 2026-12-26 (tenant `demo-uat7`, fictitious): §A14 to §A17, 167, 169, 186, 203, 234, 239, 252, 253, 255 done; results in `docs/uat/M7-UAT.md`. Still open there: reading the terms with the roles (140, 150, 156, 163), real phones, 256.
 ## In progress
-- Nothing. V-1 to V-4 of that UAT are merged with #194, which also raises `nesbot/carbon` to 3.17.0 (security). The owner is on holiday, without the office PC (told 2026-12-26).
+- Nothing. V-1 to V-4 of that UAT are merged with #194, which also raises `nesbot/carbon` to 3.17.0 (security). The owner is back at the office PC (2026-12-28).
 ## Next step
-1. **Office PC update #183 to #194** (the owner runs it; give one command at a time from runbook `docs/runbook/M6-SERVER-WINDOWS.md` §11): backup, `git pull`, `docker compose up -d --build --wait` (runs migrations `008300` to `008800`), `eora:tenants:sync`, `docker compose ps`. If `api-web` is unhealthy see *Masalah umum*. The last update the owner confirmed was 2026-12-23 (#180, #182).
+1. **Office PC updated to `bb5eb865` (#194) on 2026-12-28** (it was at #188; the owner reports sign-in and pages fine; the `api-web` step of *Masalah umum* was needed again). Next there: the check of step 2, then UAT.
 2. **Before any new work order there:** check approved routings with several processes. Every process with *Reports quantity* = Yes now needs its own result, a final inspection step too (runbook, section on A22). On 2026-12-24 the tenant had no approved routing.
 3. **UAT on the office PC:** A8 (main flow) and §A22 (222 to 257) of `docs/uat/M7-UAT.md`. Demo commands refuse production, so the data comes from `docs/uat/samples` by Import. The server has only the trial tenant `kenco`; ask the owner before posting in it. The owner signs in themself.
 4. **V-5 waits for the owner's choice in `docs/59-UNPLANNED-OUTPUT-MULTI-PROCESS.md`** (H-1 to H-5; proposal: refuse parts whose processes are at more than one line, one small PR without migration, before A20). On approval: D-175 in doc 13, BR row, then code.
@@ -22,7 +22,7 @@ M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code t
 - Finding T-3: a kanban lowered to what was shipped goes down again when that shipment is reversed. Keep or change?
 - A14 stage 2 (Indonesian on the office screens: SPK Line, Routing, Daily Recovery, Calendars, Reconciliation Cases): no plan yet.
 - Phase B, no code: decision sheet for B1 Material Monitoring and B2 origin of NG not written; B3 Stock & Availability approved (doc 52), the owner checks its example §4 with real data first. M8 is not approved.
-- To confirm on the office PC: `eora:tenants:sync` was run, someone has role RPR.
+- To confirm on the office PC: someone has role RPR.
 ## Decisions
 - The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old spreadsheets are still in the Git history. Never push the old local branch `feat/a21-part-stock`.
 - Way of working: decision sheet, owner approval, branch, full suites, two independent reviews until no P1/P2, then "Push + PR", then "cek ci dan merge" (merge commit of the reviewed commit, never --auto).
