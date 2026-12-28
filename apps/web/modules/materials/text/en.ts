@@ -168,6 +168,7 @@ export const en = {
   addLot: (item: string | number) => `Add ${item} lot`,
   ownersDiffer:
     'No lot is proposed: company material is at the line, but this customer supplies its own and company material may not top it up. One run uses material of one owner. Ask the planner which to use.',
+  nothingUsedHere: 'No material goes to this line: its process works on the pieces of the process before it.',
   nothingProposed:
     'No lot is proposed: the material needed was already taken, there is no stock of the right owner, or the BOM counts in another unit. Add a lot yourself if you need one.',
   issueNoteHint: 'Optional, e.g. the shift or the reason for an over-issue.',

@@ -1,6 +1,6 @@
 import type { ProblemDetails, ToldMessage } from '@eora/api-client';
 import type { Locale } from '@eora/ui';
-import { MESSAGES_ID, PROBLEMS_ID, RULES_ID, TERMS_ID } from './id';
+import { DOCUMENTS_ID, MESSAGES_ID, PROBLEMS_ID, RULES_ID, TERMS_ID } from './id';
 
 /** A message of the API in one language: a problem or a notification has a title too. */
 export type MessageEntry = { title?: string; text: string };
@@ -8,7 +8,8 @@ export type MessageEntry = { title?: string; text: string };
 function fill(sentence: string, params: Readonly<Record<string, string>>): string {
   return sentence.replace(/\{(\w+)(?:\|(\w+))?\}/g, (_, name: string, terms: string | undefined) => {
     const value = params[name] ?? '';
-    return terms ? (TERMS_ID[terms]?.[value] ?? value.toLowerCase().replace(/_/g, ' ')) : value;
+    if (terms) return TERMS_ID[terms]?.[value] ?? value.toLowerCase().replace(/_/g, ' ');
+    return name === 'document' ? (DOCUMENTS_ID[value] ?? value) : value;
   });
 }
 

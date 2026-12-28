@@ -207,10 +207,14 @@ export type WorkOrder = {
     atProductionQty: string;
     /** The unit issued, at-production and issue quantities are in: the material's base unit (the ledger posts in it). */
     baseUomCode: string;
+    /** With several processes the line of the one that uses it, the only one it is issued to (doc 58 P-4). */
+    workCenterId?: string | null;
   }[];
   /** Pieces of a process put away for this work order, at the work center that works on them (D-173). */
   leftovers?: { itemId: string; itemCode: string; itemName: string; uomCode: string; workCenterId: string; openQty: string }[];
   workCenters: { id: string; code: string; name: string; opSeq: number }[];
+  /** The counted processes, when the work order has several (D-173). */
+  stages?: { workCenterId: string }[];
 };
 
 type StockLine = {
@@ -233,14 +237,14 @@ type IssueBody = {
   lines: { itemId: string; lotId: string | null; fromLocationId: string; qty: string }[];
 };
 
-/** The work order's materials and, at the work center that works on them, the pieces of a process it put away. */
-export const withLeftovers = (o: WorkOrder, workCenter: string): WorkOrder => ({
+/** What goes to one work center: the materials used there and the pieces of a process put away for it. */
+export const materialsAt = (o: WorkOrder, workCenter: string): WorkOrder => ({
   ...o,
   materials: [
     ...(o.leftovers ?? [])
       .filter((l) => l.workCenterId === workCenter)
       .map((l, i) => ({ ...l, lineNo: -1 - i, requiredQty: l.openQty, issuedQty: '0', atProductionQty: '0', baseUomCode: l.uomCode })),
-    ...o.materials,
+    ...o.materials.filter((m) => !m.workCenterId || m.workCenterId === workCenter),
   ],
 });
 
@@ -253,7 +257,10 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   const [woId, setWoId] = React.useState(initialWo);
   const [wcId, setWcId] = React.useState('');
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [lost, setLost] = React.useState(false);
+  // the order as it was offered when an answer never came: the issue may have posted, and the order read again then lacks the
+  // leftovers it took. The form keeps what was sent until it is known.
+  const [sent, setSent] = React.useState<WorkOrder | null>(null);
+  const lost = sent !== null;
 
   const released = useQuery({
     queryKey: ['master', 'planning.work_orders', 'released'],
@@ -274,6 +281,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   const o = order.data?.data;
   // default to the first operation's work center (D-110)
   const workCenter = wcId || o?.workCenters[0]?.id || '';
+  const offered = sent ?? (o ? materialsAt(o, workCenter) : null);
   if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canIssue) {
     return (
@@ -349,14 +357,16 @@ function IssuePage({ initialWo }: { initialWo: string }) {
         </CardContent>
       </Card>
 
-      {o ? (
+      {offered && offered.materials.length === 0 ? (
+        <EmptyState title={tx.nothingUsedHere} />
+      ) : offered ? (
         // another process may take other materials: what was entered for the first one does not go along
         <IssueForm
-          key={issueKey(withLeftovers(o, workCenter))}
-          order={withLeftovers(o, workCenter)}
+          key={`${issueKey(offered)}|${offered.stages?.length ? workCenter : ''}`}
+          order={offered}
           workCenter={workCenter}
           onIssued={setNotice}
-          onLost={setLost}
+          onLost={(isLost) => setSent(isLost ? offered : null)}
         />
       ) : woId && order.isPending ? (
         <LoadingState title={tx.loadingWorkOrder} />

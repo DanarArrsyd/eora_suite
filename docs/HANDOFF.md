@@ -1,53 +1,40 @@
 # Handoff
-Updated: 2026-12-26 by Claude Code (Opus 5.6)
+Updated: 2026-12-28 by Claude Code (Opus 5.6)
 ## Goal
-M7 Siap Pilot (doc 44): Phase A: A14 (stage 1) to A19 are done in code; left are A8, A20, A7 and A9. Running backlog: doc 51.
+M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code the pilot needs is on `main`; what is left is the update, UAT, tests on real devices, and the clean tenant with real data. Full backlog: doc 51.
 ## Done
-- A19 single-operator mode DONE: #162 backend, #163 UI (main `efa31c8`). Decisions D-160..D-171 (docs 49–57).
-- Master data for production prepared outside the repo: `docs/import-prod/` (never commit, Kenco data).
-- Dev workers crash-looped whenever Docker Desktop started (postgres/redis have no restart policy, the workers had one): fixed on `fix/dev-worker-restart` (`47e42e82`); the rendered server config is unchanged. Merged #168.
-- A16 code complete: PR-1 coil pairs #166, PR-2 finished pairs #167, PR-3 import, labels and SPK with two outputs #169 (main `88f6d995`).
-- SPK print and page with RH and LH as rows of their own: merged #170 (main `76e9b772`).
-- A17 PR-1 (rework orders, role RPR, repair posting, HOLD to Rework) merged #171 (main `225795dd`), with `league/commonmark` 2.11.1.
-- A17 PR-2 (`FG_RECALL`, "in repair" in planning) merged #172 (main `5bfaa8eb`).
-- A17 PR-3 (repair screens, recall reversal by QCS D-169, guides, UAT §A17) merged #173 (main `f763f89f`). A17 complete.
-- A15 PR-2 (Unplanned Output screen, review, notifications, "Review overdue" in the Control Tower, guides, UAT §A15) merged #174 (main `446ea7ea`). A15 complete.
-- A14 PR-1 (languages: account choice, sign-in, shell, shared components) merged #175 (main `984bcb65`).
-- A14 PR-2 (API problems, field errors and bell messages by key) merged #176 (main `5b0673bd`).
-- A14 PR-3 (materials, stock, reversals, Work Orders, MRP) merged #177 (main `23e76682`).
-- A14 PR-4 (production, rework, QC) merged #178 (main `46e8309b`).
-- A14 PR-5 (FG, delivery, demand, role guides) merged #179 (main `05c5c101`). A14 stage 1 complete.
-- openspout 5.16.1 for the 2026-12-23 memory exhaustion advisory merged #182; the owner's spreadsheets are no longer tracked, merged #181.
-- A21 PR-1 (Part Stock, part number and material spec in the master lists and pickers) merged #180 (main `c0f5f1a2`), no migration.
-- A21 PR-2 (daily menus first, other pages under Advanced) merged #183 (main `27ed7a14`), frontend and docs only.
-- A21 PR-3 (Kanban table, paste from Excel, migration `008300`) merged #184 (main `97b14602`).
-- A21 PR-4 (Ship / Kirim in one act, migration `008400`) merged #185 (main `ce2f490a`).
-- A21 PR-5 (Production and Incoming Material) merged #186 (main `8230615a`); PR-6 (QC OK to FG at once, migration `008500`) merged #187 (main `160407ca`).
-- D-172 (one open run per SPK line, migration `008600`; no lot proposed when company material is at the line of a customer that supplies its own; CI `backend` limit 45 minutes) merged #188 (main `e8604767`).
-- UAT A21 results and the screen fixes T-1, T-2 (process column) and T-4 merged #189 (main `70254fbb`); CI `docker` limit 45 minutes.
+- Main is `a1f51de8`, no open PRs, CI of #193 green. Next free migration `008900`. Branch `docs/handoff-after-a22-pr4` holds this refresh (local commits, not pushed): start the next branch from it.
+- Phase A done in code: A1 to A6, A10 to A13, A14 stage 1, A15 to A19, A21 (#180, #183 to #187), D-172 (#188), UAT fixes (#189).
+- **A22, parts with several processes (doc 58, D-173, D-174), complete:** #190 (migration `008700`), #191 (`008800`), #192 and #193 (no migration). `EORA_PROCESS_STAGES` is `true` by default, passed on by `compose.yaml`; `false` in `.env` is the way back for new work orders.
+- UAT on the Mac, 2026-12-26 (tenant `demo-uat7`, fictitious): §A14 to §A17, 167, 169, 186, 203, 234, 239, 252, 253, 255 done; results in `docs/uat/M7-UAT.md`. Still open there: reading the terms with the roles (140, 150, 156, 163), real phones, 256.
 ## In progress
-- A22 PR-4 (planning pages, routing, guides, UAT §A22, switch on; no migration) is complete on `feat/a22-pr4-process-planning-screens`, local commits, waits for the owner's "Push + PR". `EORA_PROCESS_STAGES` is `true` by default, passed on by `compose.yaml`; `false` in `.env` is the way back for new work orders. Two reviews done, P1 and P2 fixed. Backend 856 with the switch on and with it off (full runs; the 17 tests that failed there were adapted and pass both ways), web unit 277, browser 411. Main is `7b50dbad` (#190 to #192 merged). Next free migration `008900`.
-- The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old versions of the spreadsheets are still in the Git history.
+- Branch `fix/uat-a14-a17-findings` (local, not pushed; starts from the docs branch): V-1 to V-4 of that UAT fixed (`e9a04298`, `1e8fc657`), no migration, no API contract change. Backend suite on and off, browser suite (413), two independent reviews and a check on the demo tenants done; two tests failed once under load and passed alone (`ContextPerformanceGateTest`, an invitation mail in the setup of `CustomerReturnTest`). The owner is on holiday, without the office PC (told 2026-12-26).
 ## Next step
-- After the merge of PR-4: office PC update (#183 to PR-4, runbook §11 and its section on A22; check the count points of the approved routings first), then UAT A8 and §A22 (222 to 257; the Hasil column says what Claude tried on the Mac: 253, 255 and 256 are still open). When §A22 passed there: a small PR removes the switch.
-0. A8 UAT started 2026-12-24 on the office PC. The owner says `REPAIR-01` exists and the QC switch is on (which tenant and the update output are not confirmed). Results go in the Hasil column of `docs/uat/M7-UAT.md` (223 rows; A21 = 164–221 first). Session 1 (164–174) was read on the office server on 2026-12-24 by Claude in the built-in browser, the owner signed in as SUP: 164, 170, 171, 173 and 174 (emulated phone) passed; 165–167 cannot be judged there. The server has only the trial tenant `kenco` (D-168): 1 approved BOM of 167, no approved routing, 1 stock line, all 200 finished parts without inspection. `eora:demo:seed` refuses production, so there is no demo tenant there. The owner chose the Mac: 165–221 were run on 2026-12-24 on `eora_m2s2`, tenant `demo-stamping`, web config `web-m2s2-3000`; results and findings T-1 to T-4 are in the UAT file. T-1, the process name of T-2 and T-4 are fixed (#189, web only, no migration). Still for the owner: T-2 (what the operations of one work order report: today every line's output is finished parts) and T-3. Not covered: 167, parts of 166, 186, 203 and 207, and real phones.
-1. The office PC was updated by the owner on 2026-12-23 to `main` with #180 and #182 (the owner's word; the check results were not sent). `api-web` was unhealthy after the build and had to be recreated (runbook M6, Masalah umum). Still to confirm with the owner: `eora:tenants:sync` was run, location `REPAIR-01` (type NG area, warehouse `RM-WH`) exists, the repair team has role RPR.
-2. After the office PC has PR-6, the owner switches it on: Master Data, Plants, *Parts released by QC* = Go straight into FG stock (off by default; the plant needs an active FG location).
-   The office PC needs an update for #183 to #192 (backup, `git pull`, `docker compose up -d --build --wait`, which also runs migrations `008300` to `008800`), then UAT 170–221. A page moves to Advanced by dropping `daily` from its item in `packages/features/src/navigation/config.ts` once its replacement ships. Before any production import: `Inspection required` is blank (= NO) for all 200 finished parts in `docs/import-prod/03 Items.xlsx`, so their output would skip QC.
-   A8: UAT of the main flow with the owner, on the demo tenant. Then UAT M7 §A14 (steps 134–163), §A15, §A16 and §A17: the new screens were tested with mocked data only.
-3. A20 clean tenant (runbook §13): owner chose code `kmi`, name "PT Kenco Manufactur Indonesia" (2026-12-23) and wants to be told BEFORE the tenant is created; A7 restore and power test, A9 real devices. A14 stage 2 (office screens, their API messages, SPK Line, Calendars, Reconciliation Cases) needs its own approved plan.
-4. Owner data: real cases for the reasons of doc 49 U-6; fill `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE` in DB MASTER, then regenerate `docs/import-prod` (its effective date 2026-12-21 has passed).
+1. **Office PC update #183 to #193** (the owner runs it; give one command at a time from runbook `docs/runbook/M6-SERVER-WINDOWS.md` §11): backup, `git pull`, `docker compose up -d --build --wait` (runs migrations `008300` to `008800`), `eora:tenants:sync`, `docker compose ps`. If `api-web` is unhealthy see *Masalah umum*. The last update the owner confirmed was 2026-12-23 (#180, #182).
+2. **Before any new work order there:** check approved routings with several processes. Every process with *Reports quantity* = Yes now needs its own result, a final inspection step too (runbook, section on A22). On 2026-12-24 the tenant had no approved routing.
+3. **UAT on the office PC:** A8 (main flow) and §A22 (222 to 257) of `docs/uat/M7-UAT.md`. Demo commands refuse production, so the data comes from `docs/uat/samples` by Import. The server has only the trial tenant `kenco`; ask the owner before posting in it. The owner signs in themself.
+4. **Push + PR of `fix/uat-a14-a17-findings`** on the owner's word. **V-5 needs a decision:** a report without a work order of a part with several processes becomes the finished part at once; since V-1 its coil and nut are at different lines, so one report cannot take both.
+5. When §A22 passed on the office PC: a small PR removes the switch.
+6. A7: restore on another machine, power cut test, external disk. A9: screen readers, real phone and tablet, zoom (O-021).
+7. A20 clean tenant (runbook §13): code `kmi`, name "PT Kenco Manufactur Indonesia". **Tell the owner BEFORE it is created.**
+## Waiting for the owner
+- Data for `docs/import-prod` (local, never committed): customer codes in file 02, plant P1, `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE`, one repeated step key. *Inspection required* is blank for all 200 finished parts in file 03: their output would skip QC. Then the files are made again with step keys, count points and a new effective date.
+- Finding T-3: a kanban lowered to what was shipped goes down again when that shipment is reversed. Keep or change?
+- A14 stage 2 (Indonesian on the office screens: SPK Line, Routing, Daily Recovery, Calendars, Reconciliation Cases): no plan yet.
+- Phase B, no code: decision sheet for B1 Material Monitoring and B2 origin of NG not written; B3 Stock & Availability approved (doc 52), the owner checks its example §4 with real data first. M8 is not approved.
+- To confirm on the office PC: `eora:tenants:sync` was run, someone has role RPR.
 ## Decisions
-- Every second-person check except SoD-06 goes through `eora_self_approval_ok()` (built-in role SUP at tenant scope + switch on); test S-8 fails if a new check bypasses it (A17 must use it).
-- A17: one lot in quality may mix production, repaired and returned goods; a document takes one origin only, checked in PHP (`StockOrigins`) and in the database.
-- Postings from the web use `useAttempt` + `LostAnswer` (`apps/web/components/`): an answer that never came freezes the form and Try again sends the same request with the same key. Use them for every new posting form.
-- Each item: decision sheet → owner approval → branch → serial full suite + pint + phpstan → independent review until no P1/P2 → "Push + PR" → "cek ci dan merge" (merge commit, never --auto).
+- The GitHub repository is public by the owner's choice (2026-12-23): no real customer, part or price data in commits, tests or PR texts. Old spreadsheets are still in the Git history. Never push the old local branch `feat/a21-part-stock`.
+- Way of working: decision sheet, owner approval, branch, full suites, two independent reviews until no P1/P2, then "Push + PR", then "cek ci dan merge" (merge commit of the reviewed commit, never --auto).
+- Every second-person check except SoD-06 goes through `eora_self_approval_ok()`; test S-8 fails if a new check bypasses it.
+- New posting forms use `useAttempt` + `LostAnswer` (`apps/web/components/`): try again sends the same request with the same key.
+- An answer of the API changed, also in a review fix: export OpenAPI and regenerate the client in the same commit.
 ## Open issues / risks
-- CI limits: `backend` (#188) and `docker` (#189, cut off at 30 minutes) have 45 minutes; the full suite takes 20 to 30 on hosted runners.
-- After deploying A19 the db-bootstrap service must run (it does on `docker compose up -d --build --wait`) so `lifecycle_api` gets the new rule.
-- Owner: fix `docs/import-prod/02 Customers.xlsx` codes; confirm plant P1.
-- `eora_m2s2` db-migrate failure of 2026-12-15 (`006200`, "text to patch is not there exactly once") is closed: `006200` needs the guard text that `005200` has since `867411e0`, so a database migrated before that commit cannot take it. That dev database was recreated on 2026-12-16. The office PC already has `006200`, and no older migration changed since `a3f9544`.
+- CI takes 25 to 40 minutes; `backend` and `docker` are cut off at 45.
+- List filters in a URL are `f.<key>=`; browser tests with mocked data do not notice a wrong one.
+- Demo tenants on the Mac: `demo-stamping` (UAT A21) and `demo-proses` (A22, with the two-process and the sheet part), both fictitious, on the stack `eora_m2s2`.
 ## Commands
+- everything: `~/.cache/eora-validation/full-suite.sh` (switch on) and `full-suite-off.sh` (off), 25 min each, in the background; do not edit `apps/api` meanwhile. Browser suite: `npx next build`, then `npx playwright test` in `apps/web` (411 tests, 5 min), never beside the backend suite. UAT on the demo tenant: api with `~/.cache/eora-validation/uat-demo.override.yaml`, web by the launch config `web-m2s2-qa` (:3300) after a build with `EORA_API_ORIGIN=http://127.0.0.1:58032 EORA_NEXT_DIST_DIR=.next-qa`, then the scripts in `~/.cache/eora-validation/uat/` (`lib.mjs`: one signed-in context per role, API and pages); messages in the bell need `dc.sh run -d --name eora_uat_relay outbox-relay`
 - A14 messages: a new user-facing API text gets a key in `apps/api/resources/messages/en.json` and `packages/features/src/messages/id.ts` in the same PR (doc 24, doc 30)
 - A14 texts: a new area is `text/{en,id,index}.ts`; add its files to `TRANSLATED` in `apps/web/components/translation.test.ts`. Shared field names, reasons, document, item and location types: `apps/web/components/text/fields.{en,id}.ts`, spread by each area. Resource configs are functions of the texts (`rmReceipts(tx)`) shown by `<TextScreen texts config>`; never read `text()` at import time. English sentences the API stores (close blockers, reconciliation reasons) are translated in `ppic/server-reasons.ts`, `quality/disposition-reasons.ts` and `components/text/moved-goods.ts`. Codemod with sample maps: `~/.cache/eora-validation/a14/` (outside the repo)
 - slow tests or `cleanup_orphan_identities` timeouts in `eora_test` come from leftover orphan identities: index `auth.invitations(user_id)` and `auth.delivery_queue(user_id)` for the run, drop them after

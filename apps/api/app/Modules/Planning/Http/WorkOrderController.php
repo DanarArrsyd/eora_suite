@@ -626,12 +626,14 @@ final class WorkOrderController
             'issuedQty' => (string) $m->issued_qty,
             'atProductionQty' => (string) $m->at_production_qty,
             'baseUomCode' => (string) $m->base_uom_code,
+            // D-173: the line of the process that uses it, the only one it is issued to; null without processes: any line
+            'workCenterId' => $m->work_center_id === null ? null : (string) $m->work_center_id,
         ], $db->select(
             "select m.line_no, m.component_item_id, i.code as item_code, i.name as item_name, u.code as uom_code, trim_scale(m.gross_qty_per)::text as gross_qty_per,
                     trim_scale(m.required_qty)::text as required_qty, trim_scale(m.pieces_per_sheet)::text as pieces_per_sheet, v.version_no as cp_version,
                     trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_production, 0))::text as at_production_qty,
-                    bu.code as base_uom_code
-               from work_order_materials m join items i on i.id = m.component_item_id join uoms u on u.id = m.uom_id join uoms bu on bu.id = i.base_uom_id
+                    bu.code as base_uom_code, s.work_center_id
+               from work_order_materials m left join work_order_stages s on s.id = m.stage_id join items i on i.id = m.component_item_id join uoms u on u.id = m.uom_id join uoms bu on bu.id = i.base_uom_id
                left join conversion_profile_versions v on v.id = m.conversion_profile_version_id
                left join lateral (select sum(g.qty_signed) filter (where g.movement_code = 'ISSUE_TO_PROD') as issued, sum(g.qty_signed) as at_production
                                     from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD'

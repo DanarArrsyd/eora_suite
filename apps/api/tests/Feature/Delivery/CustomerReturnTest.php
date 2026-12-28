@@ -84,6 +84,12 @@ it('§3.4a / R-5: a shipment is reversed after its return; a return voids its ob
     rtSwitch($this, $this->t, 'CSA');
     $refused = spa($this)->postJson("/api/v1/delivery/replacement-obligations/{$obligation['id']}/actions/reject-cancel", ['reason' => 'Customer wants goods'],
         ['If-Match' => '"'.$asked['version'].'"'])->assertOk()->assertJsonPath('data.status', 'OPEN')->assertJsonPath('data.cancelReason', null)->json('data');
+    // UAT V-3: who asked hears who refused and why, with the return to open
+    $told = AccessFixtures::run(['tenant' => $this->t['tenant'], 'actor' => $f['dlv']['id']], fn (EoraPostgresConnection $db) => $db->select("select kind, title, body, message_key, params, deep_link, action_required from inbox_notifications where message_key = 'inbox.cancelRefused'"));
+    $returnNo = spa($this)->getJson("/api/v1/delivery/customer-returns/{$return}")->json('data.code');
+    expect($told)->toHaveCount(1)->and($told[0]->title)->toBe("Cancellation refused: {$returnNo}")->and($told[0]->body)->toContain('Reason: Customer wants goods')
+        ->and($told[0]->deep_link)->toBe("/delivery/customer-returns?return={$return}")->and($told[0]->action_required)->toBeFalse()
+        ->and(json_decode((string) $told[0]->params, true)['reason'])->toBe('Customer wants goods');
 
     // the shipment waits for its return to be reversed
     $inv = rtSwitch($this, $this->t, 'INV');

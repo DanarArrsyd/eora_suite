@@ -169,6 +169,7 @@ export const id: SameKeys<typeof en> = {
   addLot: (item: string | number) => `Tambah lot ${item}`,
   ownersDiffer:
     'Tidak ada lot yang diusulkan: di line sudah ada bahan perusahaan, padahal customer ini memasok bahannya sendiri dan tidak boleh ditambah bahan perusahaan. Satu run hanya memakai bahan satu pemilik. Tanyakan ke planner bahan mana yang dipakai.',
+  nothingUsedHere: 'Tidak ada bahan yang dikeluarkan ke line ini: prosesnya mengerjakan hasil proses sebelumnya.',
   nothingProposed:
     'Tidak ada lot yang diusulkan: kebutuhannya sudah diambil, tidak ada stok dari pemilik yang sesuai, atau satuan di BOM berbeda. Tambah lot sendiri bila perlu.',
   issueNoteHint: 'Boleh kosong, mis. shift atau alasan pengeluaran lebih.',

@@ -78,7 +78,7 @@ Each rule: ID, statement, owner module, enforcement point, source decision, acce
 ## Material issue, custody, return (ISS)
 | ID | Rule | Owner | Enforce | Source | Test |
 |---|---|---|---|---|---|
-| BR-ISS-01 | Issue is a transfer `RM_WAREHOUSE → MAT_AT_PROD(work center)`; consumption remains zero until posted. | Materials → Inventory | SVC | D-013 | #1 |
+| BR-ISS-01 | Issue is a transfer `RM_WAREHOUSE → MAT_AT_PROD(work center)`; consumption remains zero until posted. *(A22, D-173, doc 58 P-4: with several processes a material, or the pieces a process left in a rack, goes only to the line of a process that uses it.)* | Materials → Inventory | SVC | D-013 | #1 |
 | BR-ISS-02 | Material at Production is keyed by work center + lot; WO linkage is an allocation, not a location. *(M4, D-110: every ledger leg at Material at Production names its WO; a WO never takes more of a lot from a work center than it has there — DB.)* | Inventory | DB/SVC | D-013, D-110 | multi-WO test |
 | BR-ISS-03 | When tenant enables two-step custody, issue lands in `CUSTODY_TRANSIT`; Production acceptance moves it to `MAT_AT_PROD`; partial acceptance creates a discrepancy case. | Materials/Production | SVC | D-013 | custody test |
 | BR-ISS-04 | Only lots with status `UNRESTRICTED` and approved spec can be issued; substitution requires approved substitution record (scope: item, customer, WO). | Materials | SVC + POL | doc 01 | #9 |

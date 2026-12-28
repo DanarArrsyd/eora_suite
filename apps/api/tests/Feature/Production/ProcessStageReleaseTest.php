@@ -100,3 +100,42 @@ it('finishes and closes with the switch on a work order released before it, of o
     'one process' => [[['stepKey' => 'PROG']]],
     'three processes' => [[['stepKey' => 'BLANK'], ['stepKey' => 'BEND'], ['stepKey' => 'PIERCE', 'wc' => 'wc2']]],
 ])->group('integration', 'production');
+
+it('P-4: issues a material only to the line of the process that uses it, and names that line (UAT V-1)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, null, 'PIERCE');
+    $coil = ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '10'];
+    $nut = ['itemId' => $f['nut']['id'], 'lotId' => null, 'qty' => '10'];
+
+    // the screen gets the line of each material
+    $materials = spa($this)->getJson("/api/v1/planning/work-orders/{$f['wo']['id']}")->assertOk()->json('data.materials');
+    expect(array_column($materials, 'workCenterId', 'itemCode'))->toBe(['COIL-9' => $f['wc']['id'], 'NUT-9' => $f['wc2']['id']]);
+
+    psIssue($this, $f, [$coil], 'pw-coil-weld', 'wc2')->assertStatus(422)
+        ->assertJsonPath('errors', ['lines.0.itemId' => ["COIL-9 is not used at {$f['wc2']['code']}. Issue it to {$f['wc']['code']}."]]);
+    // one wrong line refuses the whole document
+    psIssue($this, $f, [$coil, $nut], 'pw-both-press', 'wc')->assertStatus(422)->assertJsonValidationErrors(['lines.1.itemId']);
+    expect(psStock($t, 'COIL-9'))->toBe(['RM-01 / UNRESTRICTED' => '600'])->and(psStock($t, 'NUT-9'))->toBe(['RM-01 / UNRESTRICTED' => '2000']);
+
+    psIssue($this, $f, [$coil], 'pw-coil-press', 'wc')->assertCreated();
+    psIssue($this, $f, [$nut], 'pw-nut-weld', 'wc2')->assertCreated();
+    // pieces of a process are no material of another line either, and a material of no line keeps its own message
+    $blank = psStages($t, $f['wo']['id'])[0]['output_item_id'];
+    psIssue($this, $f, [['itemId' => $blank, 'lotId' => $f['lot'], 'qty' => '1']], 'pw-blank-weld', 'wc2')->assertStatus(422)
+        ->assertJsonPath('errors', ['lines.0.itemId' => ["DMO001-BLANK is not used at {$f['wc2']['code']}. Issue it to {$f['wc']['code']}."]]);
+    psIssue($this, $f, [['itemId' => $f['item']['id'], 'lotId' => $f['lot'], 'qty' => '1']], 'pw-other-item', 'wc')->assertStatus(422)
+        ->assertJsonPath('errors', ['lines.0.itemId' => ["Choose a material of {$f['wo']['code']}'s material lines."]]);
+})->group('integration', 'production');
+
+it('a work order without processes takes its materials at any line of its routing, as before (UAT V-1)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, null, 'PIERCE');
+    config(['eora.process_stages' => false]);
+    $old = psOrder($this, $t, $f);
+    rtSwitch($this, $t, 'MAT');
+    psClear();
+    expect(array_unique(array_column(spa($this)->getJson("/api/v1/planning/work-orders/{$old['id']}")->json('data.materials'), 'workCenterId')))->toBe([null]);
+    psIssue($this, $f, [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'qty' => '10']], 'pw-old-coil', 'wc2', $old['id'])->assertCreated();
+})->group('integration', 'production');

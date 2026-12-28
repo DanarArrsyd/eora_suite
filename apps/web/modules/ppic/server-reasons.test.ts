@@ -20,6 +20,9 @@ function sentences(path: string, variables: string): string[] {
   );
 }
 
+/** A sentence kept as a constant and only named where it is used. */
+const constants = (path: string): string[] => [...php(path).matchAll(/const string \w+ = '([^']* [^']*)';/g)].map((m) => m[1]!);
+
 const RECONCILER = 'Traceability/Variance/WorkOrderReconciler.php';
 /** What the API can say, read from its source, so a new or reworded sentence fails here first. */
 const SENTENCES = [
@@ -28,11 +31,12 @@ const SENTENCES = [
     ...sentences(RECONCILER, 'notFinal|missing'),
     ...[...php(RECONCILER).matchAll(/->reconcile\([^"\n]*"([^"]*)"\)/g)].map((m) => m[1]!.replace(/\{\$[^}]+\}/g, '7')),
     ...sentences('Traceability/Variance/VarianceCalculator.php', 'missing|umvMissing'),
+    ...constants('Traceability/Variance/VarianceCalculator.php'),
   ]),
 ];
 
 describe('serverReason (A14)', () => {
-  it('finds the sentences in the API', () => expect(SENTENCES.length).toBe(21));
+  it('finds the sentences in the API', () => expect(SENTENCES.length).toBe(22));
 
   it.each(SENTENCES)('says "%s" in Indonesian', (sentence) => {
     expect(serverReason(sentence, 'id')).not.toBe(sentence);
