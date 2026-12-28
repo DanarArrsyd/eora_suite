@@ -259,7 +259,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ## A15. Hasil produksi tanpa work order (D-162, doc 49)
 
-**Persiapan:** `eora:tenants:sync`. Satu WO BRK-A100 **In progress** di PRS-01 dengan coil dan mur yang sudah di-issue ke sana, dan BOM, routing serta map BRK-A100 **Approved**. Akun `opr`, `prl`, satu `prl` kedua, `ppc`, `inv`, `csa`.
+**Persiapan:** `eora:tenants:sync`. Satu WO BRK-A100 **In progress** di PRS-01 dengan coil dan mur yang sudah di-issue ke sana, dan BOM, routing serta map BRK-A100 **Approved**. Coil dan mur di satu line hanya bisa untuk part satu proses; untuk part dengan beberapa proses lihat temuan V-5. Akun `opr`, `prl`, satu `prl` kedua, `ppc`, `inv`, `csa`.
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
@@ -343,15 +343,23 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ### Temuan UAT §A14 sampai §A17 (Claude, tenant demo di Mac, 2026-12-26)
 
-Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Yang tertulis *lewat API* belum dicoba di layarnya. Belum ada yang diperbaiki; menunggu keputusan owner.
+Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Yang tertulis *lewat API* belum dicoba di layarnya. V-1 sampai V-4 diperbaiki di branch `fix/uat-a14-a17-findings` (2026-12-28); V-5 menunggu keputusan owner.
 
 | # | Temuan | Jenis |
 |---|---|---|
-| V-1 | **Pengeluaran Bahan ke line yang tidak memakainya diterima.** Untuk WO dengan beberapa proses, form Lanjutan → Pengeluaran Bahan menawarkan semua bahan WO di setiap work center, dan server menerimanya: coil masuk ke `WLD-NUT`, padahal hanya proses di `PRS-200` yang memakainya. Di sana bahannya tidak bisa dipakai, harus dikembalikan dulu. Form di Produksi sudah menyaringnya dengan benar. | Bug, §A22 (doc 58 P-4) |
-| V-2 | Di WO dan run dengan beberapa proses, layar Indonesia masih menulis *worked out for the whole work order, as the part has several processes*. Tes penjaga terjemahan tidak melihatnya karena kalimatnya disimpan sebagai konstanta. | Bug kecil, §A14 |
-| V-3 | Alasan penolakan pembatalan penggantian (retur customer) hanya masuk audit log. Peminta tidak mendapat pesan, dan halaman returnya kembali *Terbuka* tanpa keterangan. | Kekurangan |
-| V-4 | Judul lonceng memakai nama dokumen bahasa Inggris: *Ditolak: Reversal request*. Pola yang sama ada di *FG back to repair request*. | Bug kecil, §A14 |
-| V-5 | **Hasil Tanpa WO untuk part dengan beberapa proses langsung menjadi part jadi.** `BRK-A100` dilaporkan di line proses pertama tanpa nut, dan pcs-nya masuk antrean QC akhir sebagai `BRK-A100`. Ini sesuai doc 58 (*Hasil Tanpa WO berjalan seperti sekarang*), tetapi barang yang belum di-weld bisa lolos menjadi FG. | Perlu keputusan |
+| V-1 | **Pengeluaran Bahan ke line yang tidak memakainya diterima.** Untuk WO dengan beberapa proses, form Lanjutan → Pengeluaran Bahan menawarkan semua bahan WO di setiap work center, dan server menerimanya: coil masuk ke `WLD-NUT`, padahal hanya proses di `PRS-200` yang memakainya. Di sana bahannya tidak bisa dipakai, harus dikembalikan dulu. Form di Produksi sudah menyaringnya dengan benar. **Diperbaiki:** form hanya menawarkan bahan yang dipakai di line itu, dan server menolak yang lain dengan menyebut line yang benar. | Bug, §A22 (doc 58 P-4) |
+| V-2 | Di WO dan run dengan beberapa proses, layar Indonesia masih menulis *worked out for the whole work order, as the part has several processes*. Tes penjaga terjemahan tidak melihatnya karena kalimatnya disimpan sebagai konstanta. **Diperbaiki**, dan tesnya sekarang membaca konstanta juga. | Bug kecil, §A14 |
+| V-3 | Alasan penolakan pembatalan penggantian (retur customer) hanya masuk audit log. Peminta tidak mendapat pesan, dan halaman returnya kembali *Terbuka* tanpa keterangan. **Diperbaiki:** peminta mendapat lonceng *Pembatalan ditolak* dengan alasan dan tautan ke returnya. Penyetuju tetap tidak mendapat lonceng saat pembatalan diminta. | Kekurangan |
+| V-4 | Judul lonceng memakai nama dokumen bahasa Inggris: *Ditolak: Reversal request*. Pola yang sama ada di *FG back to repair request*. **Diperbaiki** untuk semua permintaan yang belum bernomor. Judul tutup bulan dan versi master data (mis. *P1 2026-12 close*) masih Inggris, ikut tahap 2. | Bug kecil, §A14 |
+| V-5 | **Hasil Tanpa WO untuk part dengan beberapa proses langsung menjadi part jadi.** `BRK-A100` dilaporkan di line proses pertama tanpa nut, dan pcs-nya masuk antrean QC akhir sebagai `BRK-A100`. Ini sesuai doc 58 (*Hasil Tanpa WO berjalan seperti sekarang*), tetapi barang yang belum di-weld bisa lolos menjadi FG. Sejak V-1 diperbaiki, coil dan nut `BRK-A100` ada di line yang berbeda, sehingga satu laporan tidak bisa lagi mencatat keduanya. | Perlu keputusan |
+
+#### Yang berubah setelah perbaikan V-1 sampai V-4
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 258 | `mat`: Lanjutan → **Pengeluaran Bahan** → WO dengan beberapa proses → ganti **Ke work center**. | Setiap line hanya menawarkan bahan yang dipakai prosesnya: coil di line press, nut di line las. | OK (Claude, demo di Mac, 2026-12-28) |
+| 259 | `dlv`: minta pembatalan penggantian di satu retur. `csa`: tolak dengan alasan. `dlv`: buka lonceng. | *Pembatalan ditolak: CRT-…* dengan alasannya; **Buka** menampilkan retur itu. | OK (Claude, demo di Mac, 2026-12-28): permintaan dan penolakan lewat API, lonceng dan tautannya di layar |
+| 260 | `mat` (bahasa Indonesia): minta reversal. `inv`: tolak. `mat`: buka lonceng. | Judulnya *Ditolak: Permintaan reversal*. | OK (Claude, demo di Mac, 2026-12-28) |
 
 ## A21. Alur ringkas (D-171, doc 57) — bagian 1: Stok Part dan pencarian part
 

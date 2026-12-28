@@ -237,9 +237,6 @@ type IssueBody = {
   lines: { itemId: string; lotId: string | null; fromLocationId: string; qty: string }[];
 };
 
-/** Where material can go: any line of the routing or, with several processes, only the lines where one is counted. */
-export const issueLines = (o: WorkOrder) => (o.stages?.length ? o.workCenters.filter((w) => o.stages!.some((s) => s.workCenterId === w.id)) : o.workCenters);
-
 /** What goes to one work center: the materials used there and the pieces of a process put away for it. */
 export const materialsAt = (o: WorkOrder, workCenter: string): WorkOrder => ({
   ...o,
@@ -260,7 +257,10 @@ function IssuePage({ initialWo }: { initialWo: string }) {
   const [woId, setWoId] = React.useState(initialWo);
   const [wcId, setWcId] = React.useState('');
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [lost, setLost] = React.useState(false);
+  // the order as it was offered when an answer never came: the issue may have posted, and the order read again then lacks the
+  // leftovers it took. The form keeps what was sent until it is known.
+  const [sent, setSent] = React.useState<WorkOrder | null>(null);
+  const lost = sent !== null;
 
   const released = useQuery({
     queryKey: ['master', 'planning.work_orders', 'released'],
@@ -279,9 +279,9 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     retry: false,
   });
   const o = order.data?.data;
-  const lines = o ? issueLines(o) : [];
   // default to the first operation's work center (D-110)
-  const workCenter = wcId || lines[0]?.id || '';
+  const workCenter = wcId || o?.workCenters[0]?.id || '';
+  const offered = sent ?? (o ? materialsAt(o, workCenter) : null);
   if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canIssue) {
     return (
@@ -348,7 +348,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                   onValueChange={setWcId}
                   disabled={!o || lost}
                   placeholder={tx.chooseWorkCenter}
-                  options={lines.map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
+                  options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
               )}
             </Field>
@@ -357,16 +357,16 @@ function IssuePage({ initialWo }: { initialWo: string }) {
         </CardContent>
       </Card>
 
-      {o && materialsAt(o, workCenter).materials.length === 0 ? (
+      {offered && offered.materials.length === 0 ? (
         <EmptyState title={tx.nothingUsedHere} />
-      ) : o ? (
+      ) : offered ? (
         // another process may take other materials: what was entered for the first one does not go along
         <IssueForm
-          key={issueKey(materialsAt(o, workCenter))}
-          order={materialsAt(o, workCenter)}
+          key={`${issueKey(offered)}|${offered.stages?.length ? workCenter : ''}`}
+          order={offered}
           workCenter={workCenter}
           onIssued={setNotice}
-          onLost={setLost}
+          onLost={(isLost) => setSent(isLost ? offered : null)}
         />
       ) : woId && order.isPending ? (
         <LoadingState title={tx.loadingWorkOrder} />

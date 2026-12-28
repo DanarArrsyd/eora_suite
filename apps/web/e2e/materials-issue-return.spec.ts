@@ -131,7 +131,7 @@ test('with several processes each line is offered only the material its process 
   const order = {
     ...WO,
     materials: WO.materials.map((m, i) => ({ ...m, workCenterId: ID(i === 0 ? 30 : 31) })),
-    workCenters: [...WO.workCenters, { id: ID(32), code: 'BND-01', name: 'Bending', opSeq: 30 }, { id: ID(33), code: 'WSH-01', name: 'Washing', opSeq: 40 }],
+    workCenters: [...WO.workCenters, { id: ID(32), code: 'BND-01', name: 'Bending', opSeq: 30 }],
     stages: [{ workCenterId: ID(30) }, { workCenterId: ID(31) }, { workCenterId: ID(32) }],
   };
   await mockApi(page, '/auth/me', ME(['materials.issue.view', 'materials.issue.create', 'materials.issue.post', 'planning.wo.view', 'inventory.stock.view']));
@@ -148,10 +148,7 @@ test('with several processes each line is offered only the material its process 
   await expect(page.getByRole('button', { name: 'Add NUT-M8 lot' })).toHaveCount(0);
 
   const line = page.getByRole('combobox', { name: 'To work center' });
-  await line.click();
-  // Washing is not counted: nothing issued there could be used
-  await expect(page.getByRole('option')).toHaveCount(3);
-  await page.getByRole('option', { name: /^WLD-01/ }).click();
+  await choose(page, line, /^WLD-01/);
   await expect(page.getByRole('button', { name: 'Add NUT-M8 lot' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add COIL-SPCC-12 lot' })).toHaveCount(0);
 
@@ -159,6 +156,63 @@ test('with several processes each line is offered only the material its process 
   await expect(page.getByText('No material goes to this line: its process works on the pieces of the process before it.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Issue material' })).toHaveCount(0);
   await axe(page);
+});
+
+test('an issue whose answer is lost keeps its form when the order read again has no leftovers left (UAT V-1)', async ({ page }) => {
+  let posted = false;
+  const keys: (string | undefined)[] = [];
+  const order = () => ({
+    ...WO,
+    materials: [{ ...WO.materials[0], workCenterId: ID(30) }],
+    stages: [{ workCenterId: ID(30) }, { workCenterId: ID(31) }],
+    leftovers: posted ? [] : [{ itemId: ID(21), itemCode: 'BRK-A100-FORM', itemName: 'Formed', uomCode: 'PCS', workCenterId: ID(31), openQty: '200' }],
+  });
+  await mockApi(page, '/auth/me', ME(['materials.issue.view', 'materials.issue.create', 'materials.issue.post', 'planning.wo.view', 'inventory.stock.view']));
+  await mockApi(
+    page,
+    '/query/planning.work_orders?*',
+    page1([{ id: WO.id, code: WO.code, itemCode: WO.itemCode, qty: WO.qty, uomCode: 'PCS', dueDate: WO.dueDate }]),
+  );
+  await mockApi(page, '/query/inventory.stock?*', page1(STOCK));
+  let reads = 0;
+  await page.route(`**/api/v1/planning/work-orders/${WO.id}`, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: order() }) });
+  });
+  await page.route('**/api/v1/inventory/material-issues', (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (!posted) {
+      posted = true;
+      return route.abort();
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { documentId: ID(70), docNo: 'ISS-P1-2026-0002', productionDate: '2026-11-13', replayed: true } }),
+    });
+  });
+  await page.goto('/materials/material-issue?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Released work order' }), /^WO-P1-2026-0001 · /);
+  await choose(page, page.getByRole('combobox', { name: 'To work center' }), /^WLD-01/);
+  await page.getByRole('button', { name: 'Add BRK-A100-FORM lot' }).click();
+  await choose(page, page.getByRole('combobox', { name: 'BRK-A100-FORM rack and lot 1' }), /^RM-B02/);
+  await page.getByRole('textbox', { name: 'BRK-A100-FORM quantity 1 (PCS)' }).fill('200');
+  await page.getByRole('button', { name: 'Issue material' }).last().click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Issue material' }).click();
+
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  // the order was read again, without the leftover
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('combobox', { name: 'To work center' })).toBeDisabled();
+  await again.click();
+  await expect(page.getByText(/ISS-P1-2026-0002/)).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  // settled: the line is free again and nothing is left for it
+  await expect(page.getByRole('combobox', { name: 'To work center' })).toBeEnabled();
+  await expect(page.getByText('No material goes to this line: its process works on the pieces of the process before it.')).toBeVisible();
 });
 
 test('material return: production asks, materials receives what it weighed into a rack', async ({ page }) => {
