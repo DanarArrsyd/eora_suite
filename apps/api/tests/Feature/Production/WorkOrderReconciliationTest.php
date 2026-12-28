@@ -229,12 +229,13 @@ it('finds Pending QC output in lots split off the output lot (a split keeps the 
 })->group('integration', 'production', 'recon');
 
 it('takes engineering data validated after the posting: a reconcile recalculates a not calculable posting', function () {
+    // the balance of the coil alone: without processes the nuts, which have no weight, may be left out (D-175)
+    config(['eora.process_stages' => false]);
     $f = prFixture($this, $this->t);
     $run = prOpen($this, $f)->assertCreated()->json('data');
     // posted before any profile or net weight: everything not calculable
     prPost($this, $f, $run['id'], ['noScrap' => true, 'scrap' => [], 'consumptions' => [
         ['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01'],
-        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted'],
     ]])->assertCreated();
     viEngineering($this, $this->t, $f);
     viFreshLogins($f['prl']);

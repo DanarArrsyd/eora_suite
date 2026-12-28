@@ -74,13 +74,14 @@ it('stores T, GYV, PvS and UMV of a posting from the ledger and the engineering 
 })->group('integration', 'production', 'recon');
 
 it('asks a reason for more pieces than T, then posts, marks the posting and opens an over-report case; "No scrap" makes UMV calculable', function () {
+    // the balance of the coil alone: without processes the nuts, which have no weight, may be left out (D-175)
+    config(['eora.process_stages' => false]);
     $f = prFixture($this, $this->t);
     $year = substr($f['today'], 0, 4);
     viEngineering($this, $this->t, $f);
     $run = prOpen($this, $f)->assertCreated()->json('data');
     $body = ['goodQty' => '130', 'ngReworkQty' => '0', 'ngRejectQty' => '0', 'scrap' => [], 'noScrap' => true,
-        'consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01'],
-            ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted']]];
+        'consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01']]];
     prPost($this, $f, $run['id'], $body, 'vi-post-0001')->assertStatus(422)
         ->assertJsonPath('errors.overReportReason.0', '130 pcs reported, but the consumed material allows 128 pcs. Say why, or correct the quantities.');
     prPost($this, $f, $run['id'], array_merge($body, ['scrap' => [['itemId' => $f['scrapItem'], 'qty' => '1', 'reasonCode' => 'SKELETON']], 'overReportReason' => 'Counter reset']), 'vi-post-0002')
@@ -96,11 +97,12 @@ it('asks a reason for more pieces than T, then posts, marks the posting and open
 })->group('integration', 'production', 'recon');
 
 it('balances coil mass without a conversion profile: UMV from weighed KG, GYV not calculable', function () {
+    // the balance of the coil alone: without processes the nuts, which have no weight, may be left out (D-175)
+    config(['eora.process_stages' => false]);
     $f = prFixture($this, $this->t);
     viEngineering($this, $this->t, $f, profile: false);
     $run = prOpen($this, $f)->assertCreated()->json('data');
-    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01'],
-        ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted']]])
+    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '12', 'evidence' => 'S-01']]])
         ->assertCreated();
     $row = spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}")->assertOk()->json('data.0');
     // UMV = 48 − (98 × 0.29 + 6) = 13.58 kg (28.29 %), no pitch or nesting needed (ADR-0005)
