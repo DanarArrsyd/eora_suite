@@ -14,7 +14,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | # | Item | Isi singkat | Butuh |
 |---|---|---|---|---|
-| ☑ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend #153; PR-2 #174: form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: "Gas PR-2"; konfirmasi kasus nyata U-6 |
+| ☑ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend #153; PR-2 #174: form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: "Gas PR-2"; konfirmasi kasus nyata U-6; part beberapa proses: doc 59 menunggu keputusan |
 | ◐ | A16 | Part RH/LH dengan proses pertama bersama (doc 53, D-164) | #166, #167, #169, cetak SPK #170 | kode selesai; sisa UAT M7 §A16 |
 | ☑ | A17 | Rework Order: repair sebelum final QC (doc 54, D-165 approved) — PR-1 backend #171, PR-2 `FG_RECALL` dan "dalam repair" #172, PR-3 layar, panduan dan UAT | lot `REWORK` dari produksi, final QC dan barang retur → Rework Order → Good ke Pending QC / Reject; role Repair; HOLD → Rework; tarik FG dari gudang ke repair | owner: "Gas A17"; sebelum UAT A8 |
 | ☑ | A19 | Mode operator tunggal (doc 55, D-167 approved) | saklar per tenant: Supervisor menyetujui buatannya sendiri, ditandai "disetujui sendiri"; role lain tetap orang kedua | PR-1 backend merged #162; PR-2 layar saklar, Submit and approve, Self-Approvals, panduan + UAT (`feat/a19-operator-mode-ui`) |

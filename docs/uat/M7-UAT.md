@@ -343,7 +343,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ### Temuan UAT §A14 sampai §A17 (Claude, tenant demo di Mac, 2026-12-26)
 
-Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Yang tertulis *lewat API* belum dicoba di layarnya. V-1 sampai V-4 diperbaiki di branch `fix/uat-a14-a17-findings` (2026-12-28); V-5 menunggu keputusan owner.
+Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Yang tertulis *lewat API* belum dicoba di layarnya. V-1 sampai V-4 diperbaiki di branch `fix/uat-a14-a17-findings` (2026-12-28); V-5 menunggu keputusan owner di doc 59.
 
 | # | Temuan | Jenis |
 |---|---|---|
