@@ -307,7 +307,8 @@ final class ProductionController
 
     /**
      * A process consumes its own materials and what the process before it made, and nothing of another one's although it
-     * lies at the same work center (D-173 (2)).
+     * lies at the same work center (D-173 (2)). Good pieces need all of them, and so do pieces to repair, which become good later
+     * (D-175): a welded part without a nut is not reported. Pieces rejected before the material went in may be.
      *
      * @param  array<string, mixed>  $data
      */
@@ -327,6 +328,15 @@ final class ProductionController
         }
         if ($stage->inputItemId !== null && ! $usesInput) {
             throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsInput', ['process' => $stage->processName])]);
+        }
+        if (bccomp(bcadd(self::num($data['goodQty'] ?? '0'), self::num($data['ngReworkQty'] ?? '0'), 6), '0', 6) <= 0) {
+            return;
+        }
+        $used = array_map(static fn (array $line): string => strtolower((string) $line['itemId']), $data['consumptions']);
+        $unused = array_values(array_diff(array_keys($inputs), $used));
+        if ($unused !== []) {
+            $names = array_column($db->select('select name from items where id = any(?::uuid[]) order by name', ['{'.implode(',', $unused).'}']), 'name');
+            throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsMaterial', ['process' => $stage->processName, 'materials' => implode(', ', $names)])]);
         }
     }
 

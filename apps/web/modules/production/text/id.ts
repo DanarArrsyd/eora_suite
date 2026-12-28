@@ -448,6 +448,7 @@ export const id: SameKeys<typeof en> = {
     alreadyRunning: (run) => `${run} sudah dimulai di baris ini`,
     runningNow: (run) => `${run} sedang berjalan.`,
     runPage: 'Koreksi atau batalkan',
+    materialMissing: (names: string) => `Belum ada di line: ${names}. Ambil dulu.`,
     materialFirst: 'Belum ada bahan di line. Ambil dulu.',
     leaderStarts: 'Production leader yang memulai run.',
     startFirst: 'Mulai run dulu.',

@@ -451,6 +451,7 @@ export const en = {
     alreadyRunning: (run: string) => `${run} was already started on this line`,
     runningNow: (run: string) => `${run} is running.`,
     runPage: 'Correct or cancel',
+    materialMissing: (names: string) => `Not at the line yet: ${names}. Take it first.`,
     materialFirst: 'No material at the line yet. Take it first.',
     leaderStarts: 'A production leader starts the run.',
     startFirst: 'Start the run first.',

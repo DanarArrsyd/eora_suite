@@ -582,5 +582,15 @@ Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), rever
 
 | # | Temuan | Jenis |
 |---|---|---|
-| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. | Perlu keputusan: peringatan atau larangan |
-| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. | Bug, hanya tampilan |
+| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. **Diperbaiki** (D-175): hasil good ditolak dan menyebut bahan yang kurang; barisnya *Butuh bahan*. Hasil yang hanya NG reject tetap bisa disimpan. | Diperbaiki, belum ada di PC kantor |
+| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. **Diperbaiki**, dan daftarnya sekarang bisa disaring menurut *Ditutup*. | Bug tampilan. Diperbaiki, belum ada di PC kantor |
+
+#### Yang berubah setelah perbaikan V-6 dan V-7
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | |
+| 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | |
+| 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | |
+| 264 | Ambil nut, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | |
+| 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | |

@@ -19,6 +19,7 @@ export const STATUS_ID: { readonly [D in StatusDomain]: Readonly<Record<StatusOf
     APPROVED: 'Disetujui',
     RELEASED: 'Dirilis',
     IN_PROGRESS: 'Sedang produksi',
+    PRODUCTION_COMPLETE: 'Produksi selesai',
     OPEN: 'Terbuka',
     POSTED: 'Diposting',
     REVERSED: 'Sudah di-reversal',

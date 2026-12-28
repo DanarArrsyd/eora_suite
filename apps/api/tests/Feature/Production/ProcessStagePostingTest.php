@@ -84,6 +84,29 @@ it('needs the pieces of the process before, not only its own material', function
     expect(psStock($t, 'DMO001'))->toBe([]);
 })->group('integration', 'production');
 
+it('makes no good piece without every material of its process; pieces rejected before it went in need none (D-175)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'WELD', 'wc' => 'wc2']], 'WELD');
+    $b = psBlanked($this, $t, $f, '200');
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '100']], ['goodQty' => '99', 'ngRejectQty' => '1'], 'ps-no-nut')
+        ->assertStatus(422)->assertJsonPath('errorMessages.consumptions.0', ['key' => 'stage.needsMaterial', 'params' => ['process' => 'Blanking (WELD)', 'materials' => 'Nut']]);
+    // a piece to repair becomes a good one later
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '190']], ['ngReworkQty' => '10'], 'ps-no-nut-rework')->assertStatus(422)->assertJsonValidationErrors('consumptions');
+    expect(psStock($t, 'DMO001'))->toBe([])->and(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-WLD-01 / UNRESTRICTED' => '200']);
+
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '195']], ['goodQty' => '0', 'ngRejectQty' => '5'], 'ps-reject-only')->assertCreated();
+    psCloseRun($this, $run['id']);
+    rtSwitch($this, $t, 'MAT');
+    psClear();
+    psIssue($this, $f, [['itemId' => $f['nut']['id'], 'qty' => '400']], 'ps-issue-nut', 'wc2')->assertCreated();
+    rtSwitch($this, $t, 'PRL');
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '0'], $f['nut']['id'] => [null, '10']], ['goodQty' => '195'], 'ps-with-nut')->assertCreated();
+    expect(psStock($t, 'DMO001'))->toBe(['NG-01 / REJECTED' => '5', 'QC-01 / PENDING_QC' => '195']);
+})->group('integration', 'production');
+
 it('starts a run from the SPK line of a counted process only', function () {
     $t = TenantFixtures::provision();
     AccessFixtures::roles($t);

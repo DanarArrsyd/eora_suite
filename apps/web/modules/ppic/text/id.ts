@@ -58,6 +58,7 @@ export const id: SameKeys<typeof en> = {
   standardYield: (value: string | number) => ` · yield standar ${value}`,
   cancelledBecause: 'Dibatalkan karena',
   closed: 'Ditutup',
+  productionComplete: 'Produksi selesai',
   perPiece: 'Per pcs',
   required: 'Dibutuhkan',
   issued: 'Dikeluarkan',

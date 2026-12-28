@@ -232,6 +232,27 @@ test('work orders: a second person releases it (materials fixed) or returns it w
   expect(writes[1]).toMatchObject({ body: { reason: 'Use next week MPS run' } });
 });
 
+test('a closed work order says Closed in the list as on its page, and can be filtered (V-7)', async ({ page }) => {
+  await mockApi(page, '/auth/me', ME(PLANNER));
+  await mockApi(
+    page,
+    '/query/planning.work_orders?*',
+    page1([
+      { ...WO, status: 'CLOSED' },
+      { ...WO, id: ID(9), code: 'WO-P1-2026-0009', status: 'PRODUCTION_COMPLETE' },
+    ]),
+  );
+  await mockApi(page, '/query/core.plants?*', page1([{ id: ID(2), code: 'P1', name: 'Plant 1', status: 'ACTIVE', version: 1 }]));
+  await page.goto('/ppic/work-orders');
+  const row = page.getByRole('row').filter({ hasText: WO.code });
+  await expect(row.getByText('Closed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'WO-P1-2026-0009' }).getByText('Production complete', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table').getByText('Draft', { exact: true })).toHaveCount(0);
+  const asked = page.waitForRequest((r) => decodeURIComponent(r.url()).includes('planning.work_orders') && decodeURIComponent(r.url()).includes('CLOSED'));
+  await page.goto('/ppic/work-orders?f.status=CLOSED');
+  await asked;
+});
+
 test('a work order with processes shows the plan of each, its leftovers and whole sheets (A22)', async ({ page }) => {
   const stage = (no: number, processName: string, over: Record<string, unknown>) => ({
     id: ID(60 + no),

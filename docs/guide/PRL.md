@@ -58,6 +58,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
    - **Part dengan beberapa proses** (D-173): tiap proses punya barisnya sendiri. Proses kedua dan seterusnya mengerjakan hasil good proses sebelumnya, bukan coil. Barang itu datang sendiri ke line begitu hasil proses sebelumnya disimpan; sebelum itu statusnya **Waiting for** (Menunggu) nama prosesnya dan **Start** (Mulai) belum bisa ditekan.
    - Yang diisi di proses itu adalah **sisa barangnya, dihitung per pcs**; tidak perlu timbangan. Bila yang terpakai lebih banyak daripada good + NG, muncul selisihnya, misalnya **50 PCS not accounted for** (50 PCS belum terjelaskan). Cek dulu apakah ada NG yang belum diisi. Kalau memang selisih, simpan saja: alasannya boleh dipilih sekarang atau nanti.
    - Good + NG lebih banyak daripada yang terpakai tidak bisa disimpan. Hitung ulang, atau koreksi hasil proses sebelumnya.
+   - Proses yang memakai bahan tambahan, misalnya nut, tetap **Needs material** (Butuh bahan) sampai bahannya diambil. Hasil good atau NG repair tanpa bahan itu ditolak; hasil yang hanya NG reject boleh.
    - Baris bertanda **Reported at** (Dilaporkan di) nama proses tidak punya isian: ambil bahan dan isi hasilnya di baris proses yang disebut.
 4. Advanced → Materials → Material Return → minta pengembalian sisa bahan ke gudang.
 5. **Finish** (Selesai) setelah pekerjaannya selesai. Satu run menerima satu hasil per shift: untuk tambahan di shift yang sama, tekan Finish lalu Start lagi; untuk shift berikutnya, **Enter the next shift** (Isi shift berikutnya).
