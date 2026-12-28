@@ -95,6 +95,9 @@
     "issue.material": {
       "text": "Choose a material of {workOrder}'s material lines."
     },
+    "issue.otherLine": {
+      "text": "{item} is not used at {workCenter}. Issue it to {lines}."
+    },
     "material.needsLot": {
       "text": "This material is tracked by lot: choose one of its lots."
     },
@@ -996,6 +999,10 @@
     "inbox.rejectedBecause": {
       "title": "Rejected: {document}",
       "text": "{person} rejected your {kind|approvalKind}. Reason: {reason}"
+    },
+    "inbox.cancelRefused": {
+      "title": "Cancellation refused: {document}",
+      "text": "{person} refused to cancel the replacement for this return, so it is still owed. Reason: {reason}"
     },
     "inbox.unplannedReported": {
       "title": "Review output without a work order: {report} · {item}",

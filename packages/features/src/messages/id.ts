@@ -41,6 +41,7 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   },
   'issue.workCenterInactive': { text: 'Lokasi Bahan di Produksi untuk work center ini tidak aktif. Pilih work center lain atau aktifkan lagi.' },
   'issue.material': { text: 'Pilih bahan yang ada di daftar bahan {workOrder}.' },
+  'issue.otherLine': { text: '{item} tidak dipakai di {workCenter}. Keluarkan ke {lines}.' },
   'material.needsLot': { text: 'Bahan ini dilacak per lot: pilih salah satu lotnya.' },
   'material.noLot': { text: 'Bahan ini tidak dilacak per lot. Kosongkan lotnya.' },
   'location.materials': { text: 'Pilih lokasi gudang bahan di plant ini.' },
@@ -417,6 +418,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
   'inbox.returnedBecause': { title: 'Dikembalikan: {document}', text: '{person} mengembalikan {kind|approvalKind} Anda. Alasan: {reason}' },
   'inbox.rejected': { title: 'Ditolak: {document}', text: '{person} menolak {kind|approvalKind} Anda.' },
   'inbox.rejectedBecause': { title: 'Ditolak: {document}', text: '{person} menolak {kind|approvalKind} Anda. Alasan: {reason}' },
+  'inbox.cancelRefused': {
+    title: 'Pembatalan ditolak: {document}',
+    text: '{person} menolak membatalkan penggantian untuk retur ini, jadi barangnya masih harus diganti. Alasan: {reason}',
+  },
   'inbox.unplannedReported': {
     title: 'Periksa hasil tanpa WO: {report} · {item}',
     text: '{person} melaporkan {qty} {unit} di {workCenter}: {reason|unplannedReason}. Periksa paling lambat {due}.',
@@ -447,6 +452,17 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
     title: 'Password akun berizin khusus diganti',
     text: 'Password {person} diganti pada {at}. Bila ini tidak diharapkan, tangguhkan anggota ini di Administrasi → User dan hubungi bantuan.',
   },
+};
+
+/** What the API calls a request that has no number yet (`{document}`); a document number has no entry and stays. */
+export const DOCUMENTS_ID: Readonly<Record<string, string>> = {
+  'Adjustment request': 'Permintaan koreksi stok',
+  'Opening balance request': 'Permintaan saldo awal',
+  'Return to sender request': 'Permintaan retur ke pengirim',
+  'FG back to repair request': 'Permintaan tarik FG ke repair',
+  'Reversal request': 'Permintaan reversal',
+  'QC release request': 'Permintaan pelolosan QC',
+  'WO close exception': 'Permintaan pengecualian tutup WO',
 };
 
 /** Words for the codes a message carries, e.g. `{status|status}`. */

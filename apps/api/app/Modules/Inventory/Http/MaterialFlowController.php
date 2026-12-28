@@ -98,15 +98,15 @@ final class MaterialFlowController
         foreach ($db->select('select distinct component_item_id from work_order_materials where work_order_id = ?', [$wo->id]) as $row) {
             $materials[(string) $row->component_item_id] = true;
         }
-        // D-173 (3): what a process left in a rack goes to the line of the process that works on it
-        foreach (WorkOrderStages::at($db, (string) $wo->id, strtolower($data['workCenterId'])) as $stage) {
-            if ($stage->inputItemId !== null) {
-                $materials[$stage->inputItemId] = true;
-            }
-        }
+        // D-173 (3), doc 58 P-4: with several processes a material, and what a process left in a rack, goes only to the line that
+        // uses it; anywhere else no run could consume it
+        $lineOf = WorkOrderStages::linesByItem($db, (string) $wo->id);
         foreach (array_values($data['lines']) as $i => $line) {
             $item = strtolower($line['itemId']);
-            if (! isset($materials[$item])) {
+            if (isset($lineOf[$item]) && ! in_array(strtolower($data['workCenterId']), $lineOf[$item], true)) {
+                throw ValidationException::withMessages(["lines.{$i}.itemId" => $this->otherLine($db, $item, strtolower($data['workCenterId']), $lineOf[$item])]);
+            }
+            if (! isset($materials[$item]) && ! isset($lineOf[$item])) {
                 throw ValidationException::withMessages(["lines.{$i}.itemId" => Message::of('issue.material', ['workOrder' => $wo->wo_no])]);
             }
             $unit = $db->selectOne('select i.lot_controlled, u.code as uom, u.decimals from items i join uoms u on u.id = i.base_uom_id where i.id = ?', [$item]);
@@ -123,6 +123,15 @@ final class MaterialFlowController
         }
 
         return $this->issued($db, $this->postings->post($db, $command));
+    }
+
+    /** @param  list<string>  $lines  the work centers that use the item */
+    private function otherLine(EoraPostgresConnection $db, string $item, string $workCenter, array $lines): Message
+    {
+        $code = static fn (string $id): string => (string) $db->selectOne('select code from work_centers where id = ?', [$id])->code;
+
+        return Message::of('issue.otherLine', ['item' => (string) $db->selectOne('select code from items where id = ?', [$item])->code,
+            'workCenter' => $code($workCenter), 'lines' => implode(', ', array_map($code, $lines))]);
     }
 
     /**

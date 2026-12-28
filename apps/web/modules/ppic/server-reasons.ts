@@ -35,6 +35,7 @@ const REASONS_ID: readonly (readonly [RegExp, string])[] = [
   [/^net weight of (\S+)$/, 'berat bersih $1'],
   [/^scrap weighed in KG \(posted in (\S+)\)$/, 'scrap yang ditimbang dalam KG (diposting dalam $1)'],
   [/^weighed scrap or "No scrap"$/, 'scrap yang ditimbang atau "Tidak ada scrap"'],
+  [/^worked out for the whole work order, as the part has several processes$/, 'dihitung untuk seluruh work order, karena part ini punya beberapa proses'],
   [/^standard yield of the routing$/, 'yield standar di routing'],
 ];
 

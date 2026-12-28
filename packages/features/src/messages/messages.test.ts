@@ -30,6 +30,12 @@ describe('messages of the API in Indonesian (A14 PR-2)', () => {
     expect([...new Set(used)].filter((d) => !TERMS_ID[d])).toEqual([]);
   });
 
+  it('names a request that has no number yet in Indonesian, and keeps a number as it is (UAT V-4)', () => {
+    const rejected = (document: string) => translate({ key: 'inbox.rejected', params: { document, kind: 'reversal', person: 'Budi' } }, 'id')?.title;
+    expect(rejected('Reversal request')).toBe('Ditolak: Permintaan reversal');
+    expect(rejected('REV-P1-2026-0001')).toBe('Ditolak: REV-P1-2026-0001');
+  });
+
   it('puts values and the words of codes into the sentence', () => {
     const message = { key: 'issue.notReleased', params: { workOrder: 'WO-1', status: 'IN_PROGRESS' } };
     expect(translate(message, 'id')).toEqual({

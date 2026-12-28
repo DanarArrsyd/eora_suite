@@ -207,10 +207,14 @@ export type WorkOrder = {
     atProductionQty: string;
     /** The unit issued, at-production and issue quantities are in: the material's base unit (the ledger posts in it). */
     baseUomCode: string;
+    /** With several processes the line of the one that uses it, the only one it is issued to (doc 58 P-4). */
+    workCenterId?: string | null;
   }[];
   /** Pieces of a process put away for this work order, at the work center that works on them (D-173). */
   leftovers?: { itemId: string; itemCode: string; itemName: string; uomCode: string; workCenterId: string; openQty: string }[];
   workCenters: { id: string; code: string; name: string; opSeq: number }[];
+  /** The counted processes, when the work order has several (D-173). */
+  stages?: { workCenterId: string }[];
 };
 
 type StockLine = {
@@ -233,14 +237,17 @@ type IssueBody = {
   lines: { itemId: string; lotId: string | null; fromLocationId: string; qty: string }[];
 };
 
-/** The work order's materials and, at the work center that works on them, the pieces of a process it put away. */
-export const withLeftovers = (o: WorkOrder, workCenter: string): WorkOrder => ({
+/** Where material can go: any line of the routing or, with several processes, only the lines where one is counted. */
+export const issueLines = (o: WorkOrder) => (o.stages?.length ? o.workCenters.filter((w) => o.stages!.some((s) => s.workCenterId === w.id)) : o.workCenters);
+
+/** What goes to one work center: the materials used there and the pieces of a process put away for it. */
+export const materialsAt = (o: WorkOrder, workCenter: string): WorkOrder => ({
   ...o,
   materials: [
     ...(o.leftovers ?? [])
       .filter((l) => l.workCenterId === workCenter)
       .map((l, i) => ({ ...l, lineNo: -1 - i, requiredQty: l.openQty, issuedQty: '0', atProductionQty: '0', baseUomCode: l.uomCode })),
-    ...o.materials,
+    ...o.materials.filter((m) => !m.workCenterId || m.workCenterId === workCenter),
   ],
 });
 
@@ -272,8 +279,9 @@ function IssuePage({ initialWo }: { initialWo: string }) {
     retry: false,
   });
   const o = order.data?.data;
+  const lines = o ? issueLines(o) : [];
   // default to the first operation's work center (D-110)
-  const workCenter = wcId || o?.workCenters[0]?.id || '';
+  const workCenter = wcId || lines[0]?.id || '';
   if (me.isPending) return <LoadingState title={tx.loading} />;
   if (!canIssue) {
     return (
@@ -340,7 +348,7 @@ function IssuePage({ initialWo }: { initialWo: string }) {
                   onValueChange={setWcId}
                   disabled={!o || lost}
                   placeholder={tx.chooseWorkCenter}
-                  options={(o?.workCenters ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
+                  options={lines.map((w) => ({ value: w.id, label: `${w.code} · ${w.name} (op ${w.opSeq})` }))}
                 />
               )}
             </Field>
@@ -349,11 +357,13 @@ function IssuePage({ initialWo }: { initialWo: string }) {
         </CardContent>
       </Card>
 
-      {o ? (
+      {o && materialsAt(o, workCenter).materials.length === 0 ? (
+        <EmptyState title={tx.nothingUsedHere} />
+      ) : o ? (
         // another process may take other materials: what was entered for the first one does not go along
         <IssueForm
-          key={issueKey(withLeftovers(o, workCenter))}
-          order={withLeftovers(o, workCenter)}
+          key={issueKey(materialsAt(o, workCenter))}
+          order={materialsAt(o, workCenter)}
           workCenter={workCenter}
           onIssued={setNotice}
           onLost={setLost}

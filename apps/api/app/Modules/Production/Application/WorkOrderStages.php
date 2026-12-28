@@ -80,6 +80,24 @@ final readonly class WorkOrderStages
         return self::where($db, 's.work_order_id = ? and s.work_center_id = ?', [$workOrderId, $workCenterId]);
     }
 
+    /**
+     * The lines where a work order's materials and pieces are used (doc 58 P-4): what is issued elsewhere no process there may
+     * consume. Empty for a work order without processes, which takes its materials at any line of its routing.
+     *
+     * @return array<string, list<string>> work centers by item id
+     */
+    public static function linesByItem(EoraPostgresConnection $db, string $workOrderId): array
+    {
+        $lines = [];
+        foreach (self::where($db, 's.work_order_id = ?', [$workOrderId]) as $stage) {
+            foreach (array_keys(self::inputs($db, $stage)) as $item) {
+                $lines[$item] = array_values(array_unique([...($lines[$item] ?? []), $stage->workCenterId]));
+            }
+        }
+
+        return $lines;
+    }
+
     /** The stage that works on the pieces of the one before it. */
     public static function using(EoraPostgresConnection $db, string $workOrderId, string $itemId): ?Stage
     {

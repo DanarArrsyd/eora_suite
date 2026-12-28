@@ -7,6 +7,7 @@ namespace App\Platform\Approvals;
 use App\Platform\Database\EoraPostgresConnection;
 use App\Platform\Messages\Message;
 use App\Platform\Query\QueryDefinition;
+use Closure;
 use LogicException;
 use stdClass;
 
@@ -208,18 +209,37 @@ final class Approvals
         if ($doc === null || $doc->requester === null) {
             return 0;
         }
-        $member = $db->selectOne("select m.id from memberships m where m.user_id = ? and m.status = 'ACTIVE'", [$doc->requester]);
+        $because = $reason !== null && $reason !== '';
+
+        return $this->tell($db, (string) $doc->requester, "approval.{$outcome}", $outcome === 'approved' ? 'INFO' : 'WARNING', (string) $doc->link,
+            static fn (string $by) => Message::of('inbox.'.$outcome.($because ? 'Because' : ''), ['document' => (string) $doc->label, 'person' => $by, 'kind' => $kind] + ($because ? ['reason' => $reason] : [])));
+    }
+
+    /**
+     * Tells who asked that a second person refused to cancel a replacement owed for returned goods: refusing clears the
+     * request, so nothing on the return shows it any more (doc 45 R-5).
+     */
+    public function cancellationRefused(EoraPostgresConnection $db, string $requester, string $return, string $returnNo, string $reason): int
+    {
+        return $this->tell($db, $requester, 'approval.rejected', 'WARNING', '/delivery/customer-returns?return='.$return,
+            static fn (string $by) => Message::of('inbox.cancelRefused', ['document' => $returnNo, 'person' => $by, 'reason' => $reason]));
+    }
+
+    /**
+     * One inbox row for the requester, unless they left or decided it themself.
+     *
+     * @param  Closure(string): Message  $message  given the name of who decided
+     */
+    private function tell(EoraPostgresConnection $db, string $requester, string $kind, string $severity, string $link, Closure $message): int
+    {
+        $member = $db->selectOne("select m.id from memberships m where m.user_id = ? and m.status = 'ACTIVE'", [$requester]);
         $actor = (string) $db->selectOne('select c.actor from ctx_api.context() c')->actor;
-        if ($member === null || $actor === (string) $doc->requester) {
+        if ($member === null || $actor === $requester) {
             return 0;
         }
-        $by = ($db->selectOne('select display_name from users where id = ?', [$actor])->display_name ?? 'Someone');
-        $event = (string) $db->selectOne('select uuidv7() as id')->id;
-        $because = $reason !== null && $reason !== '';
-        $message = Message::of('inbox.'.$outcome.($because ? 'Because' : ''), ['document' => (string) $doc->label, 'person' => (string) $by, 'kind' => $kind] + ($because ? ['reason' => $reason] : []));
+        $by = (string) ($db->selectOne('select display_name from users where id = ?', [$actor])->display_name ?? 'Someone');
 
-        return $this->send($db, (string) $member->id, (string) $doc->requester, $event, "approval.{$outcome}", $outcome === 'approved' ? 'INFO' : 'WARNING', false,
-            $message, (string) $doc->link, null, null, null);
+        return $this->send($db, (string) $member->id, $requester, (string) $db->selectOne('select uuidv7() as id')->id, $kind, $severity, false, $message($by), $link, null, null, null);
     }
 
     /** The permission that decides this document: the kind's, unless the document names another (a QC reversal). */

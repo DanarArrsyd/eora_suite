@@ -12,6 +12,7 @@ use App\Modules\Inventory\Http\ReceiptController;
 use App\Platform\Access\Authorizer;
 use App\Platform\Access\Scope;
 use App\Platform\Access\SelfApproval;
+use App\Platform\Approvals\Approvals;
 use App\Platform\Audit\AuditRecorder;
 use App\Platform\Calendar\BusinessCalendar;
 use App\Platform\Database\EoraPostgresConnection;
@@ -245,6 +246,8 @@ final class CustomerReturnController
         $o = $this->decidable($db, $obligation);
         $this->change($db, $o, $expected, 'cancel_reason = null, cancel_requested_by = null, cancel_requested_at = null', [],
             'replacement_obligation.cancel_rejected', ['reason' => trim($data['reason'])]);
+        app(Approvals::class)->cancellationRefused($db, (string) $o->cancel_requested_by, (string) $o->return_document_id,
+            (string) $db->selectOne('select doc_no from inventory_documents where id = ?', [$o->return_document_id])->doc_no, trim($data['reason']));
 
         return $this->respondObligation($db, (string) $o->id);
     }

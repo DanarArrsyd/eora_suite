@@ -127,6 +127,40 @@ test('material issue: materials issues lots of a released work order to a work c
   });
 });
 
+test('with several processes each line is offered only the material its process uses (doc 58 P-4, UAT V-1)', async ({ page }) => {
+  const order = {
+    ...WO,
+    materials: WO.materials.map((m, i) => ({ ...m, workCenterId: ID(i === 0 ? 30 : 31) })),
+    workCenters: [...WO.workCenters, { id: ID(32), code: 'BND-01', name: 'Bending', opSeq: 30 }, { id: ID(33), code: 'WSH-01', name: 'Washing', opSeq: 40 }],
+    stages: [{ workCenterId: ID(30) }, { workCenterId: ID(31) }, { workCenterId: ID(32) }],
+  };
+  await mockApi(page, '/auth/me', ME(['materials.issue.view', 'materials.issue.create', 'materials.issue.post', 'planning.wo.view', 'inventory.stock.view']));
+  await mockApi(
+    page,
+    '/query/planning.work_orders?*',
+    page1([{ id: WO.id, code: WO.code, itemCode: WO.itemCode, qty: WO.qty, uomCode: 'PCS', dueDate: WO.dueDate }]),
+  );
+  await mockApi(page, '/query/inventory.stock?*', page1(STOCK));
+  await mockApi(page, `/planning/work-orders/${WO.id}`, { status: 200, json: { data: order } });
+  await page.goto('/materials/material-issue?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Released work order' }), /^WO-P1-2026-0001 · /);
+  await expect(page.getByRole('button', { name: 'Add COIL-SPCC-12 lot' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add NUT-M8 lot' })).toHaveCount(0);
+
+  const line = page.getByRole('combobox', { name: 'To work center' });
+  await line.click();
+  // Washing is not counted: nothing issued there could be used
+  await expect(page.getByRole('option')).toHaveCount(3);
+  await page.getByRole('option', { name: /^WLD-01/ }).click();
+  await expect(page.getByRole('button', { name: 'Add NUT-M8 lot' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add COIL-SPCC-12 lot' })).toHaveCount(0);
+
+  await choose(page, line, /^BND-01/);
+  await expect(page.getByText('No material goes to this line: its process works on the pieces of the process before it.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Issue material' })).toHaveCount(0);
+  await axe(page);
+});
+
 test('material return: production asks, materials receives what it weighed into a rack', async ({ page }) => {
   const writes: { url: string; body: unknown }[] = [];
   let row: Record<string, unknown> = {
