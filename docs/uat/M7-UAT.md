@@ -560,3 +560,26 @@ Kolom K menunjuk kriteria doc 58 §6.
 | 257 | Setel `EORA_PROCESS_STAGES=false`, mulai ulang, rilis WO baru. Nyalakan lagi. | WO baru tanpa proses; WO yang sudah punya proses tetap berjalan. | 8 | Tes otomatis saja |
 
 Kriteria 5 (sisa milik customer hanya untuk customer itu) dibuktikan oleh tes otomatis (`StagePlanningTest`, `StageSpkTest`); coba di sini bila ada customer yang memasok bahannya sendiri.
+
+### Hasil di PC kantor (Claude, tenant latihan `kenco`, 2026-12-28)
+
+Versi `bb5eb865` (#194). Semua lewat layar, dengan data fiktif dari `docs/uat/office`, satu akun Supervisor dan mode operator tunggal menyala. Batas antar role tidak diuji di sini; itu sudah diuji di demo Mac.
+
+| Bagian | Yang dilihat | Langkah terkait | Hasil |
+|---|---|---|---|
+| Impor dan persetujuan | 8 file tanpa baris merah; 3 routing, 3 BOM dan 3 map disetujui | 225 | OK |
+| Bahan masuk | Coil 1.000 KG, nut 5.000, sheet 130; coil diloloskan dulu sebelum bisa dipakai | 196, 198 | OK |
+| Kanban dan Generate SPK | WO 100 / 160 / 100; sheet 2 dan 8; Blanking `BRK-C300` 104 | 251 | OK |
+| `BRK-A100` | Forming 100 pindah ke LINE-W tanpa masuk QC; form Forming hanya menawarkan coil. Las: 97 good menunggu QC, 3 di NG; nut berkurang 200 | 229, 231, 232 | OK, lihat V-6 |
+| `BRK-B200` | Satu proses, 2 sheet menjadi 160 pcs | 253 | OK |
+| QC | 97 dan 160 langsung masuk FG (`FGR-…`) | 211 | OK |
+| Kirim dan Kanban | 97 dan 100 terkirim; FG sisa 0 dan 60; sisa kanban 3 dan 0 | 189 sampai 194 | OK |
+| Lacak Mundur | Surat jalan, FG, Forming, lalu lot coil, nut dan sheet beserta lot suppliernya | 242 | OK |
+| `BRK-C300`, selisih hitung | Blanking 104. Forming sisa 20: good 90 ditolak karena yang terpakai 84; good 80 tersimpan dengan selisih 4, lalu alasannya diisi | 243, 245 sampai 248 | OK |
+| `BRK-C300`, sisa | WO tidak bisa ditutup selama 20 pcs masih di line, dan penyebabnya tertulis. Setelah 20 pcs diterima di rak `SF-A01`, WO bisa ditutup | 234 sampai 236 | OK |
+
+Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), reversal (237), terima sisa kurang dari hitungan (249), MPS/MRP (252), HP asli (256).
+
+| # | Temuan | Jenis |
+|---|---|---|
+| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. | Perlu keputusan: peringatan atau larangan |

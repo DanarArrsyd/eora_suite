@@ -24,7 +24,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 | ☑ | A21 | Alur ringkas (doc 57, D-171) | #180, #183 sampai #187; satu run per baris SPK #188 (D-172); perbaikan UAT #189 | temuan T-3 menunggu keputusan owner |
 | ◐ | A22 | Part dengan beberapa proses (doc 58, D-173, D-174) | kode selesai: #190 sampai #193; `EORA_PROCESS_STAGES` menyala | UAT §A22 di PC kantor, lalu PR kecil melepas sakelar |
 | ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
-| ◐ | A8 | UAT alur utama | §A21 dan sebagian besar §A22 sudah dicoba Claude di demo Mac; hasil per langkah di `docs/uat/M7-UAT.md` | owner di PC kantor, setelah update. Data demo ditolak di server produksi: pakai Import dari `docs/uat/samples` |
+| ◐ | A8 | UAT alur utama | §A21 dan sebagian besar §A22 sudah dicoba Claude di demo Mac; dan alur utamanya di PC kantor (2026-12-28); hasil per langkah di `docs/uat/M7-UAT.md` | temuan V-6 menunggu keputusan; HP asli belum. Data demo ditolak di server produksi: pakai Import dari `docs/uat/samples` |
 | ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
 
 Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat doc 44 dan register). Dokumen D-162/D-163 dan doc 49–52: #152, main `2ac1d26`.
