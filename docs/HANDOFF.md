@@ -9,7 +9,7 @@ M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code t
 - UAT on the Mac, 2026-12-26 (tenant `demo-uat7`, fictitious): §A14 to §A17, 167, 169, 186, 203, 234, 239, 252, 253, 255 done; results in `docs/uat/M7-UAT.md`. Still open there: reading the terms with the roles (140, 150, 156, 163), real phones, 256.
 ## In progress
 - Branch `fix/uat-office-v6-v7` (local, on top of the docs branch, not pushed, no migration): V-6 (D-175), V-7, V-8 of the UAT on the office PC, more room in table rows (D-176). Two reviews done, their P1/P2 fixed; the owner keeps D-135 for company nuts beside a customer's coil.
-- Paused by the owner on 2026-12-28 during the last test run. After the last commit passed: browser suite 417, PHPStan, lint, typecheck, unit, `ProcessStagePostingTest`, `ProductionFloorTest`, `MaterialOwnershipTest`. **Not run on it: the whole backend suite (switch on) and `tests/Feature/Production` with the switch off.** Before it, both passed (switch off: 859). Then wait for the owner's "Push + PR".
+- All suites passed on its code (`3ef9f3f9`, 2026-12-29): backend 860 with the switch on, Production 136 with it off, browser 417, PHPStan, lint, typecheck, unit. Waits for the owner's "Push + PR".
 ## Next step
 1. **Office PC updated to `bb5eb865` (#194) on 2026-12-28** (it was at #188; the owner reports sign-in and pages fine; the `api-web` step of *Masalah umum* was needed again). Next there: the check of step 2, then UAT.
 2. **Before any new work order there:** check approved routings with several processes. Every process with *Reports quantity* = Yes now needs its own result, a final inspection step too (runbook, section on A22). On 2026-12-24 the tenant had no approved routing.
