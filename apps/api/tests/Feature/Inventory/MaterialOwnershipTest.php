@@ -75,6 +75,7 @@ it('enforces the WO customer, rejects mixed production and preserves the owner t
     $consumption = ['itemId' => $f['coil']['id'], 'lotId' => $rm['lotId'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '5', 'evidence' => 'Scale'];
     $post = ['runId' => $run['id'], 'goodQty' => '10', 'consumptions' => [$consumption, ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '3', 'evidence' => 'Counted']]];
     spa($this)->postJson('/api/v1/production/postings', $post, ['Idempotency-Key' => 'owner-mixed-output'])->assertUnprocessable()->assertJsonValidationErrors('consumptions');
+    // the company's nuts cannot join the customer's coil, so they are not asked for either (D-175)
     $post['consumptions'] = [$consumption];
     // Inactivation prevents new owner receipts, but must not erase or freeze already issued material lineage.
     AccessFixtures::run($t, fn (EoraPostgresConnection $db) => $db->update("update customers set status='INACTIVE' where id=?", [$f['customer']]));

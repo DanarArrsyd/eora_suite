@@ -392,6 +392,9 @@
     "stage.needsInput": {
       "text": "{process} works on the pieces of the process before it. Enter what is left of them."
     },
+    "stage.needsMaterial": {
+      "text": "{process} also uses {materials}. Take it if it is not at the line yet, then enter how much is left after this result."
+    },
     "stage.moreThanInput": {
       "text": "{made} pcs were made but only {used} pcs of the process before were used. Check the count, or correct the earlier result."
     },

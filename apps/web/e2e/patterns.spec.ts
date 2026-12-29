@@ -56,13 +56,13 @@ test.describe('enterprise list example (desktop)', () => {
     await expect(page).not.toHaveURL(/page=2/);
   });
 
-  test('every table is Compact with no density control, an old Comfortable choice is ignored (D-160)', async ({ page }) => {
+  test('every table is Compact with no density control, an old Comfortable choice is ignored (D-160, D-176)', async ({ page }) => {
     await page.goto(LIST);
     await page.evaluate(() => window.localStorage.setItem('eora.pref.table-density', 'comfortable'));
     await page.reload();
     const firstRow = table(page).locator('tbody tr').first();
-    await expect(firstRow).toHaveJSProperty('offsetHeight', 34);
-    await expect(table(page).locator('thead tr').first()).toHaveJSProperty('offsetHeight', 32);
+    await expect(firstRow).toHaveJSProperty('offsetHeight', 40);
+    await expect(table(page).locator('thead tr').first()).toHaveJSProperty('offsetHeight', 36);
     await expect(page.getByRole('group', { name: 'Row density' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Comfortable' })).toHaveCount(0);
     // row actions 28 px on desktop (≥ 24 px target, WCAG 2.5.8)

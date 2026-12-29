@@ -28,7 +28,7 @@ Supersedes ADR-0009 (Ledger Ink / Andon Signal / condensed industrial typography
 1. **Correct over pretty.** Labels, metrics, statuses and units follow docs 02, 15, 16, ADR-0002..0005. A visual change never alters a formula, a ledger posting or a state machine.
 2. **Decision first.** Each screen names the decision its user makes there; layout puts the deciding information first (exceptions before charts, the deciding column early in tables).
 3. **Familiar and consistent.** Same filter bar, table, tabs, badges, buttons and page template in every module; modules differ only by configuration, data source and permission.
-4. **Dense but legible.** 13–14 px data, 44 px table rows, clear grouping, generous but not wasteful whitespace.
+4. **Dense but legible.** 13–14 px data, 40 px table rows, clear grouping, generous but not wasteful whitespace.
 5. **Progressive disclosure, not hiding.** Formulas, audit and secondary data sit behind tabs/disclosure; critical decision data (status, quantity, variance, risk) is always visible.
 6. **Honest states.** Every view designs loading, empty (first run vs filtered), error, no-permission, offline, stale, conflict and period-locked states, each naming the cause and the next action.
 7. **Accessible by default.** WCAG 2.2 AA target, keyboard complete, visible focus, status never colour-only, touch targets ≥ 24 px desktop (≥ 44 px where touch is expected), ≥ 48 px on PWA.

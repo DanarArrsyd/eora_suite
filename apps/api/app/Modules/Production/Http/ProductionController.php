@@ -307,11 +307,12 @@ final class ProductionController
 
     /**
      * A process consumes its own materials and what the process before it made, and nothing of another one's although it
-     * lies at the same work center (D-173 (2)).
+     * lies at the same work center (D-173 (2)). Good pieces need all of them, and so do pieces to repair, which become good later
+     * (D-175): a welded part without a nut is not reported. Pieces rejected before the material went in may be.
      *
      * @param  array<string, mixed>  $data
      */
-    private function checkStage(EoraPostgresConnection $db, ?Stage $stage, array $data): void
+    private function checkStage(EoraPostgresConnection $db, string $run, ?Stage $stage, array $data): void
     {
         if ($stage === null) {
             return;
@@ -327,6 +328,24 @@ final class ProductionController
         }
         if ($stage->inputItemId !== null && ! $usesInput) {
             throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsInput', ['process' => $stage->processName])]);
+        }
+        if (bccomp(bcadd(self::num($data['goodQty'] ?? '0'), self::num($data['ngReworkQty'] ?? '0'), 6), '0', 6) <= 0) {
+            return;
+        }
+        $used = array_map(static fn (array $line): string => strtolower((string) $line['itemId']), $data['consumptions']);
+        $unused = array_diff(array_keys($inputs), $used);
+        if ($unused !== []) {
+            // one result has one owner (D-135): beside a customer's material the company's cannot be entered, so it is not asked for
+            $names = array_column($db->select(
+                'select i.name from items i join production_runs r on r.id = ? where i.id = any(?::uuid[]) and not exists (
+                        select 1 from lots c where c.id = any(?::uuid[]) and c.owner_customer_id is not null
+                           and not '.WorkOrderStages::customerHas('i.id', 'c.owner_customer_id', 'r.plant_id', 'r.work_order_id', 'r.work_center_id').') order by i.name',
+                [$run, '{'.implode(',', $unused).'}', '{'.implode(',', array_filter(array_column($data['consumptions'], 'lotId'))).'}'],
+            ), 'name');
+            if ($names === []) {
+                return;
+            }
+            throw ValidationException::withMessages(['consumptions' => Message::of('stage.needsMaterial', ['process' => $stage->processName, 'materials' => implode(', ', $names)])]);
         }
     }
 
@@ -416,7 +435,7 @@ final class ProductionController
         };
         // D-173: a process with a next one makes its semi-finished item, straight to that one's line for the same work order
         $stage = WorkOrderStages::ofRun($db, (string) $r->id);
-        $this->checkStage($db, $stage, $data);
+        $this->checkStage($db, (string) $r->id, $stage, $data);
         $toNext = null;
         $items = ['' => $r];
         if ($stage?->outputItemId !== null) {

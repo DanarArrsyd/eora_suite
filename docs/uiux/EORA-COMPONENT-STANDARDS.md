@@ -47,17 +47,17 @@ type FilterField = { key: string; label: string; locked?: boolean /* workspace s
 - `manualPagination`, `manualSorting`, `manualFiltering`; server returns rows + `meta {total|has_more, as_of, timezone}`. Never load all rows for client pagination.
 - Columns from QueryDefinition schema + page column defs (format only). Column visibility, order and width saved per user. Resizing on wide data tables only.
 - **Compact rows only** (D-160, 2026-12-15; replaces the per-user density preference of D-026/D-029/D-154) — every table, editing grids included, uses one preset; there is no density control. Compact never hides critical information, quantity/UOM or critical operational status; columns marked `critical` cannot be hidden. Usable with mouse, keyboard and touch; phones use the card layout with 44 px targets:
-  | Token | Compact (only preset, D-160) |
+  | Token | Compact (only preset, D-160, D-176) |
   |---|---|
-  | Row height | 34 px |
-  | Header height | 32 px |
+  | Row height | 40 px (5 px above and below a control; a taller field makes its row higher) |
+  | Header height | 36 px |
   | Cell padding x | 12 px (two paddings hold one 24 px resize edge, D-155) |
   | Body text | 12.5 px |
   | Secondary sub-line | none (D-154 U-1): extra information is its own column or in the detail drawer / row expansion; a tooltip on truncated free text is only a supplement. *Transitional (doc 46 §4 stage 1): until a module's PR moves it, a column's `sub` text renders on the same line after `·` (read as "value, secondary"), stacked on phone cards.* |
   | Status badge | 20 px |
-  | Row action buttons | 28 px (spacing keeps ≥ 24 px target rule) |
+  | Buttons in a row | 28 px (spacing keeps ≥ 24 px target rule) |
   **Column widths (D-155):** every desktop column can be resized by dragging its header edge (a 24 px button on the column border named "Width of <column> column", hidden while a pinned column covers it; click = Wider / Narrower / Natural width menu, ←/→ with Shift for 64 px, Delete or double-click = natural width), 48–800 px, kept in this browser per table (key = the table's column ids); an empty last column takes the leftover space once a width is set (other text columns then sit at their 200 px minimum, as in a spreadsheet) and holds the last column's edge; a part/item name and its number are always separate columns (name first).
-  Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so row heights are exact (verified 34 px).
+  Rows never wrap: text columns are single-line with ellipsis + `title` (`text-col`, 200–280 px), so row heights are exact (verified 40 px).
 - **Quantities**: `QuantityWithUom` — value + UOM in one element (`700.000 kg`, `80 sheet`, `760 pcs`); kg 3 decimals, pcs/sheet 0. Zero shown as "–" (screen-reader text "zero"). Multi-status quantities use **grouped columns** (two-row header: group label + bucket columns) — never a stacked mini-label cell, never colour-only dots. Footer totals only within one UOM.
 - **Status** uses `EoraStatusBadge` (text always present); never adds row height beyond the preset.
 - **Row actions**: one visible primary action (e.g. View) + overflow menu (`aria-haspopup="menu"`, arrow keys, Esc, focus return). Unavailable actions stay visible but disabled **with the reason** (e.g. "Requires Inventory Controller role").
@@ -97,7 +97,7 @@ Method: every visible text node's computed colour against its effective (blended
 Not yet verified: screen-reader walkthrough (NVDA/VoiceOver), 200 % zoom reflow, Windows high-contrast mode, real-device touch testing.
 
 ## 9. QA checklist (before showing any UI)
-Typography (Inter only, scale respected) · palette (tokens only, one accent) · navigation badges actionable only (navigation doc §10) · Compact row/header heights exact (34/32 px, D-160) · rendered-page contrast audit (§8a method) · spacing scale · icons (Lucide, one size per context) · buttons and form controls consistent · filter bar and data table consistent with this file · widths 1920/1440/1024/768/390/375 with no page-level horizontal scroll · keyboard path through shell, tabs, filters, table, drawer · contrast per tokens doc · overflow/truncation with tooltips · touch targets · empty/loading/error/no-permission states · business labels per constitution §4 · sample data labelled.
+Typography (Inter only, scale respected) · palette (tokens only, one accent) · navigation badges actionable only (navigation doc §10) · Compact row/header heights exact (40/36 px, D-176) · rendered-page contrast audit (§8a method) · spacing scale · icons (Lucide, one size per context) · buttons and form controls consistent · filter bar and data table consistent with this file · widths 1920/1440/1024/768/390/375 with no page-level horizontal scroll · keyboard path through shell, tabs, filters, table, drawer · contrast per tokens doc · overflow/truncation with tooltips · touch targets · empty/loading/error/no-permission states · business labels per constitution §4 · sample data labelled.
 
 ## 10. Phase 2 implementation map (D-036, 2026-10-08)
 | Standard | Implementation | Notes |
@@ -107,7 +107,7 @@ Typography (Inter only, scale respected) · palette (tokens only, one accent) ·
 | `EoraStatusBadge` | `DomainStatusBadge` + `STATUS_CATALOGUE` | domains: stock (DD-01), document (doc 16), schedule (D-034), indicator (ADR-0005); never mixed |
 | `EoraFilterBar` | `FilterBar`, `FilterToggle`, `ActiveFilters`, `SavedViewsMenu`, `ListSearch` | one schema → segmented bar ≥ 768 px / bottom sheet on phones; URL sync via `useListUrlState`; dependent fields clear children; locked scope never written to the URL |
 | `EoraDataTable` | `DataTable` (TanStack Table v9 inside) | modules use `EoraColumn<T>` only; `critical` columns cannot be hidden; `emptyOnPhone` hides zero buckets in cards; disabled actions stay focusable (`aria-disabled`) with the reason |
-| Density (§5) | built into `DataTable` | Compact only, no control (D-160); exact 34 px rows, 32 px headers (E2E-measured); phones use cards |
+| Density (§5) | built into `DataTable` | Compact only, no control (D-160); exact 40 px rows, 36 px headers (E2E-measured); phones use cards |
 | `EoraPagination` | `Pagination` | numbered window with gaps; phones: summary + current + Prev/Next (44 px) |
 | `EoraForm` | `EoraForm`, `FormTextField`, `FormSelectField`, `FormTextareaField`, `FormQuantityField` | RHF + Zod; summary receives focus; server field errors mapped back; one idempotency key until success |
 | `EoraModal` / AlertDialog | `ModalContent` + `ModalBody` / `ModalFooter`, `ConfirmDialog` | ConfirmDialog: focus on Cancel, optional mandatory reason (audit), errors stay in the dialog |

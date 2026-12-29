@@ -74,6 +74,8 @@ it('stores T, GYV, PvS and UMV of a posting from the ledger and the engineering 
 })->group('integration', 'production', 'recon');
 
 it('asks a reason for more pieces than T, then posts, marks the posting and opens an over-report case; "No scrap" makes UMV calculable', function () {
+    // the balance of the coil alone: without processes the nuts, which have no weight, may be left out (D-175)
+    config(['eora.process_stages' => false]);
     $f = prFixture($this, $this->t);
     $year = substr($f['today'], 0, 4);
     viEngineering($this, $this->t, $f);
@@ -95,6 +97,8 @@ it('asks a reason for more pieces than T, then posts, marks the posting and open
 })->group('integration', 'production', 'recon');
 
 it('balances coil mass without a conversion profile: UMV from weighed KG, GYV not calculable', function () {
+    // the balance of the coil alone: without processes the nuts, which have no weight, may be left out (D-175)
+    config(['eora.process_stages' => false]);
     $f = prFixture($this, $this->t);
     viEngineering($this, $this->t, $f, profile: false);
     $run = prOpen($this, $f)->assertCreated()->json('data');

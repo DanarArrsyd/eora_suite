@@ -49,7 +49,7 @@ final class ProductionFloorController
         $date = $data['date'] ?? $today;
         $lines = $this->lines($db, $plant, $date);
         $progress = SpkProgress::of($db, SpkProgress::keys($lines));
-        $materials = $this->materials($db, $lines);
+        $materials = $this->materials($db, $plant, $lines);
         $owners = $this->owners($db, $lines);
 
         return response()->json(['data' => [
@@ -82,6 +82,8 @@ final class ProductionFloorController
                     'issuedQty' => (string) $m->issued_qty, 'atLineQty' => (string) $m->at_line_qty, 'baseUomCode' => (string) $m->base_uom,
                     // pieces of the process before to fetch from a rack
                     'leftover' => (bool) $m->leftover,
+                    // good pieces need it (D-175), unless only the company's could be used beside a customer's material at the line
+                    'neededForResult' => (bool) $m->needed,
                 ], $materials[(string) $l->id] ?? []),
             ], $lines),
         ]]);
@@ -129,7 +131,7 @@ final class ProductionFloorController
      * @param  array<stdClass>  $lines
      * @return array<string, list<stdClass>>
      */
-    private function materials(EoraPostgresConnection $db, array $lines): array
+    private function materials(EoraPostgresConnection $db, string $plant, array $lines): array
     {
         if ($lines === []) {
             return [];
@@ -138,11 +140,16 @@ final class ProductionFloorController
         foreach ($lines as $l) {
             $pairs[(string) $l->id] = [(string) $l->work_order_id, (string) $l->work_center_id, (string) $l->routing_operation_id, (string) $l->id];
         }
+        $has = WorkOrderStages::customerHas('n.item_id', 'o.owner_customer_id', 'k.plant', 'k.wo', 'k.wc');
         $out = [];
         foreach ($db->select(
             "select k.line, n.item_id, i.code as item_code, i.name as item_name, u.code as uom, bu.code as base_uom, trim_scale(case when n.open is null then n.required else coalesce(f.issued, 0) + n.open end)::text as required_qty,
-                    trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_line, 0))::text as at_line_qty, n.open is not null as leftover
-               from unnest(?::uuid[], ?::uuid[], ?::uuid[], ?::uuid[]) as k (wo, wc, op, line)
+                    trim_scale(coalesce(f.issued, 0))::text as issued_qty, trim_scale(coalesce(f.at_line, 0))::text as at_line_qty, n.open is not null as leftover,
+                    not exists (select 1 from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD' and gl.work_center_id = k.wc
+                                  join lots o on o.id = g.lot_id and o.owner_customer_id is not null
+                                 where g.wo_id = k.wo and g.stock_status = 'UNRESTRICTED' and not {$has}
+                                 group by g.item_id, g.lot_id having sum(g.qty_signed) > 0) as needed
+               from (select u.*, ?::uuid as plant from unnest(?::uuid[], ?::uuid[], ?::uuid[], ?::uuid[]) as u (wo, wc, op, line)) k
                left join work_order_stages st on st.work_order_id = k.wo and st.routing_operation_id = k.op
                join lateral (select m.item_id, m.uom_id, sum(m.required_qty) as required, sum(m.open_qty) as open, min(m.line_no) as line_no
                                from work_order_needs m where m.work_order_id = k.wo
@@ -153,7 +160,7 @@ final class ProductionFloorController
                                     from inventory_movements g join locations gl on gl.id = g.location_id and gl.location_type = 'MAT_AT_PROD'
                                    where g.wo_id = k.wo and g.item_id = n.item_id) f on true
               order by n.line_no",
-            array_map(static fn (int $i): string => '{'.implode(',', array_column($pairs, $i)).'}', [0, 1, 2, 3]),
+            [$plant, ...array_map(static fn (int $i): string => '{'.implode(',', array_column($pairs, $i)).'}', [0, 1, 2, 3])],
         ) as $m) {
             $out[(string) $m->line][] = $m;
         }

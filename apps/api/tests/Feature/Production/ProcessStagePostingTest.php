@@ -84,6 +84,67 @@ it('needs the pieces of the process before, not only its own material', function
     expect(psStock($t, 'DMO001'))->toBe([]);
 })->group('integration', 'production');
 
+it('makes no good piece without every material of its process; pieces rejected before it went in need none (D-175)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'WELD', 'wc' => 'wc2']], 'WELD');
+    $b = psBlanked($this, $t, $f, '200');
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '100']], ['goodQty' => '99', 'ngRejectQty' => '1'], 'ps-no-nut')
+        ->assertStatus(422)->assertJsonPath('errorMessages.consumptions.0', ['key' => 'stage.needsMaterial', 'params' => ['process' => 'Blanking (WELD)', 'materials' => 'Nut']]);
+    // a piece to repair becomes a good one later
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '190']], ['ngReworkQty' => '10'], 'ps-no-nut-rework')->assertStatus(422)->assertJsonValidationErrors('consumptions');
+    expect(psStock($t, 'DMO001'))->toBe([])->and(psStock($t, 'DMO001-BLANK'))->toBe(['MAP-WLD-01 / UNRESTRICTED' => '200']);
+
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '195']], ['goodQty' => '0', 'ngRejectQty' => '5'], 'ps-reject-only')->assertCreated();
+    psCloseRun($this, $run['id']);
+    rtSwitch($this, $t, 'MAT');
+    psClear();
+    psIssue($this, $f, [['itemId' => $f['nut']['id'], 'qty' => '400']], 'ps-issue-nut', 'wc2')->assertCreated();
+    rtSwitch($this, $t, 'PRL');
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '0'], $f['nut']['id'] => [null, '10']], ['goodQty' => '195'], 'ps-with-nut')->assertCreated();
+    expect(psStock($t, 'DMO001'))->toBe(['NG-01 / REJECTED' => '5', 'QC-01 / PENDING_QC' => '195']);
+})->group('integration', 'production');
+
+it('asks for the nuts of a customer while it has some, and not for the company\'s beside its material (D-135, D-175)', function () {
+    $t = TenantFixtures::provision();
+    AccessFixtures::roles($t);
+    $customer = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into customers (tenant_id, code, name) values (?, 'OEM-X', 'Sample customer') returning id", [$t['tenant']])->id);
+    $f = psFixture($this, $t, [['stepKey' => 'BLANK'], ['stepKey' => 'WELD', 'wc' => 'wc2']], 'WELD', ['productionCustomerId' => $customer], nutLots: true);
+    $coil = psReceive($this, $f, $f['coil']['id'], '500', 'ps-cust-coil', $customer);
+    $nuts = psReceive($this, $f, $f['nut']['id'], '20', 'ps-cust-nut', $customer);
+    $b = psBlanked($this, $t, ['lot' => $coil] + $f, '200');
+    $ops = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => array_column($db->select('select id from routing_operations where routing_version_id = ? order by op_seq', [$f['rv']['id']]), 'id'));
+    $weldMachine = AccessFixtures::run($t, fn (EoraPostgresConnection $db) => (string) $db->selectOne("insert into machines (tenant_id, plant_id, work_center_id, code, name) values (?, ?, ?, 'W-900', 'Welder') returning id", [$t['tenant'], $f['plant'], $f['wc2']['id']])->id);
+    rtSwitch($this, $t, 'PPC');
+    psClear();
+    $spk = spa($this)->postJson('/api/v1/production/spk', ['plantId' => $f['plant'], 'workCenterId' => $f['wc2']['id'], 'productionDate' => $f['today']])->assertCreated()->json('data');
+    $spk = spa($this)->putJson("/api/v1/production/spk/{$spk['id']}", ['lines' => [['workOrderId' => $f['wo']['id'], 'routingOperationId' => $ops[1], 'machineId' => $weldMachine, 'plannedQty' => '1000', 'priority' => 1]]], ['If-Match' => '"'.$spk['version'].'"'])->assertOk()->json('data');
+    spa($this)->postJson("/api/v1/production/spk/{$spk['id']}/actions/release", [], ['If-Match' => '"'.$spk['version'].'"'])->assertOk();
+    $needed = fn () => array_column(spa($this)->getJson("/api/v1/production/floor?plantId={$f['plant']}")->assertOk()->json('data.lines.0.materials'), 'neededForResult', 'itemCode');
+
+    // its nuts are in the rack: the screen and the result ask for them
+    rtSwitch($this, $t, 'PRL');
+    psClear();
+    expect($needed())->toBe(['NUT-9' => true]);
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '180']], ['goodQty' => '20'], 'ps-cust-none')->assertStatus(422)->assertJsonPath('errorMessages.consumptions.0.key', 'stage.needsMaterial');
+    rtSwitch($this, $t, 'MAT');
+    psIssue($this, $f, [['itemId' => $f['nut']['id'], 'lotId' => $nuts, 'qty' => '20']], 'ps-cust-issue', 'wc2')->assertCreated();
+    rtSwitch($this, $t, 'PRL');
+    expect($needed())->toBe(['NUT-9' => true]);
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '180']], ['goodQty' => '20'], 'ps-cust-still')->assertStatus(422)->assertJsonPath('errorMessages.consumptions.0.key', 'stage.needsMaterial');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '180'], $f['nut']['id'] => [$nuts, '0']], ['goodQty' => '20'], 'ps-cust-with')->assertCreated();
+    psCloseRun($this, $run['id']);
+
+    // used up: only the company's are left, and they may not join the customer's blanks, so the job goes on without
+    expect($needed())->toBe(['NUT-9' => false]);
+    $run = psRun($this, $t, $f, 2)->assertCreated()->json('data');
+    psPost($this, $run['id'], [$b['blankItem'] => [$b['blankLot'], '0']], ['goodQty' => '180'], 'ps-cust-without')->assertCreated();
+    expect(psStock($t, 'DMO001'))->toBe(['QC-01 / PENDING_QC' => '200']);
+})->group('integration', 'production');
+
 it('starts a run from the SPK line of a counted process only', function () {
     $t = TenantFixtures::provision();
     AccessFixtures::roles($t);

@@ -56,6 +56,7 @@ export const en = {
   standardYield: (value: string | number) => ` · standard yield ${value}`,
   cancelledBecause: 'Cancelled because',
   closed: 'Closed',
+  productionComplete: 'Production complete',
   perPiece: 'Per piece',
   required: 'Required',
   issued: 'Issued',

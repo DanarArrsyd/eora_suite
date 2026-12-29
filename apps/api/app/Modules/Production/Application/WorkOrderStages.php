@@ -130,6 +130,27 @@ final readonly class WorkOrderStages
     }
 
     /**
+     * SQL: the customer has the material for a result now, usable in a rack of the plant or at the line for the work order. If
+     * not, only the company's could be used, and that may not join the customer's material in one result (D-135, D-175).
+     *
+     * @param  literal-string  $item
+     * @param  literal-string  $customer
+     * @param  literal-string  $plant
+     * @param  literal-string  $workOrder
+     * @param  literal-string  $workCenter
+     * @return literal-string
+     */
+    public static function customerHas(string $item, string $customer, string $plant, string $workOrder, string $workCenter): string
+    {
+        return "(exists (select 1 from stock_balances hb join locations hl on hl.id = hb.location_id and hl.location_type = 'RM_WAREHOUSE' join lots ho on ho.id = hb.lot_id
+                          where hb.plant_id = {$plant} and hb.item_id = {$item} and hb.stock_status = 'UNRESTRICTED' and hb.qty > 0 and ho.owner_customer_id = {$customer})
+              or exists (select 1 from inventory_movements hg join locations hw on hw.id = hg.location_id and hw.location_type = 'MAT_AT_PROD' and hw.work_center_id = {$workCenter}
+                           join lots hm on hm.id = hg.lot_id
+                          where hg.wo_id = {$workOrder} and hg.item_id = {$item} and hg.stock_status = 'UNRESTRICTED' and hm.owner_customer_id = {$customer}
+                          group by hg.lot_id having sum(hg.qty_signed) > 0))";
+    }
+
+    /**
      * What a process may consume: its own material lines and what the process before it made.
      *
      * @return array<string, true> by item id

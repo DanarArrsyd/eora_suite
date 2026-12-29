@@ -36,9 +36,9 @@ it('opens a run, posts measured consumption, output by category and scrap in one
     spa($this)->postJson("/api/v1/production/runs/{$run['id']}/actions/close", [], ['If-Match' => '"'.$run['version'].'"'])->assertStatus(409);
 
     // ADR-0003: what is left is measured; consumed = what the WO had there − what is left (doc 14 #26: never more)
-    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '61', 'evidence' => 'S-01']]], 'pr-post-0009')
+    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_REMAINING', 'qty' => '61', 'evidence' => 'S-01'], ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted']]], 'pr-post-0009')
         ->assertStatus(422)->assertJsonValidationErrors(['consumptions.0.qty']);
-    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '61', 'evidence' => 'S-01']]], 'pr-post-0008')
+    prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '61', 'evidence' => 'S-01'], ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted']]], 'pr-post-0008')
         ->assertStatus(409)->assertJsonPath('code', 'INSUFFICIENT_STOCK');
     prPost($this, $f, $run['id'], ['goodQty' => null, 'ngReworkQty' => null, 'ngRejectQty' => null, 'scrap' => []], 'pr-post-0007')
         ->assertStatus(422)->assertJsonValidationErrors(['goodQty']);
@@ -48,7 +48,7 @@ it('opens a run, posts measured consumption, output by category and scrap in one
     expect($posted['lotNo'])->toStartWith('L');
     // BR-OUT-08: one regular posting per run, production date and shift
     prPost($this, $f, $run['id'], ['consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '1', 'evidence' => 'S-01']],
-        'goodQty' => '1', 'ngReworkQty' => '0', 'ngRejectQty' => '0', 'scrap' => []], 'pr-post-0002')
+        'goodQty' => '0', 'ngReworkQty' => '0', 'ngRejectQty' => '1', 'scrap' => []], 'pr-post-0002')
         ->assertStatus(409)->assertJsonPath('code', 'PRODUCTION_ALREADY_POSTED');
 
     // material: 48 KG coil and 200 nuts consumed, 12 KG coil left at the work center; no backflush (BR-CON-05)
@@ -87,7 +87,7 @@ it('opens a run, posts measured consumption, output by category and scrap in one
     rtSwitch($this, $this->t, 'CSA');
     rvApprove($this, $rv, 'pr-reverse-approve-0001')->assertCreated();
     signIn($this, $f['prl'], $this->t);
-    prPost($this, $f, $run['id'], ['correctsPostingId' => $posted['documentId'], 'consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '40', 'evidence' => 'S-01']],
+    prPost($this, $f, $run['id'], ['correctsPostingId' => $posted['documentId'], 'consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '40', 'evidence' => 'S-01'], ['itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '0', 'evidence' => 'Counted']],
         'scrap' => []], 'pr-post-0005')->assertCreated();
     expect(prStock($this->t, $f['item']['id']))->toBe(['NG-01 / REJECTED' => '3', 'NG-01 / REWORK' => '5', 'QC-01 / PENDING_QC' => '90']);
 })->group('integration', 'production');
@@ -114,7 +114,7 @@ it('cancels a run without postings, and corrects a reversed posting with a new o
     expect(prStock($this->t, $f['item']['id']))->toBe(['NG-01 / REJECTED' => '3', 'NG-01 / REWORK' => '3', 'QC-01 / QC_RELEASED' => '92']);
     // a reversed posting is corrected once (a second correction would be a second regular posting in disguise)
     prPost($this, $f, $run['id'], ['correctsPostingId' => $posted['documentId'], 'consumptions' => [['itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '1', 'evidence' => 'S-01']],
-        'goodQty' => '1', 'ngReworkQty' => null, 'ngRejectQty' => null, 'scrap' => []], 'pr-post-0004')
+        'goodQty' => null, 'ngReworkQty' => null, 'ngRejectQty' => '1', 'scrap' => []], 'pr-post-0004')
         ->assertStatus(409)->assertJsonPath('code', 'PRODUCTION_ALREADY_POSTED');
     spa($this)->getJson("/api/v1/query/production.postings?filter[runId]={$run['id']}&sort=postedAt")->assertOk()->assertJsonPath('data.1.correctsCode', $posted['docNo']);
 })->group('integration', 'production');

@@ -33,6 +33,8 @@ export const STATUS_CATALOGUE = {
     RELEASED: { label: 'Released', tone: 'info' },
     // a work order with its first run (D-111); a production run until it is closed
     IN_PROGRESS: { label: 'In production', tone: 'info' },
+    // the work order of an accepted output without one, until it is closed (doc 49, D-162)
+    PRODUCTION_COMPLETE: { label: 'Production complete', tone: 'success' },
     OPEN: { label: 'Open', tone: 'info' },
     POSTED: { label: 'Posted', tone: 'success' },
     REVERSED: { label: 'Reversed', tone: 'neutral' },

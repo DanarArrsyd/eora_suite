@@ -162,11 +162,17 @@ const madeBy = (tx: PlanningTexts): Option[] => [
 ];
 const allReasons = (tx: PlanningTexts) => [...woReasons(tx), ...madeBy(tx)];
 const reason = (tx: PlanningTexts, code: string) => allReasons(tx).find((r) => r.value === code)?.label ?? code;
+/** The status the badge shows, the same in the list and on the page of a work order. */
+const badgeStatus = (s: Status) =>
+  s === 'SUBMITTED' || s === 'RELEASED' || s === 'IN_PROGRESS' || s === 'PRODUCTION_COMPLETE' || s === 'CANCELLED' || s === 'CLOSED' ? s : 'DRAFT';
+
 const statusOptions = (tx: PlanningTexts): Option[] => [
   { value: 'DRAFT', label: tx.draft },
   { value: 'SUBMITTED', label: tx.waitingRelease },
   { value: 'RELEASED', label: tx.released },
   { value: 'IN_PROGRESS', label: tx.inProduction },
+  { value: 'PRODUCTION_COMPLETE', label: tx.productionComplete },
+  { value: 'CLOSED', label: tx.closed },
   { value: 'CANCELLED', label: tx.cancelled },
 ];
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
@@ -274,12 +280,7 @@ function workOrders(tx: PlanningTexts, base: string): MasterResource<WorkOrderRo
         id: 'status',
         header: tx.status,
         sortable: true,
-        cell: (r) => (
-          <DomainStatusBadge
-            domain="document"
-            status={r.status === 'SUBMITTED' || r.status === 'RELEASED' || r.status === 'IN_PROGRESS' || r.status === 'CANCELLED' ? r.status : 'DRAFT'}
-          />
-        ),
+        cell: (r) => <DomainStatusBadge domain="document" status={badgeStatus(r.status)} />,
       },
     ],
     fields: fields(tx),
@@ -510,8 +511,6 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     { id: 'atLineQty', header: tx.waitingAtLine, numeric: true, cell: (x) => (x.atLineQty === null ? '—' : <Quantity value={x.atLineQty} uom={o.uomCode} />) },
     { id: 'outputItemCode', header: tx.makes, cell: (x) => <span className="font-mono">{x.outputItemCode ?? o.itemCode}</span> },
   ];
-  const status =
-    o.status === 'SUBMITTED' || o.status === 'RELEASED' || o.status === 'IN_PROGRESS' || o.status === 'CANCELLED' || o.status === 'CLOSED' ? o.status : 'DRAFT';
   const closable = CLOSABLE.includes(o.status);
   const blockers = o.closeBlockers ?? [];
   const atProduction = o.atProduction ?? [];
@@ -540,7 +539,7 @@ function WorkOrderPage({ id, base }: { id: string; base: string }) {
     <EnterprisePage
       title={o.code}
       description={tx.summary(o.itemCode, formatQty(o.qty, o.uomCode), formatDay(o.dueDate))}
-      meta={<DomainStatusBadge domain="document" status={status} />}
+      meta={<DomainStatusBadge domain="document" status={badgeStatus(o.status)} />}
       actions={
         <div className="flex flex-wrap gap-2">
           {/* back first, destructive next, the main action of the status last (D-154 U-7, U-8) */}

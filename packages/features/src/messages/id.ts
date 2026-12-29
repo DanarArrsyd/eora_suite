@@ -190,6 +190,7 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
     text: 'Proses ini tidak dihitung; hasilnya diisi di {process}. Mulai run di sana.',
   },
   'stage.otherInput': { text: '{process} tidak memakai bahan ini. Bahan ini untuk proses lain di work order ini.' },
+  'stage.needsMaterial': { text: '{process} juga memakai {materials}. Ambil dulu bila belum ada di line, lalu isi sisanya setelah hasil ini.' },
   'stage.needsInput': { text: '{process} mengerjakan hasil proses sebelumnya. Isi sisanya.' },
   'stage.moreThanInput': {
     text: 'Hasilnya {made} pcs, padahal barang dari proses sebelumnya yang terpakai hanya {used} pcs. Periksa hitungannya, atau koreksi hasil proses sebelumnya.',
