@@ -1,18 +1,18 @@
 # Handoff
-Updated: 2026-12-31 by Claude Code (Opus 5.6)
+Updated: 2027-01-01 by Claude Code (Opus 5.6)
 ## Goal
-M7 Siap Pilot (doc 44): get the pilot ready on the office PC. The code is on `main` except V-5; what is left is mostly tests, data and the clean tenant. Backlog: doc 51.
+M7 Siap Pilot (doc 44): get the pilot ready on the office PC. The code is on `main` except V-5, which is in a PR; what is left is mostly tests, data and the clean tenant. Backlog: doc 51.
 ## Done
 - Main is `c8b0d7fa` (#195 merged 2026-12-29, CI of the PR and of `main` green), no open PRs. Next free migration `008900`.
 - M7 Phase A in code: A1 to A6, A10 to A13, A14 stage 1, A15 to A19, A21, A22 (parts with several processes, D-173, D-174; switch `EORA_PROCESS_STAGES`, on by default). Findings V-1 to V-4 (#194) and V-6 to V-8 (#195: D-175 every material of the process is needed for good pieces, D-176 table rows 40 px) are closed.
 - **Office PC runs #195 since 2026-12-30**, all containers healthy. UAT there in the trial tenant `kenco` with fictitious data, one Supervisor account: main flow (A8) and core of §A22 on 2026-12-28, steps 261 to 266 on 2026-12-31, all passed. Results: end of `docs/uat/M7-UAT.md`.
 ## In progress
-- Nothing. Checked out: `feat/v5-unplanned-multi-line`, local, holds only docs commits after #195 (not pushed, no code). Continue on it.
+- **V-5 (D-177, BR-OUT-13, doc 59 option A), PR from `feat/v5-unplanned-multi-line`:** output without a work order is refused for a part whose processes are at several lines (listed in the form, not to be chosen, with the reason); for several processes at one line the reporter ticks that all are finished. The form sends their names (`finishedProcesses`), the server compares them with the routing of the release and keeps them in the note of the run; the report answers `finishedStatement`. No migration. All suites passed on 2027-01-01: backend 866 with the switch on and off, browser 419, web unit; two reviews, no P1/P2 open. CI and merge are left; UAT steps 267 to 270 not run yet.
 ## Next step
 Seven tasks to the pilot. Ask the owner which one; proposed first: 6, as the data decides when the pilot can start.
 1. ☑ Office PC to #195.
 2. Rest of the UAT there: sign-in in two steps (§A4), returns (§A10), installed app (§A11), limits of each role, leftovers in a next work order, reversal, MPS/MRP. Needs accounts besides the Supervisor. The owner signs in, also for authenticator codes.
-3. **V-5, approved 2026-12-29 (doc 59, option A, H-1 to H-5), code not started:** the owner said stop first; start on "gas V-5". D-177 in doc 13, a BR row, then: refuse in `UnplannedOutputController::report` after the replay check a part whose processes are at more than one line, pairs exempt; `options` returns processes and lines per part, so the form shows such parts disabled with the reason; for several processes at one line the reporter ticks that all are finished, kept in the note of the run (no migration) and shown to the reviewer. Existing tests report a part with two processes at one line: `upReport` needs the statement.
+3. V-5: check CI of the PR, merge on the owner's word, update the office PC, then UAT steps 267 to 270.
 4. A7: restore on another machine, power cut test, external disk.
 5. A9: real phone and tablet, screen readers, zoom (O-021).
 6. Master data (below), then the files are made again.
