@@ -26,6 +26,7 @@ use App\Platform\Outbox\OutboxPublisher;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -231,7 +232,8 @@ final class UnplannedOutputController
         }
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc->id])
             ?? throw ValidationException::withMessages(['workCenterId' => Message::of('unplanned.notOnRouting', ['workCenter' => $wc->code])]);
-        $names = array_column($processes, 'name');
+        // trimmed as the request is: an imported name may end in a non-breaking space
+        $names = array_map(Str::trim(...), array_column($processes, 'name'));
         $finished = implode(', ', $names);
         $several = $pair === null && count($processes) > 1;
         // the names, not a yes: a statement read before the routing changed does not cover the processes of today
@@ -307,7 +309,7 @@ final class UnplannedOutputController
         // 3. the run and its posting, as any run (BR-OUT-01..08, BR-CON-03, over-report guard); the run closes and the work
         // order stops at production complete: no supply for planning, its posting still reversible until the review
         $runId = $this->production->startRun($db, $wo, (string) $wc->id, $machine,
-            mb_substr("{$reportNo} unplanned output".($several ? '; '.self::ALL_FINISHED.$finished : ''), 0, 500));
+            Str::limit("{$reportNo} unplanned output".($several ? '; '.self::ALL_FINISHED.$finished : ''), 499, '…'));
         $posting = $this->production->postRun($db, $this->production->runForPosting($db, $runId), [
             'consumptions' => array_map(static fn (array $c): array => array_diff_key($c, ['used' => 1]), array_values($consumptions)),
             'goodQty' => $data['goodQty'] ?? null, 'ngReworkQty' => $data['ngReworkQty'] ?? null, 'ngRejectQty' => $data['ngRejectQty'] ?? null,

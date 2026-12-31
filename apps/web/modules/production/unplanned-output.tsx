@@ -243,7 +243,8 @@ function NewReport() {
   const [note, setNote] = React.useState('');
   const [used, setUsed] = React.useState<Used[]>(() => [blankUsed()]);
   const [made, setMade] = React.useState({ good: '', rework: '', reject: '', pairedGood: '', pairedRework: '', pairedReject: '' });
-  const [finished, setFinished] = React.useState(false);
+  // the statement as it read when it was ticked: other processes read since are not covered by it
+  const [finished, setFinished] = React.useState<string | null>(null);
   const [reworkLocationId, setReworkLocationId] = React.useState('');
   const [ngLocationId, setNgLocationId] = React.useState('');
   const [scrap, setScrap] = React.useState<Scrap[]>([]);
@@ -343,7 +344,7 @@ function NewReport() {
       if (precision) return tx.itemProblem(label, precision);
     }
     if (!pieces.some(([, v]) => Number(v) > 0)) return tx.enterPieces;
-    if (statement && !finished) return tx.confirmFinished(statement);
+    if (statement && finished !== statement) return tx.confirmFinished(statement);
     for (const s of scrap) {
       const item = scrapItem(s.itemId);
       if (!item) return tx.chooseScrapItems;
@@ -449,7 +450,7 @@ function NewReport() {
                       setWorkCenterId(v);
                       setMachineId('');
                       setPartId('');
-                      setFinished(false);
+                      setFinished(null);
                       setUsed([blankUsed()]);
                       setReworkLocationId('');
                       setNgLocationId('');
@@ -480,7 +481,7 @@ function NewReport() {
                     value={partId}
                     onValueChange={(v) => {
                       setPartId(v);
-                      setFinished(false);
+                      setFinished(null);
                       setUsed([blankUsed()]);
                       setMade((all) => ({ ...all, pairedGood: '', pairedRework: '', pairedReject: '' }));
                       setOverAsked(false);
@@ -529,7 +530,7 @@ function NewReport() {
             ) : null}
             {statement ? (
               <label className="mt-4 flex items-start gap-2 text-[13.5px] text-ink">
-                <Checkbox className="mt-0.5 shrink-0" checked={finished} onChange={(e) => setFinished(e.target.checked)} />
+                <Checkbox className="mt-0.5 shrink-0" checked={finished === statement} onChange={(e) => setFinished(e.target.checked ? statement : null)} />
                 <span className="min-w-0">{tx.allFinished(statement)}</span>
               </label>
             ) : null}
@@ -760,7 +761,7 @@ function NewReport() {
             if (errors?.overReportReason) setOverAsked(true);
             // the routing changed while the form was open: show its processes of now, to be confirmed again
             if (errors?.itemId || errors?.finishedProcesses) {
-              setFinished(false);
+              setFinished(null);
               void options.refetch();
             }
             // an earlier try may have been posted while its answer was lost, and the form changed since

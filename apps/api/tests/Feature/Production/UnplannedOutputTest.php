@@ -424,6 +424,25 @@ it('takes several processes at one line only when the reporter states that all a
         ->toContain('Blanking, Final inspection');
 })->group('integration', 'production');
 
+it('answers a retry of a body from before the statement existed, also after the part got a second process (D-177)', function () {
+    config(['tests.second_operation_at' => null]);
+    $f = upFixture($this, $this->t);
+    $body = ['workCenterId' => $f['wc']['id'], 'itemId' => $f['item']['id'], 'reasonCode' => 'MATERIAL_REMNANT', 'goodQty' => '20', 'noScrap' => true, 'consumptions' => [
+        ['sourceWorkOrderId' => $f['wo']['id'], 'itemId' => $f['coil']['id'], 'lotId' => $f['lot'], 'method' => 'WEIGHED_CONSUMED', 'qty' => '10', 'evidence' => 'Scale S-01'],
+        ['sourceWorkOrderId' => $f['wo']['id'], 'itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '150', 'evidence' => 'Counted by hand']]];
+    $send = fn (string $key) => spa($this)->postJson('/api/v1/production/unplanned-reports', $body, ['Idempotency-Key' => $key]);
+    $id = $send('up-old-0001')->assertCreated()->json('data.id');
+    $owner = DB::connection('pgsql_owner');
+    $owner->transaction(function () use ($owner, $f) {
+        $owner->unprepared('alter table routing_operations no force row level security, disable trigger user');
+        expect($owner->affectingStatement('insert into routing_operations (tenant_id, plant_id, routing_version_id, op_seq, process_type_id, work_center_id, std_cycle_seconds, cycle_basis, created_at, created_by, updated_at, updated_by, version)
+            select tenant_id, plant_id, routing_version_id, 20, process_type_id, work_center_id, std_cycle_seconds, cycle_basis, created_at, created_by, updated_at, updated_by, 1 from routing_operations where routing_version_id = ?', [$f['rv']['id']]))->toBe(1);
+        $owner->unprepared('alter table routing_operations force row level security, enable trigger user');
+    });
+    $send('up-old-0001')->assertOk()->assertJsonPath('data.id', $id);
+    $send('up-old-0002')->assertStatus(422)->assertJsonValidationErrors(['finishedProcesses']);
+})->group('integration', 'production');
+
 it('asks no statement for a part with one process (D-177)', function () {
     config(['tests.second_operation_at' => null]);
     $f = upFixture($this, $this->t);
