@@ -53,7 +53,18 @@ function upReport(object $test, array $f, array $body = [], string $key = 'up-re
             ['sourceWorkOrderId' => $f['wo']['id'], 'itemId' => $f['nut']['id'], 'method' => 'COUNTED_REMAINING', 'qty' => '150', 'evidence' => 'Counted by hand'],
         ],
         'goodQty' => '20', 'ngRejectQty' => '1', 'noScrap' => true,
+        // the part of the fixture has two processes, both at the press line (D-177)
+        'allProcessesFinished' => true,
     ], ['Idempotency-Key' => $key]);
+}
+
+/** @return array{int, int} unplanned work orders and reports */
+function upWritten(array $t): array
+{
+    return AccessFixtures::run($t, fn (EoraPostgresConnection $db) => [
+        (int) $db->selectOne("select count(*) as n from work_orders where reason_code = 'UNPLANNED'")->n,
+        (int) $db->selectOne('select count(*) as n from unplanned_output_reports')->n,
+    ]);
 }
 
 /** @return array<string, string> "work order / item code" => what each work order has at Material at Production */
@@ -377,4 +388,58 @@ it('consumes a lot, and an item without lots, taken from two running work orders
     expect(array_map(fn ($m) => [$m['itemCode'], $m['qty'], $m['workOrderCode']], $report['material']))->toBe([['COIL-9', '18', $orders], ['NUT-9', '100', $orders]])
         ->and(upAtProduction($this->t))->toMatchArray(["{$f['wo']['code']} / COIL-9" => '52', "{$second['code']} / COIL-9" => '10', "{$f['wo']['code']} / NUT-9" => '150', "{$second['code']} / NUT-9" => '50',
             "{$report['woNo']} / COIL-9" => '0', "{$report['woNo']} / NUT-9" => '0']);
+})->group('integration', 'production');
+
+it('refuses a part whose processes are at several lines, at each of them, and writes nothing (D-177, BR-OUT-13)', function () {
+    config(['tests.second_operation_at' => 'wc2']);
+    $f = upFixture($this, $this->t);
+    $before = upAtProduction($this->t);
+    foreach (['wc', 'wc2'] as $i => $line) {
+        $errors = upReport($this, $f, ['workCenterId' => $f[$line]['id']], "up-lines-000{$i}")->assertStatus(422)->assertJsonValidationErrors(['itemId'])->json('errors');
+        expect($errors['itemId'][0])->toContain($f['item']['code'])->toContain('PRS-01, WLD-01');
+        // the form shows the part, not to be chosen, with its lines
+        $part = spa($this)->getJson("/api/v1/production/unplanned-reports/options?workCenterId={$f[$line]['id']}")->assertOk()->json('data.parts.0');
+        expect($part)->toMatchArray(['id' => $f['item']['id'], 'reportable' => false, 'workCenterCodes' => ['PRS-01', 'WLD-01'], 'processes' => ['Blanking', 'Final inspection']]);
+    }
+    expect(upWritten($this->t))->toBe([0, 0])->and(upAtProduction($this->t))->toBe($before);
+})->group('integration', 'production');
+
+it('takes several processes at one line only when the reporter states that all are finished, and shows it to the reviewer (D-177, BR-OUT-13)', function () {
+    $f = upFixture($this, $this->t);
+    foreach ([null, false] as $i => $stated) {
+        $errors = upReport($this, $f, ['allProcessesFinished' => $stated], "up-stated-000{$i}")->assertStatus(422)->assertJsonValidationErrors(['allProcessesFinished'])->json('errors');
+        expect($errors['allProcessesFinished'][0])->toContain('Blanking, Final inspection');
+    }
+    expect(upWritten($this->t))->toBe([0, 0]);
+    expect(spa($this)->getJson("/api/v1/production/unplanned-reports/options?workCenterId={$f['wc']['id']}")->assertOk()->json('data.parts.0'))
+        ->toMatchArray(['reportable' => true, 'workCenterCodes' => ['PRS-01'], 'processes' => ['Blanking', 'Final inspection']]);
+    $report = upReport($this, $f, [], 'up-stated-0002')->assertCreated()->json('data');
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->getJson("/api/v1/production/unplanned-reports/{$report['id']}")->assertOk()->assertJsonPath('data.finishedProcesses', ['Blanking', 'Final inspection']);
+    // kept with the run too
+    expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne('select note from production_runs where id = ?', [$report['runId']])->note))
+        ->toContain('Blanking, Final inspection');
+})->group('integration', 'production');
+
+it('asks no statement for a part with one process (D-177)', function () {
+    config(['tests.second_operation_at' => null]);
+    $f = upFixture($this, $this->t);
+    upReport($this, $f, ['allProcessesFinished' => null])->assertCreated()->assertJsonPath('data.finishedProcesses', null);
+})->group('integration', 'production');
+
+it('answers a retry of a report taken before the rule, which is still reviewed (D-177)', function () {
+    $f = upFixture($this, $this->t);
+    $report = upReport($this, $f)->assertCreated()->json('data');
+    // the first process moves to the other line, as only the owner of the table can do to an approved routing
+    $owner = DB::connection('pgsql_owner');
+    $owner->transaction(function () use ($owner, $f) {
+        $owner->unprepared('alter table routing_operations no force row level security, disable trigger user');
+        expect($owner->update('update routing_operations set work_center_id = ? where routing_version_id = ? and op_seq = 10', [$f['wc2']['id'], $f['rv']['id']]))->toBe(1);
+        $owner->unprepared('alter table routing_operations force row level security, enable trigger user');
+    });
+    upReport($this, $f)->assertOk()->assertJsonPath('data.id', $report['id']);
+    upReport($this, $f, [], 'up-report-0002')->assertStatus(422)->assertJsonValidationErrors(['itemId']);
+    rtSwitch($this, $this->t, 'PPC');
+    spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'ACCEPTED'], ['If-Match' => '"'.$report['version'].'"'])
+        ->assertOk()->assertJsonPath('data.workOrderStatus', 'CLOSED');
 })->group('integration', 'production');

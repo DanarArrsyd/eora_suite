@@ -158431,6 +158431,12 @@
                                             "null"
                                         ],
                                         "maxLength": 500
+                                    },
+                                    "allProcessesFinished": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -158550,6 +158556,14 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedProcesses": {
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ],
+                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
+                                                    "items": {}
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -158611,6 +158625,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedProcesses",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -158734,6 +158749,14 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedProcesses": {
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ],
+                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
+                                                    "items": {}
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -158795,6 +158818,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedProcesses",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -159422,7 +159446,7 @@
         "/production/unplanned-reports/options": {
             "get": {
                 "operationId": "v1.production.unplanned.options",
-                "summary": "What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen\none its machines, the material running work orders have there, the finished parts it can make today with an approved\nBOM, routing and map (U-3), and the scrap items",
+                "summary": "What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen\none its machines, the material running work orders have there, the finished parts it can make today with an approved\nBOM, routing and map (U-3), and the scrap items. A part whose processes are at several lines is listed as not\nreportable, with those lines (D-177)",
                 "tags": [
                     "UnplannedOutput"
                 ],
@@ -160056,6 +160080,14 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedProcesses": {
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ],
+                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
+                                                    "items": {}
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -160117,6 +160149,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedProcesses",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -160564,6 +160597,14 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedProcesses": {
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ],
+                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
+                                                    "items": {}
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -160625,6 +160666,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedProcesses",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",

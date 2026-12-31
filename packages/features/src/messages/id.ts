@@ -264,6 +264,10 @@ export const MESSAGES_ID: Readonly<Record<string, MessageEntry>> = {
     text: 'BOM dan routing yang berlaku belum punya pemetaan BOM–routing yang disetujui. Minta Supervisor menyetujuinya di Master Data.',
   },
   'unplanned.notOnRouting': { text: '{workCenter} tidak ada di routing part ini.' },
+  'unplanned.severalLines': {
+    text: '{item} dikerjakan di beberapa line ({workCenters}). Minta PPC membuat work order, lalu catat hasil tiap proses di sana.',
+  },
+  'unplanned.allProcesses': { text: 'Laporkan hanya pcs yang semua prosesnya sudah selesai, lalu centang pernyataannya. Proses {item}: {processes}.' },
   'unplanned.lotOnce': { text: 'Isi setiap lot dari satu work order sekali saja.' },
   'unplanned.runningWorkOrder': { text: 'Pilih work order yang masih berjalan di plant ini dan punya bahannya di sini.' },
   'unplanned.notInBom': { text: 'Bahan ini tidak ada di BOM part tersebut.' },
