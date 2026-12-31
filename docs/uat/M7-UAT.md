@@ -582,17 +582,17 @@ Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), rever
 
 | # | Temuan | Jenis |
 |---|---|---|
-| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. **Diperbaiki** (D-175): hasil good ditolak dan menyebut bahan yang kurang; barisnya *Butuh bahan*. Hasil yang hanya NG reject tetap bisa disimpan. | Diperbaiki, belum ada di PC kantor |
-| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. **Diperbaiki**, dan daftarnya sekarang bisa disaring menurut *Ditutup*. | Bug tampilan. Diperbaiki, belum ada di PC kantor |
-| V-8 | **Baris Produksi milik WO yang sudah ditutup masih menawarkan *Ambil material*.** Terlihat oleh owner di `BRK-C300` Forming (80 dari 100, WO ditutup). **Diperbaiki:** statusnya *WO ditutup*, tanpa tombol ambil material atau mulai. | Bug tampilan. Diperbaiki, belum ada di PC kantor |
+| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. **Diperbaiki** (D-175): hasil good ditolak dan menyebut bahan yang kurang; barisnya *Butuh bahan*. Hasil yang hanya NG reject tetap bisa disimpan. | Diperbaiki, lolos di PC kantor 2026-12-31 |
+| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. **Diperbaiki**, dan daftarnya sekarang bisa disaring menurut *Ditutup*. | Bug tampilan. Diperbaiki, lolos di PC kantor 2026-12-31 |
+| V-8 | **Baris Produksi milik WO yang sudah ditutup masih menawarkan *Ambil material*.** Terlihat oleh owner di `BRK-C300` Forming (80 dari 100, WO ditutup). **Diperbaiki:** statusnya *WO ditutup*, tanpa tombol ambil material atau mulai. | Bug tampilan. Diperbaiki, lolos di PC kantor 2026-12-31 |
 
 #### Yang berubah setelah perbaikan V-6 dan V-7
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | |
-| 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | |
-| 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | |
-| 264 | **Selesai**, ambil nut, **Mulai** lagi, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | |
-| 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | |
-| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. WO yang dibatalkan bertanda *WO dibatalkan*. | |
+| 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | OK (Claude, PC kantor, 2026-12-31) |
+| 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | OK (Claude, PC kantor, 2026-12-31): stok tidak bergerak |
+| 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | OK (Claude, PC kantor, 2026-12-31): `PRD-P1-2026-0007` |
+| 264 | **Selesai**, ambil nut, **Mulai** lagi, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | OK (Claude, PC kantor, 2026-12-31): 16 nut untuk 8 pcs |
+| 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | OK (Claude, PC kantor, 2026-12-31), juga dengan `WO-P1-2026-0005` |
+| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. WO yang dibatalkan bertanda *WO dibatalkan*. | OK (Claude, PC kantor, 2026-12-31). Yang dibatalkan: tes otomatis saja |
