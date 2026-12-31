@@ -71574,7 +71574,7 @@ export interface operations {
                     /** Format: uuid */
                     scrapLocationId?: string | null;
                     overReportReason?: string | null;
-                    allProcessesFinished?: boolean | null;
+                    finishedProcesses?: string[] | null;
                 };
             };
         };
@@ -71618,8 +71618,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
-                            /** @description what the reporter stated (D-177); null for a part with one process and for reports from before the rule */
-                            finishedProcesses: unknown[] | null;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -71670,8 +71670,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
-                            /** @description what the reporter stated (D-177); null for a part with one process and for reports from before the rule */
-                            finishedProcesses: unknown[] | null;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -72179,8 +72179,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
-                            /** @description what the reporter stated (D-177); null for a part with one process and for reports from before the rule */
-                            finishedProcesses: unknown[] | null;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -72369,8 +72369,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
-                            /** @description what the reporter stated (D-177); null for a part with one process and for reports from before the rule */
-                            finishedProcesses: unknown[] | null;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];

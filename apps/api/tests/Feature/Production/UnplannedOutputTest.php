@@ -54,7 +54,7 @@ function upReport(object $test, array $f, array $body = [], string $key = 'up-re
         ],
         'goodQty' => '20', 'ngRejectQty' => '1', 'noScrap' => true,
         // the part of the fixture has two processes, both at the press line (D-177)
-        'allProcessesFinished' => true,
+        'finishedProcesses' => ['Blanking', 'Final inspection'],
     ], ['Idempotency-Key' => $key]);
 }
 
@@ -406,16 +406,19 @@ it('refuses a part whose processes are at several lines, at each of them, and wr
 
 it('takes several processes at one line only when the reporter states that all are finished, and shows it to the reviewer (D-177, BR-OUT-13)', function () {
     $f = upFixture($this, $this->t);
-    foreach ([null, false] as $i => $stated) {
-        $errors = upReport($this, $f, ['allProcessesFinished' => $stated], "up-stated-000{$i}")->assertStatus(422)->assertJsonValidationErrors(['allProcessesFinished'])->json('errors');
-        expect($errors['allProcessesFinished'][0])->toContain('Blanking, Final inspection');
+    // nothing stated, or a statement read before the routing got its second process
+    foreach ([null, ['Blanking']] as $i => $stated) {
+        $errors = upReport($this, $f, ['finishedProcesses' => $stated], "up-stated-000{$i}")->assertStatus(422)->assertJsonValidationErrors(['finishedProcesses'])->json('errors');
+        expect($errors['finishedProcesses'][0])->toContain('Blanking, Final inspection');
     }
     expect(upWritten($this->t))->toBe([0, 0]);
     expect(spa($this)->getJson("/api/v1/production/unplanned-reports/options?workCenterId={$f['wc']['id']}")->assertOk()->json('data.parts.0'))
         ->toMatchArray(['reportable' => true, 'workCenterCodes' => ['PRS-01'], 'processes' => ['Blanking', 'Final inspection']]);
     $report = upReport($this, $f, [], 'up-stated-0002')->assertCreated()->json('data');
+    // a process type renamed later does not change what was stated
+    AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => $db->update("update process_types set name = 'Cutting' where code = 'BLANK'"));
     rtSwitch($this, $this->t, 'PPC');
-    spa($this)->getJson("/api/v1/production/unplanned-reports/{$report['id']}")->assertOk()->assertJsonPath('data.finishedProcesses', ['Blanking', 'Final inspection']);
+    spa($this)->getJson("/api/v1/production/unplanned-reports/{$report['id']}")->assertOk()->assertJsonPath('data.finishedStatement', 'Blanking, Final inspection');
     // kept with the run too
     expect(AccessFixtures::run($this->t, fn (EoraPostgresConnection $db) => (string) $db->selectOne('select note from production_runs where id = ?', [$report['runId']])->note))
         ->toContain('Blanking, Final inspection');
@@ -424,7 +427,7 @@ it('takes several processes at one line only when the reporter states that all a
 it('asks no statement for a part with one process (D-177)', function () {
     config(['tests.second_operation_at' => null]);
     $f = upFixture($this, $this->t);
-    upReport($this, $f, ['allProcessesFinished' => null])->assertCreated()->assertJsonPath('data.finishedProcesses', null);
+    upReport($this, $f, ['finishedProcesses' => null])->assertCreated()->assertJsonPath('data.finishedStatement', null);
 })->group('integration', 'production');
 
 it('answers a retry of a report taken before the rule, which is still reviewed (D-177)', function () {
@@ -442,4 +445,15 @@ it('answers a retry of a report taken before the rule, which is still reviewed (
     rtSwitch($this, $this->t, 'PPC');
     spa($this)->postJson("/api/v1/production/unplanned-reports/{$report['id']}/actions/review", ['decision' => 'ACCEPTED'], ['If-Match' => '"'.$report['version'].'"'])
         ->assertOk()->assertJsonPath('data.workOrderStatus', 'CLOSED');
+})->group('integration', 'production');
+
+it('tells two processes of the same type apart by their step (D-177)', function () {
+    $f = upFixture($this, $this->t);
+    $owner = DB::connection('pgsql_owner');
+    $owner->transaction(function () use ($owner, $f) {
+        $owner->unprepared('alter table routing_operations no force row level security, disable trigger user');
+        expect($owner->update('update routing_operations set process_type_id = ? where routing_version_id = ?', [$f['blank']['id'], $f['rv']['id']]))->toBe(2);
+        $owner->unprepared('alter table routing_operations force row level security, enable trigger user');
+    });
+    expect(spa($this)->getJson("/api/v1/production/unplanned-reports/options?workCenterId={$f['wc']['id']}")->assertOk()->json('data.parts.0.processes'))->toBe(['Blanking (OP10)', 'Blanking (OP20)']);
 })->group('integration', 'production');

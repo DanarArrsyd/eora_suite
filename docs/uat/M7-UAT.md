@@ -263,7 +263,7 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 122 | `opr` di HP: Production → **Unplanned Output** → **Report unplanned output** → pilih PRS-01. | Form muat di layar. Daftar Part hanya berisi part yang bisa dibuat di PRS-01 dengan BOM dan routing yang disetujui. | OK di layar 390 px tiruan (Claude, demo di Mac, 2026-12-26); HP asli belum |
+| 122 | `opr` di HP: Production → **Unplanned Output** → **Report unplanned output** → pilih PRS-01. | Form muat di layar. Daftar Part hanya berisi part yang bisa dibuat di PRS-01 dengan BOM dan routing yang disetujui; part yang dikerjakan di beberapa line tampil tetapi tidak bisa dipilih (langkah 267). | OK di layar 390 px tiruan (Claude, demo di Mac, 2026-12-26); HP asli belum |
 | 123 | Pilih BRK-A100, alasan *Leftover material*, Good 20, NG reject 1. Material: coil, *Weighed what was used*, angka di atas yang ada di sana. | Ditolak: hanya sekian KG milik WO asal yang ada di sana. | OK (Claude, demo di Mac, 2026-12-26) |
 | 124 | Isi angka yang benar dan buktinya; tambah mur; centang **There was no scrap** → **Report output**. | `UPO-…` terbuka dengan pcs, bahan (dan WO asalnya). Status **Waiting for review**. Bila pcs melebihi hitungan bahan, alasannya diminta dulu. | OK (Claude, demo di Mac, 2026-12-26). Lihat temuan V-5 |
 | 125 | `opr`: buka laporannya. | Tidak ada tombol Accept; tertulis siapa yang memeriksa. | OK (Claude, demo di Mac, 2026-12-26) |

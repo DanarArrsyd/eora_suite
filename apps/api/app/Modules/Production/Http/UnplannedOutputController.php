@@ -44,7 +44,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *   `UPO-<plant>-<year>-NNNN`. Material comes from RELEASED or IN_PROGRESS work orders of the plant; the reporter's scope is
  *   the plant (doc 49 U-2 as decided 2026-12-15). Two parts made together (D-164 R-3) are one report, on the part that has
  *   the routing, with the pieces of both. The pieces are finished parts, so a part whose processes are at several lines is
- *   refused, and for several processes at one line the reporter states that all are finished (D-177, BR-OUT-13); two parts
+ *   refused, and for several processes at one line the reporter names all of them as finished (D-177, BR-OUT-13); two parts
  *   made together are exempt.
  * - Review (`production.unplanned.review`, PPC or another production leader, never the reporter, If-Match): Accepted closes
  *   the work order, or Correction needed with a reason; due within 2 working days of the production date. A correction is
@@ -117,7 +117,8 @@ final class UnplannedOutputController
             'reworkLocationId' => ['nullable', 'uuid'],
             'scrapLocationId' => ['nullable', 'uuid'],
             'overReportReason' => ['nullable', 'string', 'max:500'],
-            'allProcessesFinished' => ['nullable', 'boolean'],
+            'finishedProcesses' => ['nullable', 'array', 'max:100'],
+            'finishedProcesses.*' => ['required', 'string', 'max:300'],
         ]);
         $key = (string) $request->header('Idempotency-Key', '');
         if (preg_match('/^[A-Za-z0-9._:-]{8,190}$/', $key) !== 1) {
@@ -230,10 +231,12 @@ final class UnplannedOutputController
         }
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc->id])
             ?? throw ValidationException::withMessages(['workCenterId' => Message::of('unplanned.notOnRouting', ['workCenter' => $wc->code])]);
-        $names = implode(', ', array_column($processes, 'name'));
+        $names = array_column($processes, 'name');
+        $finished = implode(', ', $names);
         $several = $pair === null && count($processes) > 1;
-        if ($several && ! ($data['allProcessesFinished'] ?? false)) {
-            throw ValidationException::withMessages(['allProcessesFinished' => Message::of('unplanned.allProcesses', ['item' => $item->code, 'processes' => $names])]);
+        // the names, not a yes: a statement read before the routing changed does not cover the processes of today
+        if ($several && ($data['finishedProcesses'] ?? []) !== $names) {
+            throw ValidationException::withMessages(['finishedProcesses' => Message::of('unplanned.allProcesses', ['item' => $item->code, 'processes' => $finished])]);
         }
 
         // 2. the consumed material moves from the work orders it was issued to (U-4); held until the posting commits
@@ -304,7 +307,7 @@ final class UnplannedOutputController
         // 3. the run and its posting, as any run (BR-OUT-01..08, BR-CON-03, over-report guard); the run closes and the work
         // order stops at production complete: no supply for planning, its posting still reversible until the review
         $runId = $this->production->startRun($db, $wo, (string) $wc->id, $machine,
-            mb_substr("{$reportNo} unplanned output".($several ? '; '.self::ALL_FINISHED.$names : ''), 0, 500));
+            mb_substr("{$reportNo} unplanned output".($several ? '; '.self::ALL_FINISHED.$finished : ''), 0, 500));
         $posting = $this->production->postRun($db, $this->production->runForPosting($db, $runId), [
             'consumptions' => array_map(static fn (array $c): array => array_diff_key($c, ['used' => 1]), array_values($consumptions)),
             'goodQty' => $data['goodQty'] ?? null, 'ngReworkQty' => $data['ngReworkQty'] ?? null, 'ngRejectQty' => $data['ngRejectQty'] ?? null,
@@ -454,8 +457,10 @@ final class UnplannedOutputController
         return $this->respond($db, (string) $row->id);
     }
 
-    /** SQL: the processes of routing version `rv` in order, as JSON [{name, line}]. */
-    private const string PROCESSES = "(select coalesce(json_agg(json_build_object('name', pt.name, 'line', pw.code) order by po.op_seq), '[]'::json)
+    /** SQL: the processes of routing version `rv` in order, as JSON [{name, line}]; a type used twice with its step key (as WorkOrderStages::NAME). */
+    private const string PROCESSES = "(select coalesce(json_agg(json_build_object('line', pw.code, 'name',
+                              case when exists (select 1 from routing_operations xo where xo.routing_version_id = rv.id and xo.id <> po.id and xo.process_type_id = po.process_type_id)
+                                   then pt.name || ' (' || coalesce(po.step_key, 'OP' || po.op_seq) || ')' else pt.name end) order by po.op_seq), '[]'::json)
                        from routing_operations po join process_types pt on pt.id = po.process_type_id join work_centers pw on pw.id = po.work_center_id
                       where po.routing_version_id = rv.id)::text";
 
@@ -502,7 +507,7 @@ final class UnplannedOutputController
                     trim_scale(w.qty)::text as qty, r.work_center_id, c.code as work_center_code, r.run_id, pr.run_no, r.posting_document_id, d.doc_no as posting_doc_no,
                     r.reason_code, r.note, r.production_date::text as production_date, r.review_due_date::text as review_due_date, r.reported_by, r.reported_at,
                     r.review_status, r.reviewed_by, r.reviewed_at, r.review_note, r.version, u.code as uom, p.code as plant_code, d.status as posting_status,
-                    ur.display_name as reported_by_name, uv.display_name as reviewed_by_name, mc.code as machine_code, w.routing_version_id, pr.note as run_note, '.UnplannedReportsQuery::OVERDUE.' as overdue
+                    ur.display_name as reported_by_name, uv.display_name as reviewed_by_name, mc.code as machine_code, pr.note as run_note, '.UnplannedReportsQuery::OVERDUE.' as overdue
                from unplanned_output_reports r join work_orders w on w.id = r.work_order_id join items i on i.id = w.item_id
                join uoms u on u.id = i.base_uom_id join plants p on p.id = r.plant_id left join users ur on ur.id = r.reported_by left join users uv on uv.id = r.reviewed_by
                left join routing_versions rv on rv.id = w.routing_version_id left join items second on second.id = rv.paired_item_id
@@ -541,8 +546,8 @@ final class UnplannedOutputController
             'reportedBy' => $r->reported_by, 'reportedAt' => $r->reported_at,
             'reviewStatus' => $r->review_status, 'reviewedBy' => $r->reviewed_by, 'reviewedAt' => $r->reviewed_at, 'reviewNote' => $r->review_note,
             'plantCode' => $r->plant_code, 'uomCode' => $r->uom, 'machineCode' => $r->machine_code, 'postingStatus' => $r->posting_status, 'overdue' => (bool) $r->overdue,
-            // what the reporter stated (D-177); null for a part with one process and for reports from before the rule
-            'finishedProcesses' => str_contains((string) $r->run_note, self::ALL_FINISHED) ? array_column($this->processes($db, (string) $r->routing_version_id), 'name') : null,
+            // the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule
+            'finishedStatement' => str_contains((string) $r->run_note, self::ALL_FINISHED) ? explode(self::ALL_FINISHED, (string) $r->run_note, 2)[1] : null,
             'reportedByName' => $r->reported_by_name, 'reviewedByName' => $r->reviewed_by_name,
             'output' => $of('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT'), 'material' => $of('CONSUME'),
             'correctionDocNo' => $corrected ? (string) $stands->doc_no : null, 'scrap' => $of('OUTPUT_SCRAP'),

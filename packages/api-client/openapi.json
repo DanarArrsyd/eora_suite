@@ -158432,11 +158432,16 @@
                                         ],
                                         "maxLength": 500
                                     },
-                                    "allProcessesFinished": {
+                                    "finishedProcesses": {
                                         "type": [
-                                            "boolean",
+                                            "array",
                                             "null"
-                                        ]
+                                        ],
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 300
+                                        },
+                                        "maxItems": 100
                                     }
                                 },
                                 "required": [
@@ -158556,13 +158561,8 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
-                                                "finishedProcesses": {
-                                                    "type": [
-                                                        "array",
-                                                        "null"
-                                                    ],
-                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
-                                                    "items": {}
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
                                                 },
                                                 "reportedByName": {
                                                     "type": "string"
@@ -158625,7 +158625,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
-                                                "finishedProcesses",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -158749,13 +158749,8 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
-                                                "finishedProcesses": {
-                                                    "type": [
-                                                        "array",
-                                                        "null"
-                                                    ],
-                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
-                                                    "items": {}
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
                                                 },
                                                 "reportedByName": {
                                                     "type": "string"
@@ -158818,7 +158813,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
-                                                "finishedProcesses",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -160080,13 +160075,8 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
-                                                "finishedProcesses": {
-                                                    "type": [
-                                                        "array",
-                                                        "null"
-                                                    ],
-                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
-                                                    "items": {}
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
                                                 },
                                                 "reportedByName": {
                                                     "type": "string"
@@ -160149,7 +160139,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
-                                                "finishedProcesses",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -160597,13 +160587,8 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
-                                                "finishedProcesses": {
-                                                    "type": [
-                                                        "array",
-                                                        "null"
-                                                    ],
-                                                    "description": "what the reporter stated (D-177); null for a part with one process and for reports from before the rule",
-                                                    "items": {}
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
                                                 },
                                                 "reportedByName": {
                                                     "type": "string"
@@ -160666,7 +160651,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
-                                                "finishedProcesses",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",

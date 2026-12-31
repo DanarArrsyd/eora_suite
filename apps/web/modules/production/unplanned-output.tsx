@@ -96,7 +96,7 @@ type Report = {
   reviewedAt: string | null;
   reviewNote: string | null;
   /** What the reporter stated for a part with several processes at one line (D-177). */
-  finishedProcesses: string[] | null;
+  finishedStatement: string | null;
   output: Leg[];
   material: (Omit<Leg, 'category'> & { workOrderCode: string | null })[];
   correctionDocNo: string | null;
@@ -314,6 +314,7 @@ function NewReport() {
   const check = (): string | null => {
     if (!center || !ready) return tx.chooseCenterDot;
     if (!part) return tx.choosePartMade;
+    if (!part.reportable) return tx.severalLines(part.workCenterCodes.join(', '));
     if (!reason) return tx.chooseWhy;
     if (reason === 'OTHER' && note.trim().length < 3) return tx.explainInNote;
     if (used.length === 0) return tx.enterMaterialUsed;
@@ -386,7 +387,7 @@ function NewReport() {
           ...(part?.pairedItemCode
             ? { pairedGoodQty: made.pairedGood || '0', pairedNgReworkQty: made.pairedRework || '0', pairedNgRejectQty: made.pairedReject || '0' }
             : {}),
-          ...(statement ? { allProcessesFinished: finished } : {}),
+          ...(statement ? { finishedProcesses: part!.processes } : {}),
           ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
           ...(rejects && ngLocationId ? { ngLocationId } : {}),
           scrap: scrap.map((s) => ({ itemId: s.itemId, qty: s.qty, reasonCode: s.reasonCode as 'SKELETON', note: s.note.trim() || null })),
@@ -757,6 +758,11 @@ function NewReport() {
           } catch (e) {
             const errors = e instanceof ApiError ? (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors : undefined;
             if (errors?.overReportReason) setOverAsked(true);
+            // the routing changed while the form was open: show its processes of now, to be confirmed again
+            if (errors?.itemId || errors?.finishedProcesses) {
+              setFinished(false);
+              void options.refetch();
+            }
             // an earlier try may have been posted while its answer was lost, and the form changed since
             const reused = e instanceof ApiError && e.problem?.code === 'IDEMPOTENCY_KEY_REUSED';
             setMaybeReported(reused);
@@ -842,7 +848,7 @@ function ReportPage({ id }: { id: string }) {
     { label: tx.why, value: labelOf(tx.unplannedReasons, r.reasonCode) },
     { label: tx.note, value: r.note ?? '—' },
     { label: tx.workCenter, value: `${r.plantCode} / ${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''}` },
-    ...(r.finishedProcesses ? [{ label: tx.finishedProcesses, value: tx.statedFinished(r.finishedProcesses.join(', ')) }] : []),
+    ...(r.finishedStatement ? [{ label: tx.finishedProcesses, value: tx.statedFinished(r.finishedStatement) }] : []),
     { label: tx.productionDate, value: formatDay(r.productionDate) },
     { label: tx.workOrder, value: <span className="font-mono">{r.woNo}</span> },
     {
