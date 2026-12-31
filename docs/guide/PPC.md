@@ -83,7 +83,7 @@ Item, customer, routing, BOM, dan master lain diubah oleh **Supervisor** (D-128)
    - Part dengan beberapa proses (D-173): setelah rilis, halaman WO punya tabel **Processes** (Proses): rencana, good, NG, yang diambil dari sisa, dan yang menunggu di line. Sisa di rak dipakai dulu, jadi proses awal bisa direncanakan lebih sedikit dari qty WO.
    - Proses yang memakai sheet direncanakan dalam lembar utuh (D-174). Bila proses terakhir atau satu-satunya yang memakai sheet, qty WO ikut dibulatkan: butuh 800 dengan 13 pcs per lembar menjadi 806 (62 lembar), dan halaman WO menuliskannya.
    - **Close work order** baru bisa setelah tidak ada sisa di line. Minta produksi mengembalikannya ke gudang.
-7. Advanced → Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan dan alasan → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
+7. Advanced → Production → **Unplanned Output** → periksa hasil produksi tanpa work order (notifikasi di lonceng, atau **Review overdue** di Control Tower bila lewat 2 hari kerja): cocokkan pcs, bahan, alasan, dan **Processes** bila ada pernyataan pelapor bahwa semua proses sudah selesai → **Accept** (WO-nya ditutup) atau **Correction needed** dengan catatan. Part yang dikerjakan di beberapa line tidak bisa dilaporkan tanpa work order: buatkan WO-nya bila produksi memintanya. Setelah koreksinya diposting, tutup WO itu di Work Orders. WO ini tidak dihitung sebagai rencana di MPS dan MRP.
 
 ## Persetujuan
 
