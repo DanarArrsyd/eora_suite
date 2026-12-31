@@ -1,4 +1,4 @@
-# 51 — Daftar kerja berikutnya (per 2026-12-26)
+# 51 — Daftar kerja berikutnya (per 2026-12-31)
 
 Daftar ini mengumpulkan pekerjaan yang belum selesai dan yang direncanakan. Sumber keputusan tetap `docs/13-DECISION-REGISTER.md` dan dokumen scope tiap item; daftar ini hanya urutan kerja. Perbarui saat item selesai (isi PR dan commit merge).
 
@@ -14,7 +14,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 
 | | # | Item | Isi singkat | Butuh |
 |---|---|---|---|---|
-| ☑ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend #153; PR-2 #174: form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: "Gas PR-2"; konfirmasi kasus nyata U-6; part beberapa proses: doc 59 menunggu keputusan |
+| ☑ | A15 | Produksi tanpa WO (doc 49, D-162) | PR-1 backend #153; PR-2 #174: form desktop/PWA, daftar review + temuan lewat batas di Control Tower, notifikasi, panduan, UAT | owner: "Gas PR-2"; konfirmasi kasus nyata U-6; V-5 (doc 59, pilihan A) disetujui 2026-12-29, kode belum dimulai |
 | ◐ | A16 | Part RH/LH dengan proses pertama bersama (doc 53, D-164) | #166, #167, #169, cetak SPK #170 | kode selesai; sisa UAT M7 §A16 |
 | ☑ | A17 | Rework Order: repair sebelum final QC (doc 54, D-165 approved) — PR-1 backend #171, PR-2 `FG_RECALL` dan "dalam repair" #172, PR-3 layar, panduan dan UAT | lot `REWORK` dari produksi, final QC dan barang retur → Rework Order → Good ke Pending QC / Reject; role Repair; HOLD → Rework; tarik FG dari gudang ke repair | owner: "Gas A17"; sebelum UAT A8 |
 | ☑ | A19 | Mode operator tunggal (doc 55, D-167 approved) | saklar per tenant: Supervisor menyetujui buatannya sendiri, ditandai "disetujui sendiri"; role lain tetap orang kedua | PR-1 backend merged #162; PR-2 layar saklar, Submit and approve, Self-Approvals, panduan + UAT (`feat/a19-operator-mode-ui`) |
@@ -22,7 +22,7 @@ Tanda: ☐ belum · ◐ sedang jalan · ☑ selesai.
 | ◐ | A20 | Tenant bersih untuk data asli Kenco (doc 55, D-168 approved) | provision tenant baru, ganti nama tenant lama jadi LATIHAN, import `docs/import-prod/` | `eora:tenant:rename` + runbook §13 (`feat/a20-clean-tenant`); dijalankan owner di PC kantor; owner: perbaiki kode 02 Customers dulu |
 | ◐ | A14 | Dua bahasa EN/ID (doc 56, D-161, D-170) | tahap 1 selesai: #175 sampai #179 (login, menu, pesan API, layar lapangan, panduan) | UAT §A14; tahap 2 (layar kantor: SPK Line, Routing, Daily Recovery, Calendars, Reconciliation Cases) butuh rencana dan approval |
 | ☑ | A21 | Alur ringkas (doc 57, D-171) | #180, #183 sampai #187; satu run per baris SPK #188 (D-172); perbaikan UAT #189 | temuan T-3 menunggu keputusan owner |
-| ◐ | A22 | Part dengan beberapa proses (doc 58, D-173, D-174) | kode selesai: #190 sampai #193; `EORA_PROCESS_STAGES` menyala | UAT §A22 di PC kantor, lalu PR kecil melepas sakelar |
+| ◐ | A22 | Part dengan beberapa proses (doc 58, D-173, D-174) | kode selesai: #190 sampai #193; `EORA_PROCESS_STAGES` menyala | inti §A22 lolos di PC kantor (2026-12-28, 2026-12-31); PR kecil melepas sakelar menunggu owner |
 | ☐ | A7 | Sisa M6 | uji restore ke mesin lain (§9), uji listrik mati (§10), hardisk eksternal untuk backup, runbook §12 | owner di PC kantor |
 | ◐ | A8 | UAT alur utama | §A21 dan sebagian besar §A22 sudah dicoba Claude di demo Mac, dan alur utamanya di PC kantor (2026-12-28); hasil per langkah di `docs/uat/M7-UAT.md` | V-6 sampai V-8 selesai dan lolos di PC kantor (2026-12-31); HP asli belum. Kecil, belum dikerjakan: halaman SPK masih menampilkan *Start run* untuk WO yang sudah ditutup (server menolaknya). Data demo ditolak di server produksi: pakai Import dari `docs/uat/samples` |
 | ☐ | A9 | Uji aksesibilitas (O-021) | NVDA, VoiceOver, HP/tablet sungguhan, High Contrast, zoom 200/400 % | owner + Claude, perangkat sungguhan |
@@ -70,11 +70,11 @@ Sudah selesai di M7: A1–A6, A10, A11, A12, A13 (#151, main `c8cdd95`) (lihat d
 | ☐ | Pilihan item yang memuat semua item sekaligus (filter Stock Overview, ledger, form BOM) akan lambat bila item sudah ribuan | dari review A21 PR-1; pindah ke pencarian server (`searchOptions`); belum perlu untuk ± 370 item Kenco |
 | ☐ | `gitleaks` tidak terpasang; scan secret sebelum push masih regex | pemasangan alat = dependency baru, butuh izin owner |
 | ☐ | `composer.json` mengabaikan advisory PKSA-4hy6 / PKSA-8qx3 (rentang Packagist salah) | hapus begitu Packagist memperbaikinya |
-| ☐ | Update PC kantor ke `main` terbaru | terakhir dikonfirmasi 2026-12-23 (#180, #182); sekarang #183 sampai #193, migration `008300` sampai `008800` (runbook §11) |
+| ☑ | Update PC kantor ke `main` terbaru | #195 (`c8b0d7fa`) sejak 2026-12-30; ulangi setelah merge berikutnya (runbook §11) |
 
 ## 7. Tugas owner
 
-- Update PC kantor, lalu UAT A8 dan §A22 di sana; hasil UAT §A1–A4, §A10 dan §A11 belum tercatat.
+- UAT §A1 sampai §A4, §A10 dan §A11 di PC kantor belum tercatat; butuh akun selain Supervisor.
 - Putuskan T-3: kanban yang diturunkan ikut turun lagi bila surat jalannya di-reversal.
 - Cocokkan semua record DNS hPanel (MX, TXT) dengan Cloudflare.
 - Konfirmasi kasus nyata produksi tanpa WO (doc 49 U-6).

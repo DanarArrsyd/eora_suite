@@ -1,23 +1,24 @@
 # Handoff
-Updated: 2026-12-29 by Claude Code (Opus 5.6)
+Updated: 2026-12-31 by Claude Code (Opus 5.6)
 ## Goal
-M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code the pilot needs is on `main`; what is left is the update, UAT, tests on real devices, and the clean tenant with real data. Full backlog: doc 51.
+M7 Siap Pilot (doc 44): get the pilot ready on the office PC. The code is on `main` except V-5; what is left is mostly tests, data and the clean tenant. Backlog: doc 51.
 ## Done
-- Main is `c8b0d7fa` (#195 merged 2026-12-29, its CI 4/4 green), no open PRs. Next free migration `008900`. Branch `docs/handoff-after-195` holds this refresh (local, not pushed): start the next branch from it.
-- #195: V-6 (D-175), V-7, V-8 of the UAT on the office PC, more room in table rows (D-176), security updates of five PHP packages. No migration.
-- Phase A done in code: A1 to A6, A10 to A13, A14 stage 1, A15 to A19, A21 (#180, #183 to #187), D-172 (#188), UAT fixes (#189).
-- **A22, parts with several processes (doc 58, D-173, D-174), complete:** #190 (migration `008700`), #191 (`008800`), #192 and #193 (no migration). `EORA_PROCESS_STAGES` is `true` by default, passed on by `compose.yaml`; `false` in `.env` is the way back for new work orders.
-- UAT on the Mac, 2026-12-26 (tenant `demo-uat7`, fictitious): §A14 to §A17, 167, 169, 186, 203, 234, 239, 252, 253, 255 done; results in `docs/uat/M7-UAT.md`. Still open there: reading the terms with the roles (140, 150, 156, 163), real phones, 256.
+- Main is `c8b0d7fa` (#195 merged 2026-12-29, CI of the PR and of `main` green), no open PRs. Next free migration `008900`.
+- M7 Phase A in code: A1 to A6, A10 to A13, A14 stage 1, A15 to A19, A21, A22 (parts with several processes, D-173, D-174; switch `EORA_PROCESS_STAGES`, on by default). Findings V-1 to V-4 (#194) and V-6 to V-8 (#195: D-175 every material of the process is needed for good pieces, D-176 table rows 40 px) are closed.
+- **Office PC runs #195 since 2026-12-30**, all containers healthy. UAT there in the trial tenant `kenco` with fictitious data, one Supervisor account: main flow (A8) and core of §A22 on 2026-12-28, steps 261 to 266 on 2026-12-31, all passed. Results: end of `docs/uat/M7-UAT.md`.
 ## In progress
-- Nothing.
+- Nothing. Checked out: `feat/v5-unplanned-multi-line`, local, holds only docs commits after #195 (not pushed, no code). Continue on it.
 ## Next step
-1. **Office PC updated to `c8b0d7fa` (#195) on 2026-12-30**, all containers healthy; `api-web` had to be made again once more (*Masalah umum*). UAT steps 261 to 266 passed there on 2026-12-31 (V-6 to V-8 closed). Left from it in `kenco`: `WO-P1-2026-0009` closed, 8 `BRK-A100` pending QC, 2 in NG. The draft SPKs and work orders 0006 to 0008 of 29 December are the owner's own trial. Next there: UAT of sign-in in two steps, returns and the roles.
-2. **Before any new work order there:** check approved routings with several processes. Every process with *Reports quantity* = Yes now needs its own result, a final inspection step too (runbook, section on A22). On 2026-12-24 the tenant had no approved routing.
-3. **UAT on the office PC: main flow (A8) and the core of §A22 passed on 2026-12-28** (tenant `kenco`, fictitious data of `docs/uat/office`, through the UI, one Supervisor account). Results, what was not tried, and finding **V-6** (second process can start and post without its extra material, e.g. nut) are at the end of `docs/uat/M7-UAT.md`. V-6 (refused now, D-175) and V-7 (closed work order showed *Draft* in the list) are fixed with #195; steps 261 to 266. Left in the tenant: 80 `BRK-C300` pending QC, 60 `BRK-B200` in FG, 20 `BRK-C300-BLANK` in SF-A01, work orders of `BRK-A100` and `BRK-B200` still open. Single-operator mode has been on there since 2026-12-17, switched on by the owner.
-4. **V-5: the owner approved doc 59 as proposed on 2026-12-29** (option A, H-1 to H-5; flows may change later), then asked to stop before any code. Start only on the owner's word: D-177 in doc 13, a BR row, code on the empty branch `feat/v5-unplanned-multi-line`, before A20. Plan: refuse in `UnplannedOutputController::report` after the replay check, pairs exempt; keep the "all processes finished" statement in the note of the run, so no migration.
-5. §A22 passed on the office PC in its core: a small PR may remove the switch `EORA_PROCESS_STAGES`, on the owner's word.
-6. A7: restore on another machine, power cut test, external disk. A9: screen readers, real phone and tablet, zoom (O-021).
-7. A20 clean tenant (runbook §13): code `kmi`, name "PT Kenco Manufactur Indonesia". **Tell the owner BEFORE it is created.**
+Seven tasks to the pilot. Ask the owner which one; proposed first: 6, as the data decides when the pilot can start.
+1. ☑ Office PC to #195.
+2. Rest of the UAT there: sign-in in two steps (§A4), returns (§A10), installed app (§A11), limits of each role, leftovers in a next work order, reversal, MPS/MRP. Needs accounts besides the Supervisor. The owner signs in, also for authenticator codes.
+3. **V-5, approved 2026-12-29 (doc 59, option A, H-1 to H-5), code not started:** the owner said stop first; start on "gas V-5". D-177 in doc 13, a BR row, then: refuse in `UnplannedOutputController::report` after the replay check a part whose processes are at more than one line, pairs exempt; `options` returns processes and lines per part, so the form shows such parts disabled with the reason; for several processes at one line the reporter ticks that all are finished, kept in the note of the run (no migration) and shown to the reviewer. Existing tests report a part with two processes at one line: `upReport` needs the statement.
+4. A7: restore on another machine, power cut test, external disk.
+5. A9: real phone and tablet, screen readers, zoom (O-021).
+6. Master data (below), then the files are made again.
+7. A20 clean tenant (runbook §13): code `kmi`, name "PT Kenco Manufactur Indonesia". **Tell the owner BEFORE it is created.** Before the first work order there: check routings with several processes; every process with *Reports quantity* = Yes needs its own result.
+Small, on the owner's word: remove the switch `EORA_PROCESS_STAGES`; the SPK page still shows *Start run* for a closed work order (the server refuses it); `api-web` turns unhealthy at every update (see risks).
+After the pilot, to close M7: decision sheet of Phase B, B1, B2, B3, A14 stage 2. M8 is about 11 candidates (doc 51 §4), not approved.
 ## Waiting for the owner
 - Data for `docs/import-prod` (local, never committed): customer codes in file 02, plant P1, `POLA RH/LH`, `ID PASANGAN`, `PCS PER SISI PER CYCLE`, one repeated step key. *Inspection required* is blank for all 200 finished parts in file 03: their output would skip QC. Then the files are made again with step keys, count points and a new effective date.
 - Finding T-3: a kanban lowered to what was shipped goes down again when that shipment is reversed. Keep or change?
@@ -31,6 +32,10 @@ M7 Siap Pilot (doc 44): get the pilot ready on the office PC. All Phase A code t
 - New posting forms use `useAttempt` + `LostAnswer` (`apps/web/components/`): try again sends the same request with the same key.
 - An answer of the API changed, also in a review fix: export OpenAPI and regenerate the client in the same commit.
 ## Open issues / risks
+- The owner expects to change some flows later: ask before building on them.
+- Office tenant `kenco`: kanban of 29 December has real parts, so **do not press Generate SPK there**; work orders 0006 to 0008 and three draft SPKs of that day are the owner's trial. Post only fictitious UAT parts, and ask first. Single-operator mode is on there since 2026-12-17, by the owner.
+- `api-web` at an update: probably marked unhealthy while `api` waits for the database steps (100 s of failed checks), and compose gives up at once. Not proven. Way out: `docker compose up -d --force-recreate api-web && docker compose up -d --wait`.
+- Company nuts beside a customer's coil are not asked for in a result, as one result has one owner; the owner keeps D-135 (2026-12-28).
 - CI takes 25 to 40 minutes; `backend` and `docker` are cut off at 45.
 - List filters in a URL are `f.<key>=`; browser tests with mocked data do not notice a wrong one.
 - Demo tenants on the Mac: `demo-stamping` (UAT A21) and `demo-proses` (A22, with the two-process and the sheet part), both fictitious, on the stack `eora_m2s2`.
