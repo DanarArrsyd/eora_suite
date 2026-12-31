@@ -153,7 +153,7 @@ function ShortSelect({
           sideOffset={6}
           align="start"
           className={cn(
-            'z-90 max-h-[min(var(--radix-select-content-available-height),360px)] min-w-[max(var(--radix-select-trigger-width),180px)] overflow-hidden rounded-lg border border-line bg-surface shadow-[var(--shadow-popover)]',
+            'z-90 max-h-[min(var(--radix-select-content-available-height),360px)] max-w-[min(560px,calc(100vw-24px))] min-w-[max(var(--radix-select-trigger-width),180px)] overflow-hidden rounded-lg border border-line bg-surface shadow-[var(--shadow-popover)]',
             contentClassName,
           )}
         >

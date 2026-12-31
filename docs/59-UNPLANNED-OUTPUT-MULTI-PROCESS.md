@@ -1,6 +1,6 @@
 # 59 — Hasil Tanpa WO untuk part dengan beberapa proses — lembar keputusan
 
-**Status:** **PROPOSED (2026-12-28)** — menunggu keputusan owner. Belum ada kode.
+**Status:** **APPROVED (owner, 2026-12-29: "Setuju deh pake usulan lo dulu aja")** — H-1 sampai H-5 sesuai usulan; alurnya mungkin dirombak lagi nanti. Dikerjakan 2026-12-31 atas kata owner ("Gas V-5"): D-177, BR-OUT-13.
 
 **Dasar:** temuan V-5 dari UAT §A14 sampai §A17 (`docs/uat/M7-UAT.md`). Aturan terkait: D-162 (doc 49, Hasil Tanpa WO), D-173 (doc 58, part dengan beberapa proses), D-109 (WO manual dirilis orang kedua), D-135 (satu pemilik bahan).
 
@@ -88,4 +88,4 @@ Harga yang dibayar: bila produksi terlanjur mengerjakan part multi-line tanpa WO
 - Alasan laporan yang baru, atau laporan tanpa BOM dan routing.
 - Memperbaiki laporan lama yang sudah terlanjur salah: itu lewat reversal yang sudah ada.
 
-**Pilihan owner:** ☐ Setuju, pakai usulan ☐ Ubah: …
+**Pilihan owner:** ☑ Setuju, pakai usulan (2026-12-29) ☐ Ubah: …

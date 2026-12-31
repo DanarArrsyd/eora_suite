@@ -4539,7 +4539,8 @@ export interface paths {
         /**
          * What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen
          *     one its machines, the material running work orders have there, the finished parts it can make today with an approved
-         *     BOM, routing and map (U-3), and the scrap items
+         *     BOM, routing and map (U-3), and the scrap items. A part whose processes are at several lines is listed as not
+         *     reportable, with those lines (D-177)
          */
         get: operations["v1.production.unplanned.options"];
         put?: never;
@@ -71573,6 +71574,7 @@ export interface operations {
                     /** Format: uuid */
                     scrapLocationId?: string | null;
                     overReportReason?: string | null;
+                    finishedProcesses?: string[] | null;
                 };
             };
         };
@@ -71616,6 +71618,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -71666,6 +71670,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -72173,6 +72179,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];
@@ -72361,6 +72369,8 @@ export interface operations {
                             machineCode: string;
                             postingStatus: string;
                             overdue: boolean;
+                            /** @description the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule */
+                            finishedStatement: unknown;
                             reportedByName: string;
                             reviewedByName: string;
                             output: unknown[];

@@ -259,11 +259,11 @@ Pakai `sup`, `csa`, `ppc`, `mat`, `prl` dan `dlv`. Siapkan bahan sheet `SHEET-UA
 
 ## A15. Hasil produksi tanpa work order (D-162, doc 49)
 
-**Persiapan:** `eora:tenants:sync`. Satu WO BRK-A100 **In progress** di PRS-01 dengan coil dan mur yang sudah di-issue ke sana, dan BOM, routing serta map BRK-A100 **Approved**. Coil dan mur di satu line hanya bisa untuk part satu proses; untuk part dengan beberapa proses lihat temuan V-5. Akun `opr`, `prl`, satu `prl` kedua, `ppc`, `inv`, `csa`.
+**Persiapan:** `eora:tenants:sync`. Satu WO BRK-A100 **In progress** di PRS-01 dengan coil dan mur yang sudah di-issue ke sana, dan BOM, routing serta map BRK-A100 **Approved**. Pakai part satu proses; bila `BRK-A100` di tenant itu punya beberapa proses, pilih part lain. Part dengan beberapa proses ada di langkah 267 sampai 270. Akun `opr`, `prl`, satu `prl` kedua, `ppc`, `inv`, `csa`.
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 122 | `opr` di HP: Production → **Unplanned Output** → **Report unplanned output** → pilih PRS-01. | Form muat di layar. Daftar Part hanya berisi part yang bisa dibuat di PRS-01 dengan BOM dan routing yang disetujui. | OK di layar 390 px tiruan (Claude, demo di Mac, 2026-12-26); HP asli belum |
+| 122 | `opr` di HP: Production → **Unplanned Output** → **Report unplanned output** → pilih PRS-01. | Form muat di layar. Daftar Part hanya berisi part yang bisa dibuat di PRS-01 dengan BOM dan routing yang disetujui; part yang dikerjakan di beberapa line tampil tetapi tidak bisa dipilih (langkah 267). | OK di layar 390 px tiruan (Claude, demo di Mac, 2026-12-26); HP asli belum |
 | 123 | Pilih BRK-A100, alasan *Leftover material*, Good 20, NG reject 1. Material: coil, *Weighed what was used*, angka di atas yang ada di sana. | Ditolak: hanya sekian KG milik WO asal yang ada di sana. | OK (Claude, demo di Mac, 2026-12-26) |
 | 124 | Isi angka yang benar dan buktinya; tambah mur; centang **There was no scrap** → **Report output**. | `UPO-…` terbuka dengan pcs, bahan (dan WO asalnya). Status **Waiting for review**. Bila pcs melebihi hitungan bahan, alasannya diminta dulu. | OK (Claude, demo di Mac, 2026-12-26). Lihat temuan V-5 |
 | 125 | `opr`: buka laporannya. | Tidak ada tombol Accept; tertulis siapa yang memeriksa. | OK (Claude, demo di Mac, 2026-12-26) |
@@ -351,7 +351,7 @@ Backend dan database asli, tiap role dengan akunnya sendiri di Chrome. Yang tert
 | V-2 | Di WO dan run dengan beberapa proses, layar Indonesia masih menulis *worked out for the whole work order, as the part has several processes*. Tes penjaga terjemahan tidak melihatnya karena kalimatnya disimpan sebagai konstanta. **Diperbaiki**, dan tesnya sekarang membaca konstanta juga. | Bug kecil, §A14 |
 | V-3 | Alasan penolakan pembatalan penggantian (retur customer) hanya masuk audit log. Peminta tidak mendapat pesan, dan halaman returnya kembali *Terbuka* tanpa keterangan. **Diperbaiki:** peminta mendapat lonceng *Pembatalan ditolak* dengan alasan dan tautan ke returnya. Penyetuju tetap tidak mendapat lonceng saat pembatalan diminta. | Kekurangan |
 | V-4 | Judul lonceng memakai nama dokumen bahasa Inggris: *Ditolak: Reversal request*. Pola yang sama ada di *FG back to repair request*. **Diperbaiki** untuk semua permintaan yang belum bernomor. Judul tutup bulan dan versi master data (mis. *P1 2026-12 close*) masih Inggris, ikut tahap 2. | Bug kecil, §A14 |
-| V-5 | **Hasil Tanpa WO untuk part dengan beberapa proses langsung menjadi part jadi.** `BRK-A100` dilaporkan di line proses pertama tanpa nut, dan pcs-nya masuk antrean QC akhir sebagai `BRK-A100`. Ini sesuai doc 58 (*Hasil Tanpa WO berjalan seperti sekarang*), tetapi barang yang belum di-weld bisa lolos menjadi FG. Sejak V-1 diperbaiki, coil dan nut `BRK-A100` ada di line yang berbeda, sehingga satu laporan tidak bisa lagi mencatat keduanya. | Perlu keputusan |
+| V-5 | **Hasil Tanpa WO untuk part dengan beberapa proses langsung menjadi part jadi.** `BRK-A100` dilaporkan di line proses pertama tanpa nut, dan pcs-nya masuk antrean QC akhir sebagai `BRK-A100`. Ini sesuai doc 58 (*Hasil Tanpa WO berjalan seperti sekarang*), tetapi barang yang belum di-weld bisa lolos menjadi FG. Sejak V-1 diperbaiki, coil dan nut `BRK-A100` ada di line yang berbeda, sehingga satu laporan tidak bisa lagi mencatat keduanya. **Diperbaiki** (D-177, doc 59): part yang dikerjakan di beberapa line ditolak. | Diperbaiki, belum dicoba di PC kantor |
 
 #### Yang berubah setelah perbaikan V-1 sampai V-4
 
@@ -582,17 +582,26 @@ Belum dicoba di PC kantor: memakai sisa di WO berikutnya (238 sampai 241), rever
 
 | # | Temuan | Jenis |
 |---|---|---|
-| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. **Diperbaiki** (D-175): hasil good ditolak dan menyebut bahan yang kurang; barisnya *Butuh bahan*. Hasil yang hanya NG reject tetap bisa disimpan. | Diperbaiki, belum ada di PC kantor |
-| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. **Diperbaiki**, dan daftarnya sekarang bisa disaring menurut *Ditutup*. | Bug tampilan. Diperbaiki, belum ada di PC kantor |
-| V-8 | **Baris Produksi milik WO yang sudah ditutup masih menawarkan *Ambil material*.** Terlihat oleh owner di `BRK-C300` Forming (80 dari 100, WO ditutup). **Diperbaiki:** statusnya *WO ditutup*, tanpa tombol ambil material atau mulai. | Bug tampilan. Diperbaiki, belum ada di PC kantor |
+| V-6 | **Proses kedua bisa dimulai, dan hasilnya bisa disimpan, tanpa bahan tambahannya.** Baris Nut welding langsung *Siap mulai* begitu barang dari Forming ada, padahal nut belum diambil (dilihat di layar). Server hanya mewajibkan barang dari proses sebelumnya (`ProductionController::checkStage`, dibaca di kode; menyimpan hasil tanpa nut belum dicoba). Akibatnya stok nut bisa terlalu tinggi dan lot nut hilang dari Lacak Mundur. **Diperbaiki** (D-175): hasil good ditolak dan menyebut bahan yang kurang; barisnya *Butuh bahan*. Hasil yang hanya NG reject tetap bisa disimpan. | Diperbaiki, lolos di PC kantor 2026-12-31 |
+| V-7 | **WO yang sudah ditutup tampil *Draft* di daftar Work Order.** `WO-P1-2026-0005` di halamannya *Ditutup*, di daftarnya *Draft*. Penyebab: kolom status daftar tidak mengenal `CLOSED` dan memakai Draft untuk status yang tidak dikenal (`apps/web/modules/ppic/work-orders.tsx:280`). Datanya benar. **Diperbaiki**, dan daftarnya sekarang bisa disaring menurut *Ditutup*. | Bug tampilan. Diperbaiki, lolos di PC kantor 2026-12-31 |
+| V-8 | **Baris Produksi milik WO yang sudah ditutup masih menawarkan *Ambil material*.** Terlihat oleh owner di `BRK-C300` Forming (80 dari 100, WO ditutup). **Diperbaiki:** statusnya *WO ditutup*, tanpa tombol ambil material atau mulai. | Bug tampilan. Diperbaiki, lolos di PC kantor 2026-12-31 |
 
 #### Yang berubah setelah perbaikan V-6 dan V-7
 
 | # | Langkah | Yang diharapkan | Hasil |
 |---|---|---|---|
-| 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | |
-| 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | |
-| 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | |
-| 264 | **Selesai**, ambil nut, **Mulai** lagi, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | |
-| 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | |
-| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. WO yang dibatalkan bertanda *WO dibatalkan*. | |
+| 261 | Produksi → baris proses kedua yang memakai bahan tambahan (nut), barang dari proses sebelumnya sudah ada, nut belum diambil. | Status **Butuh bahan**; halamannya menyebut nut belum ada di line. | OK (Claude, PC kantor, 2026-12-31) |
+| 262 | Mulai run itu tanpa mengambil nut, isi good → **Simpan hasil**. | Ditolak, dan pesannya menyebut nut. Stok tidak berubah. | OK (Claude, PC kantor, 2026-12-31): stok tidak bergerak |
+| 263 | Isi hanya NG reject → **Simpan hasil**. | Tersimpan tanpa nut. | OK (Claude, PC kantor, 2026-12-31): `PRD-P1-2026-0007` |
+| 264 | **Selesai**, ambil nut, **Mulai** lagi, isi sisanya dan good → **Simpan hasil**. | Tersimpan; nut berkurang dan lotnya ada di Lacak Mundur. | OK (Claude, PC kantor, 2026-12-31): 16 nut untuk 8 pcs |
+| 265 | Tutup satu WO, lalu buka daftar Work Order dan saring **Status** = *Ditutup*. | WO itu tampil dengan status *Ditutup*. | OK (Claude, PC kantor, 2026-12-31), juga dengan `WO-P1-2026-0005` |
+| 266 | Buka Produksi pada hari WO itu. | Barisnya bertanda *WO ditutup*; tidak ada tombol Ambil material atau Mulai. WO yang dibatalkan bertanda *WO dibatalkan*. | OK (Claude, PC kantor, 2026-12-31). Yang dibatalkan: tes otomatis saja |
+
+#### Hasil Tanpa WO untuk part dengan beberapa proses (D-177, V-5)
+
+| # | Langkah | Yang diharapkan | Hasil |
+|---|---|---|---|
+| 267 | `opr`: Hasil Tanpa WO → Laporkan hasil tanpa WO → pilih line proses pertama dari part yang dikerjakan di dua line → buka daftar Part. | Part itu tampil tetapi tidak bisa dipilih; tertulis line-nya dan bahwa PPC harus membuat work order. Sama di line proses kedua. | |
+| 268 | Pilih part dengan beberapa proses di satu line, isi hasil dan bahannya, jangan centang **Semua proses sudah selesai** → **Laporkan hasil**. | Belum terkirim; diminta mencentangnya, dengan nama prosesnya. | |
+| 269 | Centang → **Laporkan hasil**. Lalu `ppc` atau `prl` lain membuka laporannya. | Terkirim. Baris **Proses** menyebut proses yang dinyatakan selesai oleh pelapor. | |
+| 270 | Laporkan part satu proses dan pasangan RH/LH. | Tidak ada pernyataan yang diminta; berjalan seperti sebelumnya. | |

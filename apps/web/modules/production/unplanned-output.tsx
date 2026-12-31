@@ -95,6 +95,8 @@ type Report = {
   reviewedByName: string | null;
   reviewedAt: string | null;
   reviewNote: string | null;
+  /** What the reporter stated for a part with several processes at one line (D-177). */
+  finishedStatement: string | null;
   output: Leg[];
   material: (Omit<Leg, 'category'> & { workOrderCode: string | null })[];
   correctionDocNo: string | null;
@@ -119,7 +121,19 @@ type Options = {
     uomCode: string;
     uomDecimals: number;
   }[];
-  parts: { id: string; code: string; name: string; uomCode: string; uomDecimals: number; pairedItemCode: string | null; materialItemIds: string[] }[];
+  parts: {
+    id: string;
+    code: string;
+    name: string;
+    uomCode: string;
+    uomDecimals: number;
+    pairedItemCode: string | null;
+    materialItemIds: string[];
+    /** D-177: false when its processes are at several lines (`workCenterCodes`). */
+    reportable: boolean;
+    workCenterCodes: string[];
+    processes: string[];
+  }[];
   scrapItems: { id: string; code: string; name: string; uomCode: string; uomDecimals: number }[];
 };
 
@@ -229,6 +243,8 @@ function NewReport() {
   const [note, setNote] = React.useState('');
   const [used, setUsed] = React.useState<Used[]>(() => [blankUsed()]);
   const [made, setMade] = React.useState({ good: '', rework: '', reject: '', pairedGood: '', pairedRework: '', pairedReject: '' });
+  // the statement as it read when it was ticked: other processes read since are not covered by it
+  const [finished, setFinished] = React.useState<string | null>(null);
   const [reworkLocationId, setReworkLocationId] = React.useState('');
   const [ngLocationId, setNgLocationId] = React.useState('');
   const [scrap, setScrap] = React.useState<Scrap[]>([]);
@@ -279,6 +295,8 @@ function NewReport() {
   const lineOf = (k: string) => materials.find((m) => materialKey(m) === k);
   const scrapItem = (id: string) => o.scrapItems.find((s) => s.id === id);
   const uom = part?.uomCode ?? 'PCS';
+  // D-177: the pieces are finished parts, so the reporter states it when the line does several processes
+  const statement = part && !part.pairedItemCode && part.processes.length > 1 ? part.processes.join(', ') : null;
   const reworks = [made.rework, made.pairedRework].some((v) => Number(v) > 0);
   const rejects = [made.reject, made.pairedReject].some((v) => Number(v) > 0);
   const pieces: [string, string][] = [
@@ -297,6 +315,7 @@ function NewReport() {
   const check = (): string | null => {
     if (!center || !ready) return tx.chooseCenterDot;
     if (!part) return tx.choosePartMade;
+    if (!part.reportable) return tx.severalLines(part.workCenterCodes.join(', '));
     if (!reason) return tx.chooseWhy;
     if (reason === 'OTHER' && note.trim().length < 3) return tx.explainInNote;
     if (used.length === 0) return tx.enterMaterialUsed;
@@ -325,6 +344,7 @@ function NewReport() {
       if (precision) return tx.itemProblem(label, precision);
     }
     if (!pieces.some(([, v]) => Number(v) > 0)) return tx.enterPieces;
+    if (statement && finished !== statement) return tx.confirmFinished(statement);
     for (const s of scrap) {
       const item = scrapItem(s.itemId);
       if (!item) return tx.chooseScrapItems;
@@ -368,6 +388,7 @@ function NewReport() {
           ...(part?.pairedItemCode
             ? { pairedGoodQty: made.pairedGood || '0', pairedNgReworkQty: made.pairedRework || '0', pairedNgRejectQty: made.pairedReject || '0' }
             : {}),
+          ...(statement ? { finishedProcesses: part!.processes } : {}),
           ...(reworks && reworkLocationId ? { reworkLocationId } : {}),
           ...(rejects && ngLocationId ? { ngLocationId } : {}),
           scrap: scrap.map((s) => ({ itemId: s.itemId, qty: s.qty, reasonCode: s.reasonCode as 'SKELETON', note: s.note.trim() || null })),
@@ -429,6 +450,7 @@ function NewReport() {
                       setWorkCenterId(v);
                       setMachineId('');
                       setPartId('');
+                      setFinished(null);
                       setUsed([blankUsed()]);
                       setReworkLocationId('');
                       setNgLocationId('');
@@ -459,6 +481,7 @@ function NewReport() {
                     value={partId}
                     onValueChange={(v) => {
                       setPartId(v);
+                      setFinished(null);
                       setUsed([blankUsed()]);
                       setMade((all) => ({ ...all, pairedGood: '', pairedRework: '', pairedReject: '' }));
                       setOverAsked(false);
@@ -468,7 +491,11 @@ function NewReport() {
                     placeholder={!workCenterId ? tx.chooseCenterFirst : !ready ? tx.loadingDots : o.parts.length === 0 ? tx.noPart : tx.choosePart}
                     options={
                       ready
-                        ? o.parts.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}${p.pairedItemCode ? tx.pairedWith(p.pairedItemCode) : ''}` }))
+                        ? o.parts.map((p) => ({
+                            value: p.id,
+                            label: `${p.code} · ${p.name}${p.pairedItemCode ? tx.pairedWith(p.pairedItemCode) : ''}`,
+                            ...(p.reportable ? {} : { disabled: true, description: tx.severalLines(p.workCenterCodes.join(', ')) }),
+                          }))
                         : []
                     }
                   />
@@ -500,6 +527,12 @@ function NewReport() {
                   {qtyField(tx.rejectOf(part.pairedItemCode), 'pairedReject')}
                 </div>
               </fieldset>
+            ) : null}
+            {statement ? (
+              <label className="mt-4 flex items-start gap-2 text-[13.5px] text-ink">
+                <Checkbox className="mt-0.5 shrink-0" checked={finished === statement} onChange={(e) => setFinished(e.target.checked ? statement : null)} />
+                <span className="min-w-0">{tx.allFinished(statement)}</span>
+              </label>
             ) : null}
             {center && (reworks || rejects) ? (
               <div className="mt-3 grid grid-cols-2 gap-3 empty:hidden max-md:grid-cols-1">
@@ -726,6 +759,11 @@ function NewReport() {
           } catch (e) {
             const errors = e instanceof ApiError ? (e.problem as { errors?: Record<string, string[]> } | undefined)?.errors : undefined;
             if (errors?.overReportReason) setOverAsked(true);
+            // the routing changed while the form was open: show its processes of now, to be confirmed again
+            if (errors?.itemId || errors?.finishedProcesses) {
+              setFinished(null);
+              void options.refetch();
+            }
             // an earlier try may have been posted while its answer was lost, and the form changed since
             const reused = e instanceof ApiError && e.problem?.code === 'IDEMPOTENCY_KEY_REUSED';
             setMaybeReported(reused);
@@ -811,6 +849,7 @@ function ReportPage({ id }: { id: string }) {
     { label: tx.why, value: labelOf(tx.unplannedReasons, r.reasonCode) },
     { label: tx.note, value: r.note ?? '—' },
     { label: tx.workCenter, value: `${r.plantCode} / ${r.workCenterCode}${r.machineCode ? ` · ${r.machineCode}` : ''}` },
+    ...(r.finishedStatement ? [{ label: tx.finishedProcesses, value: tx.statedFinished(r.finishedStatement) }] : []),
     { label: tx.productionDate, value: formatDay(r.productionDate) },
     { label: tx.workOrder, value: <span className="font-mono">{r.woNo}</span> },
     {

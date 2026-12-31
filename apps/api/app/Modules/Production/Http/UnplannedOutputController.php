@@ -26,6 +26,7 @@ use App\Platform\Outbox\OutboxPublisher;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -43,7 +44,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *   guard), closes the run and sets the work order PRODUCTION_COMPLETE (no supply for planning). Number
  *   `UPO-<plant>-<year>-NNNN`. Material comes from RELEASED or IN_PROGRESS work orders of the plant; the reporter's scope is
  *   the plant (doc 49 U-2 as decided 2026-12-15). Two parts made together (D-164 R-3) are one report, on the part that has
- *   the routing, with the pieces of both.
+ *   the routing, with the pieces of both. The pieces are finished parts, so a part whose processes are at several lines is
+ *   refused, and for several processes at one line the reporter names all of them as finished (D-177, BR-OUT-13); two parts
+ *   made together are exempt.
  * - Review (`production.unplanned.review`, PPC or another production leader, never the reporter, If-Match): Accepted closes
  *   the work order, or Correction needed with a reason; due within 2 working days of the production date. A correction is
  *   a reversal of the posting and a correcting posting by a production leader; a planner then closes the work order.
@@ -65,6 +68,9 @@ final class UnplannedOutputController
     public const array METHODS = ['WEIGHED_CONSUMED', 'WEIGHED_REMAINING', 'COUNTED_REMAINING'];
 
     public const array DECISIONS = ['ACCEPTED', 'CORRECTION_NEEDED'];
+
+    /** In the note of the run when the reporter stated that every process of the part is finished (D-177). */
+    private const string ALL_FINISHED = 'all processes finished: ';
 
     /** Doc 49 U-5: working days for the review after the production date. */
     private const int REVIEW_DAYS = 2;
@@ -112,6 +118,8 @@ final class UnplannedOutputController
             'reworkLocationId' => ['nullable', 'uuid'],
             'scrapLocationId' => ['nullable', 'uuid'],
             'overReportReason' => ['nullable', 'string', 'max:500'],
+            'finishedProcesses' => ['nullable', 'array', 'max:100'],
+            'finishedProcesses.*' => ['required', 'string', 'max:300'],
         ]);
         $key = (string) $request->header('Idempotency-Key', '');
         if (preg_match('/^[A-Za-z0-9._:-]{8,190}$/', $key) !== 1) {
@@ -211,6 +219,12 @@ final class UnplannedOutputController
         $db->statement('set constraints all deferred');
         $wo = $db->selectOne('select w.id, w.plant_id, w.wo_no, w.status, w.version, w.routing_version_id, w.bom_version_id, p.code as plant_code, p.company_id
                                 from work_orders w join plants p on p.id = w.plant_id where w.id = ?', [$woId]) ?? throw new LogicException('Reported WO not visible.');
+        // D-177: one report is of one line, so it cannot be of a part that passes several; two parts made together are exempt
+        $processes = $this->processes($db, (string) $wo->routing_version_id);
+        $workCenters = self::lines($processes);
+        if ($pair === null && count($workCenters) > 1) {
+            throw ValidationException::withMessages(['itemId' => Message::of('unplanned.severalLines', ['item' => $item->code, 'workCenters' => implode(', ', $workCenters)])]);
+        }
         // U-3: the BOM, the routing and their approved map, as engineering released them
         if ($db->selectOne("select 1 as ok from bom_routing_maps where bom_version_id = ? and routing_version_id = ? and status = 'APPROVED'",
             [$wo->bom_version_id, $wo->routing_version_id]) === null) {
@@ -218,6 +232,14 @@ final class UnplannedOutputController
         }
         $db->selectOne('select 1 as ok from routing_operations where routing_version_id = ? and work_center_id = ?', [$wo->routing_version_id, $wc->id])
             ?? throw ValidationException::withMessages(['workCenterId' => Message::of('unplanned.notOnRouting', ['workCenter' => $wc->code])]);
+        // trimmed as the request is: an imported name may end in a non-breaking space
+        $names = array_map(Str::trim(...), array_column($processes, 'name'));
+        $finished = implode(', ', $names);
+        $several = $pair === null && count($processes) > 1;
+        // the names, not a yes: a statement read before the routing changed does not cover the processes of today
+        if ($several && ($data['finishedProcesses'] ?? []) !== $names) {
+            throw ValidationException::withMessages(['finishedProcesses' => Message::of('unplanned.allProcesses', ['item' => $item->code, 'processes' => $finished])]);
+        }
 
         // 2. the consumed material moves from the work orders it was issued to (U-4); held until the posting commits
         $lines = [];
@@ -286,7 +308,8 @@ final class UnplannedOutputController
 
         // 3. the run and its posting, as any run (BR-OUT-01..08, BR-CON-03, over-report guard); the run closes and the work
         // order stops at production complete: no supply for planning, its posting still reversible until the review
-        $runId = $this->production->startRun($db, $wo, (string) $wc->id, $machine, "{$reportNo} unplanned output");
+        $runId = $this->production->startRun($db, $wo, (string) $wc->id, $machine,
+            Str::limit("{$reportNo} unplanned output".($several ? '; '.self::ALL_FINISHED.$finished : ''), 499, '…'));
         $posting = $this->production->postRun($db, $this->production->runForPosting($db, $runId), [
             'consumptions' => array_map(static fn (array $c): array => array_diff_key($c, ['used' => 1]), array_values($consumptions)),
             'goodQty' => $data['goodQty'] ?? null, 'ngReworkQty' => $data['ngReworkQty'] ?? null, 'ngRejectQty' => $data['ngRejectQty'] ?? null,
@@ -312,7 +335,8 @@ final class UnplannedOutputController
     /**
      * What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen
      * one its machines, the material running work orders have there, the finished parts it can make today with an approved
-     * BOM, routing and map (U-3), and the scrap items.
+     * BOM, routing and map (U-3), and the scrap items. A part whose processes are at several lines is listed as not
+     * reportable, with those lines (D-177).
      */
     public function options(Request $request): JsonResponse
     {
@@ -356,11 +380,14 @@ final class UnplannedOutputController
         // the second part of a pair is reported with the first, as report() asks
         $pairs = PairedOutputs::between($db, (string) $wc->plant_id, $today, $today);
         $out['parts'] = array_map(static fn (stdClass $p) => [
+            'reportable' => $p->paired_code !== null || count(self::lines(self::decoded((string) $p->processes))) <= 1,
+            'workCenterCodes' => self::lines(self::decoded((string) $p->processes)), 'processes' => array_column(self::decoded((string) $p->processes), 'name'),
             'id' => (string) $p->id, 'code' => (string) $p->code, 'name' => (string) $p->name, 'uomCode' => (string) $p->uom, 'uomDecimals' => (int) $p->decimals,
             'pairedItemCode' => $p->paired_code === null ? null : (string) $p->paired_code, 'materialItemIds' => json_decode((string) $p->materials, true, flags: JSON_THROW_ON_ERROR),
         ], array_values(array_filter($db->select(
             "select i.id, i.code, i.name, u.code as uom, u.decimals, second.code as paired_code,
-                    (select coalesce(json_agg(distinct l.component_item_id), '[]'::json) from bom_lines l where l.bom_version_id = b.id)::text as materials
+                    (select coalesce(json_agg(distinct l.component_item_id), '[]'::json) from bom_lines l where l.bom_version_id = b.id)::text as materials,
+                    ".self::PROCESSES." as processes
                from items i join uoms u on u.id = i.base_uom_id
                join lateral (select v.id from bom_versions v where v.item_id = i.id and v.status in ('APPROVED', 'SUPERSEDED') and v.effective_from <= ?::date
                                 and (v.effective_to is null or v.effective_to >= ?::date) order by v.effective_from desc limit 1) b on true
@@ -432,6 +459,35 @@ final class UnplannedOutputController
         return $this->respond($db, (string) $row->id);
     }
 
+    /** SQL: the processes of routing version `rv` in order, as JSON [{name, line}]; a type used twice with its step key (as WorkOrderStages::NAME). */
+    private const string PROCESSES = "(select coalesce(json_agg(json_build_object('line', pw.code, 'name',
+                              case when exists (select 1 from routing_operations xo where xo.routing_version_id = rv.id and xo.id <> po.id and xo.process_type_id = po.process_type_id)
+                                   then pt.name || ' (' || coalesce(po.step_key, 'OP' || po.op_seq) || ')' else pt.name end) order by po.op_seq), '[]'::json)
+                       from routing_operations po join process_types pt on pt.id = po.process_type_id join work_centers pw on pw.id = po.work_center_id
+                      where po.routing_version_id = rv.id)::text";
+
+    /** @return list<array{name: string, line: string}> */
+    private function processes(EoraPostgresConnection $db, string $version): array
+    {
+        return self::decoded((string) ($db->selectOne('select '.self::PROCESSES.' as processes from routing_versions rv where rv.id = ?', [$version])
+            ?? throw new LogicException('Released routing not visible.'))->processes);
+    }
+
+    /** @return list<array{name: string, line: string}> */
+    private static function decoded(string $processes): array
+    {
+        return json_decode($processes, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param  list<array{name: string, line: string}>  $processes
+     * @return list<string> the codes of their work centers, each once
+     */
+    private static function lines(array $processes): array
+    {
+        return array_values(array_unique(array_column($processes, 'line')));
+    }
+
     /** A report in the reader's plants (404 otherwise). */
     private function visible(EoraPostgresConnection $db, string $id, bool $lock = false): stdClass
     {
@@ -453,7 +509,7 @@ final class UnplannedOutputController
                     trim_scale(w.qty)::text as qty, r.work_center_id, c.code as work_center_code, r.run_id, pr.run_no, r.posting_document_id, d.doc_no as posting_doc_no,
                     r.reason_code, r.note, r.production_date::text as production_date, r.review_due_date::text as review_due_date, r.reported_by, r.reported_at,
                     r.review_status, r.reviewed_by, r.reviewed_at, r.review_note, r.version, u.code as uom, p.code as plant_code, d.status as posting_status,
-                    ur.display_name as reported_by_name, uv.display_name as reviewed_by_name, mc.code as machine_code, '.UnplannedReportsQuery::OVERDUE.' as overdue
+                    ur.display_name as reported_by_name, uv.display_name as reviewed_by_name, mc.code as machine_code, pr.note as run_note, '.UnplannedReportsQuery::OVERDUE.' as overdue
                from unplanned_output_reports r join work_orders w on w.id = r.work_order_id join items i on i.id = w.item_id
                join uoms u on u.id = i.base_uom_id join plants p on p.id = r.plant_id left join users ur on ur.id = r.reported_by left join users uv on uv.id = r.reviewed_by
                left join routing_versions rv on rv.id = w.routing_version_id left join items second on second.id = rv.paired_item_id
@@ -492,6 +548,8 @@ final class UnplannedOutputController
             'reportedBy' => $r->reported_by, 'reportedAt' => $r->reported_at,
             'reviewStatus' => $r->review_status, 'reviewedBy' => $r->reviewed_by, 'reviewedAt' => $r->reviewed_at, 'reviewNote' => $r->review_note,
             'plantCode' => $r->plant_code, 'uomCode' => $r->uom, 'machineCode' => $r->machine_code, 'postingStatus' => $r->posting_status, 'overdue' => (bool) $r->overdue,
+            // the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule
+            'finishedStatement' => str_contains((string) $r->run_note, self::ALL_FINISHED) ? explode(self::ALL_FINISHED, (string) $r->run_note, 2)[1] : null,
             'reportedByName' => $r->reported_by_name, 'reviewedByName' => $r->reviewed_by_name,
             'output' => $of('OUTPUT_GOOD', 'OUTPUT_NG_REWORK', 'OUTPUT_NG_REJECT'), 'material' => $of('CONSUME'),
             'correctionDocNo' => $corrected ? (string) $stands->doc_no : null, 'scrap' => $of('OUTPUT_SCRAP'),

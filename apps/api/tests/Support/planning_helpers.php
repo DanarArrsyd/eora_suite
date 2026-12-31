@@ -41,7 +41,8 @@ function rtSetup(object $test, array $t): array
 }
 
 /**
- * A valid two-operation list. `tests.second_operation_at` = wc2 puts the second at the weld line, and both are counted.
+ * A valid two-operation list. `tests.second_operation_at` = wc2 puts the second at the weld line, and both are counted; null
+ * leaves it out.
  *
  * @return list<array<string, mixed>>
  */
@@ -49,14 +50,14 @@ function rtOperations(array $s): array
 {
     $second = config('tests.second_operation_at', 'wc');
 
-    return [
+    return array_slice([
         ['opSeq' => 10, 'processTypeId' => $s['blank']['id'], 'workCenterId' => $s['wc']['id'], 'stdSetupMinutes' => 30, 'stdCycleSeconds' => 4.5,
             'cycleBasis' => 'PER_STROKE', 'partsPerCycle' => 2, 'requiresTooling' => true, 'isCountPoint' => $second !== 'wc',
             'machines' => [['machineId' => $s['m1']['id'], 'isPreferred' => true]], 'tools' => [['dieId' => $s['die']['id'], 'cavitiesUsed' => 2]]],
         // the blank goes straight on: one counted process, so one result makes the part (parts with several: stage_helpers.php)
-        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s[$second]['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
+        ['opSeq' => 20, 'processTypeId' => $s['check']['id'], 'workCenterId' => $s[$second ?? 'wc']['id'], 'stdCycleSeconds' => 12, 'cycleBasis' => 'PER_PIECE',
             'inspectionRequired' => true, 'inspections' => [['characteristic' => 'Hole position', 'samplingNote' => '1 of 50']]],
-    ];
+    ], 0, $second === null ? 1 : 2);
 }
 
 /** A routing with a DRAFT v1 carrying operations and a standard yield; returns [routing, version]. */

@@ -39,8 +39,10 @@ Membantu pencatatan produksi di lini.
 2. Advanced → Inventory → Material at Production → cek bahan yang ada di work center.
 3. Ada hasil produksi tanpa work order (sisa bahan, trial, permintaan customer mendesak, pengganti NG)? Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO), bisa dari HP:
    1. Pilih **Work center** dan **Part**. Hanya part dengan BOM dan routing yang sudah disetujui yang muncul; bila part Anda tidak ada, hubungi PPC.
+      - Part yang dikerjakan di beberapa line tampil tetapi tidak bisa dipilih. Minta PPC membuat work order, lalu hasil tiap proses dicatat di sana.
    2. Pilih alasan di **Why without a work order** (Kenapa tanpa work order); untuk *Other* (Lainnya), tulis penjelasannya di Note.
    3. Isi **Good**, **NG rework**, **NG reject**. Untuk part RH/LH, isi hasil kedua part.
+      - Part dengan beberapa proses di line ini: centang **All processes are finished** (Semua proses sudah selesai) hanya bila semua proses yang disebut memang sudah dikerjakan.
    4. **Material used** (Bahan terpakai): pilih bahan dan lot yang dipakai, cara ukurnya, angkanya, dan buktinya (mis. *Scale S-01*). Bahan harus sudah ada di work center itu untuk WO lain yang masih jalan. Sisanya tetap milik WO itu.
    5. Isi scrap, atau centang **There was no scrap** (Tidak ada scrap) → **Report output** (Laporkan hasil).
    6. Bila pcs lebih banyak dari yang mungkin dari bahannya, EORA meminta alasannya. Isi, lalu kirim lagi.

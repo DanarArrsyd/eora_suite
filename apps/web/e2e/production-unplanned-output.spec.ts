@@ -37,6 +37,9 @@ const PART = {
   uomDecimals: 0,
   pairedItemCode: null,
   materialItemIds: [ID(10), ID(11)],
+  reportable: true,
+  workCenterCodes: ['PRS-01'],
+  processes: ['Forming'],
 };
 const OPTIONS = {
   ...NONE,
@@ -47,7 +50,20 @@ const OPTIONS = {
     { ...material(10, 'COIL-9', 'RM-CUST', '30', 'KG', 3, ID(30)), lotId: ID(130) },
     material(12, 'COIL-X', 'RM-009', '5', 'KG', 3),
   ],
-  parts: [PART, { ...PART, id: ID(5), code: 'NUT-RH', name: 'Nut plate RH', pairedItemCode: 'NUT-LH', materialItemIds: [ID(10)] }],
+  parts: [
+    PART,
+    { ...PART, id: ID(5), code: 'NUT-RH', name: 'Nut plate RH', pairedItemCode: 'NUT-LH', materialItemIds: [ID(10)] },
+    { ...PART, id: ID(6), code: 'BRK-D400', name: 'Bracket D400', processes: ['Blanking', 'Bending'] },
+    {
+      ...PART,
+      id: ID(12),
+      code: 'BRK-E500',
+      name: 'Bracket E500',
+      reportable: false,
+      workCenterCodes: ['PRS-01', 'WLD-NUT'],
+      processes: ['Forming', 'Nut welding'],
+    },
+  ],
   scrapItems: [{ id: ID(40), code: 'SCRAP-SPCC', name: 'SPCC scrap', uomCode: 'KG', uomDecimals: 3 }],
 };
 const REPORT = {
@@ -77,6 +93,7 @@ const REPORT = {
   reviewedByName: null,
   reviewedAt: null,
   reviewNote: null,
+  finishedStatement: null as string | null,
   output: [
     { category: 'OUTPUT_GOOD', itemCode: 'BRK-A100', itemName: 'Bracket front A100', lotNo: 'L2612-0004', qty: '20', uomCode: 'PCS' },
     { category: 'OUTPUT_NG_REJECT', itemCode: 'BRK-A100', itemName: 'Bracket front A100', lotNo: 'L2612-0004', qty: '1', uomCode: 'PCS' },
@@ -107,9 +124,9 @@ const ROW = {
   reportedAt: '2026-12-18T01:00:00Z',
 };
 
-async function axe(page: Page) {
+async function axe(page: Page, within = 'html') {
   await page.waitForTimeout(250);
-  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const r = await new AxeBuilder({ page }).include(within).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
@@ -220,6 +237,113 @@ test('a part made in pairs asks for the pieces of both parts', async ({ page }) 
   await axe(page);
   await choose(page, page.getByRole('combobox', { name: 'Part' }), 'BRK-A100 · Bracket front A100');
   await expect(page.getByRole('textbox', { name: 'NUT-LH good (PCS)' })).toHaveCount(0);
+});
+
+test('a part made at several lines cannot be chosen; several processes at one line need the statement, which the reviewer sees', async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await mockApi(page, '/auth/me', ME(OPR, ID(8)));
+  await mockOptions(page);
+  await mockApi(page, `/production/unplanned-reports/${ID(7)}`, {
+    status: 200,
+    json: { data: { ...REPORT, itemCode: 'BRK-D400', finishedStatement: 'Blanking, Bending' } },
+  });
+  await page.route('**/api/v1/production/unplanned-reports', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ data: REPORT }) });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/production/unplanned-output?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Work center' }), 'PRS-01 · Press 1 · P1');
+  await page.getByRole('combobox', { name: 'Part' }).click();
+  const blocked = page.getByRole('option', { name: /BRK-E500/ });
+  await expect(blocked).toHaveAttribute('aria-disabled', 'true');
+  await expect(blocked).toContainText('Made at several lines (PRS-01, WLD-NUT). Ask planning for a work order.');
+  // the reason wraps inside the screen of a phone
+  const box = (await blocked.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  // the page behind an open list is hidden from assistive technology by the shared Select
+  await axe(page, '[role=listbox]');
+  await page.getByRole('option', { name: /BRK-D400/ }).click();
+  await choose(page, page.getByRole('combobox', { name: 'Why without a work order' }), 'Leftover material');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('20');
+  await choose(page, page.getByRole('combobox', { name: 'Material and lot 1' }), /^COIL-9 · RM-001/);
+  await choose(page, page.getByRole('combobox', { name: 'How measured 1' }), 'Weighed what was used');
+  await page.getByRole('textbox', { name: 'Used 1 (KG)' }).fill('10');
+  await page.getByRole('textbox', { name: 'Evidence 1' }).fill('Scale S-01');
+  const report = page.getByRole('button', { name: 'Report output' });
+  await report.click();
+  await expect(page.getByText('Confirm that all processes are finished: Blanking, Bending.', { exact: false })).toBeInViewport();
+  expect(sent).toHaveLength(0);
+  const statement = page.getByRole('checkbox', { name: 'All processes are finished: Blanking, Bending' });
+  await statement.check();
+  // another part never inherits the statement
+  await choose(page, page.getByRole('combobox', { name: 'Part' }), 'BRK-A100 · Bracket front A100');
+  await expect(statement).toHaveCount(0);
+  await choose(page, page.getByRole('combobox', { name: 'Part' }), 'BRK-D400 · Bracket D400');
+  await expect(statement).not.toBeChecked();
+  await statement.check();
+  await choose(page, page.getByRole('combobox', { name: 'Material and lot 1' }), /^COIL-9 · RM-001/);
+  await choose(page, page.getByRole('combobox', { name: 'How measured 1' }), 'Weighed what was used');
+  await page.getByRole('textbox', { name: 'Used 1 (KG)' }).fill('10');
+  await page.getByRole('textbox', { name: 'Evidence 1' }).fill('Scale S-01');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await axe(page);
+  await report.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Report output' }).click();
+  await expect(page.getByText('Blanking, Bending. The reporter states that all are finished.')).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ itemId: ID(6), finishedProcesses: ['Blanking', 'Bending'] });
+});
+
+test('a routing changed while the form was open: the form reads it again and asks for the statement', async ({ page }) => {
+  let parts = [PART];
+  await mockApi(page, '/auth/me', ME(OPR, ID(8)));
+  await page.route('**/api/v1/production/unplanned-reports/options*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: route.request().url().includes('workCenterId') ? { ...OPTIONS, parts } : NONE }),
+    }),
+  );
+  await mockApi(page, '/production/unplanned-reports', {
+    status: 422,
+    json: {
+      type: 'https://errors.eora.app/VALIDATION_FAILED',
+      title: 'Validation failed',
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      errors: { finishedProcesses: ['Report only pieces with every process of BRK-A100 finished, and confirm it: Forming, Bending.'] },
+    },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/production/unplanned-output?new=1');
+  await choose(page, page.getByRole('combobox', { name: 'Work center' }), 'PRS-01 · Press 1 · P1');
+  await choose(page, page.getByRole('combobox', { name: 'Part' }), 'BRK-A100 · Bracket front A100');
+  await choose(page, page.getByRole('combobox', { name: 'Why without a work order' }), 'Trial or sample');
+  await page.getByRole('textbox', { name: 'Good (PCS)' }).fill('5');
+  await choose(page, page.getByRole('combobox', { name: 'Material and lot 1' }), /^COIL-9 · RM-001/);
+  await choose(page, page.getByRole('combobox', { name: 'How measured 1' }), 'Weighed what was used');
+  await page.getByRole('textbox', { name: 'Used 1 (KG)' }).fill('2');
+  await page.getByRole('textbox', { name: 'Evidence 1' }).fill('Scale S-01');
+  parts = [{ ...PART, processes: ['Forming', 'Bending'] }];
+  const report = page.getByRole('button', { name: 'Report output' });
+  await report.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Report output' }).click();
+  await expect(page.getByText('Report only pieces with every process of BRK-A100 finished', { exact: false })).toBeInViewport();
+  await expect(page.getByRole('checkbox', { name: 'All processes are finished: Forming, Bending' })).not.toBeChecked();
+  // what was typed stays
+  await expect(page.getByRole('textbox', { name: 'Used 1 (KG)' })).toHaveValue('2');
+  // then the part moves to a second line: it stays chosen, and the form says why it cannot be reported
+  parts = [{ ...PART, reportable: false, workCenterCodes: ['PRS-01', 'WLD-NUT'], processes: ['Forming', 'Bending'] }];
+  await page.getByRole('checkbox', { name: 'All processes are finished: Forming, Bending' }).check();
+  await report.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Report output' }).click();
+  await expect(page.getByRole('checkbox', { name: 'All processes are finished: Forming, Bending' })).not.toBeChecked();
+  await expect(async () => {
+    await report.click();
+    await expect(page.getByText('Made at several lines (PRS-01, WLD-NUT). Ask planning for a work order.')).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 5000 });
 });
 
 test('a lost answer after a change says to check the list; a corrected report shows what stands now', async ({ page }) => {

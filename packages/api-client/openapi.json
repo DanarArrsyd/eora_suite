@@ -158431,6 +158431,17 @@
                                             "null"
                                         ],
                                         "maxLength": 500
+                                    },
+                                    "finishedProcesses": {
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ],
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 300
+                                        },
+                                        "maxItems": 100
                                     }
                                 },
                                 "required": [
@@ -158550,6 +158561,9 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -158611,6 +158625,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -158734,6 +158749,9 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -158795,6 +158813,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -159422,7 +159441,7 @@
         "/production/unplanned-reports/options": {
             "get": {
                 "operationId": "v1.production.unplanned.options",
-                "summary": "What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen\none its machines, the material running work orders have there, the finished parts it can make today with an approved\nBOM, routing and map (U-3), and the scrap items",
+                "summary": "What the report form offers, for who may report (an operator reads no master data): the work centers, and for a chosen\none its machines, the material running work orders have there, the finished parts it can make today with an approved\nBOM, routing and map (U-3), and the scrap items. A part whose processes are at several lines is listed as not\nreportable, with those lines (D-177)",
                 "tags": [
                     "UnplannedOutput"
                 ],
@@ -160056,6 +160075,9 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -160117,6 +160139,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",
@@ -160564,6 +160587,9 @@
                                                 "overdue": {
                                                     "type": "boolean"
                                                 },
+                                                "finishedStatement": {
+                                                    "description": "the processes the reporter stated as finished, in the words of that day (D-177); null for a part with one process and for reports from before the rule"
+                                                },
                                                 "reportedByName": {
                                                     "type": "string"
                                                 },
@@ -160625,6 +160651,7 @@
                                                 "machineCode",
                                                 "postingStatus",
                                                 "overdue",
+                                                "finishedStatement",
                                                 "reportedByName",
                                                 "reviewedByName",
                                                 "output",

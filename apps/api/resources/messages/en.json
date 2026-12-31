@@ -559,6 +559,12 @@
     "unplanned.notOnRouting": {
       "text": "{workCenter} is not on the routing of this part."
     },
+    "unplanned.severalLines": {
+      "text": "{item} is made at several lines ({workCenters}). Ask planning for a work order and record the result of each process there."
+    },
+    "unplanned.allProcesses": {
+      "text": "Report only pieces with every process of {item} finished, and confirm it: {processes}."
+    },
     "unplanned.lotOnce": {
       "text": "Enter each lot of a work order once."
     },

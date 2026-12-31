@@ -66,7 +66,7 @@ Memimpin produksi di lini: membuka run, mencatat hasil dan konsumsi, menutup run
    - Setelah Finish, sisa barang antar proses tampil di **Left at the line** (Sisa di line). Biarkan untuk run berikutnya, atau hitung lalu **Return to the warehouse** (Kembalikan ke gudang). WO baru bisa ditutup setelah tidak ada sisa di line.
    - Alasan selisih yang belum diisi: Advanced → Production → **Count Differences** (Selisih Hitung) → **Fill in the reason** (Isi alasan). Jumlahnya tidak bisa diubah di sini. Halaman Production memberi tahu bila masih ada yang kosong.
 6. Hasil produksi **tanpa work order**: Advanced → Production → **Unplanned Output** (Hasil Tanpa WO) → **Report unplanned output** (Laporkan hasil tanpa WO). Cara mengisinya di [panduan operator](OPR.md) langkah 3.
-7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan dan alasan → **Accept** (Terima; WO-nya ditutup) atau **Correction needed** (Perlu koreksi) dengan catatan. Batasnya 2 hari kerja.
+7. Memeriksa laporan orang lain (bukan laporan sendiri): buka dari lonceng atau daftar Unplanned Output → cocokkan pcs, bahan, alasan, dan **Processes** (Proses) bila ada pernyataan pelapor bahwa semua proses sudah selesai → **Accept** (Terima; WO-nya ditutup) atau **Correction needed** (Perlu koreksi) dengan catatan. Batasnya 2 hari kerja.
 8. Setelah **Correction needed**: minta reversal posting-nya di Advanced → Inventory → Reversals. Setelah disetujui, buka run dari laporan itu → **Post a correction** (Posting koreksi) dengan angka yang benar → PPC menutup WO-nya.
 
 ## Persetujuan
